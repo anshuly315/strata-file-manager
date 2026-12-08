@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.strata.ViewMode
 import app.strata.elevated.Elevated
+import app.strata.elevated.RoutingFileSystem
 import app.strata.ops.Operations
 import app.strata.ops.RunningOperation
 import app.strata.skin.LocalSkin
@@ -84,7 +85,7 @@ import app.strata.vfs.Paths
 import app.strata.vfs.SortKey
 import kotlinx.coroutines.launch
 
-private enum class NameDialog { NEW_FOLDER, NEW_FILE, RENAME }
+private enum class NameDialog { NEW_FOLDER, NEW_FILE, RENAME, GO_TO }
 
 @Composable
 fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: () -> Unit, onOpenElevated: () -> Unit) {
@@ -195,6 +196,7 @@ fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: ()
                                     onViewMode = vm::setViewMode,
                                     onNewTab = { vm.newTab() },
                                     onNewFile = { nameDialog = NameDialog.NEW_FILE },
+                                    onGoTo = { nameDialog = NameDialog.GO_TO },
                                     onToggleBookmark = { vm.toggleBookmark(tab.path) },
                                     onRefresh = { vm.refresh() },
                                 )
@@ -254,10 +256,10 @@ fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: ()
     }
 
     when (nameDialog) {
-        NameDialog.NEW_FOLDER -> NameInputDialog("New folder", "", "Create", { nameDialog = null }) {
+        NameDialog.NEW_FOLDER -> NameInputDialog("New folder", "", "Create", onDismiss = { nameDialog = null }) {
             vm.createFolder(it); nameDialog = null
         }
-        NameDialog.NEW_FILE -> NameInputDialog("New file", "", "Create", { nameDialog = null }) {
+        NameDialog.NEW_FILE -> NameInputDialog("New file", "", "Create", onDismiss = { nameDialog = null }) {
             vm.createFile(it); nameDialog = null
         }
         NameDialog.RENAME -> {
@@ -265,10 +267,16 @@ fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: ()
             if (path == null) {
                 nameDialog = null
             } else {
-                NameInputDialog("Rename", Paths.name(path), "Rename", { nameDialog = null }) {
+                NameInputDialog("Rename", Paths.name(path), "Rename", onDismiss = { nameDialog = null }) {
                     vm.rename(path, it); nameDialog = null
                 }
             }
+        }
+        NameDialog.GO_TO -> NameInputDialog("Go to folder", tab.path, "Go", label = "Path", onDismiss = { nameDialog = null }) {
+            val typed = it.trim()
+            searching = false
+            vm.open(if (typed.startsWith("/")) typed else "/$typed")
+            nameDialog = null
         }
         null -> Unit
     }
@@ -276,7 +284,8 @@ fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: ()
     if (confirmDelete) {
         DeleteDialog(
             count = tab.selection.size,
-            useTrash = state.useTrash,
+            // Files only the helper can reach never go to the recycle bin, so don't offer it.
+            useTrash = state.useTrash && tab.selection.none { RoutingFileSystem.needsHelper(it) },
             onDismiss = { confirmDelete = false },
             onConfirm = { permanently -> confirmDelete = false; vm.deleteSelection(permanently) },
         )
@@ -298,6 +307,7 @@ private fun MainBar(
     onViewMode: (ViewMode) -> Unit,
     onNewTab: () -> Unit,
     onNewFile: () -> Unit,
+    onGoTo: () -> Unit,
     onToggleBookmark: () -> Unit,
     onRefresh: () -> Unit,
 ) {
@@ -367,6 +377,7 @@ private fun MainBar(
             DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
                 DropdownMenuItem(text = { Text("New tab") }, onClick = { moreMenu = false; onNewTab() })
                 DropdownMenuItem(text = { Text("New file") }, onClick = { moreMenu = false; onNewFile() })
+                DropdownMenuItem(text = { Text("Go to folder") }, onClick = { moreMenu = false; onGoTo() })
                 DropdownMenuItem(
                     text = { Text(if (Paths.normalize(tab.path) in state.bookmarks) "Remove bookmark" else "Bookmark this folder") },
                     onClick = { moreMenu = false; onToggleBookmark() },

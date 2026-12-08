@@ -25,13 +25,20 @@ import app.strata.vfs.ConflictChoice
 import app.strata.vfs.FileEntry
 
 @Composable
-fun NameInputDialog(title: String, initial: String, confirm: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+fun NameInputDialog(
+    title: String,
+    initial: String,
+    confirm: String,
+    label: String = "Name",
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, label = { Text("Name") })
+            OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, label = { Text(label) })
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(text) }, enabled = text.isNotBlank() && text != initial) { Text(confirm) }
