@@ -66,6 +66,7 @@ fun TrashScreen(vm: BrowserViewModel, onBack: () -> Unit) {
     SkinBackdrop {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = LocalSkin.current.colors.text,
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = skinBarColor()),

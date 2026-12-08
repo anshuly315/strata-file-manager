@@ -92,6 +92,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
     SkinBackdrop {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = LocalSkin.current.colors.text,
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 TopAppBar(

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -180,7 +181,8 @@ fun SkinBackdrop(modifier: Modifier = Modifier, content: @Composable () -> Unit)
                 Box(Modifier.fillMaxSize().background(active.colors.background.copy(alpha = backdrop.dim)))
             }
         }
-        content()
+        // Text and icons drawn straight on the backdrop take the skin's text colour.
+        CompositionLocalProvider(LocalContentColor provides active.colors.text, content = content)
     }
 }
 

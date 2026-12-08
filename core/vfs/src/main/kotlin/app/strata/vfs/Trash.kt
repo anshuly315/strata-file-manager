@@ -32,7 +32,8 @@ class Trash(rootDir: String, private val now: () -> Long = System::currentTimeMi
     private val info = File(rootDir, "info")
 
     /** True if [path] is on the bin's side of things and must not be binned again. */
-    fun contains(path: String): Boolean = Paths.isInside(path, files.parentFile.path)
+    fun contains(path: String): Boolean =
+        File(path).absoluteFile.toPath().normalize().startsWith(files.parentFile.absoluteFile.toPath().normalize())
 
     /** Moves [path] into the bin. Returns false if it could not be moved (e.g. another volume). */
     suspend fun put(path: String): Boolean = withContext(Dispatchers.IO) {
@@ -116,7 +117,7 @@ class Trash(rootDir: String, private val now: () -> Long = System::currentTimeMi
         return TrashItem(
             id = infoFile.name,
             originalPath = lines[0],
-            name = Paths.name(lines[0]),
+            name = File(lines[0]).name,
             isDirectory = lines[1].toBoolean(),
             size = lines[2].toLongOrNull() ?: 0,
             deletedAt = lines[3].toLongOrNull() ?: 0,

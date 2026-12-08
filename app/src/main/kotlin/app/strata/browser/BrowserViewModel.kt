@@ -111,7 +111,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 refreshAll()
             }
         }
-        viewModelScope.launch { runCatching { trash.purgeOlderThan(TRASH_DAYS) } }
+        viewModelScope.launch {
+            try {
+                trash.purgeOlderThan(TRASH_DAYS)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     // ---- Tabs ----

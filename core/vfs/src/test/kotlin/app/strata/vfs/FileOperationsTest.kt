@@ -60,6 +60,8 @@ class FileOperationsTest {
 
     @Test(expected = FileSystemException::class)
     fun refuseCopyIntoItself() = runTest {
+        // The engine works on '/'-separated paths, as on Android. Skip on Windows hosts.
+        org.junit.Assume.assumeTrue(File.separatorChar == '/')
         val (src, _) = tree()
         ops.copy(listOf(fs to src.path), fs, File(src, "sub").path, { ConflictChoice.SKIP })
     }

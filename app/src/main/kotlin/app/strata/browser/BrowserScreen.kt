@@ -157,6 +157,7 @@ fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: ()
 
                 Scaffold(
                     containerColor = Color.Transparent,
+                    contentColor = LocalSkin.current.colors.text,
                     snackbarHost = { SnackbarHost(snackbar) },
                     topBar = {
                         Column(Modifier.background(skinBarColor())) {
