@@ -26,6 +26,9 @@ data class Skin(
     val backdrop: Backdrop = Backdrop(),
     val type: Typography = Typography(),
     val layout: Layout = Layout(),
+    val motion: Motion = Motion(),
+    /** How glass bars and buttons look when [style] is GLASS. */
+    val glass: Glass = Glass(),
 ) {
     fun palette(systemDark: Boolean): Palette =
         (if (systemDark) dark ?: light else light ?: dark) ?: Palette()
@@ -122,6 +125,55 @@ data class Layout(
 
 @Serializable
 enum class IconStyle { TONAL, FILLED, PLAIN }
+
+/** How the skin moves. */
+@Serializable
+data class Motion(
+    val style: MotionStyle = MotionStyle.SMOOTH,
+    /** Multiplier on how quickly things move: 1 = normal, 2 = twice as quick. */
+    val speed: Float = 1f,
+)
+
+/** NONE: nothing moves. SMOOTH: glides with no bounce. SPRINGY: lands a little past and settles. */
+@Serializable
+enum class MotionStyle { NONE, SMOOTH, SPRINGY }
+
+/**
+ * The glass of a GLASS skin (Android 13+). The four built-in looks ([Soft], [Frosted], [Crystal], [Liquid])
+ * are the looks of Lede's glass settings.
+ */
+@Serializable
+data class Glass(
+    /** Blur radius in dp of what is behind the glass. */
+    val blur: Float = 14f,
+    /** 0..1 of white (black in dark mode) laid over the glass. */
+    val frost: Float = 0.27f,
+    /** 0..1 of the skin's accent laid over the glass. */
+    val tint: Float = 0f,
+    /** Colour strength of what is behind: 1 = unchanged. */
+    val saturation: Float = 1.5f,
+    /** 0..1 fine frosted noise. */
+    val grain: Float = 0f,
+    /** 0..1 sheen down from the top edge. */
+    val shine: Float = 0.08f,
+    /** 0..1 brightness of the edge; 0 = no edge. */
+    val rim: Float = 0.85f,
+    /** Bend what is behind at the edges, like thick glass. */
+    val refraction: Boolean = true,
+    /** The selected tab's pill slides between tabs. */
+    val slidingTabs: Boolean = true,
+) {
+    companion object {
+        /** Nearly solid, a gentle blur. */
+        val Soft = Glass(blur = 10f, frost = 0.55f, tint = 0.06f, saturation = 1.2f, grain = 0.02f, shine = 0.05f, rim = 0.7f, refraction = false)
+        /** Milky and grainy; what is behind turns to colour. */
+        val Frosted = Glass(blur = 30f, frost = 0.40f, tint = 0.06f, saturation = 1.4f, grain = 0.14f, shine = 0.10f, rim = 0.85f, refraction = false)
+        /** Clear, with a bright rim and shine. */
+        val Crystal = Glass(blur = 3f, frost = 0.10f, tint = 0f, saturation = 1.3f, grain = 0f, shine = 0.32f, rim = 1f, refraction = true)
+        /** Clear glass that bends light at its edges. */
+        val Liquid = Glass(blur = 6f, frost = 0.16f, tint = 0f, saturation = 1.6f, grain = 0f, shine = 0.14f, rim = 0.9f, refraction = true)
+    }
+}
 
 object SkinJson {
     val format: Json = Json {

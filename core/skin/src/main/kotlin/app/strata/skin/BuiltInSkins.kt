@@ -34,6 +34,7 @@ object BuiltInSkins {
         surface = Surfaces(tonalTint = 0.06f),
         type = Typography(scale = 1.04f),
         layout = Layout(rowHeight = 72, iconStyle = IconStyle.FILLED, rowCards = true),
+        motion = Motion(MotionStyle.SPRINGY),
     )
 
     val frost = Skin(
@@ -54,6 +55,51 @@ object BuiltInSkins {
         surface = Surfaces(cardOpacity = 0.55f, barOpacity = 0.6f, blur = 24, outline = 1f),
         backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#3B6CF6", "#8A4DE8", "#12B5B0"), dim = 0.35f),
         layout = Layout(rowCards = true),
+        glass = Glass.Frosted,
+    )
+
+    val crystal = Skin(
+        id = "crystal", name = "Crystal", author = "Strata",
+        description = "Clear glass with a bright rim and shine over a sunset",
+        style = SkinStyle.GLASS,
+        light = lightBase.copy(
+            background = "#FFF3EC", card = "#FFFFFF", bar = "#FFFFFF", text = "#2A1410", textSecondary = "#5E413A",
+            line = "#E8C4B8", accent = "#C2410C", onAccent = "#FFFFFF", accent2 = "#9D2C6B", accent3 = "#1D6FA3",
+            folder = "#C2410C",
+        ),
+        dark = darkBase.copy(
+            background = "#170C12", card = "#2C1822", bar = "#211019", text = "#FFF1EC", textSecondary = "#E0C3BC",
+            line = "#5C3A44", accent = "#FFB088", onAccent = "#4A1800", accent2 = "#FF9CCB", accent3 = "#8CCBFF",
+            folder = "#FFB088",
+        ),
+        shape = Shapes(card = 26, thumbnail = 14, dialog = 34, button = 28),
+        surface = Surfaces(cardOpacity = 0.5f, barOpacity = 0.55f, blur = 3, outline = 1f),
+        backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#FF8A3D", "#E0457B", "#5B3FD6"), dim = 0.4f),
+        layout = Layout(rowCards = true),
+        motion = Motion(MotionStyle.SPRINGY),
+        glass = Glass.Crystal,
+    )
+
+    val liquid = Skin(
+        id = "liquid", name = "Liquid", author = "Strata",
+        description = "Clear glass that bends what is behind it, over deep sea colours",
+        style = SkinStyle.GLASS,
+        light = lightBase.copy(
+            background = "#E6FAF6", card = "#FFFFFF", bar = "#FFFFFF", text = "#062521", textSecondary = "#2F504B",
+            line = "#A9D9D0", accent = "#00796B", onAccent = "#FFFFFF", accent2 = "#1565C0", accent3 = "#7B3FB5",
+            folder = "#00796B",
+        ),
+        dark = darkBase.copy(
+            background = "#04141A", card = "#0E2A33", bar = "#0A2029", text = "#EAFBFF", textSecondary = "#B5D3DA",
+            line = "#27505C", accent = "#5EEAD4", onAccent = "#00352E", accent2 = "#7CB8FF", accent3 = "#D3A4FF",
+            folder = "#5EEAD4",
+        ),
+        shape = Shapes(card = 28, thumbnail = 14, dialog = 36, button = 28),
+        surface = Surfaces(cardOpacity = 0.5f, barOpacity = 0.55f, blur = 6, outline = 1f),
+        backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#00C2A8", "#1273DE", "#5B2FC9"), dim = 0.4f),
+        layout = Layout(rowCards = true, iconStyle = IconStyle.FILLED),
+        motion = Motion(MotionStyle.SPRINGY),
+        glass = Glass.Liquid,
     )
 
     val midnight = Skin(
@@ -103,6 +149,7 @@ object BuiltInSkins {
             folder = "#CBA6F7", error = "#F38BA8",
         ),
         shape = Shapes(card = 18),
+        motion = Motion(MotionStyle.SPRINGY),
     )
 
     /** Nord palette, MIT licence, https://www.nordtheme.com */
@@ -135,6 +182,8 @@ object BuiltInSkins {
         surface = Surfaces(cardOpacity = 0.6f, barOpacity = 0.7f, blur = 18, outline = 1.5f),
         backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#2B0A5C", "#8A1470", "#FF6A3D"), dim = 0.45f),
         layout = Layout(rowCards = true, iconStyle = IconStyle.FILLED),
+        motion = Motion(MotionStyle.SPRINGY),
+        glass = Glass.Soft,
     )
 
     val terminal = Skin(
@@ -152,6 +201,7 @@ object BuiltInSkins {
         surface = Surfaces(outline = 1f),
         type = Typography(titleFont = FontChoice.MONO, bodyFont = FontChoice.MONO, scale = 0.96f),
         layout = Layout(rowHeight = 52, iconStyle = IconStyle.PLAIN, dividers = true),
+        motion = Motion(MotionStyle.SMOOTH, speed = 1.6f),
     )
 
     val classic = Skin(
@@ -170,6 +220,7 @@ object BuiltInSkins {
         ),
         shape = Shapes(card = 4, thumbnail = 2, dialog = 6, button = 4),
         layout = Layout(rowHeight = 48, iconStyle = IconStyle.PLAIN, dividers = true),
+        motion = Motion(MotionStyle.SMOOTH, speed = 1.3f),
     )
 
     val highContrast = Skin(
@@ -197,7 +248,7 @@ object BuiltInSkins {
     )
 
     val all: List<Skin> = listOf(
-        dynamic, expressive, frost, midnight, paper, pastel, arctic, neon, terminal, classic, highContrast,
+        dynamic, expressive, frost, crystal, liquid, midnight, paper, pastel, arctic, neon, terminal, classic, highContrast,
     )
 
     fun byId(id: String): Skin? = all.firstOrNull { it.id == id }

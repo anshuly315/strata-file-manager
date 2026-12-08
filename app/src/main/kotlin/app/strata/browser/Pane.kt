@@ -1,6 +1,11 @@
 package app.strata.browser
 
 import android.text.format.Formatter
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,6 +15,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,10 +27,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,50 +51,69 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.strata.ViewMode
 import app.strata.elevated.ElevatedMode
 import app.strata.elevated.ElevatedState
 import app.strata.elevated.RoutingFileSystem
+import app.strata.motion.DelayedSpinner
+import app.strata.motion.LocalMotion
+import app.strata.motion.SkinMotion
+import app.strata.motion.entrance
+import app.strata.motion.fadeSwitch
+import app.strata.motion.rememberEntrance
+import app.strata.motion.rememberPressFeel
+import app.strata.motion.screenSwitch
+import app.strata.motion.squeeze
 import app.strata.skin.IconStyle
 import app.strata.skin.LocalSkin
 import app.strata.skin.skinCard
 import app.strata.vfs.FileEntry
 import app.strata.vfs.Paths
+import kotlin.math.abs
 
-/** One folder view: its path bar and its files. Two of these sit side by side on wide screens. */
+/**
+ * The top of a pane: which pane has focus, the path (or the search), and the note that the helper is serving it.
+ * A pane is this header over a [PaneBody]; two panes sit side by side on wide screens.
+ */
 @Composable
-fun Pane(
+fun PaneHeader(
     tab: TabState,
     root: String,
-    viewMode: ViewMode,
     showFocus: Boolean,
     focused: Boolean,
+    elevated: ElevatedState,
     onOpenPath: (String) -> Unit,
-    onClick: (FileEntry) -> Unit,
-    onLongClick: (FileEntry) -> Unit,
     onSearchChange: (size: Int, age: Int) -> Unit,
     onCloseSearch: () -> Unit,
-    elevated: ElevatedState,
-    onSetUpElevated: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalSkin.current.colors
+    val motion = LocalMotion.current
     val needsHelper = remember(tab.path) { RoutingFileSystem.needsHelper(tab.path) }
     Column(modifier) {
         if (showFocus) {
-            Box(Modifier.fillMaxWidth().height(2.dp).background(if (focused) colors.accent else Color.Transparent))
+            val line by animateColorAsState(
+                if (focused) colors.accent else colors.accent.copy(alpha = 0f), motion.effect(), label = "focus line",
+            )
+            Box(Modifier.fillMaxWidth().height(2.dp).background(line))
         }
         val search = tab.search
         if (search == null) {
@@ -91,34 +121,76 @@ fun Pane(
         } else {
             SearchHeader(tab, search, onSearchChange, onCloseSearch)
         }
-        if (needsHelper && elevated.connected) {
-            HelperStrip(
-                when (elevated.mode) {
-                    ElevatedMode.ROOT -> "Opened with root access"
-                    ElevatedMode.ADB -> "Opened through wireless debugging"
-                    else -> "Opened through Shizuku"
-                },
-            )
+        val served = needsHelper && elevated.connected
+        // Keeps its words while it folds away after the helper stops.
+        val note = remember { mutableStateOf("") }
+        if (served) {
+            note.value = when (elevated.mode) {
+                ElevatedMode.ROOT -> "Opened with root access"
+                ElevatedMode.ADB -> "Opened through wireless debugging"
+                else -> "Opened through Shizuku"
+            }
         }
-        Box(Modifier.fillMaxSize()) {
-            val shown = tab.shown
+        AnimatedVisibility(visible = served) { HelperStrip(note.value) }
+    }
+}
+
+/** Where a folder's list was scrolled to, so coming back to it lands on the same spot. */
+private class ScrollSpot(val index: Int, val offset: Int)
+
+/** The files of a pane. [contentPadding] is the room taken by glass bars that the list scrolls under. */
+@Composable
+fun PaneBody(
+    tab: TabState,
+    viewMode: ViewMode,
+    elevated: ElevatedState,
+    onClick: (FileEntry) -> Unit,
+    onLongClick: (FileEntry) -> Unit,
+    onSetUpElevated: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+) {
+    val motion = LocalMotion.current
+    val spots = remember(tab.id) { HashMap<String, ScrollSpot>() }
+    // Each folder is its own page: going deeper slides the new one in from the right, going up from the left.
+    AnimatedContent(
+        targetState = tab,
+        modifier = modifier,
+        contentKey = { "${it.id}\u0000${it.path}\u0000${it.search != null}" },
+        transitionSpec = {
+            val from = initialState
+            val to = targetState
             when {
-                search == null && tab.loading && shown.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                search == null && needsHelper && !elevated.connected && !tab.loading &&
-                    (tab.error != null || (tab.entries.isEmpty() && tab.filter.isBlank())) ->
-                    LockedFolder(elevated, onSetUpElevated, Modifier.align(Alignment.Center))
-                search == null && tab.error != null -> Message(tab.error, Modifier.align(Alignment.Center))
+                from.id != to.id || (from.search != null) != (to.search != null) -> fadeSwitch(motion)
+                from.path != to.path && Paths.isInside(to.path, from.path) -> screenSwitch(motion, forward = true)
+                from.path != to.path && Paths.isInside(from.path, to.path) -> screenSwitch(motion, forward = false)
+                else -> fadeSwitch(motion)
+            }
+        },
+        label = "folder",
+    ) { t ->
+        val needsHelper = remember(t.path) { RoutingFileSystem.needsHelper(t.path) }
+        val search = t.search
+        Box(Modifier.fillMaxSize()) {
+            val shown = t.shown
+            val middle = Modifier.align(Alignment.Center).padding(contentPadding)
+            when {
+                search == null && t.loading && shown.isEmpty() -> DelayedSpinner(middle)
+                search == null && needsHelper && !elevated.connected && !t.loading &&
+                    (t.error != null || (t.entries.isEmpty() && t.filter.isBlank())) ->
+                    LockedFolder(elevated, onSetUpElevated, middle)
+                search == null && t.error != null -> Message(t.error, middle)
                 shown.isEmpty() -> Message(
                     when {
-                        search != null && search.running -> "Searching…"
+                        search != null && search.running -> "Searching\u2026"
                         search != null -> "Nothing matches in this folder or its subfolders"
-                        tab.filter.isNotBlank() -> "Nothing here matches \"${tab.filter}\""
+                        t.filter.isNotBlank() -> "Nothing here matches \"${t.filter}\""
                         else -> "This folder is empty"
                     },
-                    Modifier.align(Alignment.Center),
+                    middle,
                 )
-                viewMode == ViewMode.GRID -> FileGrid(tab, shown, onClick, onLongClick)
-                else -> FileList(tab, shown, viewMode == ViewMode.COMPACT, onClick, onLongClick)
+                viewMode == ViewMode.GRID -> FileGrid(t, shown, contentPadding, spots, onClick, onLongClick)
+                else -> FileList(t, shown, viewMode == ViewMode.COMPACT, contentPadding, spots, onClick, onLongClick)
             }
         }
     }
@@ -238,46 +310,113 @@ private fun Message(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** Rows fade in and out and slide to their new place when the folder's contents or sorting change. */
+private fun LazyItemScope.moving(motion: SkinMotion): Modifier =
+    if (motion.enabled) {
+        Modifier.animateItem(
+            fadeInSpec = motion.effect<Float>(),
+            placementSpec = motion.spatial<IntOffset>(),
+            fadeOutSpec = motion.effect<Float>(),
+        )
+    } else {
+        Modifier
+    }
+
+private fun LazyGridItemScope.moving(motion: SkinMotion): Modifier =
+    if (motion.enabled) {
+        Modifier.animateItem(
+            fadeInSpec = motion.effect<Float>(),
+            placementSpec = motion.spatial<IntOffset>(),
+            fadeOutSpec = motion.effect<Float>(),
+        )
+    } else {
+        Modifier
+    }
+
 @Composable
 private fun FileList(
     tab: TabState,
     shown: List<FileEntry>,
     compact: Boolean,
+    contentPadding: PaddingValues,
+    spots: MutableMap<String, ScrollSpot>,
     onClick: (FileEntry) -> Unit,
     onLongClick: (FileEntry) -> Unit,
 ) {
     val active = LocalSkin.current
+    val motion = LocalMotion.current
+    val direction = LocalLayoutDirection.current
     val cards = active.skin.layout.rowCards && !compact
+    val spotKey = if (tab.search != null) "search:${tab.path}" else tab.path
+    val saved = remember { spots[spotKey] }
+    val listState = rememberLazyListState(saved?.index ?: 0, saved?.offset ?: 0)
+    DisposableEffect(listState) {
+        onDispose { spots[spotKey] = ScrollSpot(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
+    }
+    val entrance = rememberEntrance(saved?.index ?: 0)
+    val side = if (cards) 12.dp else 0.dp
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(
-            start = if (cards) 12.dp else 0.dp, end = if (cards) 12.dp else 0.dp, top = 4.dp, bottom = 96.dp,
+            start = side + contentPadding.calculateStartPadding(direction),
+            end = side + contentPadding.calculateEndPadding(direction),
+            top = 4.dp + contentPadding.calculateTopPadding(),
+            bottom = 96.dp + contentPadding.calculateBottomPadding(),
         ),
         verticalArrangement = Arrangement.spacedBy(if (cards) 8.dp else 0.dp),
     ) {
-        items(shown, key = { it.path }) { entry ->
+        itemsIndexed(shown, key = { _, entry -> entry.path }) { index, entry ->
             val selected = entry.path in tab.selection
+            val place = moving(motion).entrance(entrance, index)
             if (compact) {
-                CompactRow(entry, selected, { onClick(entry) }, { onLongClick(entry) })
-            } else {
-                FileRow(entry, selected, tab.search != null, { onClick(entry) }, { onLongClick(entry) })
-                if (active.skin.layout.dividers && !cards) {
+                CompactRow(entry, selected, { onClick(entry) }, { onLongClick(entry) }, place)
+            } else if (active.skin.layout.dividers && !cards) {
+                Column(place) {
+                    FileRow(entry, selected, tab.search != null, { onClick(entry) }, { onLongClick(entry) })
                     HorizontalDivider(color = active.colors.line.copy(alpha = 0.6f))
                 }
+            } else {
+                FileRow(entry, selected, tab.search != null, { onClick(entry) }, { onLongClick(entry) }, place)
             }
         }
     }
 }
 
 @Composable
-private fun FileGrid(tab: TabState, shown: List<FileEntry>, onClick: (FileEntry) -> Unit, onLongClick: (FileEntry) -> Unit) {
+private fun FileGrid(
+    tab: TabState,
+    shown: List<FileEntry>,
+    contentPadding: PaddingValues,
+    spots: MutableMap<String, ScrollSpot>,
+    onClick: (FileEntry) -> Unit,
+    onLongClick: (FileEntry) -> Unit,
+) {
+    val motion = LocalMotion.current
+    val direction = LocalLayoutDirection.current
+    val spotKey = if (tab.search != null) "grid:search:${tab.path}" else "grid:${tab.path}"
+    val saved = remember { spots[spotKey] }
+    val gridState = rememberLazyGridState(saved?.index ?: 0, saved?.offset ?: 0)
+    DisposableEffect(gridState) {
+        onDispose { spots[spotKey] = ScrollSpot(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) }
+    }
+    val entrance = rememberEntrance(saved?.index ?: 0)
     LazyVerticalGrid(
         columns = GridCells.Adaptive(104.dp),
-        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 96.dp),
+        state = gridState,
+        contentPadding = PaddingValues(
+            start = 8.dp + contentPadding.calculateStartPadding(direction),
+            end = 8.dp + contentPadding.calculateEndPadding(direction),
+            top = 4.dp + contentPadding.calculateTopPadding(),
+            bottom = 96.dp + contentPadding.calculateBottomPadding(),
+        ),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        items(shown, key = { it.path }) { entry ->
-            GridCell(entry, entry.path in tab.selection, { onClick(entry) }, { onLongClick(entry) })
+        itemsIndexed(shown, key = { _, entry -> entry.path }) { index, entry ->
+            GridCell(
+                entry, entry.path in tab.selection, { onClick(entry) }, { onLongClick(entry) },
+                moving(motion).entrance(entrance, index),
+            )
         }
     }
 }
@@ -288,50 +427,81 @@ private fun KindIcon(entry: FileEntry, selected: Boolean, box: Dp) {
     val active = LocalSkin.current
     val colors = active.colors
     val style = active.skin.layout.iconStyle
+    val motion = LocalMotion.current
     val kind = remember(entry.path, entry.isDirectory) { entry.kind() }
     val tint = kind.color(colors)
+    // 0 = the file's icon, 1 = the tick. Halfway the icon has shrunk away and the tick starts to grow.
+    val tick by animateFloatAsState(if (selected) 1f else 0f, motion.spatial(), label = "tick")
+    val ticked = tick > 0.5f
+    val fill by animateColorAsState(
+        when {
+            selected -> colors.accent
+            style == IconStyle.TONAL -> tint.copy(alpha = 0.16f)
+            style == IconStyle.FILLED -> tint
+            else -> tint.copy(alpha = 0f)
+        },
+        motion.effect(160),
+        label = "icon fill",
+    )
     Box(
         Modifier
             .size(box)
             .clip(RoundedCornerShape(active.skin.shape.thumbnail.dp))
-            .background(
-                when {
-                    selected -> colors.accent
-                    style == IconStyle.TONAL -> tint.copy(alpha = 0.16f)
-                    style == IconStyle.FILLED -> tint
-                    else -> Color.Transparent
-                },
-            ),
+            .background(fill),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = if (selected) Icons.Filled.Check else kind.icon(),
+            imageVector = if (ticked) Icons.Filled.Check else kind.icon(),
             contentDescription = null,
             tint = when {
-                selected -> colors.onAccent
+                ticked -> colors.onAccent
                 style == IconStyle.FILLED -> if (colors.isDark) Color.Black else Color.White
                 else -> tint
             },
-            modifier = Modifier.size(if (style == IconStyle.PLAIN && !selected) box else box * 0.58f),
+            modifier = Modifier
+                .size(if (style == IconStyle.PLAIN && !ticked) box else box * 0.58f)
+                .graphicsLayer {
+                    val pop = 0.55f + 0.45f * abs(tick - 0.5f) * 2f
+                    scaleX = pop
+                    scaleY = pop
+                },
         )
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileRow(entry: FileEntry, selected: Boolean, showFolder: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun FileRow(
+    entry: FileEntry,
+    selected: Boolean,
+    showFolder: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val active = LocalSkin.current
     val colors = active.colors
     val layout = active.skin.layout
+    val motion = LocalMotion.current
     val context = LocalContext.current
+    val corner = active.skin.shape.card.dp
+    val press = rememberPressFeel(rest = corner, held = corner * 0.6f, squeezeTo = if (layout.rowCards) 0.97f else 0.985f)
+    val fill by animateColorAsState(
+        colors.accent.copy(alpha = if (selected) 0.18f else 0f), motion.effect(160), label = "row fill",
+    )
     val details = remember(entry.path, entry.size, entry.lastModified, showFolder) {
         if (showFolder) Paths.parent(entry.path) ?: "/" else entry.details(context)
     }
-    val base = if (layout.rowCards) Modifier.fillMaxWidth().skinCard() else Modifier.fillMaxWidth()
+    val base = modifier.fillMaxWidth().squeeze(press)
     Row(
-        base
-            .background(if (selected) colors.accent.copy(alpha = 0.18f) else Color.Transparent)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        (if (layout.rowCards) base.skinCard(press.corner) else base)
+            .background(fill)
+            .combinedClickable(
+                interactionSource = press.interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
             .heightIn(min = layout.rowHeight.dp)
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -347,13 +517,23 @@ private fun FileRow(entry: FileEntry, selected: Boolean, showFolder: Boolean, on
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CompactRow(entry: FileEntry, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun CompactRow(
+    entry: FileEntry,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = LocalSkin.current.colors
+    val motion = LocalMotion.current
     val context = LocalContext.current
+    val fill by animateColorAsState(
+        colors.accent.copy(alpha = if (selected) 0.18f else 0f), motion.effect(160), label = "row fill",
+    )
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .background(if (selected) colors.accent.copy(alpha = 0.18f) else Color.Transparent)
+            .background(fill)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .height(40.dp)
             .padding(horizontal = 16.dp),
@@ -382,16 +562,33 @@ private fun CompactRow(entry: FileEntry, selected: Boolean, onClick: () -> Unit,
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GridCell(entry: FileEntry, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun GridCell(
+    entry: FileEntry,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val active = LocalSkin.current
     val colors = active.colors
-    val shape = RoundedCornerShape(active.skin.shape.card.coerceAtMost(20).dp)
+    val motion = LocalMotion.current
+    val corner = active.skin.shape.card.coerceAtMost(20).dp
+    val press = rememberPressFeel(rest = corner, held = corner * 0.6f)
+    val fill by animateColorAsState(
+        colors.accent.copy(alpha = if (selected) 0.18f else 0f), motion.effect(160), label = "cell fill",
+    )
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(if (selected) colors.accent.copy(alpha = 0.18f) else Color.Transparent)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .squeeze(press)
+            .clip(RoundedCornerShape(press.corner))
+            .background(fill)
+            .combinedClickable(
+                interactionSource = press.interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
             .padding(horizontal = 6.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

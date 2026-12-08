@@ -190,7 +190,17 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun open(path: String, tabId: Long = _state.value.activeId) {
         val normalized = Paths.normalize(path)
         searchJobs.remove(tabId)?.cancel()
-        updateTab(tabId) { it.copy(path = normalized, selection = emptySet(), filter = "", search = null) }
+        if (_state.value.tabs.firstOrNull { it.id == tabId }?.path != normalized) raw.remove(tabId)
+        updateTab(tabId) {
+            // A different folder starts empty, so the old folder's files never show under the new path.
+            val moved = it.path != normalized
+            it.copy(
+                path = normalized, selection = emptySet(), filter = "", search = null,
+                entries = if (moved) emptyList() else it.entries,
+                loading = moved || it.loading,
+                error = if (moved) null else it.error,
+            )
+        }
         remember(normalized)
         load(tabId)
     }

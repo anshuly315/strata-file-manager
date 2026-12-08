@@ -1,6 +1,6 @@
 # Strata
 
-An original Android file manager: power-user tools, a deep skin engine, and root, Shizuku and Wireless ADB access.
+An Android file manager: power-user tools, a deep skin engine with glass and motion, and root, Shizuku and Wireless ADB access.
 
 ## Status
 
@@ -8,7 +8,8 @@ Milestone 1 (skeleton):
 
 - Browse internal storage, with breadcrumbs, sort, filter and hidden files
 - Copy, move, rename, delete, new file and folder, with progress, cancel and a conflict prompt
-- Skin engine with 11 built-in skins, plus import and export of skin files (JSON)
+- Skin engine with 13 built-in skins, plus import and export of skin files (JSON)
+- Glass skins (Android 13+) and motion: folder and screen transitions, list motion, press feedback, a sliding tab pill
 
 Next: tabs and dual pane, operation queue service, trash, elevated access, storage cleanup, archives, network.
 
@@ -36,3 +37,22 @@ Every push to `main` builds a debug APK on GitHub Actions; download it from the 
 
 A skin is one JSON file. Export any skin from the Skins screen to see every key, edit it, and import it back.
 The Pastel and Arctic skins use the Catppuccin and Nord colour palettes (both MIT licensed).
+
+Each skin also says how it moves (`motion`: still, smooth or springy, and a speed) and, for glass skins, how its
+glass looks (`glass`: blur, frost, tint, colour strength, grain, shine, rim and refraction). The Skins screen can
+overrule the motion for every skin.
+
+## Credits and licence
+
+Strata is free software under the [GNU GPL 3.0](LICENSE).
+
+The glass surface, the sliding tab pill, the press feel and the screen transitions (`app/.../glass`,
+`app/.../motion`) come from [Lede](https://github.com/anshuly315/Lede) (GPL 3.0), which grew out of
+[Brief You](https://github.com/Humorist2601/BriefYou) and [Read You](https://github.com/ReadYouApp/ReadYou).
+Lede's glass was ported from [SimpMusic](https://github.com/maxrave-dev/SimpMusic) (GPL 3.0) and is drawn with
+Kyant's [backdrop](https://github.com/Kyant0/AndroidLiquidGlass) library (Apache 2.0). Each of those files says
+where it came from and what changed.
+
+Also used: [libsu](https://github.com/topjohnwu/libsu) and [Shizuku](https://github.com/RikkaApps/Shizuku-API)
+for elevated access, and [libadb-android](https://github.com/MuntashirAkon/libadb-android) for wireless
+debugging.

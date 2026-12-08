@@ -1,6 +1,16 @@
 package app.strata.browser
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,11 +18,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,6 +72,8 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,7 +81,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,6 +94,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.strata.ViewMode
 import app.strata.elevated.Elevated
 import app.strata.elevated.RoutingFileSystem
+import app.strata.glass.GlassHost
+import app.strata.glass.GlassOrSurface
+import app.strata.glass.SlidingTabPill
+import app.strata.glass.glass
+import app.strata.glass.glassActive
+import app.strata.glass.glassSource
+import app.strata.glass.rememberTabPillState
+import app.strata.glass.tabPillOrigin
+import app.strata.glass.tabPillSlot
+import app.strata.motion.LocalMotion
+import app.strata.motion.barSwitch
+import app.strata.motion.rememberPressFeel
+import app.strata.motion.squeeze
 import app.strata.ops.Operations
 import app.strata.ops.RunningOperation
 import app.strata.skin.LocalSkin
@@ -101,6 +134,7 @@ fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: ()
     var confirmDelete by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     val tab = state.active
+    val motion = LocalMotion.current
 
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     BackHandler(
@@ -163,60 +197,88 @@ fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: ()
                     contentColor = LocalSkin.current.colors.text,
                     snackbarHost = { SnackbarHost(snackbar) },
                     topBar = {
-                        Column(Modifier.background(skinBarColor())) {
-                            if (tab.selecting) {
-                                SelectionBar(
-                                    count = tab.selection.size,
-                                    hasOtherPane = companion != null,
-                                    onClose = vm::clearSelection,
-                                    onSelectAll = vm::selectAll,
-                                    onCopy = { vm.copySelection(cut = false) },
-                                    onCut = { vm.copySelection(cut = true) },
-                                    onRename = { nameDialog = NameDialog.RENAME },
-                                    onDelete = { confirmDelete = true },
-                                    onSendToOther = vm::sendToOtherPane,
-                                )
-                            } else {
-                                MainBar(
-                                    state = state,
-                                    searching = searching,
-                                    onMenu = { scope.launch { drawer.open() } },
-                                    onSearchToggle = {
-                                        if (tab.search != null) {
-                                            vm.closeSearch()
-                                            searching = false
-                                        } else {
-                                            searching = !searching
-                                            if (!searching) vm.setFilter("")
-                                        }
-                                    },
-                                    onFilter = vm::setFilter,
-                                    onSearchDeep = { if (tab.filter.isNotBlank()) vm.searchDeep(tab.filter.trim()) },
-                                    onOptions = vm::setOptions,
-                                    onViewMode = vm::setViewMode,
-                                    onNewTab = { vm.newTab() },
-                                    onNewFile = { nameDialog = NameDialog.NEW_FILE },
-                                    onGoTo = { nameDialog = NameDialog.GO_TO },
-                                    onToggleBookmark = { vm.toggleBookmark(tab.path) },
-                                    onRefresh = { vm.refresh() },
-                                )
+                        // Glass in a glass skin (the files scroll under it); the skin's bar colour otherwise.
+                        GlassOrSurface(
+                            shape = RectangleShape,
+                            color = skinBarColor(),
+                            contentColor = LocalSkin.current.colors.text,
+                            overText = true,
+                        ) {
+                            Column {
+                                // The count stays on screen while the selection bar slides away.
+                                val lastCount = remember { intArrayOf(1) }
+                                if (tab.selection.isNotEmpty()) lastCount[0] = tab.selection.size
+                                AnimatedContent(
+                                    targetState = tab.selecting,
+                                    transitionSpec = { barSwitch(motion, down = targetState) },
+                                    label = "top bar",
+                                ) { selecting ->
+                                    if (selecting) {
+                                        SelectionBar(
+                                            count = lastCount[0],
+                                            hasOtherPane = companion != null,
+                                            onClose = vm::clearSelection,
+                                            onSelectAll = vm::selectAll,
+                                            onCopy = { vm.copySelection(cut = false) },
+                                            onCut = { vm.copySelection(cut = true) },
+                                            onRename = { nameDialog = NameDialog.RENAME },
+                                            onDelete = { confirmDelete = true },
+                                            onSendToOther = vm::sendToOtherPane,
+                                        )
+                                    } else {
+                                        MainBar(
+                                            state = state,
+                                            searching = searching,
+                                            onMenu = { scope.launch { drawer.open() } },
+                                            onSearchToggle = {
+                                                if (tab.search != null) {
+                                                    vm.closeSearch()
+                                                    searching = false
+                                                } else {
+                                                    searching = !searching
+                                                    if (!searching) vm.setFilter("")
+                                                }
+                                            },
+                                            onFilter = vm::setFilter,
+                                            onSearchDeep = { if (tab.filter.isNotBlank()) vm.searchDeep(tab.filter.trim()) },
+                                            onOptions = vm::setOptions,
+                                            onViewMode = vm::setViewMode,
+                                            onNewTab = { vm.newTab() },
+                                            onNewFile = { nameDialog = NameDialog.NEW_FILE },
+                                            onGoTo = { nameDialog = NameDialog.GO_TO },
+                                            onToggleBookmark = { vm.toggleBookmark(tab.path) },
+                                            onRefresh = { vm.refresh() },
+                                        )
+                                    }
+                                }
+                                TabStrip(state, companion?.id, onFocus = vm::focus, onClose = vm::closeTab, onNew = { vm.newTab() })
+                                // Folds open when a copy or move starts, and keeps its last words while it folds shut.
+                                val lastOperation = remember { arrayOfNulls<RunningOperation>(1) }
+                                operation?.let { lastOperation[0] = it }
+                                AnimatedVisibility(visible = operation != null) {
+                                    lastOperation[0]?.let { OperationStrip(it, (pending - 1).coerceAtLeast(0), Operations::cancelCurrent) }
+                                }
                             }
-                            TabStrip(state, companion?.id, onFocus = vm::focus, onClose = vm::closeTab, onNew = { vm.newTab() })
-                            operation?.let { OperationStrip(it, pending - 1, Operations::cancelCurrent) }
                         }
                     },
                     bottomBar = {
-                        state.clipboard?.let { clip ->
-                            PasteBar(clip, onPaste = vm::paste, onCancel = vm::clearClipboard)
+                        val lastClip = remember { arrayOfNulls<Clipboard>(1) }
+                        state.clipboard?.let { lastClip[0] = it }
+                        AnimatedVisibility(
+                            visible = state.clipboard != null,
+                            enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
+                            exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
+                        ) {
+                            lastClip[0]?.let { clip -> PasteBar(clip, onPaste = vm::paste, onCancel = vm::clearClipboard) }
                         }
                     },
                     floatingActionButton = {
-                        if (!tab.selecting && state.clipboard == null && tab.search == null) {
-                            ExtendedFloatingActionButton(
-                                onClick = { nameDialog = NameDialog.NEW_FOLDER },
-                                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                                text = { Text("New folder") },
-                            )
+                        AnimatedVisibility(
+                            visible = !tab.selecting && state.clipboard == null && tab.search == null,
+                            enter = scaleIn(motion.spatial()) + fadeIn(motion.effect()),
+                            exit = scaleOut(motion.effect()) + fadeOut(motion.effect()),
+                        ) {
+                            NewFolderButton(onClick = { nameDialog = NameDialog.NEW_FOLDER })
                         }
                     },
                 ) { padding ->
@@ -225,29 +287,80 @@ fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: ()
                     } else {
                         listOf(tab, companion).sortedBy { t -> state.tabs.indexOfFirst { it.id == t.id } }
                     }
-                    Row(Modifier.fillMaxSize().padding(padding)) {
-                        panes.forEachIndexed { i, t ->
-                            if (i > 0) {
-                                Box(Modifier.fillMaxHeight().width(1.dp).background(LocalSkin.current.colors.line))
+                    val header: @Composable (TabState, Modifier) -> Unit = { t, modifier ->
+                        PaneHeader(
+                            tab = t,
+                            root = state.root,
+                            showFocus = panes.size > 1,
+                            focused = t.id == state.activeId,
+                            elevated = elevated,
+                            onOpenPath = { path -> vm.focus(t.id); vm.open(path, t.id) },
+                            onSearchChange = { size, age ->
+                                vm.focus(t.id)
+                                t.search?.let { vm.searchDeep(it.text, size, age) }
+                            },
+                            onCloseSearch = { vm.focus(t.id); vm.closeSearch(); searching = false },
+                            modifier = modifier,
+                        )
+                    }
+                    val body: @Composable (TabState, Modifier, PaddingValues) -> Unit = { t, modifier, room ->
+                        PaneBody(
+                            tab = t,
+                            viewMode = state.viewMode,
+                            elevated = elevated,
+                            onClick = { entry -> onItemClick(t, entry) },
+                            onLongClick = { entry -> onItemLongClick(t, entry) },
+                            onSetUpElevated = onOpenElevated,
+                            modifier = modifier,
+                            contentPadding = room,
+                        )
+                    }
+                    if (glassActive()) {
+                        // Glass skins: the files fill the whole screen and scroll under the glass bars. They are the
+                        // glass's source, so the path capsules sit beside them (over them), never inside them.
+                        var headerPx by remember { mutableIntStateOf(0) }
+                        val headerHeight = with(LocalDensity.current) { headerPx.toDp() }
+                        val top = padding.calculateTopPadding()
+                        val capsule = RoundedCornerShape(LocalSkin.current.skin.shape.card.coerceIn(8, 22).dp)
+                        Box(Modifier.fillMaxSize()) {
+                            Row(Modifier.fillMaxSize().glassSource()) {
+                                panes.forEachIndexed { i, t ->
+                                    if (i > 0) {
+                                        Box(Modifier.fillMaxHeight().width(1.dp).background(LocalSkin.current.colors.line))
+                                    }
+                                    body(
+                                        t,
+                                        Modifier.weight(1f).fillMaxHeight(),
+                                        PaddingValues(top = top + headerHeight, bottom = padding.calculateBottomPadding()),
+                                    )
+                                }
                             }
-                            Pane(
-                                tab = t,
-                                root = state.root,
-                                viewMode = state.viewMode,
-                                showFocus = panes.size > 1,
-                                focused = t.id == state.activeId,
-                                onOpenPath = { path -> vm.focus(t.id); vm.open(path, t.id) },
-                                onClick = { entry -> onItemClick(t, entry) },
-                                onLongClick = { entry -> onItemLongClick(t, entry) },
-                                onSearchChange = { size, age ->
-                                    vm.focus(t.id)
-                                    t.search?.let { vm.searchDeep(it.text, size, age) }
-                                },
-                                onCloseSearch = { vm.focus(t.id); vm.closeSearch(); searching = false },
-                                elevated = elevated,
-                                onSetUpElevated = onOpenElevated,
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                            )
+                            Row(Modifier.fillMaxWidth().padding(top = top).onSizeChanged { headerPx = it.height }) {
+                                panes.forEachIndexed { i, t ->
+                                    if (i > 0) Spacer(Modifier.width(1.dp))
+                                    GlassOrSurface(
+                                        shape = capsule,
+                                        color = skinBarColor(),
+                                        contentColor = LocalSkin.current.colors.text,
+                                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 6.dp),
+                                        overText = true,
+                                    ) {
+                                        header(t, Modifier.clip(capsule))
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Row(Modifier.fillMaxSize().padding(padding)) {
+                            panes.forEachIndexed { i, t ->
+                                if (i > 0) {
+                                    Box(Modifier.fillMaxHeight().width(1.dp).background(LocalSkin.current.colors.line))
+                                }
+                                Column(Modifier.weight(1f).fillMaxHeight()) {
+                                    header(t, Modifier)
+                                    body(t, Modifier.fillMaxSize(), PaddingValues(0.dp))
+                                }
+                            }
                         }
                     }
                 }
@@ -451,45 +564,113 @@ private fun SelectionBar(
 
 @Composable
 private fun TabStrip(state: BrowserState, companionId: Long?, onFocus: (Long) -> Unit, onClose: (Long) -> Unit, onNew: () -> Unit) {
-    val colors = LocalSkin.current.colors
-    val shape = RoundedCornerShape(LocalSkin.current.skin.shape.button.coerceAtMost(16).dp)
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        for (t in state.tabs) {
-            val active = t.id == state.activeId
-            val second = t.id == companionId
-            Row(
-                Modifier
-                    .padding(end = 6.dp)
-                    .clip(shape)
-                    .background(if (active) colors.accent.copy(alpha = 0.2f) else Color.Transparent)
-                    .border(1.dp, if (active || second) colors.accent else colors.line, shape)
-                    .clickable { onFocus(t.id) }
-                    .padding(start = 12.dp, end = if (state.tabs.size > 1) 2.dp else 12.dp)
-                    .widthIn(max = 180.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    tabTitle(t, state.root),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (active) colors.text else colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).padding(vertical = 8.dp),
-                )
-                if (state.tabs.size > 1) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = "Close tab",
-                        tint = colors.textSecondary,
-                        modifier = Modifier.padding(start = 2.dp).clip(RoundedCornerShape(50)).clickable { onClose(t.id) }.padding(6.dp).size(16.dp),
+    val skin = LocalSkin.current
+    val colors = skin.colors
+    val motion = LocalMotion.current
+    val shape = RoundedCornerShape(skin.skin.shape.button.coerceAtMost(16).dp)
+    // The open tab's highlight is one pill that slides from tab to tab (a small lens on glass).
+    val sliding = motion.enabled && skin.skin.glass.slidingTabs
+    val pill = rememberTabPillState()
+    val selected = state.tabs.indexOfFirst { it.id == state.activeId }.coerceAtLeast(0)
+    LaunchedEffect(state.tabs.size) { pill.keep(state.tabs.size) }
+    Box(Modifier.fillMaxWidth().clipToBounds().tabPillOrigin(pill)) {
+        if (sliding) {
+            SlidingTabPill(
+                state = pill,
+                selected = selected,
+                backdrop = if (glassActive()) GlassHost.backdrop else null,
+                shape = shape,
+                color = colors.accent.copy(alpha = 0.2f),
+                restBlur = skin.skin.glass.blur,
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            state.tabs.forEachIndexed { index, t ->
+                key(t.id) {
+                    val active = t.id == state.activeId
+                    val second = t.id == companionId
+                    val edge by animateColorAsState(
+                        if (active || second) colors.accent else colors.line, motion.effect(), label = "tab edge",
                     )
+                    val label by animateColorAsState(
+                        if (active) colors.text else colors.textSecondary, motion.effect(), label = "tab label",
+                    )
+                    Row(
+                        Modifier
+                            .padding(end = 6.dp)
+                            .tabPillSlot(pill, index)
+                            .clip(shape)
+                            .background(if (active && !sliding) colors.accent.copy(alpha = 0.2f) else Color.Transparent)
+                            .border(1.dp, edge, shape)
+                            .clickable { onFocus(t.id) }
+                            .padding(start = 12.dp, end = if (state.tabs.size > 1) 2.dp else 12.dp)
+                            .widthIn(max = 180.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            tabTitle(t, state.root),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = label,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).padding(vertical = 8.dp),
+                        )
+                        if (state.tabs.size > 1) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = "Close tab",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.padding(start = 2.dp).clip(RoundedCornerShape(50)).clickable { onClose(t.id) }.padding(6.dp).size(16.dp),
+                            )
+                        }
+                    }
                 }
             }
+            IconButton(onClick = onNew) { Icon(Icons.Filled.Add, contentDescription = "New tab") }
         }
-        IconButton(onClick = onNew) { Icon(Icons.Filled.Add, contentDescription = "New tab") }
+    }
+}
+
+/** The New folder button: a glass pill in a glass skin, the usual floating button otherwise. It squeezes under a finger. */
+@Composable
+private fun NewFolderButton(onClick: () -> Unit) {
+    val skin = LocalSkin.current
+    val backdrop = GlassHost.backdrop
+    val corner = skin.skin.shape.button.dp
+    val press = rememberPressFeel(rest = corner, held = corner * 0.7f, squeezeTo = 0.94f)
+    val shape = RoundedCornerShape(press.corner)
+    if (glassActive() && backdrop != null) {
+        Row(
+            Modifier
+                .squeeze(press)
+                .glass(backdrop, shape, overText = true)
+                .clip(shape)
+                .clickable(
+                    interactionSource = press.interaction,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .height(56.dp)
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null, tint = skin.colors.accent)
+            Spacer(Modifier.width(12.dp))
+            Text("New folder", style = MaterialTheme.typography.labelLarge, color = skin.colors.text)
+        }
+    } else {
+        ExtendedFloatingActionButton(
+            onClick = onClick,
+            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+            text = { Text("New folder") },
+            modifier = Modifier.squeeze(press),
+            shape = shape,
+            interactionSource = press.interaction,
+        )
     }
 }
 
@@ -527,8 +708,20 @@ private fun OperationStrip(op: RunningOperation, waiting: Int, onCancel: () -> U
 
 @Composable
 private fun PasteBar(clip: Clipboard, onPaste: () -> Unit, onCancel: () -> Unit) {
+    GlassOrSurface(
+        shape = RectangleShape,
+        color = skinBarColor(),
+        contentColor = LocalSkin.current.colors.text,
+        overText = true,
+    ) {
+        PasteBarRow(clip, onPaste, onCancel)
+    }
+}
+
+@Composable
+private fun PasteBarRow(clip: Clipboard, onPaste: () -> Unit, onCancel: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(skinBarColor()).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val n = clip.paths.size

@@ -1,6 +1,7 @@
 package app.strata.skin
 
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -26,7 +27,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.strata.motion.LocalMotion
+import app.strata.motion.MotionChoice
+import app.strata.motion.SkinMotion
 import androidx.compose.material3.Shapes as M3Shapes
 
 /** Colours resolved from the active skin for the current light or dark mode. */
@@ -139,13 +144,33 @@ private fun Typography.skinned(t: app.strata.skin.Typography): Typography {
     )
 }
 
-/** Applies [skin] to everything inside [content]. */
+/** Each colour glides to its new value when the skin or light/dark mode changes. */
 @Composable
-fun SkinTheme(skin: Skin, content: @Composable () -> Unit) {
+private fun SkinColors.morphing(motion: SkinMotion): SkinColors {
+    if (!motion.enabled) return this
+    val spec = remember(motion) { motion.effect<Color>(380) }
+
+    @Composable
+    fun glide(target: Color): Color = animateColorAsState(target, spec, label = "skin colour").value
+
+    return SkinColors(
+        background = glide(background), card = glide(card), bar = glide(bar), text = glide(text),
+        textSecondary = glide(textSecondary), line = glide(line), accent = glide(accent), onAccent = glide(onAccent),
+        accent2 = glide(accent2), accent3 = glide(accent3), folder = glide(folder), error = glide(error),
+        kindImage = glide(kindImage), kindVideo = glide(kindVideo), kindAudio = glide(kindAudio),
+        kindDocument = glide(kindDocument), kindArchive = glide(kindArchive), kindApp = glide(kindApp),
+        kindCode = glide(kindCode), kindOther = glide(kindOther), isDark = isDark,
+    )
+}
+
+/** Applies [skin] to everything inside [content]; [motionChoice] can overrule how the skin moves. */
+@Composable
+fun SkinTheme(skin: Skin, motionChoice: MotionChoice = MotionChoice.SKIN, content: @Composable () -> Unit) {
     val systemDark = isSystemInDarkTheme()
     val isDark = skin.isDark(systemDark)
     val context = LocalContext.current
-    val colors = remember(skin, isDark) {
+    val motion = remember(skin.motion, motionChoice) { motionChoice.resolve(skin.motion) }
+    val target = remember(skin, isDark) {
         val resolved = skin.palette(systemDark).resolve(isDark, skin.surface.tonalTint)
         if (skin.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             resolved.withDynamic(if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context))
@@ -153,6 +178,7 @@ fun SkinTheme(skin: Skin, content: @Composable () -> Unit) {
             resolved
         }
     }
+    val colors = target.morphing(motion)
     val scheme = remember(colors) { colors.toScheme() }
     val shapes = remember(skin.shape) {
         M3Shapes(
@@ -164,7 +190,7 @@ fun SkinTheme(skin: Skin, content: @Composable () -> Unit) {
         )
     }
     val typography = remember(skin.type) { Typography().skinned(skin.type) }
-    CompositionLocalProvider(LocalSkin provides ActiveSkin(skin, colors)) {
+    CompositionLocalProvider(LocalSkin provides ActiveSkin(skin, colors), LocalMotion provides motion) {
         MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography, content = content)
     }
 }
@@ -186,11 +212,11 @@ fun SkinBackdrop(modifier: Modifier = Modifier, content: @Composable () -> Unit)
     }
 }
 
-/** Card look from the skin: translucent fill, optional outline, skin corner radius. */
+/** Card look from the skin: translucent fill, optional outline, skin corner radius (or [corner], while pressed). */
 @Composable
-fun Modifier.skinCard(): Modifier {
+fun Modifier.skinCard(corner: Dp? = null): Modifier {
     val active = LocalSkin.current
-    val shape = RoundedCornerShape(active.skin.shape.card.dp)
+    val shape = RoundedCornerShape(corner ?: active.skin.shape.card.dp)
     val fill = active.colors.card.copy(alpha = active.skin.surface.cardOpacity)
     val outline = active.skin.surface.outline
     val base = clip(shape).background(fill)

@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import app.strata.motion.MotionChoice
 import java.io.File
 
 /** Remembers the chosen skin and keeps imported skins as JSON files in app storage. */
@@ -17,7 +18,18 @@ class SkinStore(context: Context) {
     private val _current = MutableStateFlow(find(prefs.getString(KEY, null)) ?: BuiltInSkins.dynamic)
     val current: StateFlow<Skin> = _current.asStateFlow()
 
+    private val _motion = MutableStateFlow(
+        runCatching { MotionChoice.valueOf(prefs.getString(MOTION, null) ?: "SKIN") }.getOrDefault(MotionChoice.SKIN),
+    )
+    /** The motion setting: follow the skin, or always off, calm or lively. */
+    val motion: StateFlow<MotionChoice> = _motion.asStateFlow()
+
     val all: List<Skin> get() = BuiltInSkins.all + _userSkins.value
+
+    fun setMotion(choice: MotionChoice) {
+        prefs.edit().putString(MOTION, choice.name).apply()
+        _motion.value = choice
+    }
 
     fun select(skin: Skin) {
         prefs.edit().putString(KEY, skin.id).apply()
@@ -56,5 +68,6 @@ class SkinStore(context: Context) {
 
     private companion object {
         const val KEY = "current"
+        const val MOTION = "motion"
     }
 }

@@ -74,4 +74,6 @@ dependencies {
     implementation(libs.libadb)
     implementation(libs.sun.security)
     implementation(libs.conscrypt)
+    // The glass effect of glass skins (the same library Lede and SimpMusic use).
+    implementation(libs.kyant.backdrop)
 }
