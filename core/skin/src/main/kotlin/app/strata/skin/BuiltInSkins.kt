@@ -32,8 +32,8 @@ object BuiltInSkins {
         dynamicColor = false,
         shape = Shapes(card = 28, thumbnail = 16, dialog = 36, button = 28),
         surface = Surfaces(tonalTint = 0.06f),
-        type = Typography(scale = 1.04f),
-        layout = Layout(rowHeight = 72, iconStyle = IconStyle.FILLED, rowCards = true),
+        type = Typography(titleFont = FontChoice.GOOGLE_SANS, bodyFont = FontChoice.GOOGLE_SANS, scale = 1.04f),
+        layout = Layout(rowHeight = 72, iconStyle = IconStyle.FILLED, rowCards = true, iconSet = IconSet.ROUNDED, iconShape = IconShape.SCALLOP),
         motion = Motion(MotionStyle.SPRINGY),
     )
 
@@ -54,7 +54,8 @@ object BuiltInSkins {
         shape = Shapes(card = 24, thumbnail = 12, dialog = 32, button = 24),
         surface = Surfaces(cardOpacity = 0.55f, barOpacity = 0.6f, blur = 24, outline = 1f),
         backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#3B6CF6", "#8A4DE8", "#12B5B0"), dim = 0.35f),
-        layout = Layout(rowCards = true),
+        type = Typography(titleFont = FontChoice.MANROPE, bodyFont = FontChoice.MANROPE),
+        layout = Layout(rowCards = true, iconSet = IconSet.ROUNDED, iconShape = IconShape.SQUIRCLE),
         glass = Glass.Frosted,
     )
 
@@ -75,7 +76,8 @@ object BuiltInSkins {
         shape = Shapes(card = 26, thumbnail = 14, dialog = 34, button = 28),
         surface = Surfaces(cardOpacity = 0.5f, barOpacity = 0.55f, blur = 3, outline = 1f),
         backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#FF8A3D", "#E0457B", "#5B3FD6"), dim = 0.4f),
-        layout = Layout(rowCards = true),
+        type = Typography(titleFont = FontChoice.JOST, bodyFont = FontChoice.JOST, scale = 1.04f),
+        layout = Layout(rowCards = true, iconStyle = IconStyle.OUTLINED, iconSet = IconSet.OUTLINED, iconShape = IconShape.CIRCLE),
         motion = Motion(MotionStyle.SPRINGY),
         glass = Glass.Crystal,
     )
@@ -97,7 +99,8 @@ object BuiltInSkins {
         shape = Shapes(card = 28, thumbnail = 14, dialog = 36, button = 28),
         surface = Surfaces(cardOpacity = 0.5f, barOpacity = 0.55f, blur = 6, outline = 1f),
         backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#00C2A8", "#1273DE", "#5B2FC9"), dim = 0.4f),
-        layout = Layout(rowCards = true, iconStyle = IconStyle.FILLED),
+        type = Typography(titleFont = FontChoice.NUNITO_SANS, bodyFont = FontChoice.NUNITO_SANS),
+        layout = Layout(rowCards = true, iconStyle = IconStyle.GRADIENT, iconSet = IconSet.ROUNDED, iconShape = IconShape.SQUIRCLE),
         motion = Motion(MotionStyle.SPRINGY),
         glass = Glass.Liquid,
     )
@@ -111,7 +114,8 @@ object BuiltInSkins {
             folder = "#4DD0FF",
         ),
         surface = Surfaces(outline = 1f),
-        layout = Layout(dividers = true),
+        type = Typography(titleFont = FontChoice.INTER, bodyFont = FontChoice.INTER),
+        layout = Layout(dividers = true, iconStyle = IconStyle.OUTLINED, iconSet = IconSet.OUTLINED, iconShape = IconShape.CIRCLE),
     )
 
     val paper = Skin(
@@ -130,7 +134,7 @@ object BuiltInSkins {
         ),
         shape = Shapes(card = 6, thumbnail = 4, dialog = 10, button = 6),
         surface = Surfaces(outline = 1f),
-        type = Typography(titleFont = FontChoice.SERIF, bodyFont = FontChoice.SERIF),
+        type = Typography(titleFont = FontChoice.NEWSREADER, bodyFont = FontChoice.LITERATA),
         layout = Layout(iconStyle = IconStyle.PLAIN, dividers = true),
     )
 
@@ -149,6 +153,8 @@ object BuiltInSkins {
             folder = "#CBA6F7", error = "#F38BA8",
         ),
         shape = Shapes(card = 18),
+        type = Typography(titleFont = FontChoice.LEXEND, bodyFont = FontChoice.NUNITO_SANS),
+        layout = Layout(iconSet = IconSet.TWO_TONE, iconShape = IconShape.CIRCLE),
         motion = Motion(MotionStyle.SPRINGY),
     )
 
@@ -167,6 +173,7 @@ object BuiltInSkins {
             folder = "#88C0D0", error = "#E5A0A6",
         ),
         shape = Shapes(card = 10, thumbnail = 6, dialog = 16, button = 10),
+        type = Typography(titleFont = FontChoice.INTER, bodyFont = FontChoice.INTER),
     )
 
     val neon = Skin(
@@ -181,7 +188,8 @@ object BuiltInSkins {
         shape = Shapes(card = 14, thumbnail = 8, dialog = 20, button = 14),
         surface = Surfaces(cardOpacity = 0.6f, barOpacity = 0.7f, blur = 18, outline = 1.5f),
         backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#2B0A5C", "#8A1470", "#FF6A3D"), dim = 0.45f),
-        layout = Layout(rowCards = true, iconStyle = IconStyle.FILLED),
+        type = Typography(titleFont = FontChoice.POPPINS, bodyFont = FontChoice.MANROPE),
+        layout = Layout(rowCards = true, iconStyle = IconStyle.GRADIENT, iconSet = IconSet.SHARP, iconShape = IconShape.HEXAGON),
         motion = Motion(MotionStyle.SPRINGY),
         glass = Glass.Soft,
     )
@@ -200,7 +208,7 @@ object BuiltInSkins {
         shape = Shapes(card = 0, thumbnail = 0, dialog = 2, button = 2),
         surface = Surfaces(outline = 1f),
         type = Typography(titleFont = FontChoice.MONO, bodyFont = FontChoice.MONO, scale = 0.96f),
-        layout = Layout(rowHeight = 52, iconStyle = IconStyle.PLAIN, dividers = true),
+        layout = Layout(rowHeight = 52, iconStyle = IconStyle.PLAIN, dividers = true, iconSet = IconSet.SHARP),
         motion = Motion(MotionStyle.SMOOTH, speed = 1.6f),
     )
 
@@ -243,7 +251,7 @@ object BuiltInSkins {
         ),
         shape = Shapes(card = 8, thumbnail = 4, dialog = 8, button = 8),
         surface = Surfaces(outline = 2f),
-        type = Typography(scale = 1.08f),
+        type = Typography(titleFont = FontChoice.ATKINSON, bodyFont = FontChoice.ATKINSON, scale = 1.08f),
         layout = Layout(rowHeight = 68, iconStyle = IconStyle.PLAIN, dividers = true),
     )
 

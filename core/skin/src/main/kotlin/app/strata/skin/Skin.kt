@@ -110,8 +110,26 @@ data class Typography(
     val scale: Float = 1f,
 )
 
+/** A font a skin can ask for: the phone's own, or one of the fonts that ship with the app. */
 @Serializable
-enum class FontChoice { SYSTEM, SANS, SERIF, MONO }
+enum class FontChoice(val label: String, val note: String) {
+    SYSTEM("System", "Your phone's own font"),
+    SANS("Sans", "The phone's plain sans-serif"),
+    SERIF("Serif", "The phone's serif"),
+    MONO("Mono", "Fixed-width, like a terminal"),
+    GOOGLE_SANS("Google Sans", "Round and friendly"),
+    INTER("Inter", "Neutral and crisp"),
+    MANROPE("Manrope", "Modern and neat"),
+    NUNITO_SANS("Nunito Sans", "Soft and rounded"),
+    POPPINS("Poppins", "Round, bold and geometric"),
+    JOST("Jost", "Geometric and elegant"),
+    LEXEND("Lexend", "Wide and easy to read"),
+    ATKINSON("Atkinson Hyperlegible", "Very clear letters, good for low vision"),
+    LORA("Lora", "A calm, brushed serif"),
+    LITERATA("Literata", "A serif made for reading on screens"),
+    NEWSREADER("Newsreader", "A newspaper serif"),
+    VOLLKORN("Vollkorn", "A sturdy, bookish serif"),
+}
 
 @Serializable
 data class Layout(
@@ -121,10 +139,48 @@ data class Layout(
     val dividers: Boolean = false,
     /** Draw each list row on its own card. */
     val rowCards: Boolean = false,
+    /** Which drawing of each file icon to use. */
+    val iconSet: IconSet = IconSet.FILLED,
+    /** The outline of the badge behind each file icon. */
+    val iconShape: IconShape = IconShape.SKIN,
 )
 
+/** The badge behind a file icon. */
 @Serializable
-enum class IconStyle { TONAL, FILLED, PLAIN }
+enum class IconStyle(val label: String) {
+    /** A soft wash of the icon's colour. */
+    TONAL("Tonal"),
+    /** The icon's colour, solid, with the icon cut out in white or black. */
+    FILLED("Solid"),
+    /** No badge: just the icon, larger. */
+    PLAIN("None"),
+    /** A thin ring in the icon's colour. */
+    OUTLINED("Ring"),
+    /** The icon's colour fading from light to deep. */
+    GRADIENT("Gradient"),
+}
+
+/** The five drawings of the Material icons. */
+@Serializable
+enum class IconSet(val label: String) {
+    FILLED("Filled"),
+    OUTLINED("Outlined"),
+    ROUNDED("Rounded"),
+    SHARP("Sharp"),
+    TWO_TONE("Two-tone"),
+}
+
+@Serializable
+enum class IconShape(val label: String) {
+    /** The skin's own thumbnail corners. */
+    SKIN("Skin's corners"),
+    CIRCLE("Circle"),
+    SQUIRCLE("Squircle"),
+    HEXAGON("Hexagon"),
+    SCALLOP("Scallop"),
+    DIAMOND("Diamond"),
+    SHIELD("Shield"),
+}
 
 /** How the skin moves. */
 @Serializable

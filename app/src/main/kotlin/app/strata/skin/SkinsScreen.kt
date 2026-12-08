@@ -2,8 +2,10 @@ package app.strata.skin
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,8 +34,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.sharp.Folder
+import androidx.compose.material.icons.twotone.Folder
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -43,10 +51,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -54,7 +66,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,7 +84,7 @@ import kotlinx.coroutines.launch
 fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
     val current by store.current.collectAsStateWithLifecycle()
     val userSkins by store.userSkins.collectAsStateWithLifecycle()
-    val motionChoice by store.motion.collectAsStateWithLifecycle()
+    val tweaks by store.tweaks.collectAsStateWithLifecycle()
     val motion = LocalMotion.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -135,7 +149,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "\u0000motion", span = { GridItemSpan(maxLineSpan) }) {
-                    MotionPicker(motionChoice, current, onPick = store::setMotion)
+                    LookPicker(tweaks, current, onChange = store::setTweaks)
                 }
                 items(BuiltInSkins.all + userSkins, key = { it.id }) { skin ->
                     SkinTile(
@@ -152,31 +166,184 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
     }
 }
 
-/** How things move: as the skin says, or always off, calm or lively. */
+/**
+ * "Make it yours": choices laid over whichever skin is in use. Folded away until asked for; each
+ * row starts with "From the skin", which hands that choice back to the skin.
+ */
 @Composable
-private fun MotionPicker(choice: MotionChoice, skin: Skin, onPick: (MotionChoice) -> Unit) {
-    val colors = LocalSkin.current.colors
-    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-        Text("Motion", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (option in MotionChoice.entries) {
-                FilterChip(selected = option == choice, onClick = { onPick(option) }, label = { Text(option.label) })
+private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
+    val active = LocalSkin.current
+    val colors = active.colors
+    val motion = LocalMotion.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (open) 180f else 0f, motion.spatial(), label = "arrow")
+    Column(Modifier.fillMaxWidth().skinCard()) {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Make it yours", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    when (val n = tweaks.count) {
+                        0 -> "Motion, font, colour and icons follow the skin"
+                        1 -> "1 choice of your own on top of ${skin.name}"
+                        else -> "$n choices of your own on top of ${skin.name}"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+            }
+            Icon(
+                Icons.Filled.ExpandMore,
+                contentDescription = if (open) "Fold" else "Open",
+                modifier = Modifier.graphicsLayer { rotationZ = turn },
+            )
+        }
+        AnimatedVisibility(visible = open) {
+            Column(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ChoiceRow(
+                    title = "Motion",
+                    note = when (tweaks.motion) {
+                        MotionChoice.SKIN -> when (skin.motion.style) {
+                            MotionStyle.NONE -> "${skin.name} keeps everything still."
+                            MotionStyle.SMOOTH -> "${skin.name} glides without a bounce."
+                            MotionStyle.SPRINGY -> "${skin.name} is springy: things land a little past and settle."
+                        }
+                        MotionChoice.OFF -> "Nothing moves."
+                        MotionChoice.CALM -> "Everything glides without a bounce."
+                        MotionChoice.LIVELY -> "Everything is springy."
+                    },
+                    options = MotionChoice.entries.toList(),
+                    selected = tweaks.motion,
+                    label = { it.label },
+                    onPick = { onChange(tweaks.copy(motion = it)) },
+                )
+                ChoiceRow(
+                    title = "Font",
+                    note = (tweaks.font ?: skin.type.bodyFont).let { "${it.label}: ${it.note}" },
+                    options = listOf<FontChoice?>(null) + FontChoice.entries,
+                    selected = tweaks.font,
+                    label = { it?.label ?: "From the skin" },
+                    font = { it?.family() },
+                    onPick = { onChange(tweaks.copy(font = it)) },
+                )
+                Column {
+                    Text("Colour", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilterChip(
+                            selected = tweaks.accent == null,
+                            onClick = { onChange(tweaks.copy(accent = null)) },
+                            label = { Text("From the skin") },
+                        )
+                        for ((name, hex) in NamedColours) {
+                            val chosen = tweaks.accent.equals(hex, ignoreCase = true)
+                            Box(
+                                Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(hex.toColor())
+                                    .border(if (chosen) 3.dp else 1.dp, if (chosen) colors.text else colors.line, CircleShape)
+                                    .clickable(onClickLabel = name) { onChange(tweaks.copy(accent = hex)) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (chosen) {
+                                    Icon(
+                                        Icons.Filled.CheckCircle,
+                                        contentDescription = "$name, chosen",
+                                        tint = Color(Colors.onColor(Colors.parse(hex) ?: 0)),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                ChoiceRow(
+                    title = "Icons",
+                    note = "The drawing of each file icon.",
+                    options = listOf<IconSet?>(null) + IconSet.entries,
+                    selected = tweaks.iconSet,
+                    label = { it?.label ?: "From the skin" },
+                    icon = {
+                        when (it) {
+                            IconSet.FILLED -> Icons.Filled.Folder
+                            IconSet.OUTLINED -> Icons.Outlined.Folder
+                            IconSet.ROUNDED -> Icons.Rounded.Folder
+                            IconSet.SHARP -> Icons.Sharp.Folder
+                            IconSet.TWO_TONE -> Icons.TwoTone.Folder
+                            null -> null
+                        }
+                    },
+                    onPick = { onChange(tweaks.copy(iconSet = it)) },
+                )
+                ChoiceRow(
+                    title = "Icon badge",
+                    note = "What sits behind each icon.",
+                    options = listOf<IconStyle?>(null) + IconStyle.entries,
+                    selected = tweaks.iconStyle,
+                    label = { it?.label ?: "From the skin" },
+                    onPick = { onChange(tweaks.copy(iconStyle = it)) },
+                )
+                ChoiceRow(
+                    title = "Icon shape",
+                    note = "The outline of the badge.",
+                    options = listOf<IconShape?>(null) + IconShape.entries.filter { it != IconShape.SKIN },
+                    selected = tweaks.iconShape,
+                    label = { it?.label ?: "From the skin" },
+                    shape = { it?.toShape(4.dp) },
+                    onPick = { onChange(tweaks.copy(iconShape = it)) },
+                )
+                if (tweaks.count > 0) {
+                    TextButton(onClick = { onChange(Tweaks()) }) { Text("Hand everything back to the skin") }
+                }
             }
         }
-        Text(
-            when (choice) {
-                MotionChoice.SKIN -> when (skin.motion.style) {
-                    MotionStyle.NONE -> "${skin.name} keeps everything still."
-                    MotionStyle.SMOOTH -> "${skin.name} glides without a bounce."
-                    MotionStyle.SPRINGY -> "${skin.name} is springy: things land a little past and settle."
-                }
-                MotionChoice.OFF -> "Nothing moves, in every skin."
-                MotionChoice.CALM -> "Everything glides without a bounce, in every skin."
-                MotionChoice.LIVELY -> "Everything is springy, in every skin."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.textSecondary,
-        )
+    }
+}
+
+/** One row of chips to pick from, with a title above and a line about the current choice below. */
+@Composable
+private fun <T> ChoiceRow(
+    title: String,
+    note: String,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onPick: (T) -> Unit,
+    font: (T) -> FontFamily? = { null },
+    icon: (T) -> androidx.compose.ui.graphics.vector.ImageVector? = { null },
+    shape: (T) -> androidx.compose.ui.graphics.Shape? = { null },
+) {
+    val colors = LocalSkin.current.colors
+    Column {
+        Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (option in options) {
+                val sampleIcon = icon(option)
+                val sampleShape = shape(option)
+                FilterChip(
+                    selected = option == selected,
+                    onClick = { onPick(option) },
+                    label = { Text(label(option), fontFamily = font(option)) },
+                    leadingIcon = if (sampleIcon != null) {
+                        { Icon(sampleIcon, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    } else if (sampleShape != null) {
+                        { Box(Modifier.size(18.dp).clip(sampleShape).background(colors.accent)) }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+        Text(note, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
     }
 }
 
@@ -257,7 +424,12 @@ private fun SkinTile(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(skin.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    skin.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = skin.type.titleFont.family(),
+                )
                 Text(
                     skin.description,
                     style = MaterialTheme.typography.bodySmall,

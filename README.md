@@ -10,6 +10,7 @@ Milestone 1 (skeleton):
 - Copy, move, rename, delete, new file and folder, with progress, cancel and a conflict prompt
 - Skin engine with 13 built-in skins, plus import and export of skin files (JSON)
 - Glass skins (Android 13+) and motion: folder and screen transitions, list motion, press feedback, a sliding tab pill
+- 12 bundled fonts, five icon sets, badge styles and icon shapes, and an accent colour: set by each skin, or by you for every skin under "Make it yours" on the Skins screen
 
 Next: tabs and dual pane, operation queue service, trash, elevated access, storage cleanup, archives, network.
 
@@ -52,6 +53,9 @@ The glass surface, the sliding tab pill, the press feel and the screen transitio
 Lede's glass was ported from [SimpMusic](https://github.com/maxrave-dev/SimpMusic) (GPL 3.0) and is drawn with
 Kyant's [backdrop](https://github.com/Kyant0/AndroidLiquidGlass) library (Apache 2.0). Each of those files says
 where it came from and what changed.
+
+The bundled fonts (`app/src/main/res/font`) are the ones Lede ships, each under the SIL Open Font License 1.1
+(`app/src/main/assets/licenses/fonts-OFL.txt`). The file icons are Google's Material icons (Apache 2.0).
 
 Also used: [libsu](https://github.com/topjohnwu/libsu) and [Shizuku](https://github.com/RikkaApps/Shizuku-API)
 for elevated access, and [libadb-android](https://github.com/MuntashirAkon/libadb-android) for wireless

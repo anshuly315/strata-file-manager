@@ -18,17 +18,35 @@ class SkinStore(context: Context) {
     private val _current = MutableStateFlow(find(prefs.getString(KEY, null)) ?: BuiltInSkins.dynamic)
     val current: StateFlow<Skin> = _current.asStateFlow()
 
-    private val _motion = MutableStateFlow(
-        runCatching { MotionChoice.valueOf(prefs.getString(MOTION, null) ?: "SKIN") }.getOrDefault(MotionChoice.SKIN),
-    )
-    /** The motion setting: follow the skin, or always off, calm or lively. */
-    val motion: StateFlow<MotionChoice> = _motion.asStateFlow()
+    private val _tweaks = MutableStateFlow(loadTweaks())
+    /** The choices that overrule every skin: motion, font, accent colour and icons. */
+    val tweaks: StateFlow<Tweaks> = _tweaks.asStateFlow()
 
     val all: List<Skin> get() = BuiltInSkins.all + _userSkins.value
 
-    fun setMotion(choice: MotionChoice) {
-        prefs.edit().putString(MOTION, choice.name).apply()
-        _motion.value = choice
+    fun setTweaks(tweaks: Tweaks) {
+        prefs.edit()
+            .putString(MOTION, tweaks.motion.name)
+            .putString(FONT, tweaks.font?.name)
+            .putString(ACCENT, tweaks.accent)
+            .putString(ICON_SET, tweaks.iconSet?.name)
+            .putString(ICON_STYLE, tweaks.iconStyle?.name)
+            .putString(ICON_SHAPE, tweaks.iconShape?.name)
+            .apply()
+        _tweaks.value = tweaks
+    }
+
+    private fun loadTweaks(): Tweaks {
+        fun <T : Enum<T>> read(key: String, parse: (String) -> T): T? =
+            prefs.getString(key, null)?.let { runCatching { parse(it) }.getOrNull() }
+        return Tweaks(
+            motion = read(MOTION) { MotionChoice.valueOf(it) } ?: MotionChoice.SKIN,
+            font = read(FONT) { FontChoice.valueOf(it) },
+            accent = prefs.getString(ACCENT, null)?.takeIf { Colors.parse(it) != null },
+            iconSet = read(ICON_SET) { IconSet.valueOf(it) },
+            iconStyle = read(ICON_STYLE) { IconStyle.valueOf(it) },
+            iconShape = read(ICON_SHAPE) { IconShape.valueOf(it) },
+        )
     }
 
     fun select(skin: Skin) {
@@ -69,5 +87,10 @@ class SkinStore(context: Context) {
     private companion object {
         const val KEY = "current"
         const val MOTION = "motion"
+        const val FONT = "font"
+        const val ACCENT = "accent"
+        const val ICON_SET = "iconSet"
+        const val ICON_STYLE = "iconStyle"
+        const val ICON_SHAPE = "iconShape"
     }
 }

@@ -103,6 +103,7 @@ import app.strata.glass.glassSource
 import app.strata.glass.rememberTabPillState
 import app.strata.glass.tabPillOrigin
 import app.strata.glass.tabPillSlot
+import app.strata.motion.AnimatedText
 import app.strata.motion.LocalMotion
 import app.strata.motion.barSwitch
 import app.strata.motion.rememberPressFeel
@@ -443,7 +444,7 @@ private fun MainBar(
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
-                Text(tabTitle(tab, state.root), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                AnimatedText(tabTitle(tab, state.root), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },
         actions = {
@@ -534,7 +535,7 @@ private fun SelectionBar(
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
         navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Clear selection") } },
-        title = { Text("$count selected", maxLines = 1) },
+        title = { AnimatedText("$count selected", maxLines = 1) },
         actions = {
             IconButton(onClick = onCopy) { Icon(Icons.Filled.ContentCopy, contentDescription = "Copy") }
             IconButton(onClick = onCut) { Icon(Icons.Filled.ContentCut, contentDescription = "Move") }

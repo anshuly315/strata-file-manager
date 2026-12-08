@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -59,7 +60,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
@@ -82,9 +86,11 @@ import app.strata.motion.rememberEntrance
 import app.strata.motion.rememberPressFeel
 import app.strata.motion.screenSwitch
 import app.strata.motion.squeeze
+import app.strata.skin.Colors
 import app.strata.skin.IconStyle
 import app.strata.skin.LocalSkin
 import app.strata.skin.skinCard
+import app.strata.skin.toShape
 import app.strata.vfs.FileEntry
 import app.strata.vfs.Paths
 import kotlin.math.abs
@@ -438,24 +444,37 @@ private fun KindIcon(entry: FileEntry, selected: Boolean, box: Dp) {
             selected -> colors.accent
             style == IconStyle.TONAL -> tint.copy(alpha = 0.16f)
             style == IconStyle.FILLED -> tint
-            else -> tint.copy(alpha = 0f)
+            else -> colors.accent.copy(alpha = 0f)
         },
         motion.effect(160),
         label = "icon fill",
     )
+    val shape = remember(active.skin.layout.iconShape, active.skin.shape.thumbnail) {
+        active.skin.layout.iconShape.toShape(active.skin.shape.thumbnail.dp)
+    }
+    // Under the fill: the gradient badge or the ring, which the selection colour then covers.
+    val badge = when (style) {
+        IconStyle.GRADIENT -> Modifier.background(
+            Brush.linearGradient(listOf(lerp(tint, Color.White, 0.35f), tint, lerp(tint, Color.Black, 0.25f))),
+        )
+        IconStyle.OUTLINED -> Modifier.border(1.5.dp, tint.copy(alpha = 0.8f), shape)
+        else -> Modifier
+    }
+    val solid = style == IconStyle.FILLED || style == IconStyle.GRADIENT
     Box(
         Modifier
             .size(box)
-            .clip(RoundedCornerShape(active.skin.shape.thumbnail.dp))
+            .clip(shape)
+            .then(badge)
             .background(fill),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = if (ticked) Icons.Filled.Check else kind.icon(),
+            imageVector = if (ticked) Icons.Filled.Check else kind.icon(active.skin.layout.iconSet),
             contentDescription = null,
             tint = when {
                 ticked -> colors.onAccent
-                style == IconStyle.FILLED -> if (colors.isDark) Color.Black else Color.White
+                solid -> Color(Colors.onColor(tint.toArgb()))
                 else -> tint
             },
             modifier = Modifier

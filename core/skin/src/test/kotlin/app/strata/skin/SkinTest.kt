@@ -62,6 +62,20 @@ class SkinTest {
         assertTrue(ContrastCheck.issues(ContrastCheck.fix(bad)).isEmpty())
     }
 
+    @Test fun onColorPicksTheReadableOne() {
+        assertEquals(0xFF000000.toInt(), Colors.onColor(0xFFFFEB3B.toInt()))
+        assertEquals(0xFFFFFFFF.toInt(), Colors.onColor(0xFF3F51B5.toInt()))
+    }
+
+    @Test fun skinFilesWithoutNewKeysStillLoad() {
+        val old = """{"id":"x","name":"X","dark":{},"layout":{"rowHeight":50,"iconStyle":"PLAIN"},"type":{"titleFont":"SERIF"}}"""
+        val skin = SkinJson.decode(old)
+        assertEquals(IconSet.FILLED, skin.layout.iconSet)
+        assertEquals(IconShape.SKIN, skin.layout.iconShape)
+        assertEquals(MotionStyle.SMOOTH, skin.motion.style)
+        assertEquals(FontChoice.SERIF, skin.type.titleFont)
+    }
+
     @Test fun darkOnlySkinIsAlwaysDark() {
         assertTrue(BuiltInSkins.midnight.isDark(systemDark = false))
         assertTrue(!BuiltInSkins.dynamic.isDark(systemDark = false))

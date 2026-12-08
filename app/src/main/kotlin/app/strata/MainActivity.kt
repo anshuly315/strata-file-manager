@@ -17,6 +17,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -53,8 +54,9 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose {}
             }
-            val motionChoice by store.motion.collectAsStateWithLifecycle()
-            SkinTheme(skin, motionChoice) {
+            val tweaks by store.tweaks.collectAsStateWithLifecycle()
+            val look = remember(skin, tweaks) { tweaks.applyTo(skin) }
+            SkinTheme(look, tweaks.motion, tweaks.accent) {
                 var screen by rememberSaveable { mutableStateOf(Screen.BROWSER) }
                 PermissionGate {
                     val vm: BrowserViewModel = viewModel()

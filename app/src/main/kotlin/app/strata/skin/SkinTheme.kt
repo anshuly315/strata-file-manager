@@ -117,13 +117,6 @@ private fun Color.toArgbInt(): Int {
     return (a shl 24) or (r shl 16) or (g shl 8) or b
 }
 
-private fun FontChoice.family(): FontFamily = when (this) {
-    FontChoice.SYSTEM -> FontFamily.Default
-    FontChoice.SANS -> FontFamily.SansSerif
-    FontChoice.SERIF -> FontFamily.Serif
-    FontChoice.MONO -> FontFamily.Monospace
-}
-
 private fun Typography.skinned(t: app.strata.skin.Typography): Typography {
     val title = t.titleFont.family()
     val body = t.bodyFont.family()
@@ -163,20 +156,41 @@ private fun SkinColors.morphing(motion: SkinMotion): SkinColors {
     )
 }
 
-/** Applies [skin] to everything inside [content]; [motionChoice] can overrule how the skin moves. */
+/** Swaps the accent for [hex], nudged until it shows on this background, with readable text on top of it. */
+private fun SkinColors.withAccent(hex: String): SkinColors {
+    val seed = Colors.parse(hex) ?: return this
+    val shade = Colors.ensureContrast(seed, background.toArgbInt(), 3.0)
+    return copy(
+        accent = Color(shade),
+        onAccent = Color(Colors.onColor(shade)),
+        // Folders follow the accent only in skins where they already did.
+        folder = if (folder == accent) Color(shade) else folder,
+    )
+}
+
+/**
+ * Applies [skin] to everything inside [content]. [motionChoice] can overrule how the skin moves and
+ * [accent] ("#RRGGBB") its accent colour.
+ */
 @Composable
-fun SkinTheme(skin: Skin, motionChoice: MotionChoice = MotionChoice.SKIN, content: @Composable () -> Unit) {
+fun SkinTheme(
+    skin: Skin,
+    motionChoice: MotionChoice = MotionChoice.SKIN,
+    accent: String? = null,
+    content: @Composable () -> Unit,
+) {
     val systemDark = isSystemInDarkTheme()
     val isDark = skin.isDark(systemDark)
     val context = LocalContext.current
     val motion = remember(skin.motion, motionChoice) { motionChoice.resolve(skin.motion) }
-    val target = remember(skin, isDark) {
+    val target = remember(skin, isDark, accent) {
         val resolved = skin.palette(systemDark).resolve(isDark, skin.surface.tonalTint)
-        if (skin.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val base = if (skin.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             resolved.withDynamic(if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context))
         } else {
             resolved
         }
+        if (accent != null) base.withAccent(accent) else base
     }
     val colors = target.morphing(motion)
     val scheme = remember(colors) { colors.toScheme() }

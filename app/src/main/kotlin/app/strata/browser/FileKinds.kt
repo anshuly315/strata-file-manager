@@ -5,6 +5,10 @@ import android.text.format.Formatter
 import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.sharp.InsertDriveFile
+import androidx.compose.material.icons.automirrored.twotone.InsertDriveFile
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
@@ -13,8 +17,41 @@ import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.sharp.Android
+import androidx.compose.material.icons.sharp.Code
+import androidx.compose.material.icons.sharp.Description
+import androidx.compose.material.icons.sharp.Folder
+import androidx.compose.material.icons.sharp.FolderZip
+import androidx.compose.material.icons.sharp.Image
+import androidx.compose.material.icons.sharp.Movie
+import androidx.compose.material.icons.sharp.MusicNote
+import androidx.compose.material.icons.twotone.Android
+import androidx.compose.material.icons.twotone.Code
+import androidx.compose.material.icons.twotone.Description
+import androidx.compose.material.icons.twotone.Folder
+import androidx.compose.material.icons.twotone.FolderZip
+import androidx.compose.material.icons.twotone.Image
+import androidx.compose.material.icons.twotone.Movie
+import androidx.compose.material.icons.twotone.MusicNote
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import app.strata.skin.IconSet
 import app.strata.skin.SkinColors
 import app.strata.vfs.FileEntry
 
@@ -43,16 +80,63 @@ fun FileEntry.kind(): FileKind = when {
     else -> FileKind.OTHER
 }
 
-fun FileKind.icon(): ImageVector = when (this) {
-    FileKind.FOLDER -> Icons.Filled.Folder
-    FileKind.IMAGE -> Icons.Filled.Image
-    FileKind.VIDEO -> Icons.Filled.Movie
-    FileKind.AUDIO -> Icons.Filled.MusicNote
-    FileKind.DOCUMENT -> Icons.Filled.Description
-    FileKind.ARCHIVE -> Icons.Filled.FolderZip
-    FileKind.APP -> Icons.Filled.Android
-    FileKind.CODE -> Icons.Filled.Code
-    FileKind.OTHER -> Icons.AutoMirrored.Filled.InsertDriveFile
+/** The icon for a kind of file, in one of the five drawings of the Material icons. */
+fun FileKind.icon(set: IconSet = IconSet.FILLED): ImageVector = when (set) {
+    IconSet.FILLED -> when (this) {
+        FileKind.FOLDER -> Icons.Filled.Folder
+        FileKind.IMAGE -> Icons.Filled.Image
+        FileKind.VIDEO -> Icons.Filled.Movie
+        FileKind.AUDIO -> Icons.Filled.MusicNote
+        FileKind.DOCUMENT -> Icons.Filled.Description
+        FileKind.ARCHIVE -> Icons.Filled.FolderZip
+        FileKind.APP -> Icons.Filled.Android
+        FileKind.CODE -> Icons.Filled.Code
+        FileKind.OTHER -> Icons.AutoMirrored.Filled.InsertDriveFile
+    }
+    IconSet.OUTLINED -> when (this) {
+        FileKind.FOLDER -> Icons.Outlined.Folder
+        FileKind.IMAGE -> Icons.Outlined.Image
+        FileKind.VIDEO -> Icons.Outlined.Movie
+        FileKind.AUDIO -> Icons.Outlined.MusicNote
+        FileKind.DOCUMENT -> Icons.Outlined.Description
+        FileKind.ARCHIVE -> Icons.Outlined.FolderZip
+        FileKind.APP -> Icons.Outlined.Android
+        FileKind.CODE -> Icons.Outlined.Code
+        FileKind.OTHER -> Icons.AutoMirrored.Outlined.InsertDriveFile
+    }
+    IconSet.ROUNDED -> when (this) {
+        FileKind.FOLDER -> Icons.Rounded.Folder
+        FileKind.IMAGE -> Icons.Rounded.Image
+        FileKind.VIDEO -> Icons.Rounded.Movie
+        FileKind.AUDIO -> Icons.Rounded.MusicNote
+        FileKind.DOCUMENT -> Icons.Rounded.Description
+        FileKind.ARCHIVE -> Icons.Rounded.FolderZip
+        FileKind.APP -> Icons.Rounded.Android
+        FileKind.CODE -> Icons.Rounded.Code
+        FileKind.OTHER -> Icons.AutoMirrored.Rounded.InsertDriveFile
+    }
+    IconSet.SHARP -> when (this) {
+        FileKind.FOLDER -> Icons.Sharp.Folder
+        FileKind.IMAGE -> Icons.Sharp.Image
+        FileKind.VIDEO -> Icons.Sharp.Movie
+        FileKind.AUDIO -> Icons.Sharp.MusicNote
+        FileKind.DOCUMENT -> Icons.Sharp.Description
+        FileKind.ARCHIVE -> Icons.Sharp.FolderZip
+        FileKind.APP -> Icons.Sharp.Android
+        FileKind.CODE -> Icons.Sharp.Code
+        FileKind.OTHER -> Icons.AutoMirrored.Sharp.InsertDriveFile
+    }
+    IconSet.TWO_TONE -> when (this) {
+        FileKind.FOLDER -> Icons.TwoTone.Folder
+        FileKind.IMAGE -> Icons.TwoTone.Image
+        FileKind.VIDEO -> Icons.TwoTone.Movie
+        FileKind.AUDIO -> Icons.TwoTone.MusicNote
+        FileKind.DOCUMENT -> Icons.TwoTone.Description
+        FileKind.ARCHIVE -> Icons.TwoTone.FolderZip
+        FileKind.APP -> Icons.TwoTone.Android
+        FileKind.CODE -> Icons.TwoTone.Code
+        FileKind.OTHER -> Icons.AutoMirrored.TwoTone.InsertDriveFile
+    }
 }
 
 fun FileKind.color(c: SkinColors): Color = when (this) {

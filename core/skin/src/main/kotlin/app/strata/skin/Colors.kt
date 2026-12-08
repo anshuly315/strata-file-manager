@@ -53,6 +53,13 @@ object Colors {
         return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
+    /** Black or white, whichever reads better on [background]. */
+    fun onColor(background: Int): Int {
+        val black = 0xFF000000.toInt()
+        val white = 0xFFFFFFFF.toInt()
+        return if (contrast(black, background) >= contrast(white, background)) black else white
+    }
+
     fun withAlpha(argb: Int, alpha: Float): Int =
         ((alpha.coerceIn(0f, 1f) * 255 + 0.5f).toInt() shl 24) or (argb and 0xFFFFFF)
 
