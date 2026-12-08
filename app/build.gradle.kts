@@ -70,4 +70,8 @@ dependencies {
     implementation(libs.libsu.service)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
+    // Strata's own wireless debugging client: pairing, connecting, and a self-signed certificate for it.
+    implementation(libs.libadb)
+    implementation(libs.sun.security)
+    implementation(libs.conscrypt)
 }

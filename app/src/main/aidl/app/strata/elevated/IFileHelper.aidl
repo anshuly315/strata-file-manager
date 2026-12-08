@@ -45,6 +45,9 @@ interface IFileHelper {
 
     void chown(String path, int uid, int gid) = 13;
 
+    /** Hands the helper a token that dies with the app, so the helper knows when the app is gone. */
+    void attachClient(IBinder client) = 14;
+
     /** Required by Shizuku user services: asks the helper process to exit. */
     void destroy() = 16777114;
 }

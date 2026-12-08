@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.os.Binder
 import android.os.IBinder
+import app.strata.adb.WirelessAdb
 import com.topjohnwu.superuser.Shell
 import com.topjohnwu.superuser.ipc.RootService
 import kotlinx.coroutines.CoroutineScope
@@ -21,7 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
 
-enum class ElevatedMode { NONE, ROOT, SHIZUKU }
+enum class ElevatedMode { NONE, ROOT, SHIZUKU, ADB }
 
 data class ElevatedState(
     /** The person's master switch. */
@@ -43,13 +45,17 @@ data class ElevatedState(
 }
 
 /**
- * Starts and tracks the privileged helper. Root is tried first, then Shizuku.
+ * Starts and tracks the privileged helper. Root is tried first, then Shizuku, then the
+ * helper Strata starts itself through the phone's own wireless debugging.
  * Everything else reaches the helper through [fileSystem].
  */
 object Elevated {
     const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     private const val SHIZUKU_REQUEST = 4101
     private const val CONNECT_TIMEOUT_MS = 15_000L
+    private const val ADB_TIMEOUT_MS = 30_000L
+    /** How long a helper that is already running gets to announce itself after the app starts. */
+    private const val ADB_GRACE_MS = 4_000L
 
     private lateinit var app: Context
     private var started = false
@@ -64,6 +70,17 @@ object Elevated {
     var fileSystem: ElevatedFileSystem? = null
         private set
 
+    /** Proof to the helper that this app process is alive. */
+    private val clientToken = Binder()
+
+    /** The helper started through wireless debugging, once it has announced itself. */
+    @Volatile
+    private var adbHelper: IFileHelper? = null
+    private var awaitingAdb = false
+
+    /** The helper behind [fileSystem], to tell which one went away. */
+    private var fileSystemHelper: IFileHelper? = null
+
     private var rootBound = false
     private var shizukuArgs: Shizuku.UserServiceArgs? = null
 
@@ -77,11 +94,13 @@ object Elevated {
         override fun onServiceDisconnected(name: ComponentName?) = dropped(ElevatedMode.SHIZUKU)
     }
 
-    /** Call once from the main thread, early in the app's life. */
+    /** Call early in the app's life. Later calls do nothing. */
+    @Synchronized
     fun init(context: Context) {
         if (started) return
         started = true
         app = context.applicationContext
+        WirelessAdb.init(app)
         // Root shells should see the same storage mounts as the rest of the system.
         runCatching { Shell.setDefaultBuilder(Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER)) }
         _state.update { it.copy(enabled = prefs().getBoolean("enabled", false)) }
@@ -121,6 +140,7 @@ object Elevated {
             }
             _state.update { it.copy(rootAvailable = null, note = null) }
             refreshShizuku()
+            WirelessAdb.refresh()
             if (_state.value.enabled) connect() else checkRoot()
         }
     }
@@ -152,10 +172,17 @@ object Elevated {
         scope.launch {
             val root = checkRoot()
             refreshShizuku()
+            WirelessAdb.refresh()
+            val shizukuReady = _state.value.let { it.shizukuRunning && it.shizukuGranted }
+            if (!root && !shizukuReady && adbHelper == null && WirelessAdb.state.value.paired) {
+                // A helper from before may still be running; it announces itself within a moment.
+                delay(ADB_GRACE_MS)
+            }
             val now = _state.value
+            val running = adbHelper?.takeIf { it.asBinder().isBinderAlive }
             try {
                 when {
-                    !now.enabled -> _state.update { it.copy(connecting = false) }
+                    !now.enabled || now.connected -> _state.update { it.copy(connecting = false) }
                     root -> {
                         rootBound = true
                         RootService.bind(Intent(app, RootHelperService::class.java), rootConnection)
@@ -166,6 +193,12 @@ object Elevated {
                         shizukuArgs = args
                         Shizuku.bindUserService(args, shizukuConnection)
                         armTimeout()
+                    }
+                    running != null -> attach(running.asBinder(), ElevatedMode.ADB)
+                    WirelessAdb.canStart() -> {
+                        awaitingAdb = true
+                        WirelessAdb.startHelper()
+                        armTimeout(ADB_TIMEOUT_MS)
                     }
                     else -> _state.update { it.copy(connecting = false) }
                 }
@@ -181,10 +214,47 @@ object Elevated {
         return root
     }
 
-    private fun armTimeout() {
+    /** Called when the helper started through wireless debugging hands over its binder. Any thread. */
+    fun attachFromAdb(binder: IBinder) {
+        scope.launch {
+            val helper = IFileHelper.Stub.asInterface(binder)
+            adbHelper = helper
+            runCatching {
+                binder.linkToDeath({
+                    scope.launch {
+                        if (adbHelper === helper) adbHelper = null
+                        if (fileSystemHelper === helper) dropped(ElevatedMode.ADB)
+                    }
+                }, 0)
+            }
+            // Tell the helper we have it even while switched off, so it stops announcing itself.
+            withContext(Dispatchers.IO) { runCatching { helper.attachClient(clientToken) } }
+            val s = _state.value
+            if (s.enabled && !s.connected && (!s.connecting || awaitingAdb)) {
+                awaitingAdb = false
+                attach(binder, ElevatedMode.ADB)
+            }
+        }
+    }
+
+    /** True once a helper started through wireless debugging has handed over its binder. */
+    fun hasAdbHelper(): Boolean = adbHelper != null
+
+    /** Called when starting the helper through wireless debugging failed. Any thread. */
+    fun adbStartFailed(message: String) {
+        scope.launch {
+            if (!awaitingAdb) return@launch
+            awaitingAdb = false
+            timeout?.cancel()
+            _state.update { it.copy(connecting = false, note = message) }
+        }
+    }
+
+    private fun armTimeout(millis: Long = CONNECT_TIMEOUT_MS) {
         timeout?.cancel()
         timeout = scope.launch {
-            delay(CONNECT_TIMEOUT_MS)
+            delay(millis)
+            awaitingAdb = false
             if (_state.value.connecting) {
                 _state.update { it.copy(connecting = false, note = "The helper didn't start. Try again.") }
             }
@@ -198,12 +268,16 @@ object Elevated {
         }
         val helper = IFileHelper.Stub.asInterface(binder)
         scope.launch {
-            val uid = withContext(Dispatchers.IO) { runCatching { helper.uid() }.getOrDefault(-1) }
+            val uid = withContext(Dispatchers.IO) {
+                runCatching { helper.attachClient(clientToken) }
+                runCatching { helper.uid() }.getOrDefault(-1)
+            }
             timeout?.cancel()
             if (!_state.value.enabled) {
                 disconnect()
                 return@launch
             }
+            fileSystemHelper = helper
             fileSystem = ElevatedFileSystem(helper)
             _state.update { it.copy(mode = mode, helperUid = uid, connecting = false, note = null) }
         }
@@ -212,6 +286,7 @@ object Elevated {
     private fun dropped(mode: ElevatedMode) {
         if (_state.value.mode != mode) return
         fileSystem = null
+        fileSystemHelper = null
         _state.update {
             it.copy(
                 mode = ElevatedMode.NONE,
@@ -224,7 +299,14 @@ object Elevated {
 
     private fun disconnect() {
         timeout?.cancel()
+        awaitingAdb = false
         fileSystem = null
+        fileSystemHelper = null
+        adbHelper?.let { helper ->
+            // Off means off: the helper started through wireless debugging exits too.
+            adbHelper = null
+            scope.launch(Dispatchers.IO) { runCatching { helper.destroy() } }
+        }
         if (rootBound) {
             rootBound = false
             runCatching { RootService.unbind(rootConnection) }

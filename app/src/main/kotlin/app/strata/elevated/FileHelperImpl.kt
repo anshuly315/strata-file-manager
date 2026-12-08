@@ -1,5 +1,6 @@
 package app.strata.elevated
 
+import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
@@ -23,6 +24,21 @@ class FileHelperImpl @Keep constructor() : IFileHelper.Stub() {
     }
 
     private val transfers = ConcurrentHashMap<Long, Transfer>()
+
+    @Volatile
+    private var client: IBinder? = null
+
+    /** True while the app process that last attached is still alive. */
+    fun hasClient(): Boolean = client?.isBinderAlive == true
+
+    override fun attachClient(token: IBinder) {
+        client = token
+        try {
+            token.linkToDeath({ if (client === token) client = null }, 0)
+        } catch (_: Exception) {
+            client = null
+        }
+    }
 
     override fun uid(): Int = Os.getuid()
 

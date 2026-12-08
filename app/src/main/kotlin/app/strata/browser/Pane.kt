@@ -92,7 +92,13 @@ fun Pane(
             SearchHeader(tab, search, onSearchChange, onCloseSearch)
         }
         if (needsHelper && elevated.connected) {
-            HelperStrip(if (elevated.mode == ElevatedMode.ROOT) "Opened with root access" else "Opened through Shizuku")
+            HelperStrip(
+                when (elevated.mode) {
+                    ElevatedMode.ROOT -> "Opened with root access"
+                    ElevatedMode.ADB -> "Opened through wireless debugging"
+                    else -> "Opened through Shizuku"
+                },
+            )
         }
         Box(Modifier.fillMaxSize()) {
             val shown = tab.shown

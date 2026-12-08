@@ -1,5 +1,8 @@
 package app.strata.elevated
 
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -19,21 +23,31 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.strata.adb.AdbStage
+import app.strata.adb.PairingNotifier
+import app.strata.adb.WirelessAdb
+import app.strata.adb.WirelessState
 import app.strata.skin.LocalSkin
 import app.strata.skin.SkinBackdrop
 import app.strata.skin.skinBarColor
@@ -44,6 +58,7 @@ import app.strata.skin.skinCard
 @Composable
 fun ElevatedScreen(onBack: () -> Unit) {
     val state by Elevated.state.collectAsStateWithLifecycle()
+    val wireless by WirelessAdb.state.collectAsStateWithLifecycle()
     val colors = LocalSkin.current.colors
     val context = LocalContext.current
 
@@ -148,8 +163,103 @@ fun ElevatedScreen(onBack: () -> Unit) {
                         }
                     },
                 )
+
+                WirelessCard(state, wireless)
             }
         }
+    }
+}
+
+/** Strata's own route: pair with the phone's Wireless debugging once, then start the helper through it. */
+@Composable
+private fun WirelessCard(elevated: ElevatedState, wireless: WirelessState) {
+    val colors = LocalSkin.current.colors
+    val context = LocalContext.current
+    var code by remember { mutableStateOf("") }
+    val pairing = wireless.stage == AdbStage.WAITING_FOR_CODE_SCREEN ||
+        wireless.stage == AdbStage.CODE_NEEDED || wireless.stage == AdbStage.PAIRING
+    val inUse = elevated.mode == ElevatedMode.ADB
+    Column(Modifier.fillMaxWidth().skinCard().padding(16.dp)) {
+        Text("Wireless debugging", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            when {
+                !wireless.supported -> "Needs Android 11 or newer"
+                inUse -> "In use"
+                wireless.stage == AdbStage.STARTING -> "Starting the helper\u2026"
+                wireless.stage == AdbStage.PAIRING -> "Pairing\u2026"
+                wireless.stage == AdbStage.CODE_NEEDED -> "Waiting for the pairing code"
+                wireless.stage == AdbStage.WAITING_FOR_CODE_SCREEN -> "Waiting for the phone's pairing screen"
+                wireless.paired && wireless.debuggingOn == false -> "Paired, but Wireless debugging is off"
+                wireless.paired -> "Paired"
+                else -> "Not paired yet"
+            },
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (inUse || wireless.paired) colors.accent else colors.text,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        Text(
+            when {
+                !wireless.supported -> "Wireless debugging arrived with Android 11."
+                pairing ->
+                    "In Developer options open Wireless debugging and tap \"Pair device with pairing code\". " +
+                        "Keep that screen open and type its six-digit code into Strata's notification" +
+                        (if (PairingNotifier.allowed(context)) "." else ", or here in split screen. Notifications are off for Strata.")
+                inUse -> "The helper keeps running until the phone restarts, even if you switch Wireless debugging off again."
+                wireless.paired ->
+                    "Switch on Wireless debugging in Developer options with Wi-Fi connected, then tap Start. " +
+                        "After that the helper keeps running until the phone restarts."
+                else ->
+                    "No root, extra app or computer needed. Strata pairs once with this phone's own Wireless debugging, " +
+                        "then starts its helper with the access of the adb shell. Needs Developer options and Wi-Fi."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        wireless.note?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.error, modifier = Modifier.padding(top = 8.dp))
+        }
+        when {
+            !wireless.supported || inUse -> Unit
+            pairing -> {
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { typed -> code = typed.filter { it.isDigit() }.take(6) },
+                    label = { Text("Pairing code") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalButton(
+                        onClick = { WirelessAdb.submitCode(code) },
+                        enabled = code.length == 6 && wireless.stage != AdbStage.PAIRING,
+                    ) { Text("Pair") }
+                    TextButton(onClick = { WirelessAdb.cancelPairing() }, modifier = Modifier.padding(start = 8.dp)) { Text("Cancel") }
+                }
+            }
+            wireless.stage == AdbStage.STARTING -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+            wireless.paired -> Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalButton(onClick = { Elevated.setEnabled(true) }) { Text("Start") }
+                TextButton(onClick = { beginPairing(context) }, modifier = Modifier.padding(start = 8.dp)) { Text("Pair again") }
+            }
+            else -> FilledTonalButton(onClick = { beginPairing(context) }, modifier = Modifier.padding(top = 12.dp)) {
+                Text("Pair with this phone")
+            }
+        }
+    }
+}
+
+private fun beginPairing(context: Context) {
+    WirelessAdb.startPairing()
+    // Developer options, scrolled to the Wireless debugging row where the phone supports that.
+    val developer = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+        .putExtra(":settings:fragment_args_key", "toggle_adb_wireless")
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(developer)
+    } catch (_: Exception) {
+        runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 }
 
@@ -157,6 +267,7 @@ private fun summary(state: ElevatedState): String = when {
     !state.enabled -> "Off"
     state.mode == ElevatedMode.ROOT -> "On, using root"
     state.mode == ElevatedMode.SHIZUKU -> if (state.helperUid == 0) "On, through Shizuku with root" else "On, through Shizuku"
+    state.mode == ElevatedMode.ADB -> "On, through wireless debugging"
     state.connecting -> "Connecting\u2026"
     else -> "On, but no method is ready yet. Set one up below."
 }
