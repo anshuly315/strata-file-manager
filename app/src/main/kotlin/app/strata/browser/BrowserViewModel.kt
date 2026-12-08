@@ -40,7 +40,7 @@ data class DeepSearch(
 )
 
 val SIZE_FILTERS: List<Pair<String, Long?>> = listOf(
-    "Any size" to null, "Over 1 MB" to 1L shl 20, "Over 100 MB" to 100L shl 20, "Over 1 GB" to 1L shl 30,
+    "Any size" to null, "Over 1 MB" to (1L shl 20), "Over 100 MB" to (100L shl 20), "Over 1 GB" to (1L shl 30),
 )
 val AGE_FILTERS: List<Pair<String, Int?>> = listOf(
     "Any time" to null, "Last 24 hours" to 1, "Last 7 days" to 7, "Last 30 days" to 30,
