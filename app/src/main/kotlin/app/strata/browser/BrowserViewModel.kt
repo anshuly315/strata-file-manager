@@ -1,110 +1,303 @@
 package app.strata.browser
 
+import android.app.Application
 import android.os.Environment
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import app.strata.vfs.ConflictChoice
+import app.strata.Prefs
+import app.strata.ViewMode
+import app.strata.ops.Operations
 import app.strata.vfs.FileEntry
-import app.strata.vfs.FileOperations
-import app.strata.vfs.FileSystem
 import app.strata.vfs.ListOptions
-import app.strata.vfs.LocalFileSystem
 import app.strata.vfs.Paths
 import app.strata.vfs.Progress
+import app.strata.vfs.SearchQuery
+import app.strata.vfs.Trash
+import app.strata.vfs.TrashItem
 import app.strata.vfs.arrange
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
+import app.strata.vfs.search
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class Clipboard(val paths: List<String>, val cut: Boolean)
 
-data class RunningOperation(val title: String, val progress: Progress?)
+/** A recursive search shown in place of a tab's folder listing. */
+data class DeepSearch(
+    val text: String,
+    /** Index into [SIZE_FILTERS]. */
+    val size: Int = 0,
+    /** Index into [AGE_FILTERS]. */
+    val age: Int = 0,
+    val results: List<FileEntry> = emptyList(),
+    val running: Boolean = true,
+)
 
-data class ConflictPrompt(val existing: FileEntry, val answer: CompletableDeferred<Pair<ConflictChoice, Boolean>>)
+val SIZE_FILTERS: List<Pair<String, Long?>> = listOf(
+    "Any size" to null, "Over 1 MB" to 1L shl 20, "Over 100 MB" to 100L shl 20, "Over 1 GB" to 1L shl 30,
+)
+val AGE_FILTERS: List<Pair<String, Int?>> = listOf(
+    "Any time" to null, "Last 24 hours" to 1, "Last 7 days" to 7, "Last 30 days" to 30,
+)
 
-data class BrowserState(
-    val root: String,
+data class TabState(
+    val id: Long,
     val path: String,
     val entries: List<FileEntry> = emptyList(),
     val loading: Boolean = true,
     val error: String? = null,
-    val options: ListOptions = ListOptions(),
+    val filter: String = "",
     val selection: Set<String> = emptySet(),
-    val clipboard: Clipboard? = null,
-    val operation: RunningOperation? = null,
-    val conflict: ConflictPrompt? = null,
-    val message: String? = null,
+    val search: DeepSearch? = null,
 ) {
     val selecting: Boolean get() = selection.isNotEmpty()
-    val canGoUp: Boolean get() = Paths.normalize(path) != Paths.normalize(root)
+    /** What the list shows: search results while searching, otherwise the folder. */
+    val shown: List<FileEntry> get() = search?.results ?: entries
 }
 
-class BrowserViewModel : ViewModel() {
-    private val fs: FileSystem = LocalFileSystem()
-    private val ops = FileOperations()
-    private val root: String = Environment.getExternalStorageDirectory().absolutePath
-    private var raw: List<FileEntry> = emptyList()
-    private var job: Job? = null
+data class BrowserState(
+    val root: String,
+    val tabs: List<TabState>,
+    val activeId: Long,
+    /** The tab in the second pane when the screen is wide enough for two. */
+    val companionId: Long? = null,
+    val options: ListOptions = ListOptions(),
+    val viewMode: ViewMode = ViewMode.LIST,
+    val clipboard: Clipboard? = null,
+    val bookmarks: List<String> = emptyList(),
+    val recents: List<String> = emptyList(),
+    val useTrash: Boolean = true,
+    val message: String? = null,
+) {
+    val active: TabState get() = tabs.firstOrNull { it.id == activeId } ?: tabs.first()
+    fun canGoUp(tab: TabState): Boolean = Paths.normalize(tab.path) != "/"
+}
 
-    private val _state = MutableStateFlow(BrowserState(root = root, path = root))
+class BrowserViewModel(app: Application) : AndroidViewModel(app) {
+    private val prefs = Prefs(app)
+    private val fs = Operations.fs
+    private val root: String = Environment.getExternalStorageDirectory().absolutePath
+    val trash = Trash(Paths.join(root, TRASH_DIR))
+
+    private val raw = mutableMapOf<Long, List<FileEntry>>()
+    private val searchJobs = mutableMapOf<Long, Job>()
+    private var nextId = 1L
+
+    private val _state = MutableStateFlow(
+        BrowserState(
+            root = root,
+            tabs = listOf(TabState(id = 0, path = root)),
+            activeId = 0,
+            options = prefs.listOptions,
+            viewMode = prefs.viewMode,
+            bookmarks = prefs.bookmarks,
+            recents = prefs.recents,
+            useTrash = prefs.useTrash,
+        ),
+    )
     val state: StateFlow<BrowserState> = _state.asStateFlow()
 
     init {
-        refresh()
-    }
-
-    fun open(path: String) {
-        _state.update { it.copy(path = Paths.normalize(path), selection = emptySet(), options = it.options.copy(filter = "")) }
-        refresh()
-    }
-
-    /** Returns false when already at the top, so the caller can leave the app. */
-    fun goUp(): Boolean {
-        val s = _state.value
-        if (s.selecting) {
-            clearSelection()
-            return true
-        }
-        if (!s.canGoUp) return false
-        open(Paths.parent(s.path) ?: s.root)
-        return true
-    }
-
-    fun refresh() {
-        val path = _state.value.path
-        _state.update { it.copy(loading = true, error = null) }
+        load(0)
         viewModelScope.launch {
-            try {
-                raw = fs.list(path)
-                _state.update { if (it.path == path) it.copy(loading = false, entries = raw.arrange(it.options)) else it }
-            } catch (e: Exception) {
-                raw = emptyList()
-                _state.update { if (it.path == path) it.copy(loading = false, entries = emptyList(), error = e.message) else it }
+            Operations.finished.collect { message ->
+                _state.update { it.copy(message = message) }
+                refreshAll()
+            }
+        }
+        viewModelScope.launch { runCatching { trash.purgeOlderThan(TRASH_DAYS) } }
+    }
+
+    // ---- Tabs ----
+
+    fun focus(tabId: Long) {
+        _state.update { s ->
+            when {
+                s.activeId == tabId || s.tabs.none { it.id == tabId } -> s
+                s.companionId == tabId -> s.copy(activeId = tabId, companionId = s.activeId)
+                else -> s.copy(activeId = tabId)
             }
         }
     }
 
-    fun setOptions(options: ListOptions) {
-        _state.update { it.copy(options = options, entries = raw.arrange(options)) }
+    fun newTab(path: String? = null) {
+        val id = nextId++
+        _state.update { s ->
+            val tab = TabState(id = id, path = Paths.normalize(path ?: s.active.path))
+            val at = s.tabs.indexOfFirst { it.id == s.activeId } + 1
+            s.copy(tabs = s.tabs.toMutableList().apply { add(at, tab) }, activeId = id, companionId = s.companionId ?: s.activeId)
+        }
+        load(id)
     }
 
-    fun toggle(entry: FileEntry) {
-        _state.update {
-            it.copy(selection = if (entry.path in it.selection) it.selection - entry.path else it.selection + entry.path)
+    fun closeTab(tabId: Long) {
+        searchJobs.remove(tabId)?.cancel()
+        raw.remove(tabId)
+        _state.update { s ->
+            if (s.tabs.size <= 1) return@update s
+            val index = s.tabs.indexOfFirst { it.id == tabId }
+            val tabs = s.tabs.filter { it.id != tabId }
+            var active = s.activeId
+            var companion = s.companionId
+            if (companion == tabId) companion = null
+            if (active == tabId) {
+                active = companion ?: tabs[index.coerceAtMost(tabs.lastIndex)].id
+                if (companion == active) companion = null
+            }
+            s.copy(tabs = tabs, activeId = active, companionId = companion)
         }
     }
 
-    fun selectAll() = _state.update { s -> s.copy(selection = s.entries.map { it.path }.toSet()) }
+    /** Makes sure a second tab exists for the second pane. Called when the screen is wide. */
+    fun ensureCompanion() {
+        val s = _state.value
+        if (s.companionId != null && s.tabs.any { it.id == s.companionId } && s.companionId != s.activeId) return
+        val other = s.tabs.firstOrNull { it.id != s.activeId }
+        if (other != null) {
+            _state.update { it.copy(companionId = other.id) }
+        } else {
+            val id = nextId++
+            _state.update { it.copy(tabs = it.tabs + TabState(id = id, path = it.active.path), companionId = id) }
+            load(id)
+        }
+    }
 
-    fun clearSelection() = _state.update { it.copy(selection = emptySet()) }
+    // ---- Navigation ----
+
+    fun open(path: String, tabId: Long = _state.value.activeId) {
+        val normalized = Paths.normalize(path)
+        searchJobs.remove(tabId)?.cancel()
+        updateTab(tabId) { it.copy(path = normalized, selection = emptySet(), filter = "", search = null) }
+        remember(normalized)
+        load(tabId)
+    }
+
+    /** Steps back once: clears selection, leaves search, or goes to the parent folder. False if nothing to do. */
+    fun back(): Boolean {
+        val s = _state.value
+        val tab = s.active
+        return when {
+            tab.selecting -> { clearSelection(); true }
+            tab.search != null -> { closeSearch(); true }
+            tab.filter.isNotEmpty() -> { setFilter(""); true }
+            Paths.normalize(tab.path) != Paths.normalize(s.root) && s.canGoUp(tab) -> {
+                open(Paths.parent(tab.path) ?: "/"); true
+            }
+            // Above internal storage (e.g. at "/"): back returns to internal storage.
+            !Paths.isInside(tab.path, s.root) -> { open(s.root); true }
+            else -> false
+        }
+    }
+
+    fun up(tabId: Long = _state.value.activeId) {
+        val tab = _state.value.tabs.firstOrNull { it.id == tabId } ?: return
+        Paths.parent(tab.path)?.let { open(it, tabId) }
+    }
+
+    fun refresh(tabId: Long = _state.value.activeId) = load(tabId)
+
+    private fun refreshAll() = _state.value.tabs.forEach { load(it.id) }
+
+    private fun load(tabId: Long) {
+        val tab = _state.value.tabs.firstOrNull { it.id == tabId } ?: return
+        val path = tab.path
+        updateTab(tabId) { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val list = fs.list(path)
+                raw[tabId] = list
+                val options = _state.value.options
+                updateTab(tabId) {
+                    if (it.path == path) it.copy(loading = false, entries = list.arrange(options.copy(filter = it.filter))) else it
+                }
+            } catch (e: Exception) {
+                raw[tabId] = emptyList()
+                updateTab(tabId) { if (it.path == path) it.copy(loading = false, entries = emptyList(), error = e.message) else it }
+            }
+        }
+    }
+
+    // ---- View ----
+
+    fun setOptions(options: ListOptions) {
+        prefs.listOptions = options
+        _state.update { s ->
+            s.copy(
+                options = options,
+                tabs = s.tabs.map { it.copy(entries = raw[it.id].orEmpty().arrange(options.copy(filter = it.filter))) },
+            )
+        }
+    }
+
+    fun setViewMode(mode: ViewMode) {
+        prefs.viewMode = mode
+        _state.update { it.copy(viewMode = mode) }
+    }
+
+    fun setFilter(text: String) {
+        val id = _state.value.activeId
+        val options = _state.value.options
+        updateTab(id) { it.copy(filter = text, entries = raw[id].orEmpty().arrange(options.copy(filter = text))) }
+    }
+
+    // ---- Search in subfolders ----
+
+    fun searchDeep(text: String, size: Int = 0, age: Int = 0) {
+        val s = _state.value
+        val tabId = s.activeId
+        val tab = s.active
+        searchJobs.remove(tabId)?.cancel()
+        updateTab(tabId) { it.copy(search = DeepSearch(text, size, age), selection = emptySet()) }
+        val query = SearchQuery(
+            name = text,
+            minSize = SIZE_FILTERS[size].second,
+            modifiedAfter = AGE_FILTERS[age].second?.let { System.currentTimeMillis() - it * 86_400_000L },
+            includeHidden = s.options.showHidden,
+        )
+        searchJobs[tabId] = viewModelScope.launch {
+            val found = ArrayList<FileEntry>()
+            var lastPublish = 0L
+            fs.search(tab.path, query, skip = { trash.contains(it) }).take(MAX_RESULTS).collect { entry ->
+                found += entry
+                val now = System.nanoTime()
+                if (now - lastPublish > 150_000_000L) {
+                    lastPublish = now
+                    val snapshot = found.toList()
+                    updateTab(tabId) { t -> t.copy(search = t.search?.copy(results = snapshot)) }
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            val done = found.toList()
+            updateTab(tabId) { t -> t.copy(search = t.search?.copy(results = done, running = false)) }
+        }
+    }
+
+    fun closeSearch() {
+        val id = _state.value.activeId
+        searchJobs.remove(id)?.cancel()
+        updateTab(id) { it.copy(search = null, selection = emptySet()) }
+    }
+
+    // ---- Selection and clipboard ----
+
+    fun toggle(entry: FileEntry) = updateTab(_state.value.activeId) {
+        it.copy(selection = if (entry.path in it.selection) it.selection - entry.path else it.selection + entry.path)
+    }
+
+    fun selectAll() = updateTab(_state.value.activeId) { t -> t.copy(selection = t.shown.map { it.path }.toSet()) }
+
+    fun clearSelection() = updateTab(_state.value.activeId) { it.copy(selection = emptySet()) }
 
     fun copySelection(cut: Boolean) {
-        _state.update { it.copy(clipboard = Clipboard(it.selection.toList(), cut), selection = emptySet()) }
+        val paths = _state.value.active.selection.toList()
+        _state.update { it.copy(clipboard = Clipboard(paths, cut)) }
+        clearSelection()
     }
 
     fun clearClipboard() = _state.update { it.copy(clipboard = null) }
@@ -113,93 +306,137 @@ class BrowserViewModel : ViewModel() {
 
     fun dismissMessage() = _state.update { it.copy(message = null) }
 
+    // ---- Operations ----
+
     fun paste() {
         val s = _state.value
         val clip = s.clipboard ?: return
-        val target = s.path
-        val verb = if (clip.cut) "Moving" else "Copying"
-        launchOperation("$verb ${count(clip.paths.size)}") { report ->
-            var forAll: ConflictChoice? = null
-            val onConflict: suspend (FileEntry) -> ConflictChoice = { existing ->
-                forAll ?: run {
-                    val answer = CompletableDeferred<Pair<ConflictChoice, Boolean>>()
-                    _state.update { it.copy(conflict = ConflictPrompt(existing, answer)) }
-                    val (choice, all) = try {
-                        answer.await()
-                    } finally {
-                        _state.update { it.copy(conflict = null) }
-                    }
-                    if (all) forAll = choice
-                    choice
-                }
-            }
-            val sources = clip.paths.map { fs to it }
+        val target = s.active.path
+        val n = clip.paths.size
+        val sources = clip.paths.map { fs to it }
+        if (clip.cut) _state.update { it.copy(clipboard = null) }
+        Operations.enqueue(getApplication(), "${if (clip.cut) "Moving" else "Copying"} ${count(n)}") {
             val result = if (clip.cut) {
-                ops.move(sources, fs, target, onConflict, report)
+                Operations.engine.move(sources, fs, target, onConflict, report)
             } else {
-                ops.copy(sources, fs, target, onConflict, report)
+                Operations.engine.copy(sources, fs, target, onConflict, report)
             }
-            if (clip.cut) _state.update { it.copy(clipboard = null) }
             summary(if (clip.cut) "Moved" else "Copied", result.done, result.skipped, result.failed)
         }
     }
 
-    fun answerConflict(choice: ConflictChoice, forAll: Boolean) {
-        _state.value.conflict?.answer?.complete(choice to forAll)
-    }
-
-    fun deleteSelection() {
-        val paths = _state.value.selection.toList()
-        _state.update { it.copy(selection = emptySet()) }
-        launchOperation("Deleting ${count(paths.size)}") { report ->
-            val result = ops.delete(paths.map { fs to it }, report)
-            summary("Deleted", result.done, 0, result.failed)
+    /** Copies or moves the selection straight into the other pane's folder. */
+    fun sendToOtherPane(move: Boolean) {
+        val s = _state.value
+        val other = s.tabs.firstOrNull { it.id == s.companionId } ?: return
+        val sources = s.active.selection.map { fs to it }
+        val target = other.path
+        clearSelection()
+        Operations.enqueue(getApplication(), "${if (move) "Moving" else "Copying"} ${count(sources.size)}") {
+            val result = if (move) {
+                Operations.engine.move(sources, fs, target, onConflict, report)
+            } else {
+                Operations.engine.copy(sources, fs, target, onConflict, report)
+            }
+            summary(if (move) "Moved" else "Copied", result.done, result.skipped, result.failed)
         }
     }
 
-    fun createFolder(name: String) = simple { fs.createDirectory(_state.value.path, name.trim()); null }
+    fun deleteSelection(permanently: Boolean) {
+        val paths = _state.value.active.selection.toList()
+        clearSelection()
+        val toBin = !permanently && _state.value.useTrash
+        Operations.enqueue(getApplication(), "${if (toBin) "Moving to recycle bin" else "Deleting"} ${count(paths.size)}") {
+            var done = 0
+            val failed = mutableListOf<Pair<String, String>>()
+            paths.forEachIndexed { i, path ->
+                currentCoroutineContext().ensureActive()
+                report(Progress(i, paths.size, i.toLong(), paths.size.toLong(), Paths.name(path)))
+                try {
+                    if (!(toBin && !trash.contains(path) && trash.put(path))) fs.delete(path)
+                    done++
+                } catch (e: Exception) {
+                    failed += path to (e.message ?: "Delete failed")
+                }
+            }
+            summary(if (toBin) "Moved to recycle bin:" else "Deleted", done, 0, failed)
+        }
+    }
 
-    fun createFile(name: String) = simple { fs.createFile(_state.value.path, name.trim()); null }
+    fun setUseTrash(value: Boolean) {
+        prefs.useTrash = value
+        _state.update { it.copy(useTrash = value) }
+    }
+
+    fun createFolder(name: String) = simple { fs.createDirectory(_state.value.active.path, name.trim()) }
+
+    fun createFile(name: String) = simple { fs.createFile(_state.value.active.path, name.trim()) }
 
     fun rename(path: String, newName: String) = simple {
         fs.rename(path, newName.trim())
-        _state.update { it.copy(selection = emptySet()) }
-        null
+        clearSelection()
     }
 
-    fun cancelOperation() {
-        job?.cancel()
+    private fun simple(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: Exception) {
+                _state.update { it.copy(message = e.message ?: "Something went wrong") }
+            }
+            refreshAll()
+        }
     }
 
-    private fun simple(block: suspend () -> String?) {
+    // ---- Recycle bin ----
+
+    private val _trashItems = MutableStateFlow<List<TrashItem>>(emptyList())
+    val trashItems: StateFlow<List<TrashItem>> = _trashItems.asStateFlow()
+
+    fun loadTrash() {
+        viewModelScope.launch { _trashItems.value = runCatching { trash.list() }.getOrDefault(emptyList()) }
+    }
+
+    fun restore(items: List<TrashItem>) = trashAction("Restored ${count(items.size)}") { items.forEach { trash.restore(it) } }
+
+    fun deleteForever(items: List<TrashItem>) = trashAction("Deleted ${count(items.size)}") { items.forEach { trash.delete(it) } }
+
+    fun emptyTrash() = trashAction("Recycle bin emptied") { trash.empty() }
+
+    private fun trashAction(done: String, block: suspend () -> Unit) {
         viewModelScope.launch {
             val message = try {
                 block()
+                done
             } catch (e: Exception) {
                 e.message ?: "Something went wrong"
             }
             _state.update { it.copy(message = message) }
-            refresh()
+            _trashItems.value = runCatching { trash.list() }.getOrDefault(emptyList())
+            refreshAll()
         }
     }
 
-    private fun launchOperation(title: String, block: suspend ((Progress) -> Unit) -> String) {
-        if (job?.isActive == true) {
-            _state.update { it.copy(message = "Another operation is still running") }
-            return
-        }
-        _state.update { it.copy(operation = RunningOperation(title, null)) }
-        job = viewModelScope.launch {
-            val message = try {
-                block { p -> _state.update { it.copy(operation = RunningOperation(title, p)) } }
-            } catch (_: CancellationException) {
-                "Cancelled"
-            } catch (e: Exception) {
-                e.message ?: "Something went wrong"
-            }
-            _state.update { it.copy(operation = null, conflict = null, message = message) }
-            refresh()
-        }
+    // ---- Bookmarks and recents ----
+
+    fun toggleBookmark(path: String) {
+        val p = Paths.normalize(path)
+        val list = _state.value.bookmarks.let { if (p in it) it - p else it + p }
+        prefs.bookmarks = list
+        _state.update { it.copy(bookmarks = list) }
+    }
+
+    private fun remember(path: String) {
+        if (path == Paths.normalize(root)) return
+        val list = (listOf(path) + _state.value.recents.filter { it != path }).take(MAX_RECENTS)
+        prefs.recents = list
+        _state.update { it.copy(recents = list) }
+    }
+
+    // ---- Helpers ----
+
+    private fun updateTab(tabId: Long, change: (TabState) -> TabState) {
+        _state.update { s -> s.copy(tabs = s.tabs.map { if (it.id == tabId) change(it) else it }) }
     }
 
     private fun count(n: Int) = if (n == 1) "1 item" else "$n items"
@@ -209,5 +446,12 @@ class BrowserViewModel : ViewModel() {
         if (skipped > 0) parts += "skipped $skipped"
         if (failed.isNotEmpty()) parts += "${failed.size} failed: ${failed.first().second}"
         return parts.joinToString(", ")
+    }
+
+    companion object {
+        const val TRASH_DIR = ".strata-recycle-bin"
+        const val TRASH_DAYS = 30
+        private const val MAX_RESULTS = 2000
+        private const val MAX_RECENTS = 8
     }
 }

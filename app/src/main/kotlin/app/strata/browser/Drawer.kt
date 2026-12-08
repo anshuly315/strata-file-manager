@@ -1,0 +1,145 @@
+package app.strata.browser
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.strata.skin.LocalSkin
+import app.strata.vfs.Paths
+import java.io.File
+
+@Composable
+fun BrowserDrawer(
+    state: BrowserState,
+    onOpen: (String) -> Unit,
+    onToggleBookmark: (String) -> Unit,
+    onOpenTrash: () -> Unit,
+    onOpenSkins: () -> Unit,
+    onUseTrash: (Boolean) -> Unit,
+) {
+    val colors = LocalSkin.current.colors
+    val current = Paths.normalize(state.active.path)
+    val places = remember(state.root) {
+        listOf(
+            Triple("Downloads", "Download", Icons.Filled.Download),
+            Triple("Camera", "DCIM", Icons.Filled.PhotoCamera),
+            Triple("Pictures", "Pictures", Icons.Filled.Image),
+            Triple("Documents", "Documents", Icons.Filled.Description),
+            Triple("Music", "Music", Icons.Filled.MusicNote),
+            Triple("Movies", "Movies", Icons.Filled.Movie),
+        ).map { Triple(it.first, Paths.join(state.root, it.second), it.third) }.filter { File(it.second).isDirectory }
+    }
+    ModalDrawerSheet(drawerContainerColor = colors.card, drawerContentColor = colors.text) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+            Text(
+                "Strata",
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 12.dp),
+            )
+            Item("Internal storage", Icons.Filled.PhoneAndroid, current == Paths.normalize(state.root)) { onOpen(state.root) }
+            for ((label, path, icon) in places) {
+                Item(label, icon, current == path) { onOpen(path) }
+            }
+            Item("Device (/)", Icons.Filled.Storage, current == "/") { onOpen("/") }
+
+            if (state.bookmarks.isNotEmpty()) {
+                Section("Bookmarks")
+                for (path in state.bookmarks) {
+                    Item(Paths.name(path).ifEmpty { "/" }, Icons.Filled.Bookmark, current == path, onRemove = { onToggleBookmark(path) }) {
+                        onOpen(path)
+                    }
+                }
+            }
+            if (state.recents.isNotEmpty()) {
+                Section("Recent folders")
+                for (path in state.recents) {
+                    Item(Paths.name(path).ifEmpty { "/" }, Icons.Filled.History, false) { onOpen(path) }
+                }
+            }
+
+            Section("More")
+            Item("Recycle bin", Icons.Filled.Delete, false, onClick = onOpenTrash)
+            Item("Skins", Icons.Filled.Palette, false, onClick = onOpenSkins)
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Use the recycle bin", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Deleted files are kept for ${BrowserViewModel.TRASH_DAYS} days",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                }
+                Switch(checked = state.useTrash, onCheckedChange = onUseTrash)
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String) {
+    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = LocalSkin.current.colors.line)
+    Text(
+        title,
+        style = MaterialTheme.typography.labelLarge,
+        color = LocalSkin.current.colors.textSecondary,
+        modifier = Modifier.padding(start = 16.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun Item(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onRemove: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    NavigationDrawerItem(
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        icon = { Icon(icon, contentDescription = null) },
+        selected = selected,
+        onClick = onClick,
+        badge = if (onRemove == null) null else ({
+            IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = "Remove $label") }
+        }),
+        colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = androidx.compose.ui.graphics.Color.Transparent),
+    )
+}

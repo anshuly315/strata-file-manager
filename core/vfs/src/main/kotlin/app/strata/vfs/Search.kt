@@ -1,0 +1,69 @@
+package app.strata.vfs
+
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+
+data class SearchQuery(
+    /** Text the name must contain, case ignored. '*' and '?' work as wildcards. */
+    val name: String = "",
+    val minSize: Long? = null,
+    val maxSize: Long? = null,
+    /** Only items modified at or after this time, epoch milliseconds. */
+    val modifiedAfter: Long? = null,
+    val includeHidden: Boolean = false,
+    val foldersToo: Boolean = true,
+) {
+    private val pattern: Regex? = name.trim().takeIf { it.contains('*') || it.contains('?') }?.let { glob ->
+        val body = glob.map {
+            when (it) {
+                '*' -> ".*"
+                '?' -> "."
+                else -> Regex.escape(it.toString())
+            }
+        }.joinToString("")
+        Regex(body, RegexOption.IGNORE_CASE)
+    }
+
+    fun matches(entry: FileEntry): Boolean {
+        if (entry.isDirectory && !foldersToo) return false
+        val text = name.trim()
+        if (text.isNotEmpty()) {
+            val ok = pattern?.matches(entry.name) ?: entry.name.contains(text, ignoreCase = true)
+            if (!ok) return false
+        }
+        if (!entry.isDirectory) {
+            if (minSize != null && entry.size < minSize) return false
+            if (maxSize != null && entry.size > maxSize) return false
+        } else if (minSize != null || maxSize != null) {
+            return false
+        }
+        if (modifiedAfter != null && entry.lastModified < modifiedAfter) return false
+        return true
+    }
+}
+
+/**
+ * Walks [root] and everything below it, emitting matches as they are found.
+ * Folders that can't be opened are skipped. Symlinked folders are not followed.
+ */
+fun FileSystem.search(root: String, query: SearchQuery, skip: (String) -> Boolean = { false }): Flow<FileEntry> = flow {
+    val pending = ArrayDeque<String>()
+    pending.addLast(root)
+    while (pending.isNotEmpty()) {
+        currentCoroutineContext().ensureActive()
+        val dir = pending.removeFirst()
+        val children = try {
+            list(dir)
+        } catch (_: Exception) {
+            continue
+        }
+        for (child in children) {
+            if (child.isHidden && !query.includeHidden) continue
+            if (skip(child.path)) continue
+            if (query.matches(child)) emit(child)
+            if (child.isDirectory && !child.isSymlink) pending.addLast(child.path)
+        }
+    }
+}

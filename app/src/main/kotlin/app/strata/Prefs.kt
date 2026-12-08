@@ -1,0 +1,53 @@
+package app.strata
+
+import android.content.Context
+import app.strata.vfs.ListOptions
+import app.strata.vfs.SortKey
+
+enum class ViewMode { LIST, COMPACT, GRID }
+
+/** Small settings kept between launches. */
+class Prefs(context: Context) {
+    private val p = context.getSharedPreferences("browser", Context.MODE_PRIVATE)
+
+    var viewMode: ViewMode
+        get() = runCatching { ViewMode.valueOf(p.getString("viewMode", null) ?: "LIST") }.getOrDefault(ViewMode.LIST)
+        set(value) = p.edit().putString("viewMode", value.name).apply()
+
+    var listOptions: ListOptions
+        get() = ListOptions(
+            sortKey = runCatching { SortKey.valueOf(p.getString("sortKey", null) ?: "NAME") }.getOrDefault(SortKey.NAME),
+            descending = p.getBoolean("descending", false),
+            foldersFirst = p.getBoolean("foldersFirst", true),
+            showHidden = p.getBoolean("showHidden", false),
+        )
+        set(value) = p.edit()
+            .putString("sortKey", value.sortKey.name)
+            .putBoolean("descending", value.descending)
+            .putBoolean("foldersFirst", value.foldersFirst)
+            .putBoolean("showHidden", value.showHidden)
+            .apply()
+
+    var useTrash: Boolean
+        get() = p.getBoolean("useTrash", true)
+        set(value) = p.edit().putBoolean("useTrash", value).apply()
+
+    var bookmarks: List<String>
+        get() = readList("bookmarks")
+        set(value) = writeList("bookmarks", value)
+
+    var recents: List<String>
+        get() = readList("recents")
+        set(value) = writeList("recents", value)
+
+    var askedNotifications: Boolean
+        get() = p.getBoolean("askedNotifications", false)
+        set(value) = p.edit().putBoolean("askedNotifications", value).apply()
+
+    // Paths can't contain a NUL, so it is a safe separator.
+    private fun readList(key: String): List<String> =
+        p.getString(key, null)?.split('\u0000')?.filter { it.isNotEmpty() } ?: emptyList()
+
+    private fun writeList(key: String, value: List<String>) =
+        p.edit().putString(key, value.joinToString("\u0000")).apply()
+}

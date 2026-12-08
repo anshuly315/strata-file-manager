@@ -1,47 +1,42 @@
 package app.strata.browser
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -59,122 +55,196 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import app.strata.skin.IconStyle
+import app.strata.ViewMode
+import app.strata.ops.Operations
+import app.strata.ops.RunningOperation
 import app.strata.skin.LocalSkin
 import app.strata.skin.SkinBackdrop
 import app.strata.skin.skinBarColor
-import app.strata.skin.skinCard
-import app.strata.vfs.ConflictChoice
 import app.strata.vfs.FileEntry
+import app.strata.vfs.ListOptions
 import app.strata.vfs.Paths
 import app.strata.vfs.SortKey
+import kotlinx.coroutines.launch
 
 private enum class NameDialog { NEW_FOLDER, NEW_FILE, RENAME }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrowserScreen(onOpenSkins: () -> Unit, vm: BrowserViewModel = viewModel()) {
+fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val operation by Operations.running.collectAsStateWithLifecycle()
+    val pending by Operations.pending.collectAsStateWithLifecycle()
+    val conflict by Operations.conflict.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    val drawer = rememberDrawerState(DrawerValue.Closed)
     var nameDialog by remember { mutableStateOf<NameDialog?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
+    val tab = state.active
 
-    BackHandler(enabled = state.selecting || state.canGoUp || searching) {
-        if (searching) {
+    BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
+    BackHandler(
+        enabled = !drawer.isOpen && (searching || tab.selecting || tab.search != null || tab.path != Paths.normalize(state.root)),
+    ) {
+        if (searching && !tab.selecting && tab.search == null) {
             searching = false
-            vm.setOptions(state.options.copy(filter = ""))
+            vm.setFilter("")
         } else {
-            vm.goUp()
+            vm.back()
         }
     }
 
     LaunchedEffect(state.message) {
-        state.message?.let {
-            snackbar.showSnackbar(it)
+        state.message?.let { text ->
             vm.dismissMessage()
+            scope.launch { snackbar.showSnackbar(text) }
         }
     }
 
-    SkinBackdrop {
-        Scaffold(
-            containerColor = Color.Transparent,
-            snackbarHost = { SnackbarHost(snackbar) },
-            topBar = {
-                Column(Modifier.background(skinBarColor())) {
-                    if (state.selecting) {
-                        SelectionBar(
-                            count = state.selection.size,
-                            onClose = vm::clearSelection,
-                            onSelectAll = vm::selectAll,
-                            onCopy = { vm.copySelection(cut = false) },
-                            onCut = { vm.copySelection(cut = true) },
-                            onRename = { nameDialog = NameDialog.RENAME },
-                            onDelete = { confirmDelete = true },
-                        )
-                    } else {
-                        MainBar(
-                            state = state,
-                            searching = searching,
-                            onSearchToggle = {
-                                searching = !searching
-                                if (!searching) vm.setOptions(state.options.copy(filter = ""))
-                            },
-                            onUp = { vm.goUp() },
-                            onOptions = vm::setOptions,
-                            onNewFile = { nameDialog = NameDialog.NEW_FILE },
-                            onOpenSkins = onOpenSkins,
-                            onRefresh = vm::refresh,
-                        )
-                    }
-                    Breadcrumbs(state.path, state.root, vm::open)
-                    state.operation?.let { OperationStrip(it, vm::cancelOperation) }
-                }
-            },
-            bottomBar = {
-                state.clipboard?.let { clip ->
-                    PasteBar(clip, onPaste = vm::paste, onCancel = vm::clearClipboard)
-                }
-            },
-            floatingActionButton = {
-                if (!state.selecting && state.clipboard == null) {
-                    ExtendedFloatingActionButton(
-                        onClick = { nameDialog = NameDialog.NEW_FOLDER },
-                        icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                        text = { Text("New folder") },
-                    )
-                }
-            },
-        ) { padding ->
-            FileList(
+    val onItemClick: (TabState, FileEntry) -> Unit = { t, entry ->
+        vm.focus(t.id)
+        when {
+            t.selecting && t.id == state.activeId -> vm.toggle(entry)
+            entry.isDirectory -> { searching = false; vm.open(entry.path, t.id) }
+            else -> openWithOtherApp(context, entry)?.let(vm::showMessage)
+        }
+    }
+    val onItemLongClick: (TabState, FileEntry) -> Unit = { t, entry ->
+        if (t.id != state.activeId) {
+            vm.clearSelection()
+            vm.focus(t.id)
+        }
+        vm.toggle(entry)
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        drawerContent = {
+            BrowserDrawer(
                 state = state,
-                padding = padding,
-                onClick = { entry ->
-                    when {
-                        state.selecting -> vm.toggle(entry)
-                        entry.isDirectory -> vm.open(entry.path)
-                        else -> openWithOtherApp(context, entry)?.let(vm::showMessage)
-                    }
-                },
-                onLongClick = vm::toggle,
+                onOpen = { path -> scope.launch { drawer.close() }; searching = false; vm.open(path) },
+                onToggleBookmark = vm::toggleBookmark,
+                onOpenTrash = { scope.launch { drawer.close() }; onOpenTrash() },
+                onOpenSkins = { scope.launch { drawer.close() }; onOpenSkins() },
+                onUseTrash = vm::setUseTrash,
             )
+        },
+    ) {
+        SkinBackdrop {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val wide = maxWidth >= 600.dp
+                LaunchedEffect(wide, state.tabs.size) { if (wide) vm.ensureCompanion() }
+                val companion = if (wide) state.tabs.firstOrNull { it.id == state.companionId && it.id != state.activeId } else null
+
+                Scaffold(
+                    containerColor = Color.Transparent,
+                    snackbarHost = { SnackbarHost(snackbar) },
+                    topBar = {
+                        Column(Modifier.background(skinBarColor())) {
+                            if (tab.selecting) {
+                                SelectionBar(
+                                    count = tab.selection.size,
+                                    hasOtherPane = companion != null,
+                                    onClose = vm::clearSelection,
+                                    onSelectAll = vm::selectAll,
+                                    onCopy = { vm.copySelection(cut = false) },
+                                    onCut = { vm.copySelection(cut = true) },
+                                    onRename = { nameDialog = NameDialog.RENAME },
+                                    onDelete = { confirmDelete = true },
+                                    onSendToOther = vm::sendToOtherPane,
+                                )
+                            } else {
+                                MainBar(
+                                    state = state,
+                                    searching = searching,
+                                    onMenu = { scope.launch { drawer.open() } },
+                                    onSearchToggle = {
+                                        if (tab.search != null) {
+                                            vm.closeSearch()
+                                            searching = false
+                                        } else {
+                                            searching = !searching
+                                            if (!searching) vm.setFilter("")
+                                        }
+                                    },
+                                    onFilter = vm::setFilter,
+                                    onSearchDeep = { if (tab.filter.isNotBlank()) vm.searchDeep(tab.filter.trim()) },
+                                    onOptions = vm::setOptions,
+                                    onViewMode = vm::setViewMode,
+                                    onNewTab = { vm.newTab() },
+                                    onNewFile = { nameDialog = NameDialog.NEW_FILE },
+                                    onToggleBookmark = { vm.toggleBookmark(tab.path) },
+                                    onRefresh = { vm.refresh() },
+                                )
+                            }
+                            TabStrip(state, companion?.id, onFocus = vm::focus, onClose = vm::closeTab, onNew = { vm.newTab() })
+                            operation?.let { OperationStrip(it, pending - 1, Operations::cancelCurrent) }
+                        }
+                    },
+                    bottomBar = {
+                        state.clipboard?.let { clip ->
+                            PasteBar(clip, onPaste = vm::paste, onCancel = vm::clearClipboard)
+                        }
+                    },
+                    floatingActionButton = {
+                        if (!tab.selecting && state.clipboard == null && tab.search == null) {
+                            ExtendedFloatingActionButton(
+                                onClick = { nameDialog = NameDialog.NEW_FOLDER },
+                                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                                text = { Text("New folder") },
+                            )
+                        }
+                    },
+                ) { padding ->
+                    val panes = if (companion == null) {
+                        listOf(tab)
+                    } else {
+                        listOf(tab, companion).sortedBy { t -> state.tabs.indexOfFirst { it.id == t.id } }
+                    }
+                    Row(Modifier.fillMaxSize().padding(padding)) {
+                        panes.forEachIndexed { i, t ->
+                            if (i > 0) {
+                                Box(Modifier.fillMaxHeight().width(1.dp).background(LocalSkin.current.colors.line))
+                            }
+                            Pane(
+                                tab = t,
+                                root = state.root,
+                                viewMode = state.viewMode,
+                                showFocus = panes.size > 1,
+                                focused = t.id == state.activeId,
+                                onOpenPath = { path -> vm.focus(t.id); vm.open(path, t.id) },
+                                onClick = { entry -> onItemClick(t, entry) },
+                                onLongClick = { entry -> onItemLongClick(t, entry) },
+                                onSearchChange = { size, age ->
+                                    vm.focus(t.id)
+                                    t.search?.let { vm.searchDeep(it.text, size, age) }
+                                },
+                                onCloseSearch = { vm.focus(t.id); vm.closeSearch(); searching = false },
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -186,7 +256,7 @@ fun BrowserScreen(onOpenSkins: () -> Unit, vm: BrowserViewModel = viewModel()) {
             vm.createFile(it); nameDialog = null
         }
         NameDialog.RENAME -> {
-            val path = state.selection.firstOrNull()
+            val path = tab.selection.firstOrNull()
             if (path == null) {
                 nameDialog = null
             } else {
@@ -199,21 +269,15 @@ fun BrowserScreen(onOpenSkins: () -> Unit, vm: BrowserViewModel = viewModel()) {
     }
 
     if (confirmDelete) {
-        val n = state.selection.size
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(if (n == 1) "Delete 1 item?" else "Delete $n items?") },
-            text = { Text("This removes them permanently. A recycle bin comes in the next milestone.") },
-            confirmButton = {
-                TextButton(onClick = { confirmDelete = false; vm.deleteSelection() }) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        DeleteDialog(
+            count = tab.selection.size,
+            useTrash = state.useTrash,
+            onDismiss = { confirmDelete = false },
+            onConfirm = { permanently -> confirmDelete = false; vm.deleteSelection(permanently) },
         )
     }
 
-    state.conflict?.let { ConflictDialog(it.existing, vm::answerConflict) }
+    conflict?.let { ConflictDialog(it.existing, Operations::answerConflict) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -221,49 +285,63 @@ fun BrowserScreen(onOpenSkins: () -> Unit, vm: BrowserViewModel = viewModel()) {
 private fun MainBar(
     state: BrowserState,
     searching: Boolean,
+    onMenu: () -> Unit,
     onSearchToggle: () -> Unit,
-    onUp: () -> Unit,
-    onOptions: (app.strata.vfs.ListOptions) -> Unit,
+    onFilter: (String) -> Unit,
+    onSearchDeep: () -> Unit,
+    onOptions: (ListOptions) -> Unit,
+    onViewMode: (ViewMode) -> Unit,
+    onNewTab: () -> Unit,
     onNewFile: () -> Unit,
-    onOpenSkins: () -> Unit,
+    onToggleBookmark: () -> Unit,
     onRefresh: () -> Unit,
 ) {
+    val tab = state.active
     var sortMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
+    val inSearchField = searching && tab.search == null
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-        navigationIcon = {
-            if (state.canGoUp) {
-                IconButton(onClick = onUp) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Up") }
-            }
-        },
+        navigationIcon = { IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, contentDescription = "Menu") } },
         title = {
-            if (searching) {
+            if (inSearchField) {
                 OutlinedTextField(
-                    value = state.options.filter,
-                    onValueChange = { onOptions(state.options.copy(filter = it)) },
+                    value = tab.filter,
+                    onValueChange = onFilter,
                     placeholder = { Text("Filter this folder") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearchDeep() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
-                Text(
-                    if (state.canGoUp) Paths.name(state.path) else "Internal storage",
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Text(tabTitle(tab, state.root), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },
         actions = {
-            IconButton(onClick = onSearchToggle) {
-                Icon(if (searching) Icons.Filled.Close else Icons.Filled.Search, contentDescription = "Filter")
+            if (inSearchField && tab.filter.isNotBlank()) {
+                IconButton(onClick = onSearchDeep) {
+                    Icon(Icons.Filled.TravelExplore, contentDescription = "Search subfolders too")
+                }
             }
-            IconButton(onClick = { sortMenu = true }) {
-                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort")
+            IconButton(onClick = onSearchToggle) {
+                Icon(
+                    if (searching || tab.search != null) Icons.Filled.Close else Icons.Filled.Search,
+                    contentDescription = if (searching || tab.search != null) "Close search" else "Search",
+                )
+            }
+            if (!inSearchField) {
+                IconButton(onClick = { sortMenu = true }) {
+                    Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort and view")
+                }
             }
             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                for ((mode, label) in listOf(ViewMode.LIST to "List", ViewMode.COMPACT to "Compact", ViewMode.GRID to "Grid")) {
+                    CheckItem(label, state.viewMode == mode) { onViewMode(mode); sortMenu = false }
+                }
+                HorizontalDivider()
                 for ((key, label) in listOf(
-                    SortKey.NAME to "Name", SortKey.SIZE to "Size", SortKey.DATE to "Date", SortKey.TYPE to "Type",
+                    SortKey.NAME to "By name", SortKey.SIZE to "By size", SortKey.DATE to "By date", SortKey.TYPE to "By type",
                 )) {
                     CheckItem(label, state.options.sortKey == key) {
                         onOptions(state.options.copy(sortKey = key)); sortMenu = false
@@ -282,16 +360,23 @@ private fun MainBar(
             }
             IconButton(onClick = { moreMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
             DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                DropdownMenuItem(
-                    text = { Text("Skins") },
-                    leadingIcon = { Icon(Icons.Filled.Palette, contentDescription = null) },
-                    onClick = { moreMenu = false; onOpenSkins() },
-                )
+                DropdownMenuItem(text = { Text("New tab") }, onClick = { moreMenu = false; onNewTab() })
                 DropdownMenuItem(text = { Text("New file") }, onClick = { moreMenu = false; onNewFile() })
+                DropdownMenuItem(
+                    text = { Text(if (Paths.normalize(tab.path) in state.bookmarks) "Remove bookmark" else "Bookmark this folder") },
+                    onClick = { moreMenu = false; onToggleBookmark() },
+                )
                 DropdownMenuItem(text = { Text("Refresh") }, onClick = { moreMenu = false; onRefresh() })
             }
         },
     )
+}
+
+private fun tabTitle(tab: TabState, root: String): String = when {
+    tab.search != null -> "Search"
+    Paths.normalize(tab.path) == Paths.normalize(root) -> "Internal storage"
+    Paths.normalize(tab.path) == "/" -> "Device"
+    else -> Paths.name(tab.path)
 }
 
 @Composable
@@ -307,65 +392,103 @@ private fun CheckItem(label: String, checked: Boolean, onClick: () -> Unit) {
 @Composable
 private fun SelectionBar(
     count: Int,
+    hasOtherPane: Boolean,
     onClose: () -> Unit,
     onSelectAll: () -> Unit,
     onCopy: () -> Unit,
     onCut: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    onSendToOther: (move: Boolean) -> Unit,
 ) {
+    var menu by remember { mutableStateOf(false) }
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
         navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Clear selection") } },
-        title = { Text("$count selected") },
+        title = { Text("$count selected", maxLines = 1) },
         actions = {
-            IconButton(onClick = onSelectAll) { Icon(Icons.Filled.SelectAll, contentDescription = "Select all") }
             IconButton(onClick = onCopy) { Icon(Icons.Filled.ContentCopy, contentDescription = "Copy") }
             IconButton(onClick = onCut) { Icon(Icons.Filled.ContentCut, contentDescription = "Move") }
-            if (count == 1) {
-                IconButton(onClick = onRename) { Icon(Icons.Filled.DriveFileRenameOutline, contentDescription = "Rename") }
-            }
             IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Delete") }
+            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text("Select all") },
+                    leadingIcon = { Icon(Icons.Filled.SelectAll, contentDescription = null) },
+                    onClick = { menu = false; onSelectAll() },
+                )
+                if (count == 1) {
+                    DropdownMenuItem(
+                        text = { Text("Rename") },
+                        leadingIcon = { Icon(Icons.Filled.DriveFileRenameOutline, contentDescription = null) },
+                        onClick = { menu = false; onRename() },
+                    )
+                }
+                if (hasOtherPane) {
+                    DropdownMenuItem(text = { Text("Copy to other pane") }, onClick = { menu = false; onSendToOther(false) })
+                    DropdownMenuItem(text = { Text("Move to other pane") }, onClick = { menu = false; onSendToOther(true) })
+                }
+            }
         },
     )
 }
 
 @Composable
-private fun Breadcrumbs(path: String, root: String, onOpen: (String) -> Unit) {
+private fun TabStrip(state: BrowserState, companionId: Long?, onFocus: (Long) -> Unit, onClose: (Long) -> Unit, onNew: () -> Unit) {
     val colors = LocalSkin.current.colors
-    val segments = remember(path, root) { Paths.segments(path, root) }
-    val scroll = rememberScrollState()
-    LaunchedEffect(path) { scroll.animateScrollTo(scroll.maxValue) }
+    val shape = RoundedCornerShape(LocalSkin.current.skin.shape.button.coerceAtMost(16).dp)
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = 12.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        segments.forEachIndexed { i, (label, target) ->
-            val last = i == segments.lastIndex
-            Text(
-                text = if (i == 0 && target == Paths.normalize(root)) "Internal storage" else label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (last) colors.accent else colors.textSecondary,
-                fontWeight = if (last) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onOpen(target) }
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-            )
-            if (!last) {
-                Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+        for (t in state.tabs) {
+            val active = t.id == state.activeId
+            val second = t.id == companionId
+            Row(
+                Modifier
+                    .padding(end = 6.dp)
+                    .clip(shape)
+                    .background(if (active) colors.accent.copy(alpha = 0.2f) else Color.Transparent)
+                    .border(1.dp, if (active || second) colors.accent else colors.line, shape)
+                    .clickable { onFocus(t.id) }
+                    .padding(start = 12.dp, end = if (state.tabs.size > 1) 2.dp else 12.dp)
+                    .widthIn(max = 180.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    tabTitle(t, state.root),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) colors.text else colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).padding(vertical = 8.dp),
+                )
+                if (state.tabs.size > 1) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Close tab",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.padding(start = 2.dp).clip(RoundedCornerShape(50)).clickable { onClose(t.id) }.padding(6.dp).size(16.dp),
+                    )
+                }
             }
         }
+        IconButton(onClick = onNew) { Icon(Icons.Filled.Add, contentDescription = "New tab") }
     }
 }
 
 @Composable
-private fun OperationStrip(op: RunningOperation, onCancel: () -> Unit) {
+private fun OperationStrip(op: RunningOperation, waiting: Int, onCancel: () -> Unit) {
     val p = op.progress
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(op.title, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    if (waiting > 0) "${op.title}  ·  $waiting more queued" else op.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (p != null && p.currentName.isNotEmpty()) {
                     Text(
                         "${p.filesDone} of ${p.filesTotal}  ·  ${p.currentName}",
@@ -405,161 +528,4 @@ private fun PasteBar(clip: Clipboard, onPaste: () -> Unit, onCancel: () -> Unit)
             Text("Paste")
         }
     }
-}
-
-@Composable
-private fun FileList(
-    state: BrowserState,
-    padding: PaddingValues,
-    onClick: (FileEntry) -> Unit,
-    onLongClick: (FileEntry) -> Unit,
-) {
-    val active = LocalSkin.current
-    Box(Modifier.fillMaxSize().padding(padding)) {
-        when {
-            state.loading && state.entries.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-            state.error != null -> Message(state.error, Modifier.align(Alignment.Center))
-            state.entries.isEmpty() -> Message(
-                if (state.options.filter.isNotBlank()) "Nothing here matches \"${state.options.filter}\"" else "This folder is empty",
-                Modifier.align(Alignment.Center),
-            )
-            else -> {
-                val cards = active.skin.layout.rowCards
-                LazyColumn(
-                    contentPadding = PaddingValues(
-                        start = if (cards) 12.dp else 0.dp, end = if (cards) 12.dp else 0.dp, top = 4.dp, bottom = 96.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(if (cards) 8.dp else 0.dp),
-                ) {
-                    items(state.entries, key = { it.path }) { entry ->
-                        FileRow(entry, entry.path in state.selection, { onClick(entry) }, { onLongClick(entry) })
-                        if (active.skin.layout.dividers && !cards) {
-                            HorizontalDivider(color = active.colors.line.copy(alpha = 0.6f))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Message(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        modifier = modifier.padding(32.dp),
-        style = MaterialTheme.typography.bodyLarge,
-        color = LocalSkin.current.colors.textSecondary,
-    )
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun FileRow(entry: FileEntry, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    val active = LocalSkin.current
-    val colors = active.colors
-    val layout = active.skin.layout
-    val context = LocalContext.current
-    val kind = remember(entry.path, entry.isDirectory) { entry.kind() }
-    val details = remember(entry.path, entry.size, entry.lastModified) { entry.details(context) }
-    val tint = kind.color(colors)
-    val base = if (layout.rowCards) Modifier.fillMaxWidth().skinCard() else Modifier.fillMaxWidth()
-    Row(
-        base
-            .background(if (selected) colors.accent.copy(alpha = 0.18f) else Color.Transparent)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .heightIn(min = layout.rowHeight.dp)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val iconBox = (layout.rowHeight - 24).coerceIn(28, 48).dp
-        Box(
-            Modifier
-                .size(iconBox)
-                .clip(RoundedCornerShape(active.skin.shape.thumbnail.dp))
-                .background(
-                    when {
-                        selected -> colors.accent
-                        layout.iconStyle == IconStyle.TONAL -> tint.copy(alpha = 0.16f)
-                        layout.iconStyle == IconStyle.FILLED -> tint
-                        else -> Color.Transparent
-                    },
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = if (selected) Icons.Filled.Check else kind.icon(),
-                contentDescription = null,
-                tint = when {
-                    selected -> colors.onAccent
-                    layout.iconStyle == IconStyle.FILLED -> if (colors.isDark) Color.Black else Color.White
-                    else -> tint
-                },
-                modifier = Modifier.size(if (layout.iconStyle == IconStyle.PLAIN) iconBox else iconBox * 0.58f),
-            )
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                entry.name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                details,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun NameInputDialog(title: String, initial: String, confirm: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var text by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, label = { Text("Name") })
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(text) }, enabled = text.isNotBlank() && text != initial) { Text(confirm) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun ConflictDialog(existing: FileEntry, onAnswer: (ConflictChoice, Boolean) -> Unit) {
-    var forAll by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = { onAnswer(ConflictChoice.SKIP, false) },
-        title = { Text("${existing.name} already exists") },
-        text = {
-            Column {
-                Text("Choose what to do with the ${if (existing.isDirectory) "folder" else "file"} that is already here.")
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    Modifier.fillMaxWidth().clickable { forAll = !forAll },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = forAll, onCheckedChange = { forAll = it })
-                    Text("Do this for all conflicts")
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { onAnswer(ConflictChoice.SKIP, forAll) }) { Text("Skip") }
-                    TextButton(onClick = { onAnswer(ConflictChoice.KEEP_BOTH, forAll) }) { Text("Keep both") }
-                    TextButton(onClick = { onAnswer(ConflictChoice.REPLACE, forAll) }) {
-                        Text(if (existing.isDirectory) "Merge" else "Replace")
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-    )
 }

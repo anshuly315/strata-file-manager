@@ -1,29 +1,42 @@
 package app.strata
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import app.strata.browser.BrowserScreen
+import app.strata.browser.BrowserViewModel
+import app.strata.browser.TrashScreen
 import app.strata.skin.SkinStore
 import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
+
+private enum class Screen { BROWSER, SKINS, TRASH }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val store = SkinStore(applicationContext)
+        val prefs = Prefs(applicationContext)
         setContent {
             val skin by store.current.collectAsStateWithLifecycle()
             val dark = skin.isDark(isSystemInDarkTheme())
@@ -35,16 +48,43 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             SkinTheme(skin) {
-                var showSkins by rememberSaveable { mutableStateOf(false) }
+                var screen by rememberSaveable { mutableStateOf(Screen.BROWSER) }
                 PermissionGate {
-                    if (showSkins) {
-                        BackHandler { showSkins = false }
-                        SkinsScreen(store, onBack = { showSkins = false })
-                    } else {
-                        BrowserScreen(onOpenSkins = { showSkins = true })
+                    val vm: BrowserViewModel = viewModel()
+                    AskForNotifications(prefs)
+                    when (screen) {
+                        Screen.BROWSER -> BrowserScreen(
+                            vm = vm,
+                            onOpenSkins = { screen = Screen.SKINS },
+                            onOpenTrash = { screen = Screen.TRASH },
+                        )
+                        Screen.SKINS -> {
+                            BackHandler { screen = Screen.BROWSER }
+                            SkinsScreen(store, onBack = { screen = Screen.BROWSER })
+                        }
+                        Screen.TRASH -> {
+                            BackHandler { screen = Screen.BROWSER }
+                            TrashScreen(vm, onBack = { screen = Screen.BROWSER })
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+/** Asks once for permission to show the progress notification (Android 13+). */
+@androidx.compose.runtime.Composable
+private fun AskForNotifications(prefs: Prefs) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!granted && !prefs.askedNotifications) {
+            prefs.askedNotifications = true
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 }
