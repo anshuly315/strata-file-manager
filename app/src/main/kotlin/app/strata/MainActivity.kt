@@ -24,12 +24,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.strata.browser.BrowserScreen
 import app.strata.browser.BrowserViewModel
 import app.strata.browser.TrashScreen
+import app.strata.elevated.Elevated
+import app.strata.elevated.ElevatedScreen
 import app.strata.skin.SkinStore
 import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { BROWSER, SKINS, TRASH }
+private enum class Screen { BROWSER, SKINS, TRASH, ELEVATED }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,6 +39,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val store = SkinStore(applicationContext)
         val prefs = Prefs(applicationContext)
+        Elevated.init(applicationContext)
         setContent {
             val skin by store.current.collectAsStateWithLifecycle()
             val dark = skin.isDark(isSystemInDarkTheme())
@@ -57,7 +60,12 @@ class MainActivity : ComponentActivity() {
                             vm = vm,
                             onOpenSkins = { screen = Screen.SKINS },
                             onOpenTrash = { screen = Screen.TRASH },
+                            onOpenElevated = { screen = Screen.ELEVATED },
                         )
+                        Screen.ELEVATED -> {
+                            BackHandler { screen = Screen.BROWSER }
+                            ElevatedScreen(onBack = { screen = Screen.BROWSER })
+                        }
                         Screen.SKINS -> {
                             BackHandler { screen = Screen.BROWSER }
                             SkinsScreen(store, onBack = { screen = Screen.BROWSER })

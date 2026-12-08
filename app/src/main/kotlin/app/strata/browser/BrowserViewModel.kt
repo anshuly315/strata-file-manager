@@ -6,6 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.strata.Prefs
 import app.strata.ViewMode
+import app.strata.elevated.Elevated
+import app.strata.elevated.RoutingFileSystem
 import app.strata.ops.Operations
 import app.strata.vfs.FileEntry
 import app.strata.vfs.ListOptions
@@ -16,15 +18,21 @@ import app.strata.vfs.Trash
 import app.strata.vfs.TrashItem
 import app.strata.vfs.arrange
 import app.strata.vfs.search
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 data class Clipboard(val paths: List<String>, val cut: Boolean)
 
@@ -110,6 +118,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(message = message) }
                 refreshAll()
             }
+        }
+        viewModelScope.launch {
+            // Folders served by the helper appear or lock again when it connects or stops.
+            Elevated.state.map { it.mode }.distinctUntilChanged().drop(1).collect { refreshAll() }
         }
         viewModelScope.launch {
             try {
@@ -309,6 +321,36 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     fun showMessage(text: String) = _state.update { it.copy(message = text) }
 
+    /** Opens a file in another app. Files only the helper can read are copied to a private cache first. */
+    fun openFile(entry: FileEntry) {
+        val app = getApplication<Application>()
+        if (!fs.usesHelper(entry.path)) {
+            openWithOtherApp(app, entry)?.let(::showMessage)
+            return
+        }
+        if (entry.size > MAX_OPEN_COPY) {
+            showMessage("${entry.name} is too large to open from here. Copy it to your storage first.")
+            return
+        }
+        viewModelScope.launch {
+            val error = try {
+                val copy = withContext(Dispatchers.IO) {
+                    val dir = File(app.cacheDir, "opened").apply {
+                        deleteRecursively()
+                        mkdirs()
+                    }
+                    File(dir, entry.name).also { target ->
+                        fs.openInput(entry.path).use { input -> target.outputStream().use { input.copyTo(it) } }
+                    }
+                }
+                openWithOtherApp(app, entry.copy(path = copy.path))
+            } catch (e: Exception) {
+                "Couldn't open ${entry.name}: ${e.message}"
+            }
+            error?.let(::showMessage)
+        }
+    }
+
     fun dismissMessage() = _state.update { it.copy(message = null) }
 
     // ---- Operations ----
@@ -350,7 +392,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteSelection(permanently: Boolean) {
         val paths = _state.value.active.selection.toList()
         clearSelection()
-        val toBin = !permanently && _state.value.useTrash
+        // The recycle bin lives on shared storage, so files only the helper can reach are deleted outright.
+        val toBin = !permanently && _state.value.useTrash && paths.none { RoutingFileSystem.needsHelper(it) }
         Operations.enqueue(getApplication(), "${if (toBin) "Moving to recycle bin" else "Deleting"} ${count(paths.size)}") {
             var done = 0
             val failed = mutableListOf<Pair<String, String>>()
@@ -458,5 +501,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         const val TRASH_DAYS = 30
         private const val MAX_RESULTS = 2000
         private const val MAX_RECENTS = 8
+        /** Largest helper-only file copied to the cache just to open it. */
+        private const val MAX_OPEN_COPY = 512L * 1024 * 1024
     }
 }

@@ -3,10 +3,11 @@ package app.strata.ops
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import app.strata.elevated.Elevated
+import app.strata.elevated.RoutingFileSystem
 import app.strata.vfs.ConflictChoice
 import app.strata.vfs.FileEntry
 import app.strata.vfs.FileOperations
-import app.strata.vfs.FileSystem
 import app.strata.vfs.LocalFileSystem
 import app.strata.vfs.Progress
 import kotlinx.coroutines.CancellationException
@@ -43,7 +44,8 @@ class OperationScope internal constructor(
  * the screen that started them; [OperationService] keeps the app alive meanwhile.
  */
 object Operations {
-    val fs: FileSystem = LocalFileSystem()
+    /** Normal storage access, with the privileged helper for the paths that need it. */
+    val fs: RoutingFileSystem = RoutingFileSystem(LocalFileSystem()) { Elevated.fileSystem }
     val engine = FileOperations()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

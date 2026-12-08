@@ -40,6 +40,7 @@ android {
 
     buildFeatures {
         compose = true
+        aidl = true
     }
 
     lint {
@@ -63,4 +64,10 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons.extended)
     debugImplementation(libs.compose.ui.tooling)
+
+    // Elevated access: a root shell and service (libsu), and Shizuku.
+    implementation(libs.libsu.core)
+    implementation(libs.libsu.service)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
 }

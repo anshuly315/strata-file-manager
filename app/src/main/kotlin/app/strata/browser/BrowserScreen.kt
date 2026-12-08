@@ -67,12 +67,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.strata.ViewMode
+import app.strata.elevated.Elevated
 import app.strata.ops.Operations
 import app.strata.ops.RunningOperation
 import app.strata.skin.LocalSkin
@@ -87,12 +87,12 @@ import kotlinx.coroutines.launch
 private enum class NameDialog { NEW_FOLDER, NEW_FILE, RENAME }
 
 @Composable
-fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: () -> Unit) {
+fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: () -> Unit, onOpenElevated: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val elevated by Elevated.state.collectAsStateWithLifecycle()
     val operation by Operations.running.collectAsStateWithLifecycle()
     val pending by Operations.pending.collectAsStateWithLifecycle()
     val conflict by Operations.conflict.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -125,7 +125,7 @@ fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: ()
         when {
             t.selecting && t.id == state.activeId -> vm.toggle(entry)
             entry.isDirectory -> { searching = false; vm.open(entry.path, t.id) }
-            else -> openWithOtherApp(context, entry)?.let(vm::showMessage)
+            else -> vm.openFile(entry)
         }
     }
     val onItemLongClick: (TabState, FileEntry) -> Unit = { t, entry ->
@@ -145,6 +145,8 @@ fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: ()
                 onToggleBookmark = vm::toggleBookmark,
                 onOpenTrash = { scope.launch { drawer.close() }; onOpenTrash() },
                 onOpenSkins = { scope.launch { drawer.close() }; onOpenSkins() },
+                onOpenElevated = { scope.launch { drawer.close() }; onOpenElevated() },
+                elevatedOn = elevated.connected,
                 onUseTrash = vm::setUseTrash,
             )
         },
@@ -240,6 +242,8 @@ fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: ()
                                     t.search?.let { vm.searchDeep(it.text, size, age) }
                                 },
                                 onCloseSearch = { vm.focus(t.id); vm.closeSearch(); searching = false },
+                                elevated = elevated,
+                                onSetUpElevated = onOpenElevated,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                         }

@@ -30,8 +30,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +53,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.strata.ViewMode
+import app.strata.elevated.ElevatedMode
+import app.strata.elevated.ElevatedState
+import app.strata.elevated.RoutingFileSystem
 import app.strata.skin.IconStyle
 import app.strata.skin.LocalSkin
 import app.strata.skin.skinCard
@@ -70,9 +75,12 @@ fun Pane(
     onLongClick: (FileEntry) -> Unit,
     onSearchChange: (size: Int, age: Int) -> Unit,
     onCloseSearch: () -> Unit,
+    elevated: ElevatedState,
+    onSetUpElevated: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalSkin.current.colors
+    val needsHelper = remember(tab.path) { RoutingFileSystem.needsHelper(tab.path) }
     Column(modifier) {
         if (showFocus) {
             Box(Modifier.fillMaxWidth().height(2.dp).background(if (focused) colors.accent else Color.Transparent))
@@ -83,10 +91,16 @@ fun Pane(
         } else {
             SearchHeader(tab, search, onSearchChange, onCloseSearch)
         }
+        if (needsHelper && elevated.connected) {
+            HelperStrip(if (elevated.mode == ElevatedMode.ROOT) "Opened with root access" else "Opened through Shizuku")
+        }
         Box(Modifier.fillMaxSize()) {
             val shown = tab.shown
             when {
                 search == null && tab.loading && shown.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                search == null && needsHelper && !elevated.connected && !tab.loading &&
+                    (tab.error != null || (tab.entries.isEmpty() && tab.filter.isBlank())) ->
+                    LockedFolder(elevated, onSetUpElevated, Modifier.align(Alignment.Center))
                 search == null && tab.error != null -> Message(tab.error, Modifier.align(Alignment.Center))
                 shown.isEmpty() -> Message(
                     when {
@@ -168,6 +182,42 @@ private fun SearchHeader(tab: TabState, search: DeepSearch, onChange: (Int, Int)
                 label = { Text(AGE_FILTERS[search.age].first) },
             )
         }
+    }
+}
+
+/** A thin line under the path that says the helper is serving this folder. */
+@Composable
+private fun HelperStrip(text: String) {
+    val colors = LocalSkin.current.colors
+    Row(
+        Modifier.fillMaxWidth().background(colors.accent.copy(alpha = 0.12f)).padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Security, contentDescription = null, tint = colors.accent, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = colors.accent)
+    }
+}
+
+/** Shown for a folder that normal storage access can't open, with the way to fix it. */
+@Composable
+private fun LockedFolder(elevated: ElevatedState, onSetUp: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = LocalSkin.current.colors
+    Column(modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Filled.Security, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(40.dp))
+        Spacer(Modifier.height(12.dp))
+        Text(
+            when {
+                elevated.connecting -> "Connecting elevated access\u2026"
+                elevated.enabled -> "Android keeps this folder closed to file managers. Elevated access is on, but no method is ready yet."
+                else -> "Android keeps this folder closed to file managers. Elevated access can open it."
+            },
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.textSecondary,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(16.dp))
+        FilledTonalButton(onClick = onSetUp) { Text("Set up elevated access") }
     }
 }
 

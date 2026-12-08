@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -49,6 +50,8 @@ fun BrowserDrawer(
     onToggleBookmark: (String) -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSkins: () -> Unit,
+    onOpenElevated: () -> Unit,
+    elevatedOn: Boolean,
     onUseTrash: (Boolean) -> Unit,
 ) {
     val colors = LocalSkin.current.colors
@@ -94,6 +97,7 @@ fun BrowserDrawer(
             Section("More")
             Item("Recycle bin", Icons.Filled.Delete, false, onClick = onOpenTrash)
             Item("Skins", Icons.Filled.Palette, false, onClick = onOpenSkins)
+            Item(if (elevatedOn) "Elevated access (on)" else "Elevated access", Icons.Filled.Security, false, onClick = onOpenElevated)
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
