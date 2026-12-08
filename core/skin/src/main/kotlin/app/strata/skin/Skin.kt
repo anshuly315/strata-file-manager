@@ -1,0 +1,163 @@
+package app.strata.skin
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * A skin is plain data: everything the UI draws reads from one of these.
+ * Built-in skins, user edits and imported files all use this same shape.
+ */
+@Serializable
+data class Skin(
+    val id: String,
+    val name: String,
+    val author: String = "",
+    val description: String = "",
+    /** Component style family. */
+    val style: SkinStyle = SkinStyle.MATERIAL,
+    /** Colours for light mode; null means the skin is dark only. */
+    val light: Palette? = null,
+    /** Colours for dark mode; null means the skin is light only. */
+    val dark: Palette? = null,
+    /** Take the accent family from the wallpaper (Android 12+) instead of the palette. */
+    val dynamicColor: Boolean = false,
+    val shape: Shapes = Shapes(),
+    val surface: Surfaces = Surfaces(),
+    val backdrop: Backdrop = Backdrop(),
+    val type: Typography = Typography(),
+    val layout: Layout = Layout(),
+) {
+    fun palette(systemDark: Boolean): Palette =
+        (if (systemDark) dark ?: light else light ?: dark) ?: Palette()
+
+    fun isDark(systemDark: Boolean): Boolean = if (systemDark) dark != null else light == null
+}
+
+@Serializable
+enum class SkinStyle { MATERIAL, EXPRESSIVE, GLASS, FLAT }
+
+/** Colours as "#RRGGBB" or "#AARRGGBB". */
+@Serializable
+data class Palette(
+    val background: String = "#FFFBFE",
+    val card: String = "#F3EDF7",
+    val bar: String = "#F3EDF7",
+    val text: String = "#1C1B1F",
+    val textSecondary: String = "#49454F",
+    val line: String = "#CAC4D0",
+    val accent: String = "#6750A4",
+    val onAccent: String = "#FFFFFF",
+    val accent2: String = "#625B71",
+    val accent3: String = "#7D5260",
+    val folder: String = "#6750A4",
+    val error: String = "#B3261E",
+    /** Per-kind file icon colours. */
+    val kindImage: String = "#2E7D32",
+    val kindVideo: String = "#C62828",
+    val kindAudio: String = "#6A1B9A",
+    val kindDocument: String = "#1565C0",
+    val kindArchive: String = "#EF6C00",
+    val kindApp: String = "#00838F",
+    val kindCode: String = "#4E342E",
+    val kindOther: String = "#546E7A",
+)
+
+@Serializable
+data class Shapes(
+    /** Corner radius in dp. */
+    val card: Int = 16,
+    val thumbnail: Int = 8,
+    val dialog: Int = 28,
+    val button: Int = 20,
+)
+
+@Serializable
+data class Surfaces(
+    /** 0..1; below 1 the backdrop shows through cards. */
+    val cardOpacity: Float = 1f,
+    /** 0..1 opacity for top and bottom bars. */
+    val barOpacity: Float = 1f,
+    /** Blur radius in dp behind translucent surfaces (Android 12+). 0 = off. */
+    val blur: Int = 0,
+    /** Outline width in dp around cards. 0 = none. */
+    val outline: Float = 0f,
+    /** 0..1 amount of accent mixed into cards and bars. */
+    val tonalTint: Float = 0f,
+)
+
+@Serializable
+data class Backdrop(
+    val kind: BackdropKind = BackdropKind.NONE,
+    /** Gradient stops, top to bottom, when kind is GRADIENT. */
+    val colors: List<String> = emptyList(),
+    /** content:// or file path of a photo, when kind is PHOTO. */
+    val image: String = "",
+    /** 0..1 fade toward the background colour. */
+    val dim: Float = 0f,
+)
+
+@Serializable
+enum class BackdropKind { NONE, GRADIENT, PHOTO }
+
+@Serializable
+data class Typography(
+    val titleFont: FontChoice = FontChoice.SYSTEM,
+    val bodyFont: FontChoice = FontChoice.SYSTEM,
+    /** Multiplier on all text sizes. */
+    val scale: Float = 1f,
+)
+
+@Serializable
+enum class FontChoice { SYSTEM, SANS, SERIF, MONO }
+
+@Serializable
+data class Layout(
+    /** Row height in dp for list view. */
+    val rowHeight: Int = 64,
+    val iconStyle: IconStyle = IconStyle.TONAL,
+    val dividers: Boolean = false,
+    /** Draw each list row on its own card. */
+    val rowCards: Boolean = false,
+)
+
+@Serializable
+enum class IconStyle { TONAL, FILLED, PLAIN }
+
+object SkinJson {
+    val format: Json = Json {
+        prettyPrint = true
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        isLenient = true
+    }
+
+    fun encode(skin: Skin): String = format.encodeToString(Skin.serializer(), skin)
+
+    /** Parses and validates; throws [IllegalArgumentException] with a readable reason. */
+    fun decode(text: String): Skin {
+        val skin = try {
+            format.decodeFromString(Skin.serializer(), text)
+        } catch (e: Exception) {
+            throw IllegalArgumentException("This isn't a valid skin file: ${e.message?.lineSequence()?.firstOrNull()}")
+        }
+        require(skin.id.isNotBlank() && skin.name.isNotBlank()) { "A skin needs an id and a name" }
+        require(skin.light != null || skin.dark != null) { "A skin needs light or dark colours" }
+        listOfNotNull(skin.light, skin.dark).forEach { p ->
+            allColors(p).forEach { (key, value) ->
+                requireNotNull(Colors.parse(value)) { "\"$value\" for $key isn't a colour like #RRGGBB" }
+            }
+        }
+        skin.backdrop.colors.forEach { requireNotNull(Colors.parse(it)) { "\"$it\" isn't a colour like #RRGGBB" } }
+        return skin
+    }
+
+    private fun allColors(p: Palette): List<Pair<String, String>> = listOf(
+        "background" to p.background, "card" to p.card, "bar" to p.bar, "text" to p.text,
+        "textSecondary" to p.textSecondary, "line" to p.line, "accent" to p.accent,
+        "onAccent" to p.onAccent, "accent2" to p.accent2, "accent3" to p.accent3,
+        "folder" to p.folder, "error" to p.error, "kindImage" to p.kindImage,
+        "kindVideo" to p.kindVideo, "kindAudio" to p.kindAudio, "kindDocument" to p.kindDocument,
+        "kindArchive" to p.kindArchive, "kindApp" to p.kindApp, "kindCode" to p.kindCode,
+        "kindOther" to p.kindOther,
+    )
+}

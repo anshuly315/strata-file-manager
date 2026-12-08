@@ -1,0 +1,43 @@
+package app.strata.vfs
+
+import java.io.InputStream
+import java.io.OutputStream
+
+/**
+ * A place files live: local storage, a privileged helper, an archive or a network share.
+ * Every screen and every operation works through this interface, so a new location
+ * only has to implement it.
+ */
+interface FileSystem {
+    /** Stable id, e.g. "local" or "root". */
+    val id: String
+
+    suspend fun list(path: String): List<FileEntry>
+
+    /** The entry at [path], or null if nothing is there. */
+    suspend fun stat(path: String): FileEntry?
+
+    suspend fun createDirectory(parent: String, name: String): FileEntry
+
+    suspend fun createFile(parent: String, name: String): FileEntry
+
+    /** Renames in place, keeping the item in the same folder. */
+    suspend fun rename(path: String, newName: String): FileEntry
+
+    /**
+     * Moves within this file system without copying bytes, when possible.
+     * Returns false if the move needs a copy (for example across volumes).
+     */
+    suspend fun moveFast(source: String, targetPath: String): Boolean
+
+    /** Deletes a file, or a folder with everything inside it. */
+    suspend fun delete(path: String)
+
+    fun openInput(path: String): InputStream
+
+    fun openOutput(path: String): OutputStream
+
+    suspend fun setLastModified(path: String, time: Long) {}
+}
+
+class FileSystemException(message: String, cause: Throwable? = null) : Exception(message, cause)

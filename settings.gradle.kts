@@ -1,0 +1,26 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "strata"
+
+include(":core:vfs")
+include(":core:skin")
+
+// Pure-Kotlin modules build anywhere; the Android app needs the Android SDK.
+// Pass -PjvmOnly=true to build and test the core modules without it.
+if (providers.gradleProperty("jvmOnly").orNull != "true") {
+    include(":app")
+}
