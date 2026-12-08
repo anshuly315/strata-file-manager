@@ -78,6 +78,9 @@ fun BrowserDrawer(
                 Item(label, icon, current == path) { onOpen(path) }
             }
             Item("Device (/)", Icons.Filled.Storage, current == "/") { onOpen("/") }
+            Item("Recycle bin", Icons.Filled.Delete, false, onClick = onOpenTrash)
+            Item("Skins", Icons.Filled.Palette, false, onClick = onOpenSkins)
+            Item(if (elevatedOn) "Elevated access (on)" else "Elevated access", Icons.Filled.Security, false, onClick = onOpenElevated)
 
             if (state.bookmarks.isNotEmpty()) {
                 Section("Bookmarks")
@@ -94,10 +97,7 @@ fun BrowserDrawer(
                 }
             }
 
-            Section("More")
-            Item("Recycle bin", Icons.Filled.Delete, false, onClick = onOpenTrash)
-            Item("Skins", Icons.Filled.Palette, false, onClick = onOpenSkins)
-            Item(if (elevatedOn) "Elevated access (on)" else "Elevated access", Icons.Filled.Security, false, onClick = onOpenElevated)
+            Section("Settings")
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
