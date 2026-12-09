@@ -15,11 +15,13 @@ data class Tweaks(
     val iconSet: IconSet? = null,
     val iconStyle: IconStyle? = null,
     val iconShape: IconShape? = null,
+    /** One colour for every folder, as "#RRGGBB". Single folders can still have their own. */
+    val folder: String? = null,
 ) {
     /** How many of the choices differ from the skin's own. */
     val count: Int
         get() = listOf(
-            motion != MotionChoice.SKIN, font != null, accent != null, iconSet != null, iconStyle != null, iconShape != null,
+            motion != MotionChoice.SKIN, font != null, accent != null, iconSet != null, iconStyle != null, iconShape != null, folder != null,
         ).count { it }
 
     /** The skin with the font and icon choices laid over it. Motion and accent are applied by [SkinTheme]. */

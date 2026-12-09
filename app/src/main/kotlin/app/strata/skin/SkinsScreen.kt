@@ -268,7 +268,7 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
                 }
                 ChoiceRow(
                     title = "Icons",
-                    note = "The drawing of each file icon.",
+                    note = "The drawing of each file icon. Mac, Windows and Ubuntu style are full-colour folders and sheets drawn for Strata.",
                     options = listOf<IconSet?>(null) + IconSet.entries,
                     selected = tweaks.iconSet,
                     label = { it?.label ?: "From the skin" },
@@ -279,11 +279,28 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
                             IconSet.ROUNDED -> Icons.Rounded.Folder
                             IconSet.SHARP -> Icons.Sharp.Folder
                             IconSet.TWO_TONE -> Icons.TwoTone.Folder
+                            IconSet.MAC -> Icons.Rounded.Folder
+                            IconSet.WINDOWS -> Icons.Outlined.Folder
+                            IconSet.UBUNTU -> Icons.Filled.Folder
                             null -> null
                         }
                     },
                     onPick = { onChange(tweaks.copy(iconSet = it)) },
                 )
+                Column {
+                    Text("Folder colour", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    ColourDots(
+                        choices = FolderColourChoices,
+                        chosen = tweaks.folder,
+                        none = "From the skin",
+                        onPick = { onChange(tweaks.copy(folder = it)) },
+                    )
+                    Text(
+                        "For every folder. To colour one folder, select it in the file list and choose Folder colour from the menu.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                }
                 ChoiceRow(
                     title = "Icon badge",
                     note = "What sits behind each icon.",
@@ -303,6 +320,40 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
                 )
                 if (tweaks.count > 0) {
                     TextButton(onClick = { onChange(Tweaks()) }) { Text("Hand everything back to the skin") }
+                }
+            }
+        }
+    }
+}
+
+/** A scrolling row of colour dots, led by a chip that hands the choice back. */
+@Composable
+fun ColourDots(choices: List<Pair<String, String>>, chosen: String?, none: String, onPick: (String?) -> Unit) {
+    val colors = LocalSkin.current.colors
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilterChip(selected = chosen == null, onClick = { onPick(null) }, label = { Text(none) })
+        for ((name, hex) in choices) {
+            val picked = chosen.equals(hex, ignoreCase = true)
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(hex.toColor())
+                    .border(if (picked) 3.dp else 1.dp, if (picked) colors.text else colors.line, CircleShape)
+                    .clickable(onClickLabel = name) { onPick(hex) },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (picked) {
+                    Icon(
+                        Icons.Filled.CheckCircle,
+                        contentDescription = "$name, chosen",
+                        tint = Color(Colors.onColor(Colors.parse(hex) ?: 0)),
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         }

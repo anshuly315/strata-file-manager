@@ -72,6 +72,10 @@ fun FileEntry.kind(): FileKind = when {
 
 /** The icon for a kind of file, in one of the five drawings of the Material icons. */
 fun FileKind.icon(set: IconSet = IconSet.FILLED): ImageVector = when (set) {
+    // The drawn sets put a symbol on their sheet of paper: rounded, outlined or filled to suit each.
+    IconSet.MAC -> icon(IconSet.ROUNDED)
+    IconSet.WINDOWS -> icon(IconSet.OUTLINED)
+    IconSet.UBUNTU -> icon(IconSet.FILLED)
     IconSet.FILLED -> when (this) {
         FileKind.FOLDER -> Icons.Filled.Folder
         FileKind.IMAGE -> Icons.Filled.Image

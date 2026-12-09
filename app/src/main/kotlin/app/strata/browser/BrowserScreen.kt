@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.TravelExplore
@@ -66,6 +67,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -114,6 +116,9 @@ import app.strata.motion.rememberPressFeel
 import app.strata.motion.squeeze
 import app.strata.ops.Operations
 import app.strata.ops.RunningOperation
+import app.strata.skin.ColourDots
+import app.strata.skin.FolderColourChoices
+import app.strata.skin.LocalFolderColors
 import app.strata.skin.LocalSkin
 import app.strata.skin.SkinBackdrop
 import app.strata.skin.skinBarColor
@@ -143,6 +148,8 @@ fun BrowserScreen(
     val drawer = rememberDrawerState(DrawerValue.Closed)
     var nameDialog by remember { mutableStateOf<NameDialog?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var colourFolders by remember { mutableStateOf<List<String>?>(null) }
+    val folderColors = LocalFolderColors.current
     var searching by remember { mutableStateOf(false) }
     val tab = state.active
     val motion = LocalMotion.current
@@ -234,6 +241,8 @@ fun BrowserScreen(
                                             onCopy = { vm.copySelection(cut = false) },
                                             onCut = { vm.copySelection(cut = true) },
                                             onRename = { nameDialog = NameDialog.RENAME },
+                                            onColour = tab.shown.filter { it.isDirectory && it.path in tab.selection }.map { it.path }
+                                                .takeIf { it.isNotEmpty() }?.let { folders -> { colourFolders = folders } },
                                             onDelete = { confirmDelete = true },
                                             onSendToOther = vm::sendToOtherPane,
                                         )
@@ -407,6 +416,26 @@ fun BrowserScreen(
         null -> Unit
     }
 
+    colourFolders?.let { folders ->
+        AlertDialog(
+            onDismissRequest = { colourFolders = null },
+            title = { Text(if (folders.size == 1) "Colour for ${Paths.name(folders.first())}" else "Colour for ${folders.size} folders") },
+            text = {
+                ColourDots(
+                    choices = FolderColourChoices,
+                    chosen = folders.map { folderColors.hexes[it] }.distinct().singleOrNull(),
+                    none = "No colour",
+                    onPick = { hex ->
+                        folderColors.set(folders, hex)
+                        colourFolders = null
+                        vm.clearSelection()
+                    },
+                )
+            },
+            confirmButton = { TextButton(onClick = { colourFolders = null }) { Text("Close") } },
+        )
+    }
+
     if (confirmDelete) {
         DeleteDialog(
             count = tab.selection.size,
@@ -546,6 +575,8 @@ private fun SelectionBar(
     onCopy: () -> Unit,
     onCut: () -> Unit,
     onRename: () -> Unit,
+    /** Null when no folder is selected. */
+    onColour: (() -> Unit)?,
     onDelete: () -> Unit,
     onSendToOther: (move: Boolean) -> Unit,
 ) {
@@ -570,6 +601,13 @@ private fun SelectionBar(
                         text = { Text("Rename") },
                         leadingIcon = { Icon(Icons.Filled.DriveFileRenameOutline, contentDescription = null) },
                         onClick = { menu = false; onRename() },
+                    )
+                }
+                if (onColour != null) {
+                    DropdownMenuItem(
+                        text = { Text("Folder colour") },
+                        leadingIcon = { Icon(Icons.Filled.Palette, contentDescription = null) },
+                        onClick = { menu = false; onColour() },
                     )
                 }
                 if (hasOtherPane) {

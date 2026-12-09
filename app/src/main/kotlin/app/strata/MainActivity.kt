@@ -13,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,7 +35,10 @@ import app.strata.home.HomeScreen
 import app.strata.home.HomeViewModel
 import app.strata.motion.LocalMotion
 import app.strata.motion.screenSwitch
+import app.strata.skin.FolderColors
+import app.strata.skin.LocalFolderColors
 import app.strata.skin.SkinStore
+import app.strata.skin.toColor
 import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
@@ -60,7 +64,17 @@ class MainActivity : ComponentActivity() {
             }
             val tweaks by store.tweaks.collectAsStateWithLifecycle()
             val look = remember(skin, tweaks) { tweaks.applyTo(skin) }
+            val folderHexes by store.folderColors.collectAsStateWithLifecycle()
+            val folderColors = remember(tweaks.folder, folderHexes) {
+                FolderColors(
+                    all = tweaks.folder?.toColor(),
+                    byPath = folderHexes.mapValues { it.value.toColor() },
+                    hexes = folderHexes,
+                    set = store::setFolderColor,
+                )
+            }
             SkinTheme(look, tweaks.motion, tweaks.accent) {
+              CompositionLocalProvider(LocalFolderColors provides folderColors) {
                 // The screens opened on top of home, newest last. Back closes the newest.
                 var stack by rememberSaveable { mutableStateOf(listOf(Screen.HOME.name)) }
                 var files by rememberSaveable { mutableStateOf(FilesView.RECENT) }
@@ -128,6 +142,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+              }
             }
         }
     }

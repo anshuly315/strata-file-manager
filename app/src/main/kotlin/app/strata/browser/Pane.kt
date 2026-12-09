@@ -97,6 +97,10 @@ import app.strata.motion.screenSwitch
 import app.strata.motion.squeeze
 import app.strata.skin.Colors
 import app.strata.skin.IconStyle
+import androidx.compose.foundation.shape.CircleShape
+import app.strata.skin.DrawnIcon
+import app.strata.skin.LocalFolderColors
+import app.strata.skin.folderColor
 import app.strata.skin.LocalSkin
 import app.strata.skin.skinCard
 import app.strata.skin.toShape
@@ -478,7 +482,13 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, box: Dp) {
     val style = active.skin.layout.iconStyle
     val motion = LocalMotion.current
     val kind = remember(entry.path, entry.isDirectory) { entry.kind() }
-    val tint = kind.color(colors)
+    val set = active.skin.layout.iconSet
+    val tint = if (kind == FileKind.FOLDER) {
+        // The person's colour for this folder or for all folders, else the icon set's or the skin's.
+        LocalFolderColors.current.colorFor(entry.path) ?: if (set.drawn) set.folderColor() else colors.folder
+    } else {
+        kind.color(colors)
+    }
     // 0 = the file's icon, 1 = the tick. Halfway the icon has shrunk away and the tick starts to grow.
     val tick by animateFloatAsState(if (selected) 1f else 0f, motion.spatial(), label = "tick")
     val ticked = tick > 0.5f
@@ -504,6 +514,28 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, box: Dp) {
         else -> Modifier
     }
     val solid = style == IconStyle.FILLED || style == IconStyle.GRADIENT
+    if (set.drawn) {
+        // Full-colour drawings carry no badge; the tick grows over them when selected.
+        Box(Modifier.size(box), contentAlignment = Alignment.Center) {
+            DrawnIcon(set, kind == FileKind.FOLDER, tint, kind.icon(set), box, Modifier.graphicsLayer { alpha = 1f - 0.65f * tick })
+            if (tick > 0.01f) {
+                Box(
+                    Modifier
+                        .size(box * 0.62f)
+                        .graphicsLayer {
+                            scaleX = tick
+                            scaleY = tick
+                        }
+                        .clip(CircleShape)
+                        .background(colors.accent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(box * 0.4f))
+                }
+            }
+        }
+        return
+    }
     Box(
         Modifier
             .size(box)

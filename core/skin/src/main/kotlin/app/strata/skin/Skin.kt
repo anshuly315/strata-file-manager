@@ -160,14 +160,20 @@ enum class IconStyle(val label: String) {
     GRADIENT("Gradient"),
 }
 
-/** The five drawings of the Material icons. */
+/**
+ * The five drawings of the Material icons, then three full-colour sets ([drawn]): a folder and a
+ * sheet of paper in the manner of each desktop. Those are the app's own drawings and ignore the badge.
+ */
 @Serializable
-enum class IconSet(val label: String) {
+enum class IconSet(val label: String, val drawn: Boolean = false) {
     FILLED("Filled"),
     OUTLINED("Outlined"),
     ROUNDED("Rounded"),
     SHARP("Sharp"),
     TWO_TONE("Two-tone"),
+    MAC("Mac style", true),
+    WINDOWS("Windows style", true),
+    UBUNTU("Ubuntu style", true),
 }
 
 @Serializable

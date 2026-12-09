@@ -22,6 +22,24 @@ class SkinStore(context: Context) {
     /** The choices that overrule every skin: motion, font, accent colour and icons. */
     val tweaks: StateFlow<Tweaks> = _tweaks.asStateFlow()
 
+    private val folderPrefs = context.getSharedPreferences("folder-colours", Context.MODE_PRIVATE)
+    private val _folderColors = MutableStateFlow(loadFolderColors())
+    /** Colours given to single folders: path to "#RRGGBB". */
+    val folderColors: StateFlow<Map<String, String>> = _folderColors.asStateFlow()
+
+    /** Gives the folders at [paths] a colour of their own, or hands them back to the skin with null. */
+    fun setFolderColor(paths: List<String>, hex: String?) {
+        val edit = folderPrefs.edit()
+        for (path in paths) if (hex == null) edit.remove(path) else edit.putString(path, hex)
+        edit.apply()
+        _folderColors.value = _folderColors.value.toMutableMap().apply {
+            for (path in paths) if (hex == null) remove(path) else put(path, hex)
+        }
+    }
+
+    private fun loadFolderColors(): Map<String, String> =
+        folderPrefs.all.mapNotNull { (path, value) -> (value as? String)?.takeIf { Colors.parse(it) != null }?.let { path to it } }.toMap()
+
     val all: List<Skin> get() = BuiltInSkins.all + _userSkins.value
 
     fun setTweaks(tweaks: Tweaks) {
@@ -32,6 +50,7 @@ class SkinStore(context: Context) {
             .putString(ICON_SET, tweaks.iconSet?.name)
             .putString(ICON_STYLE, tweaks.iconStyle?.name)
             .putString(ICON_SHAPE, tweaks.iconShape?.name)
+            .putString(FOLDER, tweaks.folder)
             .apply()
         _tweaks.value = tweaks
     }
@@ -46,6 +65,7 @@ class SkinStore(context: Context) {
             iconSet = read(ICON_SET) { IconSet.valueOf(it) },
             iconStyle = read(ICON_STYLE) { IconStyle.valueOf(it) },
             iconShape = read(ICON_SHAPE) { IconShape.valueOf(it) },
+            folder = prefs.getString(FOLDER, null)?.takeIf { Colors.parse(it) != null },
         )
     }
 
@@ -92,5 +112,6 @@ class SkinStore(context: Context) {
         const val ICON_SET = "iconSet"
         const val ICON_STYLE = "iconStyle"
         const val ICON_SHAPE = "iconShape"
+        const val FOLDER = "folder"
     }
 }
