@@ -79,7 +79,14 @@ private const val LARGEST_SHOWN = 30
 /** A flat list of files from all over the storage: one kind of file, the recent files, or the cleanup lists. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FilesScreen(view: FilesView, vm: HomeViewModel, onBack: () -> Unit, onShowInFolder: (String) -> Unit) {
+fun FilesScreen(
+    view: FilesView,
+    vm: HomeViewModel,
+    onBack: () -> Unit,
+    onShowInFolder: (String) -> Unit,
+    /** Opens a file in one of Strata's own screens. False if it belongs to another app. */
+    onOpenFile: (FileEntry) -> Boolean,
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val operation by Operations.running.collectAsStateWithLifecycle()
     val colors = LocalSkin.current.colors
@@ -236,7 +243,7 @@ fun FilesScreen(view: FilesView, vm: HomeViewModel, onBack: () -> Unit, onShowIn
                                     // In cleanup a tap picks the file; elsewhere it opens it, unless picking has started.
                                     if (cleanup || selection.isNotEmpty()) {
                                         toggle(file)
-                                    } else {
+                                    } else if (!onOpenFile(file)) {
                                         openWithOtherApp(context, file)?.let { problem -> scope.launch { snackbar.showSnackbar(problem) } }
                                     }
                                 },

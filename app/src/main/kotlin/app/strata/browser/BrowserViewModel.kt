@@ -1,5 +1,11 @@
 package app.strata.browser
 
+import kotlinx.coroutines.isActive
+import app.strata.vfs.FileSystemException
+import app.strata.vfs.RenamePlan
+import app.strata.vfs.BatchRename
+import app.strata.vfs.Archives
+import app.strata.tools.extractArchive
 import android.app.Application
 import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
@@ -362,6 +368,64 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun dismissMessage() = _state.update { it.copy(message = null) }
+
+    /** Hands a file to another app when only its path is known, as from one of Strata's own viewers. */
+    fun openPathElsewhere(path: String) {
+        viewModelScope.launch {
+            val entry = try {
+                fs.stat(path)
+            } catch (_: Exception) {
+                null
+            }
+            openFile(entry ?: FileEntry(path, Paths.name(path), isDirectory = false, size = 0, lastModified = 0))
+        }
+    }
+
+    // ---- Archives and batch rename ----
+
+    /** Unpacks an archive into a new folder beside it. */
+    fun extract(entry: FileEntry) {
+        val folder = Paths.parent(entry.path) ?: return
+        if (fs.usesHelper(entry.path)) {
+            showMessage("Copy ${entry.name} to your storage first, then extract it there.")
+            return
+        }
+        clearSelection()
+        Operations.enqueue(getApplication(), "Extracting ${entry.name}") { extractArchive(File(entry.path), folder) }
+    }
+
+    /** Packs the selection into a zip in the folder that is open. */
+    fun compressSelection(name: String) {
+        val s = _state.value
+        val sources = s.active.selection.toList()
+        val zipName = name.trim().let { if (it.endsWith(".zip", ignoreCase = true)) it else "$it.zip" }
+        val target = Paths.join(s.active.path, zipName)
+        clearSelection()
+        Operations.enqueue(getApplication(), "Compressing ${count(sources.size)}") {
+            if (fs.stat(target) != null) throw FileSystemException("$zipName already exists")
+            val context = currentCoroutineContext()
+            try {
+                val packed = withContext(Dispatchers.IO) {
+                    fs.openOutput(target).use { out ->
+                        Archives.zip(fs, sources, out, isCancelled = { !context.isActive }, onProgress = report)
+                    }
+                }
+                "Packed ${if (packed == 1) "1 file" else "$packed files"} into $zipName"
+            } catch (e: Exception) {
+                // Don't leave half a zip behind.
+                runCatching { fs.delete(target) }
+                throw e
+            }
+        }
+    }
+
+    fun batchRename(plan: RenamePlan) {
+        clearSelection()
+        simple {
+            val done = BatchRename.apply(fs, plan)
+            showMessage("Renamed ${count(done)}")
+        }
+    }
 
     // ---- Operations ----
 

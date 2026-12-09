@@ -1,5 +1,14 @@
 package app.strata
 
+import app.strata.vfs.FileEntry
+import app.strata.ops.Operations
+import app.strata.tools.VideoScreen
+import app.strata.tools.Tools
+import app.strata.tools.PhotoScreen
+import app.strata.tools.EditorScreen
+import app.strata.tools.BuiltIn
+import app.strata.tools.ArchiveScreen
+import app.strata.tools.ApkScreen
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -43,7 +52,7 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED }
+private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, ARCHIVE, EDITOR, APK, PHOTO, VIDEO }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -78,6 +87,8 @@ class MainActivity : ComponentActivity() {
                 // The screens opened on top of home, newest last. Back closes the newest.
                 var stack by rememberSaveable { mutableStateOf(listOf(Screen.HOME.name)) }
                 var files by rememberSaveable { mutableStateOf(FilesView.RECENT) }
+                // The file open in one of Strata's own viewers.
+                var toolPath by rememberSaveable { mutableStateOf("") }
                 var forward by remember { mutableStateOf(true) }
                 fun go(screen: Screen) {
                     forward = true
@@ -86,6 +97,26 @@ class MainActivity : ComponentActivity() {
                 fun back() {
                     forward = false
                     if (stack.size > 1) stack = stack.dropLast(1)
+                }
+                fun openTool(tool: BuiltIn, path: String) {
+                    toolPath = path
+                    go(
+                        when (tool) {
+                            BuiltIn.ARCHIVE -> Screen.ARCHIVE
+                            BuiltIn.EDITOR -> Screen.EDITOR
+                            BuiltIn.APK -> Screen.APK
+                            BuiltIn.PHOTO -> Screen.PHOTO
+                            BuiltIn.VIDEO -> Screen.VIDEO
+                        },
+                    )
+                }
+                // A tap on a file: Strata's own screen if it has one for that kind, else false for "another app".
+                fun openBuiltIn(entry: FileEntry): Boolean {
+                    val tool = Tools.builtInFor(entry) ?: return false
+                    // Archives and videos are read straight from the file, so those only the helper can reach go elsewhere.
+                    if ((tool == BuiltIn.ARCHIVE || tool == BuiltIn.VIDEO) && Operations.fs.usesHelper(entry.path)) return false
+                    openTool(tool, entry.path)
+                    return true
                 }
                 PermissionGate {
                     val vm: BrowserViewModel = viewModel()
@@ -106,6 +137,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenSkins = { go(Screen.SKINS) },
                                 onOpenTrash = { go(Screen.TRASH) },
                                 onOpenElevated = { go(Screen.ELEVATED) },
+                                onOpenFile = ::openBuiltIn,
                             )
                             Screen.FILES -> {
                                 BackHandler { back() }
@@ -114,6 +146,7 @@ class MainActivity : ComponentActivity() {
                                     vm = home,
                                     onBack = { back() },
                                     onShowInFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                    onOpenFile = ::openBuiltIn,
                                 )
                             }
                             Screen.BROWSER -> {
@@ -125,7 +158,32 @@ class MainActivity : ComponentActivity() {
                                     onOpenSkins = { go(Screen.SKINS) },
                                     onOpenTrash = { go(Screen.TRASH) },
                                     onOpenElevated = { go(Screen.ELEVATED) },
+                                    onOpenBuiltIn = ::openBuiltIn,
+                                    onEditAsText = { entry -> openTool(BuiltIn.EDITOR, entry.path) },
                                 )
+                            }
+                            // The archive browser and the editor handle Back themselves: a folder up, or unsaved changes.
+                            Screen.ARCHIVE -> ArchiveScreen(
+                                path = toolPath,
+                                onBack = { back() },
+                                onShowFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                            )
+                            Screen.EDITOR -> EditorScreen(
+                                path = toolPath,
+                                onBack = { back() },
+                                onOpenElsewhere = { vm.openPathElsewhere(toolPath) },
+                            )
+                            Screen.APK -> {
+                                BackHandler { back() }
+                                ApkScreen(path = toolPath, onBack = { back() })
+                            }
+                            Screen.PHOTO -> {
+                                BackHandler { back() }
+                                PhotoScreen(path = toolPath, onBack = { back() }, onOpenElsewhere = { path -> vm.openPathElsewhere(path) })
+                            }
+                            Screen.VIDEO -> {
+                                BackHandler { back() }
+                                VideoScreen(path = toolPath, onBack = { back() }, onOpenElsewhere = { vm.openPathElsewhere(toolPath) })
                             }
                             Screen.ELEVATED -> {
                                 BackHandler { back() }

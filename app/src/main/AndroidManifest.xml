@@ -15,6 +15,11 @@
     <!-- Only to reach this phone's own wireless debugging service; Strata sends nothing off the phone. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- The APK screen hands an app to Android's installer, and says whether that app is already installed. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
     <!-- Lets the app see whether Shizuku is installed, to guide the setup. -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
@@ -73,6 +78,11 @@
 
         <receiver
             android:name=".adb.PairingReceiver"
+            android:exported="false" />
+
+        <!-- Hears back from Android's installer about an install started on the APK screen. -->
+        <receiver
+            android:name=".tools.InstallReceiver"
             android:exported="false" />
 
         <!-- Receives Shizuku's connection. The permission keeps ordinary apps from calling it. -->

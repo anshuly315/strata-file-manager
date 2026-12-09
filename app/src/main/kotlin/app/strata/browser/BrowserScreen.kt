@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import app.strata.vfs.Archives
+import app.strata.tools.BatchRenameDialog
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.shape.CircleShape
 import app.strata.skin.barTextButtonColors
@@ -134,7 +136,7 @@ import app.strata.vfs.Paths
 import app.strata.vfs.SortKey
 import kotlinx.coroutines.launch
 
-private enum class NameDialog { NEW_FOLDER, NEW_FILE, RENAME, GO_TO }
+private enum class NameDialog { NEW_FOLDER, NEW_FILE, RENAME, GO_TO, COMPRESS }
 
 @Composable
 fun BrowserScreen(
@@ -143,6 +145,9 @@ fun BrowserScreen(
     onOpenSkins: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenElevated: () -> Unit,
+    /** Opens a file in one of Strata's own screens. False if it belongs to another app. */
+    onOpenBuiltIn: (FileEntry) -> Boolean,
+    onEditAsText: (FileEntry) -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val elevated by Elevated.state.collectAsStateWithLifecycle()
@@ -155,6 +160,7 @@ fun BrowserScreen(
     var nameDialog by remember { mutableStateOf<NameDialog?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var colourFolders by remember { mutableStateOf<List<String>?>(null) }
+    var batchRename by remember { mutableStateOf(false) }
     val folderColors = LocalFolderColors.current
     var searching by remember { mutableStateOf(false) }
     val tab = state.active
@@ -184,7 +190,7 @@ fun BrowserScreen(
         when {
             t.selecting && t.id == state.activeId -> vm.toggle(entry)
             entry.isDirectory -> { searching = false; vm.open(entry.path, t.id) }
-            else -> vm.openFile(entry)
+            else -> if (!onOpenBuiltIn(entry)) vm.openFile(entry)
         }
     }
     val onItemLongClick: (TabState, FileEntry) -> Unit = { t, entry ->
@@ -239,7 +245,14 @@ fun BrowserScreen(
                                     label = "top bar",
                                 ) { selecting ->
                                     if (selecting) {
+                                        val picked = tab.shown.filter { it.path in tab.selection }
+                                        val oneFile = picked.singleOrNull()?.takeIf { !it.isDirectory }
                                         SelectionBar(
+                                            onOpenWith = oneFile?.let { file -> { vm.clearSelection(); vm.openFile(file) } },
+                                            onEditText = oneFile?.let { file -> { vm.clearSelection(); onEditAsText(file) } },
+                                            onExtract = oneFile?.takeIf { Archives.canOpen(it.name) }?.let { file -> { vm.extract(file) } },
+                                            onCompress = { nameDialog = NameDialog.COMPRESS },
+                                            onBatchRename = if (picked.size >= 2) ({ batchRename = true }) else null,
                                             count = lastCount[0],
                                             hasOtherPane = companion != null,
                                             onClose = vm::clearSelection,
@@ -419,7 +432,33 @@ fun BrowserScreen(
             vm.open(if (typed.startsWith("/")) typed else "/$typed")
             nameDialog = null
         }
+        NameDialog.COMPRESS -> {
+            // Suggest the item's own name for one item, the folder's name for several.
+            val suggested = tab.selection.singleOrNull()?.let { Paths.name(it).substringBeforeLast('.') }
+                ?: Paths.name(tab.path).ifEmpty { "Archive" }
+            NameInputDialog(
+                "Compress to zip", suggested, "Compress", label = "Zip name", allowInitial = true,
+                validate = ::nameProblem, onDismiss = { nameDialog = null },
+            ) {
+                vm.compressSelection(it); nameDialog = null
+            }
+        }
         null -> Unit
+    }
+
+    if (batchRename) {
+        val picked = tab.shown.filter { it.path in tab.selection }
+        if (picked.size < 2) {
+            batchRename = false
+        } else {
+            BatchRenameDialog(
+                entries = picked,
+                // Names to stay clear of: only known when the list is one folder, not search results.
+                siblings = if (tab.search == null) tab.entries.map { it.name } else emptyList(),
+                onDismiss = { batchRename = false },
+                onRename = { plan -> batchRename = false; vm.batchRename(plan) },
+            )
+        }
     }
 
     colourFolders?.let { folders ->
@@ -598,6 +637,12 @@ private fun SelectionBar(
     onColour: (() -> Unit)?,
     onDelete: () -> Unit,
     onSendToOther: (move: Boolean) -> Unit,
+    /** These are null when they don't fit what is selected. */
+    onOpenWith: (() -> Unit)?,
+    onEditText: (() -> Unit)?,
+    onExtract: (() -> Unit)?,
+    onCompress: () -> Unit,
+    onBatchRename: (() -> Unit)?,
 ) {
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
@@ -622,6 +667,23 @@ private fun SelectionBar(
                         onClick = { menu = false; onRename() },
                     )
                 }
+                if (onBatchRename != null) {
+                    DropdownMenuItem(
+                        text = { Text("Rename all") },
+                        leadingIcon = { Icon(Icons.Filled.DriveFileRenameOutline, contentDescription = null) },
+                        onClick = { menu = false; onBatchRename() },
+                    )
+                }
+                if (onOpenWith != null) {
+                    DropdownMenuItem(text = { Text("Open with another app") }, onClick = { menu = false; onOpenWith() })
+                }
+                if (onEditText != null) {
+                    DropdownMenuItem(text = { Text("Edit as text") }, onClick = { menu = false; onEditText() })
+                }
+                if (onExtract != null) {
+                    DropdownMenuItem(text = { Text("Extract here") }, onClick = { menu = false; onExtract() })
+                }
+                DropdownMenuItem(text = { Text("Compress to zip") }, onClick = { menu = false; onCompress() })
                 if (onColour != null) {
                     DropdownMenuItem(
                         text = { Text("Folder colour") },
@@ -768,7 +830,8 @@ private fun OperationStrip(op: RunningOperation, waiting: Int, onCancel: () -> U
                 )
                 if (p != null && p.currentName.isNotEmpty()) {
                     Text(
-                        "${p.filesDone} of ${p.filesTotal}  ·  ${p.currentName}",
+                        // Packing and unpacking don't know the number of files ahead.
+                        (if (p.filesTotal > 0) "${p.filesDone} of ${p.filesTotal}" else "${p.filesDone} done") + "  ·  ${p.currentName}",
                         style = MaterialTheme.typography.bodySmall,
                         color = LocalSkin.current.colors.barMuted,
                         maxLines = 1,

@@ -43,6 +43,8 @@ fun NameInputDialog(
     initial: String,
     confirm: String,
     label: String = "Name",
+    /** Let the suggested text be confirmed as it is. */
+    allowInitial: Boolean = false,
     /** Returns what is wrong with the text, or null if it is fine. A problem shakes the field. */
     validate: (String) -> String? = { null },
     onDismiss: () -> Unit,
@@ -76,7 +78,7 @@ fun NameInputDialog(
                         shakes++
                     }
                 },
-                enabled = text.isNotBlank() && text != initial,
+                enabled = text.isNotBlank() && (allowInitial || text != initial),
             ) { Text(confirm) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

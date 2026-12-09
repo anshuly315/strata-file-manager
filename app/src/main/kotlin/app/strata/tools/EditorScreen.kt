@@ -1,0 +1,410 @@
+package app.strata.tools
+
+import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.strata.ops.Operations
+import app.strata.skin.LocalSkin
+import app.strata.skin.SkinBackdrop
+import app.strata.skin.barTitle
+import app.strata.skin.skinTopBarColors
+import app.strata.vfs.Paths
+import app.strata.vfs.TextDocument
+import app.strata.vfs.TextFiles
+import app.strata.vfs.TextTooLargeException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Above this the text field gets too slow to type in. */
+private const val MAX_BYTES = 512 * 1024
+
+/**
+ * A plain editor for text, code and config files: monospace, line numbers, find, go to line,
+ * undo and redo. It writes the file back in the encoding and line ends it was read with, and
+ * works on files that only the privileged helper can reach.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+fun EditorScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
+    val colors = LocalSkin.current.colors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val fs = Operations.fs
+    val name = remember(path) { Paths.name(path) }
+
+    val field = remember(path) { TextFieldState() }
+    var document by remember(path) { mutableStateOf<TextDocument?>(null) }
+    var problem by remember(path) { mutableStateOf<String?>(null) }
+    var looksBinary by remember(path) { mutableStateOf(false) }
+    // What is on disk, to tell whether there is anything to save.
+    var saved by remember(path) { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    var wrap by rememberSaveable { mutableStateOf(false) }
+    var fontSize by rememberSaveable { mutableIntStateOf(14) }
+    var menu by remember { mutableStateOf(false) }
+    var finding by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var matches by remember { mutableStateOf(emptyList<Int>()) }
+    var matchIndex by remember { mutableIntStateOf(0) }
+    var goToLine by remember { mutableStateOf(false) }
+    var confirmClose by remember { mutableStateOf(false) }
+
+    fun show(doc: TextDocument) {
+        document = doc
+        saved = doc.text
+        field.setTextAndPlaceCursorAtEnd(doc.text)
+        field.edit { selection = TextRange(0) }
+        field.undoState.clearHistory()
+    }
+
+    LaunchedEffect(path) {
+        try {
+            val doc = withContext(Dispatchers.IO) { fs.openInput(path).use { TextFiles.decode(TextFiles.readAll(it, MAX_BYTES)) } }
+            if (doc.binary) {
+                looksBinary = true
+                document = doc
+            } else {
+                show(doc)
+            }
+        } catch (e: TextTooLargeException) {
+            problem = "$name is larger than ${Formatter.formatShortFileSize(context, MAX_BYTES.toLong())}, which is more than this editor can handle smoothly."
+        } catch (e: Exception) {
+            problem = "Couldn't open $name: ${e.message ?: "unknown reason"}"
+        }
+    }
+
+    val dirty by remember(path) { derivedStateOf { document != null && !looksBinary && !field.text.contentEquals(saved) } }
+    val lineCount by remember(path) { derivedStateOf { field.text.count { it == '\n' } + 1 } }
+
+    // Find: look again shortly after the query or the text changes.
+    LaunchedEffect(query, finding) {
+        if (!finding || query.isEmpty()) {
+            matches = emptyList()
+            return@LaunchedEffect
+        }
+        delay(200)
+        val text = field.text.toString()
+        matches = withContext(Dispatchers.Default) { TextFiles.find(text, query) }
+        matchIndex = 0
+    }
+
+    fun jump(to: Int) {
+        if (matches.isEmpty()) return
+        matchIndex = ((to % matches.size) + matches.size) % matches.size
+        val start = matches[matchIndex].coerceAtMost(field.text.length)
+        val end = (start + query.length).coerceAtMost(field.text.length)
+        field.edit { selection = TextRange(start, end) }
+    }
+
+    fun save(then: () -> Unit = {}) {
+        val doc = document ?: return
+        if (saving) return
+        val text = field.text.toString()
+        saving = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { fs.openOutput(path).use { it.write(TextFiles.encode(text, doc)) } }
+                saved = text
+                then()
+                snackbar.showSnackbar("Saved $name")
+            } catch (e: Exception) {
+                snackbar.showSnackbar("Couldn't save $name: ${e.message ?: "unknown reason"}")
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    val close: () -> Unit = {
+        if (dirty) {
+            confirmClose = true
+        } else {
+            onBack()
+        }
+    }
+    BackHandler {
+        if (finding) {
+            finding = false
+        } else {
+            close()
+        }
+    }
+
+    val ready = document != null && !looksBinary && problem == null
+    SkinBackdrop {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentColor = colors.text,
+            snackbarHost = { SnackbarHost(snackbar) },
+            topBar = {
+                TopAppBar(
+                    colors = skinTopBarColors(),
+                    navigationIcon = { IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                    title = {
+                        Column {
+                            Text(barTitle(if (dirty) "$name *" else name), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            document?.let { doc ->
+                                Text(
+                                    "$lineCount lines  ·  ${doc.encodingLabel}  ·  ${doc.lineEndLabel}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.barMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        if (ready) {
+                            IconButton(onClick = { field.undoState.undo() }, enabled = field.undoState.canUndo) {
+                                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
+                            }
+                            IconButton(onClick = { field.undoState.redo() }, enabled = field.undoState.canRedo) {
+                                Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo")
+                            }
+                            IconButton(onClick = { save() }, enabled = dirty && !saving) { Icon(Icons.Filled.Save, contentDescription = "Save") }
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Find") },
+                                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                    onClick = { menu = false; finding = true },
+                                )
+                                DropdownMenuItem(text = { Text("Go to line") }, onClick = { menu = false; goToLine = true })
+                                DropdownMenuItem(text = { Text(if (wrap) "Don't wrap long lines" else "Wrap long lines") }, onClick = { menu = false; wrap = !wrap })
+                                HorizontalDivider()
+                                DropdownMenuItem(text = { Text("Larger text") }, enabled = fontSize < 28, onClick = { fontSize += 2 })
+                                DropdownMenuItem(text = { Text("Smaller text") }, enabled = fontSize > 8, onClick = { fontSize -= 2 })
+                                HorizontalDivider()
+                                DropdownMenuItem(text = { Text("Open with another app") }, onClick = { menu = false; onOpenElsewhere() })
+                            }
+                        }
+                    },
+                )
+            },
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+                when {
+                    problem != null -> Notice(problem.orEmpty(), "Open with another app", onOpenElsewhere)
+                    document == null -> Notice("Opening $name…", null) {}
+                    looksBinary -> Notice(
+                        "$name doesn't look like a text file. Opening it as text will show nonsense, and saving it could break it.",
+                        "Open as text anyway",
+                    ) {
+                        looksBinary = false
+                        document?.let { show(it) }
+                    }
+                    else -> {
+                        if (finding) {
+                            FindBar(
+                                query = query,
+                                position = if (matches.isEmpty()) "No matches".takeIf { query.isNotEmpty() }.orEmpty() else "${matchIndex + 1} of ${matches.size}",
+                                onQuery = { query = it },
+                                onNext = { jump(matchIndex + 1) },
+                                onPrevious = { jump(matchIndex - 1) },
+                                onClose = { finding = false },
+                            )
+                        }
+                        val style = TextStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = fontSize.sp,
+                            lineHeight = (fontSize * 1.45f).sp,
+                            color = colors.text,
+                        )
+                        val vertical = rememberScrollState()
+                        if (wrap) {
+                            BasicTextField(
+                                state = field,
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+                                textStyle = style,
+                                cursorBrush = SolidColor(colors.accent),
+                                lineLimits = TextFieldLineLimits.MultiLine(),
+                                scrollState = vertical,
+                            )
+                        } else {
+                            Row(Modifier.fillMaxSize()) {
+                                // Line numbers scroll with the text: both use the same scroll position.
+                                val numbers = remember(lineCount) { (1..lineCount).joinToString("\n") }
+                                Text(
+                                    numbers,
+                                    style = style.copy(color = colors.textSecondary, textAlign = TextAlign.End),
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .background(colors.card.copy(alpha = 0.6f))
+                                        .verticalScroll(vertical, enabled = false)
+                                        .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                                )
+                                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                                    val room = maxWidth
+                                    Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
+                                        BasicTextField(
+                                            state = field,
+                                            modifier = Modifier.fillMaxHeight().defaultMinSize(minWidth = room).padding(horizontal = 8.dp, vertical = 8.dp),
+                                            textStyle = style,
+                                            cursorBrush = SolidColor(colors.accent),
+                                            lineLimits = TextFieldLineLimits.MultiLine(),
+                                            scrollState = vertical,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (goToLine) {
+        var typed by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { goToLine = false },
+            title = { Text("Go to line") },
+            text = {
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { text -> typed = text.filter { it.isDigit() }.take(7) },
+                    label = { Text("1 to $lineCount") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val line = typed.toIntOrNull()?.coerceIn(1, lineCount) ?: 1
+                        val at = TextFiles.lineStart(field.text.toString(), line)
+                        field.edit { selection = TextRange(at) }
+                        goToLine = false
+                    },
+                    enabled = typed.isNotEmpty(),
+                ) { Text("Go") }
+            },
+            dismissButton = { TextButton(onClick = { goToLine = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (confirmClose) {
+        AlertDialog(
+            onDismissRequest = { confirmClose = false },
+            title = { Text("Save your changes to $name?") },
+            text = { Text("If you don't save, your changes are lost.") },
+            confirmButton = { TextButton(onClick = { confirmClose = false; save(then = onBack) }) { Text("Save") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { confirmClose = false }) { Text("Keep editing") }
+                    TextButton(onClick = { confirmClose = false; onBack() }) { Text("Don't save") }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun Notice(text: String, action: String?, onAction: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(text, style = MaterialTheme.typography.bodyLarge)
+        if (action != null) FilledTonalButton(onClick = onAction) { Text(action) }
+    }
+}
+
+@Composable
+private fun FindBar(query: String, position: String, onQuery: (String) -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onClose: () -> Unit) {
+    val colors = LocalSkin.current.colors
+    Row(
+        Modifier.fillMaxWidth().background(colors.card).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQuery,
+            placeholder = { Text("Find in this file") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onNext() }),
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(position, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+        IconButton(onClick = onPrevious) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Previous match") }
+        IconButton(onClick = onNext) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Next match") }
+        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close find") }
+    }
+}

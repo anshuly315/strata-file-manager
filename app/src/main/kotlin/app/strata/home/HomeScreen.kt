@@ -122,6 +122,8 @@ fun HomeScreen(
     onOpenSkins: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenElevated: () -> Unit,
+    /** Opens a file in one of Strata's own screens. False if it belongs to another app. */
+    onOpenFile: (FileEntry) -> Boolean,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val operation by Operations.running.collectAsStateWithLifecycle()
@@ -233,7 +235,9 @@ fun HomeScreen(
                             selected = false,
                             modifier = Modifier.entrance(entrance, 4 + index),
                             onClick = {
-                                openWithOtherApp(context, file)?.let { problem -> scope.launch { snackbar.showSnackbar(problem) } }
+                                if (!onOpenFile(file)) {
+                                    openWithOtherApp(context, file)?.let { problem -> scope.launch { snackbar.showSnackbar(problem) } }
+                                }
                             },
                         )
                     }

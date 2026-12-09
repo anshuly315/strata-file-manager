@@ -1,0 +1,372 @@
+package app.strata.tools
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.text.format.Formatter
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.pm.PackageInfoCompat
+import androidx.core.graphics.drawable.toBitmap
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.strata.ops.Operations
+import app.strata.skin.LocalSkin
+import app.strata.skin.SkinBackdrop
+import app.strata.skin.barTitle
+import app.strata.skin.skinCard
+import app.strata.skin.skinTopBarColors
+import app.strata.vfs.Paths
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
+/** What an APK file says about the app inside it. */
+private class ApkInfo(
+    val label: String,
+    val packageName: String,
+    val versionName: String,
+    val versionCode: Long,
+    val minSdk: Int,
+    val targetSdk: Int,
+    val size: Long,
+    val permissions: List<String>,
+    /** SHA-256 of the signing certificate, when Android could read it. */
+    val signer: String?,
+    val icon: ImageBitmap?,
+    /** Every APK file to hand to the installer: one, or all the parts of a bundle. */
+    val files: List<File>,
+)
+
+private class Installed(val versionName: String, val versionCode: Long)
+
+private fun installedVersion(context: Context, packageName: String): Installed? = try {
+    val info = context.packageManager.getPackageInfo(packageName, 0)
+    Installed(info.versionName.orEmpty(), PackageInfoCompat.getLongVersionCode(info))
+} catch (_: PackageManager.NameNotFoundException) {
+    null
+}
+
+/** Reads an APK, or a bundle of APKs (.apks, .xapk, .apkm), which is unpacked into the cache first. */
+private fun readApk(context: Context, source: File): ApkInfo {
+    val bundle = source.extension.lowercase() != "apk"
+    val files = if (!bundle) {
+        listOf(source)
+    } else {
+        val dir = File(context.cacheDir, "apk-parts").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        ZipFile(source).use { zip ->
+            zip.entries().asSequence().filter { !it.isDirectory && it.name.endsWith(".apk", ignoreCase = true) }.map { entry ->
+                File(dir, entry.name.substringAfterLast('/')).also { out ->
+                    zip.getInputStream(entry).use { input -> out.outputStream().use { input.copyTo(it) } }
+                }
+            }.toList()
+        }
+    }
+    if (files.isEmpty()) throw IllegalArgumentException("${source.name} has no APK files inside")
+    // The base APK carries the name, icon and version; the others are add-ons for screens, languages or processors.
+    val base = files.firstOrNull { it.name.equals("base.apk", ignoreCase = true) }
+        ?: files.filter { !it.name.startsWith("config.") && !it.name.startsWith("split_config.") }.maxByOrNull { it.length() }
+        ?: files.maxBy { it.length() }
+    val pm = context.packageManager
+    @Suppress("DEPRECATION")
+    val flags = PackageManager.GET_PERMISSIONS or
+        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES)
+    @Suppress("DEPRECATION")
+    val info = pm.getPackageArchiveInfo(base.path, flags)
+        ?: pm.getPackageArchiveInfo(base.path, PackageManager.GET_PERMISSIONS)
+        ?: throw IllegalArgumentException("Android can't read ${source.name}. The file may be damaged or not an app.")
+    val app = info.applicationInfo
+    // Point the app info at the file, so its name and icon can be loaded from it.
+    app?.sourceDir = base.path
+    app?.publicSourceDir = base.path
+    val certificate = try {
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.signingInfo?.apkContentsSigners?.firstOrNull() else info.signatures?.firstOrNull()
+    } catch (_: Exception) {
+        null
+    }
+    return ApkInfo(
+        label = app?.loadLabel(pm)?.toString().orEmpty().ifEmpty { info.packageName },
+        packageName = info.packageName,
+        versionName = info.versionName.orEmpty(),
+        versionCode = PackageInfoCompat.getLongVersionCode(info),
+        minSdk = app?.minSdkVersion ?: 0,
+        targetSdk = app?.targetSdkVersion ?: 0,
+        size = files.sumOf { it.length() },
+        permissions = info.requestedPermissions?.toList().orEmpty().sorted(),
+        signer = certificate?.let { c ->
+            MessageDigest.getInstance("SHA-256").digest(c.toByteArray()).joinToString(":") { "%02X".format(it) }
+        },
+        icon = try {
+            app?.loadIcon(pm)?.toBitmap(192, 192)?.asImageBitmap()
+        } catch (_: Exception) {
+            null
+        },
+        files = files,
+    )
+}
+
+/** Android's name for an API level, for the levels still in use. */
+private fun androidName(api: Int): String = when (api) {
+    in 0..20 -> "Android 4 or older"
+    21, 22 -> "Android 5"
+    23 -> "Android 6"
+    24, 25 -> "Android 7"
+    26, 27 -> "Android 8"
+    28 -> "Android 9"
+    29 -> "Android 10"
+    30 -> "Android 11"
+    31, 32 -> "Android 12"
+    33 -> "Android 13"
+    34 -> "Android 14"
+    35 -> "Android 15"
+    36 -> "Android 16"
+    37 -> "Android 17"
+    else -> "Android API $api"
+}
+
+/** What is inside an APK and a button to install it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ApkScreen(path: String, onBack: () -> Unit) {
+    val colors = LocalSkin.current.colors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val install by ApkInstaller.state.collectAsStateWithLifecycle()
+    var info by remember(path) { mutableStateOf<ApkInfo?>(null) }
+    var problem by remember(path) { mutableStateOf<String?>(null) }
+    var installed by remember(path) { mutableStateOf<Installed?>(null) }
+    var showPermissions by remember { mutableStateOf(false) }
+    // Bumped to look again at what is installed: after an install, and when coming back from Settings.
+    var checks by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(path) {
+        ApkInstaller.reset()
+        try {
+            info = withContext(Dispatchers.IO) {
+                val entry = Operations.fs.stat(path) ?: throw IllegalArgumentException("${Paths.name(path)} isn't there any more")
+                // A file only the helper can read is copied to the cache first.
+                val local = if (!Operations.fs.usesHelper(path)) {
+                    File(path)
+                } else {
+                    File(File(context.cacheDir, "opened").apply { deleteRecursively(); mkdirs() }, entry.name).also { copy ->
+                        Operations.fs.openInput(path).use { input -> copy.outputStream().use { input.copyTo(it) } }
+                    }
+                }
+                readApk(context, local)
+            }
+        } catch (e: Exception) {
+            problem = e.message ?: "Couldn't read ${Paths.name(path)}"
+        }
+    }
+    LaunchedEffect(info, checks, install) {
+        info?.let { installed = withContext(Dispatchers.IO) { installedVersion(context, it.packageName) } }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { checks++ }
+    DisposableEffect(Unit) { onDispose { ApkInstaller.reset() } }
+
+    SkinBackdrop {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentColor = colors.text,
+            topBar = {
+                TopAppBar(
+                    colors = skinTopBarColors(),
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                    title = { Text(barTitle(Paths.name(path)), maxLines = 1) },
+                )
+            },
+        ) { padding ->
+            val apk = info
+            Column(
+                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (problem != null) {
+                    Text(problem.orEmpty(), style = MaterialTheme.typography.bodyLarge)
+                } else if (apk == null) {
+                    Text("Reading the app…", color = colors.textSecondary)
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.progress, trackColor = colors.progressTrack)
+                } else {
+                    val now = installed
+                    Row(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        apk.icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(64.dp)) }
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(apk.label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            Text("Version ${apk.versionName.ifEmpty { apk.versionCode.toString() }}", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                            Text(
+                                when {
+                                    now == null -> "Not installed"
+                                    now.versionCode == apk.versionCode -> "This version is installed"
+                                    now.versionCode < apk.versionCode -> "Version ${now.versionName} is installed: this is an update"
+                                    else -> "A newer version (${now.versionName}) is installed"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.accent,
+                            )
+                        }
+                    }
+
+                    Column(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val working = install is InstallState.Working
+                        val older = now != null && now.versionCode > apk.versionCode
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Button(
+                                enabled = !working,
+                                onClick = {
+                                    if (!context.packageManager.canRequestPackageInstalls()) {
+                                        // Android asks once per app that installs others. Its switch is in Settings.
+                                        try {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                            )
+                                        } catch (_: ActivityNotFoundException) {
+                                        }
+                                    } else {
+                                        scope.launch { ApkInstaller.install(context.applicationContext, apk.files) }
+                                    }
+                                },
+                            ) {
+                                Text(
+                                    when {
+                                        now == null -> "Install"
+                                        now.versionCode < apk.versionCode -> "Update"
+                                        older -> "Install anyway"
+                                        else -> "Install again"
+                                    },
+                                )
+                            }
+                            if (now != null) {
+                                FilledTonalButton(onClick = {
+                                    context.packageManager.getLaunchIntentForPackage(apk.packageName)?.let {
+                                        runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                    }
+                                }) { Text("Open") }
+                                TextButton(onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${apk.packageName}"))
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                        )
+                                    }
+                                }) { Text("App settings") }
+                            }
+                        }
+                        if (!context.packageManager.canRequestPackageInstalls()) {
+                            Text(
+                                "Android will first ask you to allow Strata to install apps. Switch that on, come back, and tap the button again.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                            )
+                        }
+                        if (older) {
+                            Text("Android refuses to put an older version over a newer one, so this will most likely fail.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                        }
+                        when (val state = install) {
+                            is InstallState.Working -> {
+                                Text(state.text, style = MaterialTheme.typography.bodyMedium)
+                                LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.progress, trackColor = colors.progressTrack)
+                            }
+                            is InstallState.Done -> Text("Installed.", style = MaterialTheme.typography.bodyMedium, color = colors.accent)
+                            is InstallState.Failed -> Text(state.reason, style = MaterialTheme.typography.bodyMedium, color = colors.error)
+                            InstallState.Idle -> Unit
+                        }
+                    }
+
+                    Column(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Fact("Package", apk.packageName)
+                        Fact("Version code", apk.versionCode.toString())
+                        Fact("Size", Formatter.formatShortFileSize(context, apk.size) + if (apk.files.size > 1) " in ${apk.files.size} APK files" else "")
+                        if (apk.minSdk > 0) Fact("Needs", "${androidName(apk.minSdk)} or newer")
+                        if (apk.targetSdk > 0) Fact("Made for", androidName(apk.targetSdk))
+                        apk.signer?.let { Fact("Signature (SHA-256)", it, mono = true) }
+                    }
+
+                    Column(Modifier.fillMaxWidth().skinCard().clickable { showPermissions = !showPermissions }.padding(16.dp)) {
+                        Text(
+                            if (apk.permissions.isEmpty()) "Asks for no permissions" else "Asks for ${apk.permissions.size} permissions",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (apk.permissions.isNotEmpty()) {
+                            Text(if (showPermissions) "Tap to hide" else "Tap to list them", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                        }
+                        if (showPermissions) {
+                            for (permission in apk.permissions) {
+                                Text(
+                                    permission.removePrefix("android.permission."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Fact(label: String, value: String, mono: Boolean = false) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = LocalSkin.current.colors.textSecondary)
+        Text(value, style = if (mono) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyLarge, fontFamily = if (mono) FontFamily.Monospace else null)
+    }
+}
