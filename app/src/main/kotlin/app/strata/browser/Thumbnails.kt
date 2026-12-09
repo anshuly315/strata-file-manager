@@ -1,0 +1,144 @@
+package app.strata.browser
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.media.MediaMetadataRetriever
+import android.media.ThumbnailUtils
+import android.os.Build
+import android.util.LruCache
+import android.util.Size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.core.graphics.drawable.toBitmap
+import app.strata.ops.Operations
+import app.strata.tools.Tools
+import app.strata.vfs.FileEntry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Collections
+
+/**
+ * Small pictures of photos, videos and apps for the file list. Made off the main thread, a few
+ * at a time, and kept in memory while there is room. Only for files stored on the phone itself.
+ */
+object Thumbnails {
+    private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+    private val failed: MutableSet<String> = Collections.synchronizedSet(HashSet())
+    private val gate = Semaphore(3)
+
+    fun supports(entry: FileEntry): Boolean {
+        if (entry.isDirectory || entry.size <= 0) return false
+        val type = entry.extension
+        if (type !in Tools.photoTypes && type !in Tools.videoTypes && type != "apk") return false
+        return !Operations.fs.needsCopyToOpen(entry.path)
+    }
+
+    /** Rows and tiles share a few sizes, so a picture made for one is reused by the next. */
+    fun bucket(px: Int): Int = when {
+        px <= 128 -> 128
+        px <= 256 -> 256
+        else -> 384
+    }
+
+    fun key(entry: FileEntry, px: Int): String = "${entry.path}|${entry.lastModified}|${entry.size}|$px"
+
+    fun cached(key: String): Bitmap? = cache.get(key)
+
+    suspend fun load(context: Context, entry: FileEntry, px: Int, key: String): Bitmap? {
+        cache.get(key)?.let { return it }
+        if (key in failed) return null
+        return gate.withPermit {
+            withContext(Dispatchers.IO) {
+                val made = try {
+                    when (entry.extension) {
+                        "apk" -> appIcon(context, entry.path, px)
+                        in Tools.videoTypes -> videoFrame(entry.path, px)
+                        else -> picture(entry.path, px)
+                    }
+                } catch (_: Throwable) {
+                    // Includes running out of memory on a huge picture: the plain icon stays.
+                    null
+                }
+                if (made == null) failed += key else cache.put(key, made)
+                made
+            }
+        }
+    }
+
+    private fun picture(path: String, px: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        // Keep the shorter side at least as large as the tile, so a cropped tile stays sharp.
+        while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= px) sample *= 2
+        val raw = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val turn = try {
+            when (ExifInterface(path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        } catch (_: Exception) {
+            0f
+        }
+        return if (turn == 0f) raw else Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(turn) }, true)
+    }
+
+    private fun videoFrame(path: String, px: Int): Bitmap? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            return ThumbnailUtils.createVideoThumbnail(File(path), Size(px, px), null)
+        }
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(path)
+            retriever.frameAtTime?.let { frame ->
+                val scale = px.toFloat() / minOf(frame.width, frame.height)
+                if (scale >= 1f) frame else Bitmap.createScaledBitmap(frame, (frame.width * scale).toInt(), (frame.height * scale).toInt(), true)
+            }
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    private fun appIcon(context: Context, path: String, px: Int): Bitmap? {
+        val pm = context.packageManager
+        val info = pm.getPackageArchiveInfo(path, 0)?.applicationInfo ?: return null
+        // The icon lives inside the file, so the app's "installed" paths must point at it.
+        info.sourceDir = path
+        info.publicSourceDir = path
+        return info.loadIcon(pm).toBitmap(px, px)
+    }
+}
+
+/** The thumbnail for [entry] at about [size], or null while it is being made or when there is none. */
+@Composable
+fun rememberThumbnail(entry: FileEntry, size: Dp): ImageBitmap? {
+    if (!Thumbnails.supports(entry)) return null
+    val context = LocalContext.current
+    val px = Thumbnails.bucket(with(LocalDensity.current) { size.roundToPx() })
+    val key = Thumbnails.key(entry, px)
+    var bitmap by remember(key) { mutableStateOf(Thumbnails.cached(key)) }
+    LaunchedEffect(key) {
+        if (bitmap == null) bitmap = Thumbnails.load(context.applicationContext, entry, px, key)
+    }
+    return remember(bitmap) { bitmap?.asImageBitmap() }
+}

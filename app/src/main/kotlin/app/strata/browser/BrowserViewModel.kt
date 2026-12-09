@@ -370,6 +370,23 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissMessage() = _state.update { it.copy(message = null) }
 
+    /** Sends the selected files to another app. Folders and files that aren't on the phone itself can't go. */
+    fun shareSelection() {
+        val tab = _state.value.active
+        val picked = tab.shown.filter { it.path in tab.selection }
+        val files = picked.filter { !it.isDirectory }
+        when {
+            files.isEmpty() -> showMessage("A folder can't be shared as it is. Compress it to a zip first.")
+            files.any { fs.needsCopyToOpen(it.path) } -> showMessage("Copy these to your storage first, then share them from there.")
+            else -> {
+                clearSelection()
+                val skipped = picked.size - files.size
+                val error = shareFiles(getApplication(), files)
+                (error ?: if (skipped > 0) "Folders were left out" else null)?.let(::showMessage)
+            }
+        }
+    }
+
     /** Hands a file to another app when only its path is known, as from one of Strata's own viewers. */
     fun openPathElsewhere(path: String) {
         viewModelScope.launch {

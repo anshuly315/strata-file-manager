@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import app.strata.tools.PropertiesDialog
 import app.strata.vfs.Archives
 import app.strata.tools.BatchRenameDialog
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -162,6 +163,7 @@ fun BrowserScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var colourFolders by remember { mutableStateOf<List<String>?>(null) }
     var batchRename by remember { mutableStateOf(false) }
+    var properties by remember { mutableStateOf<List<FileEntry>?>(null) }
     val folderColors = LocalFolderColors.current
     var searching by remember { mutableStateOf(false) }
     val tab = state.active
@@ -255,6 +257,8 @@ fun BrowserScreen(
                                             onExtract = oneFile?.takeIf { Archives.canOpen(it.name) }?.let { file -> { vm.extract(file) } },
                                             onCompress = { nameDialog = NameDialog.COMPRESS },
                                             onBatchRename = if (picked.size >= 2) ({ batchRename = true }) else null,
+                                            onShare = if (picked.any { !it.isDirectory }) vm::shareSelection else null,
+                                            onProperties = { if (picked.isNotEmpty()) properties = picked },
                                             count = lastCount[0],
                                             hasOtherPane = companion != null,
                                             onClose = vm::clearSelection,
@@ -463,6 +467,10 @@ fun BrowserScreen(
         }
     }
 
+    properties?.let { entries ->
+        PropertiesDialog(entries, onDismiss = { properties = null })
+    }
+
     colourFolders?.let { folders ->
         AlertDialog(
             onDismissRequest = { colourFolders = null },
@@ -645,6 +653,8 @@ private fun SelectionBar(
     onExtract: (() -> Unit)?,
     onCompress: () -> Unit,
     onBatchRename: (() -> Unit)?,
+    onShare: (() -> Unit)?,
+    onProperties: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
@@ -679,6 +689,9 @@ private fun SelectionBar(
                 if (onOpenWith != null) {
                     DropdownMenuItem(text = { Text("Open with another app") }, onClick = { menu = false; onOpenWith() })
                 }
+                if (onShare != null) {
+                    DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; onShare() })
+                }
                 if (onEditText != null) {
                     DropdownMenuItem(text = { Text("Edit as text") }, onClick = { menu = false; onEditText() })
                 }
@@ -693,6 +706,7 @@ private fun SelectionBar(
                         onClick = { menu = false; onColour() },
                     )
                 }
+                DropdownMenuItem(text = { Text("Properties") }, onClick = { menu = false; onProperties() })
                 if (hasOtherPane) {
                     DropdownMenuItem(text = { Text("Copy to other pane") }, onClick = { menu = false; onSendToOther(false) })
                     DropdownMenuItem(text = { Text("Move to other pane") }, onClick = { menu = false; onSendToOther(true) })

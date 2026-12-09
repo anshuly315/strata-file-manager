@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -531,6 +533,34 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
         else -> Modifier
     }
     val solid = style == IconStyle.FILLED || style == IconStyle.GRADIENT
+    // A photo, a video or an app shows itself instead of an icon, once its small picture is ready.
+    val thumbnail = rememberThumbnail(entry, box)
+    if (thumbnail != null) {
+        Box(Modifier.size(box), contentAlignment = Alignment.Center) {
+            Image(
+                bitmap = thumbnail,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(box).clip(shape).graphicsLayer { alpha = 1f - 0.65f * tick },
+            )
+            if (tick > 0.01f) {
+                Box(
+                    Modifier
+                        .size(box * 0.62f)
+                        .graphicsLayer {
+                            scaleX = tick
+                            scaleY = tick
+                        }
+                        .clip(CircleShape)
+                        .background(colors.accent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(box * 0.4f))
+                }
+            }
+        }
+        return
+    }
     if (set.drawn) {
         // Full-colour drawings carry no badge; the tick grows over them when selected.
         Box(Modifier.size(box), contentAlignment = Alignment.Center) {
