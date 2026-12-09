@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import app.strata.skin.IconRole
+import app.strata.skin.PackIcon
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -225,7 +227,7 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null)
             topBar = {
                 TopAppBar(
                     colors = skinTopBarColors(),
-                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                    navigationIcon = { IconButton(onClick = onBack) { PackIcon(IconRole.BACK, Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
                     title = { Text(barTitle(Paths.name(path)), maxLines = 1) },
                 )
             },

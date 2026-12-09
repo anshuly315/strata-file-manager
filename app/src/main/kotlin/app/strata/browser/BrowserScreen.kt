@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import app.strata.skin.IconRole
+import app.strata.skin.PackIcon
 import app.strata.tools.PropertiesDialog
 import app.strata.vfs.Archives
 import app.strata.vfs.FileParts
@@ -684,7 +686,7 @@ private fun MainBar(
     val inSearchField = searching && tab.search == null
     TopAppBar(
         colors = skinTopBarColors(transparent = true),
-        navigationIcon = { IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, contentDescription = "Menu") } },
+        navigationIcon = { IconButton(onClick = onMenu) { PackIcon(IconRole.MENU, Icons.Filled.Menu, contentDescription = "Menu") } },
         title = {
             // The title gives way to the search field, which takes the keyboard as it arrives.
             AnimatedContent(targetState = inSearchField, transitionSpec = { fadeSwitch(motion) }, label = "search field") { field ->
@@ -732,7 +734,7 @@ private fun MainBar(
             }
             if (!inSearchField) {
                 IconButton(onClick = { sortMenu = true }) {
-                    Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort and view")
+                    PackIcon(IconRole.SORT, Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort and view")
                 }
             }
             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
@@ -770,7 +772,7 @@ private fun MainBar(
                     }
                 }
             }
-            IconButton(onClick = { moreMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+            IconButton(onClick = { moreMenu = true }) { PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More") }
             DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
                 DropdownMenuItem(text = { Text("New tab") }, onClick = { moreMenu = false; onNewTab() })
                 DropdownMenuItem(text = { Text("New file") }, onClick = { moreMenu = false; onNewFile() })
@@ -850,17 +852,17 @@ private fun SelectionBar(
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
         colors = skinTopBarColors(transparent = true),
-        navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Clear selection") } },
+        navigationIcon = { IconButton(onClick = onClose) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Clear selection") } },
         title = { AnimatedText(barTitle("$count selected"), maxLines = 1) },
         actions = {
-            IconButton(onClick = onCopy) { Icon(Icons.Filled.ContentCopy, contentDescription = "Copy") }
-            IconButton(onClick = onCut) { Icon(Icons.Filled.ContentCut, contentDescription = "Move") }
-            IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Delete") }
-            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+            IconButton(onClick = onCopy) { PackIcon(IconRole.COPY, Icons.Filled.ContentCopy, contentDescription = "Copy") }
+            IconButton(onClick = onCut) { PackIcon(IconRole.CUT, Icons.Filled.ContentCut, contentDescription = "Move") }
+            IconButton(onClick = onDelete) { PackIcon(IconRole.DELETE, Icons.Filled.Delete, contentDescription = "Delete") }
+            IconButton(onClick = { menu = true }) { PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
                     text = { Text("Select all") },
-                    leadingIcon = { Icon(Icons.Filled.SelectAll, contentDescription = null) },
+                    leadingIcon = { PackIcon(IconRole.SELECT_ALL, Icons.Filled.SelectAll, contentDescription = null) },
                     onClick = { menu = false; onSelectAll() },
                 )
                 DropdownMenuItem(text = { Text("Invert selection") }, onClick = { menu = false; onInvert() })
@@ -868,14 +870,14 @@ private fun SelectionBar(
                 if (count == 1) {
                     DropdownMenuItem(
                         text = { Text("Rename") },
-                        leadingIcon = { Icon(Icons.Filled.DriveFileRenameOutline, contentDescription = null) },
+                        leadingIcon = { PackIcon(IconRole.RENAME, Icons.Filled.DriveFileRenameOutline, contentDescription = null) },
                         onClick = { menu = false; onRename() },
                     )
                 }
                 if (onBatchRename != null) {
                     DropdownMenuItem(
                         text = { Text("Rename all") },
-                        leadingIcon = { Icon(Icons.Filled.DriveFileRenameOutline, contentDescription = null) },
+                        leadingIcon = { PackIcon(IconRole.RENAME, Icons.Filled.DriveFileRenameOutline, contentDescription = null) },
                         onClick = { menu = false; onBatchRename() },
                     )
                 }
@@ -990,8 +992,7 @@ private fun TabStrip(state: BrowserState, companionId: Long?, onFocus: (Long) ->
                             modifier = Modifier.weight(1f, fill = false).padding(vertical = 8.dp),
                         )
                         if (state.tabs.size > 1) {
-                            Icon(
-                                Icons.Filled.Close,
+                            PackIcon(IconRole.CLOSE, Icons.Filled.Close,
                                 contentDescription = "Close tab",
                                 tint = colors.barMuted,
                                 modifier = Modifier.padding(start = 2.dp).clip(RoundedCornerShape(50)).clickable { onClose(t.id) }.padding(6.dp).size(16.dp),
@@ -1115,7 +1116,7 @@ private fun PasteBarRow(clip: Clipboard, onPaste: () -> Unit, onCancel: () -> Un
         )
         TextButton(onClick = onCancel, colors = barTextButtonColors()) { Text("Cancel") }
         TextButton(onClick = onPaste, colors = barTextButtonColors()) {
-            Icon(Icons.Filled.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+            PackIcon(IconRole.PASTE, Icons.Filled.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("Paste")
         }

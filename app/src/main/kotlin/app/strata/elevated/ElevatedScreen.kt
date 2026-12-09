@@ -1,5 +1,7 @@
 package app.strata.elevated
 
+import app.strata.skin.IconRole
+import app.strata.skin.PackIcon
 import app.strata.skin.barTitle
 import app.strata.skin.skinTopBarColors
 import android.Manifest
@@ -82,14 +84,14 @@ fun ElevatedScreen(onBack: () -> Unit) {
                 TopAppBar(
                     colors = skinTopBarColors(),
                     navigationIcon = {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                        IconButton(onClick = onBack) { PackIcon(IconRole.BACK, Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                     },
                     title = { Text(barTitle("Elevated access")) },
                     actions = {
                         IconButton(onClick = {
                             Elevated.recheck()
                             Elevated.nudgeShizuku(context)
-                        }) { Icon(Icons.Filled.Refresh, contentDescription = "Check again") }
+                        }) { PackIcon(IconRole.REFRESH, Icons.Filled.Refresh, contentDescription = "Check again") }
                     },
                 )
             },

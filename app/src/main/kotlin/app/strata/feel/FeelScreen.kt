@@ -1,5 +1,7 @@
 package app.strata.feel
 
+import app.strata.skin.IconRole
+import app.strata.skin.PackIcon
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -63,7 +65,7 @@ fun FeelScreen(onBack: () -> Unit) {
                 TopAppBar(
                     colors = skinTopBarColors(),
                     navigationIcon = {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                        IconButton(onClick = onBack) { PackIcon(IconRole.BACK, Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                     },
                     title = { Text(barTitle("Gestures and touch")) },
                 )

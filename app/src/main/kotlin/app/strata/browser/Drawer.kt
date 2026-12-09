@@ -1,11 +1,14 @@
 package app.strata.browser
 
+import app.strata.skin.IconRole
+import app.strata.skin.PackIcon
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -83,23 +86,31 @@ fun BrowserDrawer(
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 12.dp),
             )
-            Item("Home", Icons.Filled.Home, false, onClick = onOpenHome)
-            Item("Internal storage", Icons.Filled.PhoneAndroid, current == Paths.normalize(state.root)) { onOpen(state.root) }
+            Item("Home", Icons.Filled.Home, false, role = IconRole.HOME, onClick = onOpenHome)
+            Item("Internal storage", Icons.Filled.PhoneAndroid, current == Paths.normalize(state.root), role = IconRole.INTERNAL) { onOpen(state.root) }
             for ((label, path, icon) in places) {
-                Item(label, icon, current == path) { onOpen(path) }
+                val role = when (label) {
+                    "Downloads" -> IconRole.FOLDER_DOWNLOAD
+                    "Camera" -> IconRole.FOLDER_CAMERA
+                    "Pictures" -> IconRole.FOLDER_PICTURES
+                    "Documents" -> IconRole.FOLDER_DOCUMENTS
+                    "Music" -> IconRole.FOLDER_MUSIC
+                    else -> IconRole.FOLDER_VIDEOS
+                }
+                Item(label, icon, current == path, role = role) { onOpen(path) }
             }
-            Item("Device (/)", Icons.Filled.Storage, current == "/") { onOpen("/") }
-            Item("Network", Icons.Filled.Router, current == "/net" || current.startsWith("/net/"), onClick = onOpenNetwork)
-            Item("Recycle bin", Icons.Filled.Delete, false, onClick = onOpenTrash)
+            Item("Device (/)", Icons.Filled.Storage, current == "/", role = IconRole.ROOT) { onOpen("/") }
+            Item("Network", Icons.Filled.Router, current == "/net" || current.startsWith("/net/"), role = IconRole.SERVER, onClick = onOpenNetwork)
+            Item("Recycle bin", Icons.Filled.Delete, false, role = IconRole.TRASH, onClick = onOpenTrash)
             Item("Skins", Icons.Filled.Palette, false, onClick = onOpenSkins)
-            Item(if (elevatedOn) "Elevated access (on)" else "Elevated access", Icons.Filled.Security, false, onClick = onOpenElevated)
+            Item(if (elevatedOn) "Elevated access (on)" else "Elevated access", Icons.Filled.Security, false, role = IconRole.LOCK, onClick = onOpenElevated)
             Item("Installed apps", Icons.Filled.Apps, false, onClick = onOpenApps)
             Item("Storage analyser", Icons.Filled.DonutLarge, false, onClick = onAnalyze)
 
             if (state.bookmarks.isNotEmpty()) {
                 Section("Bookmarks")
                 for (path in state.bookmarks) {
-                    Item(Paths.name(path).ifEmpty { "/" }, Icons.Filled.Bookmark, current == path, onRemove = { onToggleBookmark(path) }) {
+                    Item(Paths.name(path).ifEmpty { "/" }, Icons.Filled.Bookmark, current == path, role = IconRole.FOLDER_FAVORITES, onRemove = { onToggleBookmark(path) }) {
                         onOpen(path)
                     }
                 }
@@ -107,7 +118,7 @@ fun BrowserDrawer(
             if (state.recents.isNotEmpty()) {
                 Section("Recent folders")
                 for (path in state.recents) {
-                    Item(Paths.name(path).ifEmpty { "/" }, Icons.Filled.History, false) { onOpen(path) }
+                    Item(Paths.name(path).ifEmpty { "/" }, Icons.Filled.History, false, role = IconRole.FOLDER_RECENT) { onOpen(path) }
                 }
             }
 
@@ -126,7 +137,7 @@ fun BrowserDrawer(
                 }
                 FeelSwitch(checked = state.useTrash, onCheckedChange = onUseTrash)
             }
-            Item("Gestures and touch", Icons.Filled.TouchApp, false, onClick = onOpenFeel)
+            Item("Gestures and touch", Icons.Filled.TouchApp, false, role = IconRole.SETTINGS, onClick = onOpenFeel)
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -148,16 +159,18 @@ private fun Item(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    /** The skin's icon pack picture to show instead of [icon], when the skin uses a pack. */
+    role: IconRole? = null,
     onRemove: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     NavigationDrawerItem(
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        icon = { Icon(icon, contentDescription = null) },
+        icon = { if (role != null) PackIcon(role, icon, contentDescription = null, Modifier.size(24.dp)) else Icon(icon, contentDescription = null) },
         selected = selected,
         onClick = onClick,
         badge = if (onRemove == null) null else ({
-            IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = "Remove $label") }
+            IconButton(onClick = onRemove) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Remove $label") }
         }),
         colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = androidx.compose.ui.graphics.Color.Transparent),
     )

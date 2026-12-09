@@ -1,5 +1,7 @@
 package app.strata.net
 
+import app.strata.skin.IconRole
+import app.strata.skin.PackIcon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -101,7 +103,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                     colors = skinTopBarColors(),
                     navigationIcon = {
                         IconButton(onClick = { if (editing != null) editing = null else onBack() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            PackIcon(IconRole.BACK, Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
                     title = {
@@ -212,7 +214,7 @@ private fun ConnectionCard(config: NetConfig, onOpen: () -> Unit, onEdit: () -> 
             )
         }
         IconButton(onClick = { menu = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = "More for ${config.name}")
+            PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More for ${config.name}")
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
                 DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove() })

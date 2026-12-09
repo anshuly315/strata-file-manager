@@ -1,5 +1,10 @@
 package app.strata.home
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.Image
+import app.strata.skin.rememberPackIcon
+import app.strata.skin.IconRole
+import app.strata.skin.PackIcon
 import app.strata.skin.barTitle
 import app.strata.skin.skinTopBarColors
 import app.strata.browser.rowTextColors
@@ -172,14 +177,14 @@ fun HomeScreen(
                         title = { Text(barTitle("Strata")) },
                         actions = {
                             IconButton(onClick = onOpenNetwork) { Icon(Icons.Filled.Router, contentDescription = "Network") }
-                            IconButton(onClick = onOpenTrash) { Icon(Icons.Filled.Delete, contentDescription = "Recycle bin") }
+                            IconButton(onClick = onOpenTrash) { PackIcon(IconRole.DELETE, Icons.Filled.Delete, contentDescription = "Recycle bin") }
                             IconButton(onClick = onOpenSkins) { Icon(Icons.Filled.Palette, contentDescription = "Skins") }
                             IconButton(onClick = onOpenElevated) { Icon(Icons.Filled.Security, contentDescription = "Elevated access") }
-                            IconButton(onClick = { more = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+                            IconButton(onClick = { more = true }) { PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More") }
                             DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                                 DropdownMenuItem(
                                     text = { Text("Scan again") },
-                                    leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                                    leadingIcon = { PackIcon(IconRole.REFRESH, Icons.Filled.Refresh, contentDescription = null) },
                                     onClick = { more = false; vm.refresh() },
                                 )
                                 DropdownMenuItem(
@@ -226,6 +231,14 @@ fun HomeScreen(
                                 icon = category.kind().icon(LocalSkin.current.skin.layout.iconSet),
                                 tint = category.kind().color(colors),
                                 onClick = { onOpenFiles(FilesView.valueOf(category.name)) },
+                                role = when (category) {
+                                    Category.IMAGES -> IconRole.IMAGE
+                                    Category.VIDEOS -> IconRole.VIDEO
+                                    Category.AUDIO -> IconRole.AUDIO
+                                    Category.DOCUMENTS -> IconRole.WORD
+                                    Category.APPS -> IconRole.APK
+                                    Category.ARCHIVES -> IconRole.ARCHIVE
+                                },
                             )
                         }
                         // The kinds of file sit together on one card as round badges, rather than as a box each.
@@ -310,7 +323,26 @@ fun HomeScreen(
     }
 }
 
-private class Tile(val label: String, val note: String, val icon: ImageVector, val tint: Color, val onClick: () -> Unit)
+private class Tile(
+    val label: String,
+    val note: String,
+    val icon: ImageVector,
+    val tint: Color,
+    val onClick: () -> Unit,
+    /** The icon pack picture shown instead of [icon] when the skin uses a pack. */
+    val role: IconRole? = null,
+)
+
+/** The tile's icon: the skin's pack picture when it has one, else the symbol in the tile's colour. */
+@Composable
+private fun TileIcon(tile: Tile, size: Dp) {
+    val picture = tile.role?.let { rememberPackIcon(LocalSkin.current.skin.layout.iconSet, it) }
+    if (picture != null) {
+        Image(picture, contentDescription = null, modifier = Modifier.size(size * 1.3f))
+    } else {
+        Icon(tile.icon, contentDescription = null, tint = tile.tint, modifier = Modifier.size(size))
+    }
+}
 
 @Composable
 private fun TileCard(tile: Tile, modifier: Modifier = Modifier) {
@@ -328,7 +360,7 @@ private fun TileCard(tile: Tile, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(tile.tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-            Icon(tile.icon, contentDescription = null, tint = tile.tint, modifier = Modifier.size(22.dp))
+            TileIcon(tile, 22.dp)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -352,7 +384,7 @@ private fun TileBadge(tile: Tile, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(54.dp).clip(CircleShape).background(tile.tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-            Icon(tile.icon, contentDescription = null, tint = tile.tint, modifier = Modifier.size(28.dp))
+            TileIcon(tile, 28.dp)
         }
         Spacer(Modifier.height(8.dp))
         Text(tile.label, style = MaterialTheme.typography.bodyMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)

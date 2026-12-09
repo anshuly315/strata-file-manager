@@ -247,19 +247,26 @@ enum class IconStyle(val label: String) {
 }
 
 /**
- * The five drawings of the Material icons, then three full-colour sets ([drawn]): a folder and a
- * sheet of paper in the manner of each desktop. Those are the app's own drawings and ignore the badge.
+ * The five drawings of the Material icons, then five full-colour icon packs ([pack]): pictures of every
+ * folder, file type and button, rendered from open icon sets (see assets/iconpacks/CREDITS.md). The packs
+ * ignore the badge. The enum names MAC, WINDOWS and UBUNTU are kept so saved skins still load.
  */
 @Serializable
-enum class IconSet(val label: String, val drawn: Boolean = false) {
+enum class IconSet(val label: String, val pack: String? = null) {
     FILLED("Filled"),
     OUTLINED("Outlined"),
     ROUNDED("Rounded"),
     SHARP("Sharp"),
     TWO_TONE("Two-tone"),
-    MAC("Mac style", true),
-    WINDOWS("Windows style", true),
-    UBUNTU("Ubuntu style", true),
+    MAC("Big Sur", "bigsur"),
+    WINDOWS("Eleven", "eleven"),
+    UBUNTU("Yaru", "yaru"),
+    PAPIRUS("Papirus", "papirus"),
+    MATERIAL_COLOR("Material colour", "material"),
+    ;
+
+    /** True for the full-colour packs, which draw pictures rather than a symbol on a badge. */
+    val drawn: Boolean get() = pack != null
 }
 
 @Serializable

@@ -1,5 +1,7 @@
 package app.strata.home
 
+import app.strata.skin.IconRole
+import app.strata.skin.PackIcon
 import app.strata.skin.barTitle
 import app.strata.skin.skinTopBarColors
 import android.text.format.Formatter
@@ -158,15 +160,15 @@ fun FilesScreen(
                         colors = skinTopBarColors(),
                         navigationIcon = {
                             if (selection.isEmpty()) {
-                                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                                IconButton(onClick = onBack) { PackIcon(IconRole.BACK, Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                             } else {
-                                IconButton(onClick = { selection = emptySet() }) { Icon(Icons.Filled.Close, contentDescription = "Clear selection") }
+                                IconButton(onClick = { selection = emptySet() }) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Clear selection") }
                             }
                         },
                         title = { AnimatedText(barTitle(if (selection.isEmpty()) view.title else "${chosen.size} selected")) },
                         actions = {
                             if (!cleanup && view != FilesView.RECENT) {
-                                IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort") }
+                                IconButton(onClick = { sortMenu = true }) { PackIcon(IconRole.SORT, Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort") }
                                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                                     for (option in FileSort.entries) {
                                         DropdownMenuItem(

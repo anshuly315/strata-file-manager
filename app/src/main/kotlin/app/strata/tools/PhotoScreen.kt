@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import app.strata.skin.IconRole
+import app.strata.skin.PackIcon
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -131,7 +133,7 @@ private fun PhotoPager(photos: List<String>, start: Int, onBack: () -> Unit, onO
                 Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
+                IconButton(onClick = onBack) { PackIcon(IconRole.BACK, Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
                 Column(Modifier.weight(1f)) {
                     Text(
                         Paths.name(photos[pager.currentPage]),
@@ -145,7 +147,7 @@ private fun PhotoPager(photos: List<String>, start: Int, onBack: () -> Unit, onO
                     }
                 }
                 IconButton(onClick = { onOpenElsewhere(photos[pager.currentPage]) }) {
-                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open with another app", tint = Color.White)
+                    PackIcon(IconRole.OPEN_WITH, Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open with another app", tint = Color.White)
                 }
             }
         }

@@ -199,7 +199,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                 TopAppBar(
                     colors = skinTopBarColors(),
                     navigationIcon = {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                        IconButton(onClick = onBack) { PackIcon(IconRole.BACK, Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                     },
                     title = { Text(barTitle("Skins")) },
                     actions = {
@@ -207,7 +207,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                             Icon(Icons.Filled.FileDownload, contentDescription = "Import a skin file (Strata or MiXplorer)")
                         }
                         IconButton(onClick = { share(current) }) {
-                            Icon(Icons.Filled.Share, contentDescription = "Share the current skin")
+                            PackIcon(IconRole.SHARE, Icons.Filled.Share, contentDescription = "Share the current skin")
                         }
                         IconButton(onClick = { exportMenu = true }) {
                             Icon(Icons.Filled.FileUpload, contentDescription = "Export skins")
@@ -431,7 +431,7 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
                 }
                 ChoiceRow(
                     title = "Icons",
-                    note = "The drawing of each file icon. Mac, Windows and Ubuntu style are full-colour folders and sheets drawn for Strata.",
+                    note = "The drawing of each file icon. Big Sur (Mac-like), Eleven (Windows 11-like), Yaru (Ubuntu), Papirus and Material colour are full icon packs: their own folders, file types and buttons.",
                     options = listOf<IconSet?>(null) + IconSet.entries,
                     selected = tweaks.iconSet,
                     label = { it?.label ?: "From the skin" },
@@ -445,6 +445,8 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
                             IconSet.MAC -> Icons.Rounded.Folder
                             IconSet.WINDOWS -> Icons.Outlined.Folder
                             IconSet.UBUNTU -> Icons.Filled.Folder
+                            IconSet.PAPIRUS -> Icons.Filled.Folder
+                            IconSet.MATERIAL_COLOR -> Icons.Rounded.Folder
                             null -> null
                         }
                     },
@@ -653,7 +655,7 @@ private fun SkinTile(
                 )
             }
             if (onDelete != null) {
-                IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Delete ${skin.name}") }
+                IconButton(onClick = onDelete) { PackIcon(IconRole.DELETE, Icons.Filled.Delete, contentDescription = "Delete ${skin.name}") }
             } else {
                 Spacer(Modifier.width(12.dp))
             }

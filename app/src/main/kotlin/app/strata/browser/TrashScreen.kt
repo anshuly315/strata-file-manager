@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import app.strata.skin.IconRole
+import app.strata.skin.PackIcon
 import app.strata.skin.barTitle
 import app.strata.skin.skinTopBarColors
 import android.text.format.DateUtils
@@ -73,20 +75,20 @@ fun TrashScreen(vm: BrowserViewModel, onBack: () -> Unit) {
                 TopAppBar(
                     colors = skinTopBarColors(),
                     navigationIcon = {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                        IconButton(onClick = onBack) { PackIcon(IconRole.BACK, Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                     },
                     title = { Text(barTitle(if (chosen.isEmpty()) "Recycle bin" else "${chosen.size} selected")) },
                     actions = {
                         if (chosen.isNotEmpty()) {
                             IconButton(onClick = { vm.restore(chosen); selected = emptySet() }) {
-                                Icon(Icons.Filled.RestoreFromTrash, contentDescription = "Restore")
+                                PackIcon(IconRole.UNDO, Icons.Filled.RestoreFromTrash, contentDescription = "Restore")
                             }
                             IconButton(onClick = { confirm = "selected" }) {
-                                Icon(Icons.Filled.DeleteForever, contentDescription = "Delete permanently")
+                                PackIcon(IconRole.DELETE, Icons.Filled.DeleteForever, contentDescription = "Delete permanently")
                             }
                         } else if (items.isNotEmpty()) {
                             IconButton(onClick = { confirm = "all" }) {
-                                Icon(Icons.Filled.DeleteSweep, contentDescription = "Empty recycle bin")
+                                PackIcon(IconRole.CLEAN, Icons.Filled.DeleteSweep, contentDescription = "Empty recycle bin")
                             }
                         }
                     },

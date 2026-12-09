@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import app.strata.skin.IconRole
+import app.strata.skin.PackIcon
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -290,7 +292,7 @@ fun AppsScreen(
         actions = {
             if (picking) {
                 IconButton(onClick = { haptics.tick(); selection = shown.map { it.packageName }.toSet() }) {
-                    Icon(Icons.Filled.SelectAll, contentDescription = "Select all")
+                    PackIcon(IconRole.SELECT_ALL, Icons.Filled.SelectAll, contentDescription = "Select all")
                 }
                 TextButton(
                     colors = barTextButtonColors(),
@@ -300,7 +302,7 @@ fun AppsScreen(
                     },
                 ) { Text("Back up") }
             } else {
-                IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort") }
+                IconButton(onClick = { sortMenu = true }) { PackIcon(IconRole.SORT, Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort") }
                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                     for (choice in AppSort.entries) {
                         DropdownMenuItem(
@@ -335,7 +337,7 @@ fun AppsScreen(
                                 placeholder = { Text("Find an app") },
                                 shape = RoundedCornerShape(50),
                                 trailingIcon = if (query.isEmpty()) null else ({
-                                    IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = "Clear") }
+                                    IconButton(onClick = { query = "" }) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Clear") }
                                 }),
                                 modifier = Modifier.fillMaxWidth(),
                             )

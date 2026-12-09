@@ -1,0 +1,19 @@
+# Icon pack credits
+
+Strata's five icon packs are pictures rendered (to WebP) from these open icon sets. Each keeps its own
+licence; the licence texts and author lists are in `licenses/`. Strata itself is GPL-3.0.
+
+| Pack in Strata | Source | Licence |
+|---|---|---|
+| Big Sur | WhiteSur icon theme by Vince Liuice, https://github.com/vinceliuice/WhiteSur-icon-theme | GPL-3.0 |
+| Eleven | Fluent icon theme by Vince Liuice, https://github.com/vinceliuice/Fluent-icon-theme (folders and files) | GPL-3.0 |
+| Eleven | Fluent UI System Icons, Copyright (c) 2020 Microsoft Corporation, https://github.com/microsoft/fluentui-system-icons (buttons) | MIT |
+| Yaru | Yaru by the Ubuntu community, https://github.com/ubuntu/yaru | CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/ |
+| Papirus | Papirus icon theme by the Papirus Development Team, https://github.com/PapirusDevelopmentTeam/papirus-icon-theme | GPL-3.0 |
+| Material | Material Icon Theme, Copyright (c) Material Extensions (Philipp Kief), https://github.com/material-extensions/vscode-material-icon-theme (folders and files) | MIT |
+| Material | Material Symbols (Rounded) by Google, https://github.com/google/material-design-icons (buttons, storage and a few files) | Apache-2.0 |
+
+Changes made for Strata: icons were picked by role, rendered at 144 px (96 px for buttons) and saved as
+WebP; button icons were turned into single-colour masks so the skin can tint them; the Material Icon
+Theme plain folder was recoloured blue without its badge, and Material Symbols used for storage were
+filled blue. The Yaru pictures are a derivative of Yaru and are shared under CC BY-SA 4.0.

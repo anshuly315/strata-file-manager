@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import app.strata.skin.IconRole
+import app.strata.skin.PackIcon
 import android.widget.VideoView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -134,7 +136,7 @@ fun VideoScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
                 Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding().padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
+                IconButton(onClick = onBack) { PackIcon(IconRole.BACK, Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
                 Text(
                     Paths.name(path),
                     color = Color.White,
@@ -144,7 +146,7 @@ fun VideoScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onOpenElsewhere) {
-                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open with another app", tint = Color.White)
+                    PackIcon(IconRole.OPEN_WITH, Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open with another app", tint = Color.White)
                 }
             }
         }

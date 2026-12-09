@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import app.strata.skin.IconRole
+import app.strata.skin.PackIcon
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -164,7 +166,7 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
         actions = {
             if (node != null) {
                 TextButton(onClick = { onOpenFolder(node.path) }, colors = barTextButtonColors()) { Text("Open") }
-                IconButton(onClick = { vm.scan() }) { Icon(Icons.Filled.Refresh, contentDescription = "Measure again") }
+                IconButton(onClick = { vm.scan() }) { PackIcon(IconRole.REFRESH, Icons.Filled.Refresh, contentDescription = "Measure again") }
             }
         },
     ) { padding ->

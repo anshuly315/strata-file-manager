@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import app.strata.skin.IconRole
+import app.strata.skin.PackIcon
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import android.text.format.Formatter
@@ -122,9 +124,11 @@ import app.strata.motion.squeeze
 import app.strata.skin.Colors
 import app.strata.skin.IconStyle
 import androidx.compose.foundation.shape.CircleShape
-import app.strata.skin.DrawnIcon
+import app.strata.skin.IconPacks
+import app.strata.skin.folderRecolour
+import app.strata.skin.iconRole
+import app.strata.skin.rememberPackIcon
 import app.strata.skin.LocalFolderColors
-import app.strata.skin.folderColor
 import app.strata.skin.LocalSkin
 import app.strata.skin.Joined
 import app.strata.skin.joinedRow
@@ -364,7 +368,7 @@ private fun SearchHeader(tab: TabState, search: DeepSearch, onChange: (Int, Int,
                 )
             }
             if (search.running) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close search") }
+            IconButton(onClick = onClose) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Close search") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AssistChip(
@@ -671,7 +675,7 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
     val set = active.skin.layout.iconSet
     val tint = if (kind == FileKind.FOLDER) {
         // The person's colour for this folder or for all folders, else the icon set's or the skin's.
-        LocalFolderColors.current.colorFor(entry.path) ?: if (set.drawn) set.folderColor() else colors.folder
+        LocalFolderColors.current.colorFor(entry.path) ?: if (set.drawn) IconPacks.folderColor(set.pack!!) else colors.folder
     } else if (active.skin.layout.oneKindColor) {
         colors.accent
     } else {
@@ -730,10 +734,20 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
         }
         return
     }
-    if (set.drawn) {
-        // Full-colour drawings carry no badge; the tick grows over them when selected.
+    val role = remember(entry.path, entry.isDirectory) { entry.iconRole() }
+    val picture = rememberPackIcon(set, role)
+    if (picture != null) {
+        // A pack's full-colour picture carries no badge; the tick grows over it when selected.
+        // A folder colour the person chose turns the pack's folder to that colour.
+        val chosen = if (kind == FileKind.FOLDER) LocalFolderColors.current.colorFor(entry.path) else null
+        val recolour = remember(set, chosen) { folderRecolour(set.pack!!, chosen) }
         Box(Modifier.size(box), contentAlignment = Alignment.Center) {
-            DrawnIcon(set, kind == FileKind.FOLDER, tint, kind.icon(set), box, Modifier.graphicsLayer { alpha = 1f - 0.65f * tick })
+            Image(
+                bitmap = picture,
+                contentDescription = null,
+                colorFilter = recolour,
+                modifier = Modifier.size(box).graphicsLayer { alpha = 1f - 0.65f * tick },
+            )
             if (tick > 0.01f) {
                 Box(
                     Modifier

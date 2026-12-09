@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import app.strata.skin.IconRole
+import app.strata.skin.PackIcon
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -257,7 +259,7 @@ fun EditorScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) 
             topBar = {
                 TopAppBar(
                     colors = skinTopBarColors(),
-                    navigationIcon = { IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                    navigationIcon = { IconButton(onClick = close) { PackIcon(IconRole.BACK, Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
                     title = {
                         Column {
                             Text(barTitle(if (dirty) "$name *" else name), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -275,17 +277,17 @@ fun EditorScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) 
                     actions = {
                         if (ready) {
                             IconButton(onClick = { field.undoState.undo() }, enabled = field.undoState.canUndo) {
-                                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
+                                PackIcon(IconRole.UNDO, Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
                             }
                             IconButton(onClick = { field.undoState.redo() }, enabled = field.undoState.canRedo) {
                                 Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo")
                             }
-                            IconButton(onClick = { save() }, enabled = dirty && !saving) { Icon(Icons.Filled.Save, contentDescription = "Save") }
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+                            IconButton(onClick = { save() }, enabled = dirty && !saving) { PackIcon(IconRole.SAVE, Icons.Filled.Save, contentDescription = "Save") }
+                            IconButton(onClick = { menu = true }) { PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More") }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(
                                     text = { Text("Find") },
-                                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                    leadingIcon = { PackIcon(IconRole.SEARCH, Icons.Filled.Search, contentDescription = null) },
                                     onClick = { menu = false; finding = true; replacing = false },
                                 )
                                 DropdownMenuItem(text = { Text("Find and replace") }, onClick = { menu = false; finding = true; replacing = true })
@@ -463,7 +465,7 @@ private fun FindBar(
             Text(position, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
             IconButton(onClick = onPrevious) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Previous match") }
             IconButton(onClick = onNext) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Next match") }
-            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close find") }
+            IconButton(onClick = onClose) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Close find") }
         }
         if (replacement != null) {
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {

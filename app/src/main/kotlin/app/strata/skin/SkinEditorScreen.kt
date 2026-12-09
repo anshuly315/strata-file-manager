@@ -120,7 +120,7 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
             topBar = {
                 TopAppBar(
                     colors = skinTopBarColors(),
-                    navigationIcon = { IconButton(onClick = close) { Icon(Icons.Filled.Close, contentDescription = "Close the editor") } },
+                    navigationIcon = { IconButton(onClick = close) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Close the editor") } },
                     title = { Text(barTitle("Edit skin")) },
                     actions = {
                         TextButton(onClick = { onSave(draft) }, enabled = draft.name.isNotBlank(), colors = barTextButtonColors()) { Text("Save") }
@@ -315,7 +315,7 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
                                         if (index != 0 && index != stops.lastIndex) {
                                             IconButton(onClick = {
                                                 draft = draft.copy(backdrop = draft.backdrop.copy(colors = stops.filterIndexed { i, _ -> i != index }))
-                                            }) { Icon(Icons.Filled.Close, contentDescription = "Remove this colour") }
+                                            }) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Remove this colour") }
                                         }
                                     }
                                 }
@@ -511,7 +511,7 @@ private fun Preview(skin: Skin, dark: Boolean, modifier: Modifier = Modifier) {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    Icon(Icons.Filled.Search, contentDescription = null, tint = colors.barIcons)
+                    PackIcon(IconRole.SEARCH, Icons.Filled.Search, contentDescription = null, tint = colors.barIcons)
                 }
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Internal storage  ›  ", style = MaterialTheme.typography.labelMedium, color = colors.pathText)
@@ -668,7 +668,7 @@ private fun PartRow(label: String, hex: String?, suggestions: List<String>, onCh
             Text("From the skin", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, modifier = Modifier.padding(vertical = 14.dp))
         } else {
             Text(hex.uppercase(), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, fontFamily = FontFamily.Monospace)
-            IconButton(onClick = { onChange(null) }) { Icon(Icons.Filled.Close, contentDescription = "Hand $label back to the skin") }
+            IconButton(onClick = { onChange(null) }) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Hand $label back to the skin") }
         }
     }
     if (picking) {
