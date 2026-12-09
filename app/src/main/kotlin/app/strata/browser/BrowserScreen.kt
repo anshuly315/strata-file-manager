@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import androidx.compose.foundation.verticalScroll
+import app.strata.skin.FolderLookPicker
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.ui.platform.LocalViewConfiguration
 import app.strata.motion.PressFeel
@@ -726,18 +728,22 @@ fun BrowserScreen(
     colourFolders?.let { folders ->
         MovingDialog(
             onDismissRequest = { colourFolders = null },
-            title = { Text(if (folders.size == 1) "Colour for ${Paths.name(folders.first())}" else "Colour for ${folders.size} folders") },
+            title = { Text(if (folders.size == 1) "Look of ${Paths.name(folders.first())}" else "Look of ${folders.size} folders") },
             text = {
-                ColourDots(
-                    choices = FolderColourChoices,
-                    chosen = folders.map { folderColors.hexes[it] }.distinct().singleOrNull(),
-                    none = "No colour",
-                    onPick = { hex ->
-                        folderColors.set(folders, hex)
-                        colourFolders = null
-                        vm.clearSelection()
-                    },
-                )
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ColourDots(
+                        choices = FolderColourChoices,
+                        chosen = folders.map { folderColors.hexes[it] }.distinct().singleOrNull(),
+                        none = "No colour",
+                        onPick = { hex ->
+                            folderColors.set(folders, hex)
+                            colourFolders = null
+                            vm.clearSelection()
+                        },
+                    )
+                    // Refile-style folder looks: a symbol and a cover photo, beside the colour.
+                    FolderLookPicker(folders) { colourFolders = null; vm.clearSelection() }
+                }
             },
             confirmButton = { TextButton(onClick = { colourFolders = null }) { Text("Close") } },
         )
@@ -1121,7 +1127,7 @@ private fun SelectionBar(
                 }
                 if (onColour != null) {
                     DropdownMenuItem(
-                        text = { Text("Folder colour") },
+                        text = { Text("Folder look") },
                         leadingIcon = { Icon(Icons.Filled.Palette, contentDescription = null) },
                         onClick = { menu = false; onColour() },
                     )

@@ -161,6 +161,22 @@ fun folderRecolour(pack: String, to: Color?): ColorFilter? {
     return ColorFilter.colorMatrix(m)
 }
 
+/** Draws a full-colour picture in shades of [tint], for skins that give every file type one colour. */
+fun monochrome(tint: Color): ColorFilter {
+    val k = 1.25f
+    val (r, g, b) = Triple(tint.red * k, tint.green * k, tint.blue * k)
+    return ColorFilter.colorMatrix(
+        ColorMatrix(
+            floatArrayOf(
+                0.299f * r, 0.587f * r, 0.114f * r, 0f, 0f,
+                0.299f * g, 0.587f * g, 0.114f * g, 0f, 0f,
+                0.299f * b, 0.587f * b, 0.114f * b, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        ),
+    )
+}
+
 private fun hueSat(c: Color): Pair<Float, Float> {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(android.graphics.Color.argb(255, (c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt()), hsv)

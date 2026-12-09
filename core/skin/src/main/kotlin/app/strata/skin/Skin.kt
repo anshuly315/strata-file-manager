@@ -217,6 +217,10 @@ data class Layout(
     val oneKindColor: Boolean = false,
     /** File and folder names in bold. */
     val boldNames: Boolean = false,
+    /** Folders drawn as a larger symbol with no badge behind them, like a desktop. */
+    val bareFolders: Boolean = false,
+    /** Files drawn as a larger type symbol with no badge. Photos and videos keep their thumbnails. */
+    val bareFiles: Boolean = false,
 )
 
 @Serializable

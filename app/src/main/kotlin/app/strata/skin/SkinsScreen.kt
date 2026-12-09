@@ -510,7 +510,7 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
                         onPick = { onChange(tweaks.copy(folder = it)) },
                     )
                     Text(
-                        "For every folder. To colour one folder, select it in the file list and choose Folder colour from the menu.",
+                        "For every folder. To change one folder (colour, symbol or cover photo), select it in the file list and choose Folder look from the menu.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
                     )

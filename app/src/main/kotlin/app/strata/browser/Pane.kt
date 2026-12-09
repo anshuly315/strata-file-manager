@@ -142,6 +142,8 @@ import app.strata.skin.IconStyle
 import androidx.compose.foundation.shape.CircleShape
 import app.strata.skin.IconPacks
 import app.strata.skin.folderRecolour
+import app.strata.skin.FolderLooks
+import app.strata.skin.monochrome
 import app.strata.skin.iconRole
 import app.strata.skin.rememberPackIcon
 import app.strata.skin.LocalFolderColors
@@ -799,12 +801,14 @@ private fun rowSwipe(
 internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
     val active = LocalSkin.current
     val colors = active.colors
-    val style = active.skin.layout.iconStyle
     // The skin can make every file icon a little larger or smaller.
     val box = base * active.skin.layout.iconScale.coerceIn(0.7f, 1.4f)
     val motion = LocalMotion.current
     val kind = remember(entry.path, entry.isDirectory) { entry.kind() }
     val set = active.skin.layout.iconSet
+    // A skin can drop the badge behind folders, files or both.
+    val bare = if (kind == FileKind.FOLDER) active.skin.layout.bareFolders else active.skin.layout.bareFiles
+    val style = if (bare) IconStyle.PLAIN else active.skin.layout.iconStyle
     val tint = if (kind == FileKind.FOLDER) {
         // The person's colour for this folder or for all folders, else the icon set's or the skin's.
         LocalFolderColors.current.colorFor(entry.path) ?: if (set.drawn) IconPacks.folderColor(set.pack!!) else colors.folder
@@ -839,7 +843,14 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
     }
     val solid = style == IconStyle.FILLED || style == IconStyle.GRADIENT
     // A photo, a video or an app shows itself instead of an icon, once its small picture is ready.
-    val thumbnail = rememberThumbnail(entry, box)
+    // A folder can carry a cover photo and its own symbol, chosen from Folder look.
+    val context = LocalContext.current
+    val looks = FolderLooks.version
+    val isFolder = kind == FileKind.FOLDER
+    val cover = remember(entry.path, isFolder, looks) { if (isFolder) FolderLooks.cover(context, entry.path) else null }
+    val symbol = remember(entry.path, isFolder, looks) { if (isFolder) FolderLooks.role(context, entry.path) else null }
+    val thumb = rememberThumbnail(entry, box)
+    val thumbnail = cover ?: thumb
     if (thumbnail != null) {
         Box(Modifier.size(box), contentAlignment = Alignment.Center) {
             Image(
@@ -866,13 +877,16 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
         }
         return
     }
-    val role = remember(entry.path, entry.isDirectory) { entry.iconRole() }
+    val role = remember(entry.path, entry.isDirectory, symbol) { symbol ?: entry.iconRole() }
     val picture = rememberPackIcon(set, role)
     if (picture != null) {
         // A pack's full-colour picture carries no badge; the tick grows over it when selected.
         // A folder colour the person chose turns the pack's folder to that colour.
         val chosen = if (kind == FileKind.FOLDER) LocalFolderColors.current.colorFor(entry.path) else null
-        val recolour = remember(set, chosen) { folderRecolour(set.pack!!, chosen) }
+        val mono = active.skin.layout.oneKindColor && kind != FileKind.FOLDER
+        val recolour = remember(set, chosen, mono, colors.accent) {
+            if (mono) monochrome(colors.accent) else folderRecolour(set.pack!!, chosen)
+        }
         Box(Modifier.size(box), contentAlignment = Alignment.Center) {
             Image(
                 bitmap = picture,
@@ -907,7 +921,7 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = if (ticked) Icons.Filled.Check else kind.icon(active.skin.layout.iconSet),
+            imageVector = if (ticked) Icons.Filled.Check else symbol?.let { FolderLooks.vector(it) } ?: kind.icon(active.skin.layout.iconSet),
             contentDescription = null,
             tint = when {
                 ticked -> colors.onAccent

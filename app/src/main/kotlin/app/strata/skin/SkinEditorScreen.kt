@@ -391,7 +391,7 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
                         Slide("Icon size", draft.layout.iconScale, 0.7f..1.4f, { "${(it * 100).roundToInt()}%" }) {
                             draft = draft.copy(layout = draft.layout.copy(iconScale = (it * 20).roundToInt() / 20f))
                         }
-                        Switch2("One colour for every file type", "All file icons take the accent colour. Folders keep theirs.", draft.layout.oneKindColor) {
+                        Switch2("One colour for every file type", "All file icons take the accent colour. Folders keep theirs. Icon pack pictures turn one-colour too.", draft.layout.oneKindColor) {
                             draft = draft.copy(layout = draft.layout.copy(oneKindColor = it))
                         }
                         Chips("Icons", IconSet.entries.toList(), draft.layout.iconSet, { it.label }) { draft = draft.copy(layout = draft.layout.copy(iconSet = it)) }
@@ -401,6 +401,12 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
                             }
                             Chips("Icon shape", IconShape.entries.toList(), draft.layout.iconShape, { it.label }) {
                                 draft = draft.copy(layout = draft.layout.copy(iconShape = it))
+                            }
+                            Switch2("Folders without a badge", "Just a larger folder icon, like a desktop.", draft.layout.bareFolders) {
+                                draft = draft.copy(layout = draft.layout.copy(bareFolders = it))
+                            }
+                            Switch2("Files without a badge", "Just a larger type icon. Photos and videos keep their thumbnails.", draft.layout.bareFiles) {
+                                draft = draft.copy(layout = draft.layout.copy(bareFiles = it))
                             }
                             if (draft.layout.iconStyle == IconStyle.TONAL) {
                                 Slide("Badge colour strength", draft.layout.badgeStrength, 0.3f..3f, { "${(it * 100).roundToInt()}%" }) {
