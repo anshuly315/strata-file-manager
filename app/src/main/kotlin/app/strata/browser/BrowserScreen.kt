@@ -1,5 +1,9 @@
 package app.strata.browser
 
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.ui.platform.LocalViewConfiguration
+import app.strata.motion.PressFeel
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -532,7 +536,14 @@ fun BrowserScreen(
                             enter = scaleIn(motion.spatial()) + fadeIn(motion.effect()),
                             exit = scaleOut(motion.effect()) + fadeOut(motion.effect()),
                         ) {
-                            NewFolderButton(onClick = { haptics.tap(); nameDialog = NameDialog.NEW_FOLDER })
+                            NewFolderButton(
+                                onClick = { haptics.tap(); nameDialog = NameDialog.NEW_FOLDER },
+                                onNewFile = { nameDialog = NameDialog.NEW_FILE },
+                                onPasteText = {
+                                    val text = clipboardText(context)
+                                    if (text.isNullOrEmpty()) vm.showMessage("There is no text on the clipboard") else vm.createTextFile(text)
+                                },
+                            )
                         }
                     },
                 ) { padding ->
@@ -1222,12 +1233,48 @@ private fun TabStrip(
 
 /** The New folder button: a glass pill in a glass skin, the usual floating button otherwise. It squeezes under a finger. */
 @Composable
-private fun NewFolderButton(onClick: () -> Unit) {
+private fun NewFolderButton(onClick: () -> Unit, onNewFile: () -> Unit, onPasteText: () -> Unit) {
     val skin = LocalSkin.current
-    val backdrop = GlassHost.backdrop
     val corner = skin.skin.shape.button.dp
     val press = rememberPressFeel(rest = corner, held = corner * 0.7f, squeezeTo = 0.94f)
     val shape = RoundedCornerShape(press.corner)
+    val haptics = LocalHaptics.current
+    // Held down, the button offers the other new things instead. Its tap then doesn't also make a folder.
+    var menu by remember { mutableStateOf(false) }
+    val held = remember { booleanArrayOf(false) }
+    val holdTime = LocalViewConfiguration.current.longPressTimeoutMillis
+    LaunchedEffect(press.interaction) {
+        press.interaction.interactions.collectLatest { interaction ->
+            if (interaction is PressInteraction.Press) {
+                held[0] = false
+                delay(holdTime)
+                held[0] = true
+                haptics.longPress()
+                menu = true
+            }
+        }
+    }
+    val tap: () -> Unit = {
+        if (held[0]) {
+            held[0] = false
+        } else {
+            onClick()
+        }
+    }
+    Box {
+        NewFolderFace(press, shape, tap)
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("New folder") }, onClick = { menu = false; onClick() })
+            DropdownMenuItem(text = { Text("New file") }, onClick = { menu = false; onNewFile() })
+            DropdownMenuItem(text = { Text("New file from clipboard") }, onClick = { menu = false; onPasteText() })
+        }
+    }
+}
+
+@Composable
+private fun NewFolderFace(press: PressFeel, shape: RoundedCornerShape, onClick: () -> Unit) {
+    val skin = LocalSkin.current
+    val backdrop = GlassHost.backdrop
     if (glassActive() && backdrop != null) {
         Row(
             Modifier
