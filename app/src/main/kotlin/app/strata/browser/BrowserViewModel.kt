@@ -20,6 +20,8 @@ import app.strata.elevated.RoutingFileSystem
 import app.strata.ops.Operations
 import app.strata.vfs.FileEntry
 import app.strata.vfs.ListOptions
+import app.strata.vfs.NamePattern
+import app.strata.vfs.SortKey
 import app.strata.vfs.Paths
 import app.strata.net.Net
 import app.strata.vfs.Progress
@@ -64,6 +66,9 @@ val AGE_FILTERS: List<Pair<String, Int?>> = listOf(
     "Any time" to null, "Last 24 hours" to 1, "Last 7 days" to 7, "Last 30 days" to 30,
 )
 
+/** A folder's own sort order and view, kept apart from the general choice. */
+data class FolderLook(val sortKey: SortKey, val descending: Boolean, val viewMode: ViewMode)
+
 data class TabState(
     val id: Long,
     val path: String,
@@ -90,6 +95,8 @@ data class BrowserState(
     /** Sizes set by pinching: an index into GRID_TILES and into LIST_SCALES. */
     val gridSize: Int = GRID_DEFAULT,
     val listSize: Int = 0,
+    /** Folders that keep a sort order and view of their own, by path. */
+    val folderLooks: Map<String, FolderLook> = emptyMap(),
     val clipboard: Clipboard? = null,
     val bookmarks: List<String> = emptyList(),
     val recents: List<String> = emptyList(),
@@ -98,6 +105,12 @@ data class BrowserState(
 ) {
     val active: TabState get() = tabs.firstOrNull { it.id == activeId } ?: tabs.first()
     fun canGoUp(tab: TabState): Boolean = Paths.normalize(tab.path) != "/"
+
+    /** The folder's own look, if it was given one. Search results always use the general choice. */
+    fun lookOf(tab: TabState): FolderLook? = if (tab.search != null) null else folderLooks[Paths.normalize(tab.path)]
+    fun optionsFor(tab: TabState): ListOptions =
+        lookOf(tab)?.let { options.copy(sortKey = it.sortKey, descending = it.descending) } ?: options
+    fun viewFor(tab: TabState): ViewMode = lookOf(tab)?.viewMode ?: viewMode
 }
 
 class BrowserViewModel(app: Application) : AndroidViewModel(app) {
@@ -119,6 +132,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             viewMode = prefs.viewMode,
             gridSize = prefs.gridSize,
             listSize = prefs.listSize,
+            folderLooks = prefs.folderLooks,
             bookmarks = prefs.bookmarks,
             recents = prefs.recents,
             useTrash = prefs.useTrash,
@@ -256,9 +270,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val list = fs.list(path)
                 raw[tabId] = list
-                val options = _state.value.options
+                val s = _state.value
                 updateTab(tabId) {
-                    if (it.path == path) it.copy(loading = false, entries = list.arrange(options.copy(filter = it.filter))) else it
+                    if (it.path == path) it.copy(loading = false, entries = list.arrange(s.optionsFor(it).copy(filter = it.filter))) else it
                 }
             } catch (e: Exception) {
                 raw[tabId] = emptyList()
@@ -269,25 +283,60 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- View ----
 
+    /** Sorts every tab again after a change to the options or to a folder's own look. */
+    private fun BrowserState.rearranged(): BrowserState =
+        copy(tabs = tabs.map { it.copy(entries = raw[it.id].orEmpty().arrange(optionsFor(it).copy(filter = it.filter))) })
+
     fun setOptions(options: ListOptions) {
-        prefs.listOptions = options
-        _state.update { s ->
-            s.copy(
-                options = options,
-                tabs = s.tabs.map { it.copy(entries = raw[it.id].orEmpty().arrange(options.copy(filter = it.filter))) },
-            )
+        val s = _state.value
+        val own = s.lookOf(s.active)
+        if (own == null) {
+            prefs.listOptions = options
+            _state.update { it.copy(options = options).rearranged() }
+        } else {
+            // Sort key and direction belong to this folder; the other switches stay general.
+            val general = s.options.copy(foldersFirst = options.foldersFirst, showHidden = options.showHidden)
+            val looks = s.folderLooks + (Paths.normalize(s.active.path) to own.copy(sortKey = options.sortKey, descending = options.descending))
+            prefs.listOptions = general
+            prefs.folderLooks = looks
+            _state.update { it.copy(options = general, folderLooks = looks).rearranged() }
         }
     }
 
     fun setViewMode(mode: ViewMode) {
-        prefs.viewMode = mode
-        _state.update { it.copy(viewMode = mode) }
+        val s = _state.value
+        val own = s.lookOf(s.active)
+        if (own == null) {
+            prefs.viewMode = mode
+            _state.update { it.copy(viewMode = mode) }
+        } else {
+            val looks = s.folderLooks + (Paths.normalize(s.active.path) to own.copy(viewMode = mode))
+            prefs.folderLooks = looks
+            _state.update { it.copy(folderLooks = looks) }
+        }
+    }
+
+    /** Gives the open folder a sort order and view of its own, starting from what it shows now, or takes them away. */
+    fun setOwnLook(on: Boolean) {
+        val s = _state.value
+        if (s.active.search != null) return
+        val path = Paths.normalize(s.active.path)
+        val options = s.optionsFor(s.active)
+        val looks = if (on) {
+            // Only the newest folders are kept, so the list can't grow without end.
+            (s.folderLooks - path).entries.toList().takeLast(MAX_FOLDER_LOOKS - 1).associate { it.key to it.value } +
+                (path to FolderLook(options.sortKey, options.descending, s.viewFor(s.active)))
+        } else {
+            s.folderLooks - path
+        }
+        prefs.folderLooks = looks
+        _state.update { it.copy(folderLooks = looks).rearranged() }
     }
 
     fun setFilter(text: String) {
         val id = _state.value.activeId
-        val options = _state.value.options
-        updateTab(id) { it.copy(filter = text, entries = raw[id].orEmpty().arrange(options.copy(filter = text))) }
+        val s = _state.value
+        updateTab(id) { it.copy(filter = text, entries = raw[id].orEmpty().arrange(s.optionsFor(it).copy(filter = text))) }
     }
 
     // ---- Search in subfolders ----
@@ -343,7 +392,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun resize(step: Int): Boolean {
         val s = _state.value
-        when (s.viewMode) {
+        when (s.viewFor(s.active)) {
             ViewMode.GRID -> {
                 val next = (s.gridSize + step).coerceIn(0, GRID_TILES.lastIndex)
                 if (next == s.gridSize) return false
@@ -372,6 +421,21 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun selectAll() = updateTab(_state.value.activeId) { t -> t.copy(selection = t.shown.map { it.path }.toSet()) }
+
+    /** Selects what wasn't selected, and the other way round. */
+    fun invertSelection() = updateTab(_state.value.activeId) { t ->
+        t.copy(selection = t.shown.map { it.path }.filter { it !in t.selection }.toSet())
+    }
+
+    /** Adds every shown item whose name fits [pattern] to the selection. Returns how many fit. */
+    fun selectMatching(pattern: String): Int {
+        val wanted = NamePattern(pattern)
+        if (wanted.isEmpty) return 0
+        val tab = _state.value.active
+        val found = tab.shown.filter { wanted.matches(it.name) }.map { it.path }
+        if (found.isNotEmpty()) updateTab(tab.id) { it.copy(selection = it.selection + found) }
+        return found.size
+    }
 
     fun clearSelection() = updateTab(_state.value.activeId) { it.copy(selection = emptySet()) }
 
@@ -641,6 +705,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         const val TRASH_DAYS = 30
         private const val MAX_RESULTS = 2000
         private const val MAX_RECENTS = 8
+        private const val MAX_FOLDER_LOOKS = 200
         /** Largest helper-only file copied to the cache just to open it. */
         private const val MAX_OPEN_COPY = 512L * 1024 * 1024
     }

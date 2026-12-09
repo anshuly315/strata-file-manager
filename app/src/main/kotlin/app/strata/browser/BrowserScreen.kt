@@ -92,6 +92,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
@@ -144,7 +145,7 @@ import app.strata.vfs.Paths
 import app.strata.vfs.SortKey
 import kotlinx.coroutines.launch
 
-private enum class NameDialog { NEW_FOLDER, NEW_FILE, RENAME, GO_TO, COMPRESS }
+private enum class NameDialog { NEW_FOLDER, NEW_FILE, RENAME, GO_TO, COMPRESS, SELECT }
 
 @Composable
 fun BrowserScreen(
@@ -160,6 +161,9 @@ fun BrowserScreen(
     onEditAsText: (FileEntry) -> Unit,
     /** Opens an archive, or an app package, in the archive browser. */
     onBrowseInside: (FileEntry) -> Unit = {},
+    onOpenApps: () -> Unit = {},
+    /** Opens the storage analyser on a folder. */
+    onAnalyze: (String) -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val elevated by Elevated.state.collectAsStateWithLifecycle()
@@ -179,6 +183,7 @@ fun BrowserScreen(
     val tab = state.active
     val motion = LocalMotion.current
     val haptics = LocalHaptics.current
+    val context = LocalContext.current
     // True while the delete question on screen came from a swipe, which picked the file only for that question.
     var swipedAway by remember { mutableStateOf(false) }
 
@@ -263,6 +268,8 @@ fun BrowserScreen(
                 onOpenElevated = { scope.launch { drawer.close() }; onOpenElevated() },
                 onOpenNetwork = { scope.launch { drawer.close() }; onOpenNetwork() },
                 onOpenFeel = { scope.launch { drawer.close() }; onOpenFeel() },
+                onOpenApps = { scope.launch { drawer.close() }; onOpenApps() },
+                onAnalyze = { scope.launch { drawer.close() }; onAnalyze(state.root) },
                 elevatedOn = elevated.connected,
                 onUseTrash = vm::setUseTrash,
             )
@@ -310,6 +317,12 @@ fun BrowserScreen(
                                             onBatchRename = if (picked.size >= 2) ({ batchRename = true }) else null,
                                             onShare = if (picked.any { !it.isDirectory }) vm::shareSelection else null,
                                             onProperties = { if (picked.isNotEmpty()) properties = picked },
+                                            onInvert = { haptics.tick(); vm.invertSelection() },
+                                            onSelectByName = { nameDialog = NameDialog.SELECT },
+                                            onCopyPath = { vm.showMessage(copyText(context, "Path", picked.joinToString("\n") { it.path })) },
+                                            onCopyName = { vm.showMessage(copyText(context, "Name", picked.joinToString("\n") { it.name })) },
+                                            onPin = picked.singleOrNull()?.takeIf { it.isDirectory }
+                                                ?.let { folder -> { vm.clearSelection(); vm.showMessage(pinFolder(context, folder.path)) } },
                                             count = lastCount[0],
                                             hasOtherPane = companion != null,
                                             onClose = vm::clearSelection,
@@ -341,6 +354,11 @@ fun BrowserScreen(
                                             onOptions = vm::setOptions,
                                             onViewMode = { mode -> haptics.tick(); vm.setViewMode(mode) },
                                             onResize = { step -> if (vm.resize(step)) haptics.tick() else haptics.reject() },
+                                            onOwnLook = { on -> haptics.toggle(on); vm.setOwnLook(on) },
+                                            onPinFolder = { vm.showMessage(pinFolder(context, tab.path)) },
+                                            onCopyPath = { vm.showMessage(copyText(context, "Path", tab.path)) },
+                                            // Sizes are added up straight from the phone's storage, so not behind the helper or on a server.
+                                            onAnalyze = if (RoutingFileSystem.needsHelper(tab.path) || RoutingFileSystem.isRemote(tab.path)) null else ({ onAnalyze(tab.path) }),
                                             onNewTab = { vm.newTab() },
                                             onNewFile = { nameDialog = NameDialog.NEW_FILE },
                                             onGoTo = { nameDialog = NameDialog.GO_TO },
@@ -404,10 +422,10 @@ fun BrowserScreen(
                     val body: @Composable (TabState, Modifier, PaddingValues) -> Unit = { t, modifier, room ->
                         PaneBody(
                             tab = t,
-                            viewMode = state.viewMode,
+                            viewMode = state.viewFor(t),
                             gridTile = GRID_TILES[state.gridSize.coerceIn(0, GRID_TILES.lastIndex)],
                             listScale = LIST_SCALES[state.listSize.coerceIn(0, LIST_SCALES.lastIndex)],
-                            sortKey = state.options.sortKey,
+                            sortKey = state.optionsFor(t).sortKey,
                             elevated = elevated,
                             onClick = { entry -> onItemClick(t, entry) },
                             onLongClick = { entry -> onItemLongClick(t, entry) },
@@ -509,6 +527,15 @@ fun BrowserScreen(
                 vm.compressSelection(it); nameDialog = null
             }
         }
+        NameDialog.SELECT -> NameInputDialog(
+            "Select by name", "*.", "Select", label = "Name, or a pattern like *.jpg", allowInitial = false,
+            onDismiss = { nameDialog = null },
+        ) {
+            val found = vm.selectMatching(it)
+            if (found == 0) haptics.reject() else haptics.confirm()
+            vm.showMessage(if (found == 0) "Nothing here fits \"${it.trim()}\"" else if (found == 1) "1 more selected" else "$found more selected")
+            nameDialog = null
+        }
         null -> Unit
     }
 
@@ -587,6 +614,11 @@ private fun MainBar(
     onRefresh: () -> Unit,
     /** Bigger (+1) or smaller (-1) rows and tiles: the same as pinching. */
     onResize: (Int) -> Unit = {},
+    /** Gives the open folder its own view and sort order, or takes them away. */
+    onOwnLook: (Boolean) -> Unit = {},
+    onPinFolder: () -> Unit = {},
+    onCopyPath: () -> Unit = {},
+    onAnalyze: (() -> Unit)? = null,
 ) {
     val tab = state.active
     var sortMenu by remember { mutableStateOf(false) }
@@ -647,8 +679,10 @@ private fun MainBar(
                 }
             }
             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                val options = state.optionsFor(tab)
+                val view = state.viewFor(tab)
                 for ((mode, label) in listOf(ViewMode.LIST to "List", ViewMode.COMPACT to "Compact", ViewMode.GRID to "Grid")) {
-                    CheckItem(label, state.viewMode == mode) { onViewMode(mode); sortMenu = false }
+                    CheckItem(label, view == mode) { onViewMode(mode); sortMenu = false }
                 }
                 // The same as pinching with two fingers. The menu stays open, so each can be tapped more than once.
                 DropdownMenuItem(text = { Text("Bigger") }, onClick = { onResize(1) })
@@ -657,19 +691,26 @@ private fun MainBar(
                 for ((key, label) in listOf(
                     SortKey.NAME to "By name", SortKey.SIZE to "By size", SortKey.DATE to "By date", SortKey.TYPE to "By type",
                 )) {
-                    CheckItem(label, state.options.sortKey == key) {
-                        onOptions(state.options.copy(sortKey = key)); sortMenu = false
+                    CheckItem(label, options.sortKey == key) {
+                        onOptions(options.copy(sortKey = key)); sortMenu = false
                     }
                 }
                 HorizontalDivider()
-                CheckItem("Descending", state.options.descending) {
-                    onOptions(state.options.copy(descending = !state.options.descending)); sortMenu = false
+                CheckItem("Descending", options.descending) {
+                    onOptions(options.copy(descending = !options.descending)); sortMenu = false
                 }
-                CheckItem("Folders first", state.options.foldersFirst) {
-                    onOptions(state.options.copy(foldersFirst = !state.options.foldersFirst)); sortMenu = false
+                CheckItem("Folders first", options.foldersFirst) {
+                    onOptions(options.copy(foldersFirst = !options.foldersFirst)); sortMenu = false
                 }
-                CheckItem("Show hidden files", state.options.showHidden) {
-                    onOptions(state.options.copy(showHidden = !state.options.showHidden)); sortMenu = false
+                CheckItem("Show hidden files", options.showHidden) {
+                    onOptions(options.copy(showHidden = !options.showHidden)); sortMenu = false
+                }
+                if (tab.search == null) {
+                    HorizontalDivider()
+                    // Ticked: view, sort key and direction chosen here stay with this folder.
+                    CheckItem("Only for this folder", state.lookOf(tab) != null) {
+                        onOwnLook(state.lookOf(tab) == null); sortMenu = false
+                    }
                 }
             }
             IconButton(onClick = { moreMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
@@ -681,6 +722,13 @@ private fun MainBar(
                     text = { Text(if (Paths.normalize(tab.path) in state.bookmarks) "Remove bookmark" else "Bookmark this folder") },
                     onClick = { moreMenu = false; onToggleBookmark() },
                 )
+                if (tab.search == null) {
+                    DropdownMenuItem(text = { Text("Copy this folder's path") }, onClick = { moreMenu = false; onCopyPath() })
+                    DropdownMenuItem(text = { Text("Add to home screen") }, onClick = { moreMenu = false; onPinFolder() })
+                    if (onAnalyze != null) {
+                        DropdownMenuItem(text = { Text("What takes up space here") }, onClick = { moreMenu = false; onAnalyze() })
+                    }
+                }
                 DropdownMenuItem(text = { Text("Refresh") }, onClick = { moreMenu = false; onRefresh() })
             }
         },
@@ -726,6 +774,12 @@ private fun SelectionBar(
     onBatchRename: (() -> Unit)?,
     onShare: (() -> Unit)?,
     onProperties: () -> Unit,
+    onInvert: () -> Unit = {},
+    onSelectByName: () -> Unit = {},
+    onCopyPath: () -> Unit = {},
+    onCopyName: () -> Unit = {},
+    /** Null unless one folder is selected. */
+    onPin: (() -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
@@ -743,6 +797,8 @@ private fun SelectionBar(
                     leadingIcon = { Icon(Icons.Filled.SelectAll, contentDescription = null) },
                     onClick = { menu = false; onSelectAll() },
                 )
+                DropdownMenuItem(text = { Text("Invert selection") }, onClick = { menu = false; onInvert() })
+                DropdownMenuItem(text = { Text("Select by name") }, onClick = { menu = false; onSelectByName() })
                 if (count == 1) {
                     DropdownMenuItem(
                         text = { Text("Rename") },
@@ -780,6 +836,11 @@ private fun SelectionBar(
                         onClick = { menu = false; onColour() },
                     )
                 }
+                if (onPin != null) {
+                    DropdownMenuItem(text = { Text("Add to home screen") }, onClick = { menu = false; onPin() })
+                }
+                DropdownMenuItem(text = { Text(if (count == 1) "Copy path" else "Copy paths") }, onClick = { menu = false; onCopyPath() })
+                DropdownMenuItem(text = { Text(if (count == 1) "Copy name" else "Copy names") }, onClick = { menu = false; onCopyName() })
                 DropdownMenuItem(text = { Text("Properties") }, onClick = { menu = false; onProperties() })
                 if (hasOtherPane) {
                     DropdownMenuItem(text = { Text("Copy to other pane") }, onClick = { menu = false; onSendToOther(false) })

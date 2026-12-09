@@ -9,6 +9,11 @@ import app.strata.tools.EditorScreen
 import app.strata.tools.BuiltIn
 import app.strata.tools.ArchiveScreen
 import app.strata.tools.ApkScreen
+import app.strata.tools.AppsScreen
+import app.strata.tools.AnalyzerScreen
+import app.strata.browser.EXTRA_FOLDER
+import android.content.Intent
+import kotlinx.coroutines.flow.MutableStateFlow
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -66,11 +71,21 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, ARCHIVE, EDITOR, APK, PHOTO, VIDEO }
+private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO }
 
 class MainActivity : ComponentActivity() {
+    /** The folder a home-screen shortcut asked for, until the screen has opened it. */
+    private val askedFolder = MutableStateFlow<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(EXTRA_FOLDER)?.let { askedFolder.value = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Only a fresh start follows the shortcut; coming back after a turn of the phone stays where it was.
+        if (savedInstanceState == null) intent?.getStringExtra(EXTRA_FOLDER)?.let { askedFolder.value = it }
         enableEdgeToEdge()
         val store = SkinStore(applicationContext)
         val prefs = Prefs(applicationContext)
@@ -115,6 +130,7 @@ class MainActivity : ComponentActivity() {
                 // The archive browser and the APK screen keep paths of their own, since one can open the other.
                 var archivePath by rememberSaveable { mutableStateOf("") }
                 var apkPath by rememberSaveable { mutableStateOf("") }
+                var analyzePath by rememberSaveable { mutableStateOf("") }
                 var forward by remember { mutableStateOf(true) }
                 fun go(screen: Screen) {
                     forward = true
@@ -153,6 +169,19 @@ class MainActivity : ComponentActivity() {
                     val home: HomeViewModel = viewModel()
                     val motion = LocalMotion.current
                     AskForNotifications(prefs)
+                    val asked by askedFolder.collectAsStateWithLifecycle()
+                    LaunchedEffect(asked) {
+                        asked?.let { folder ->
+                            askedFolder.value = null
+                            vm.open(folder)
+                            go(Screen.BROWSER)
+                        }
+                    }
+                    val storage = remember { android.os.Environment.getExternalStorageDirectory().absolutePath }
+                    fun analyze(path: String) {
+                        analyzePath = path
+                        go(Screen.ANALYZER)
+                    }
                     // A newly opened screen slides in from the right; going back, from the left.
                     // Behind a screen that shrinks under a back swipe: the skin's background, a shade darker.
                     val behind = lerp(LocalSkin.current.colors.background, Color.Black, 0.3f)
@@ -173,6 +202,8 @@ class MainActivity : ComponentActivity() {
                                 onOpenElevated = { go(Screen.ELEVATED) },
                                 onOpenNetwork = { go(Screen.NETWORK) },
                                 onOpenFeel = { go(Screen.FEEL) },
+                                onOpenApps = { go(Screen.APPS) },
+                                onOpenAnalyzer = { analyze(storage) },
                                 onOpenFile = ::openBuiltIn,
                             )
                             Screen.FILES -> {
@@ -199,6 +230,8 @@ class MainActivity : ComponentActivity() {
                                     onOpenBuiltIn = ::openBuiltIn,
                                     onEditAsText = { entry -> openTool(BuiltIn.EDITOR, entry.path) },
                                     onBrowseInside = { entry -> openTool(BuiltIn.ARCHIVE, entry.path) },
+                                    onOpenApps = { go(Screen.APPS) },
+                                    onAnalyze = { path -> analyze(path) },
                                 )
                             }
                             // The archive browser and the editor handle Back themselves: a folder up, or unsaved changes.
@@ -238,6 +271,25 @@ class MainActivity : ComponentActivity() {
                                 onBack = { back() },
                                 onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
                             )
+                            Screen.APPS -> {
+                                // The screen's own Back clears a selection first.
+                                BackSwipe { back() }
+                                AppsScreen(
+                                    onBack = { back() },
+                                    onOpenApk = { path -> openTool(BuiltIn.APK, path) },
+                                    onExplore = { path -> openTool(BuiltIn.ARCHIVE, path) },
+                                    onShowFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                )
+                            }
+                            Screen.ANALYZER -> {
+                                // The screen's own Back goes up a folder first.
+                                BackSwipe { back() }
+                                AnalyzerScreen(
+                                    root = analyzePath,
+                                    onBack = { back() },
+                                    onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                )
+                            }
                             Screen.FEEL -> {
                                 BackSwipe { back() }
                                 FeelScreen(onBack = { back() })

@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -57,6 +59,8 @@ fun BrowserDrawer(
     onOpenElevated: () -> Unit,
     onOpenNetwork: () -> Unit,
     onOpenFeel: () -> Unit,
+    onOpenApps: () -> Unit = {},
+    onAnalyze: () -> Unit = {},
     elevatedOn: Boolean,
     onUseTrash: (Boolean) -> Unit,
 ) {
@@ -89,6 +93,8 @@ fun BrowserDrawer(
             Item("Recycle bin", Icons.Filled.Delete, false, onClick = onOpenTrash)
             Item("Skins", Icons.Filled.Palette, false, onClick = onOpenSkins)
             Item(if (elevatedOn) "Elevated access (on)" else "Elevated access", Icons.Filled.Security, false, onClick = onOpenElevated)
+            Item("Installed apps", Icons.Filled.Apps, false, onClick = onOpenApps)
+            Item("Storage analyser", Icons.Filled.DonutLarge, false, onClick = onAnalyze)
 
             if (state.bookmarks.isNotEmpty()) {
                 Section("Bookmarks")

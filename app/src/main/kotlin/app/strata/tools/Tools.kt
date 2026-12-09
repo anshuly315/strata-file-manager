@@ -1,6 +1,30 @@
 package app.strata.tools
 
+import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import app.strata.ops.OperationScope
+import app.strata.ops.Operations
+import app.strata.skin.LocalSkin
+import app.strata.skin.SkinBackdrop
+import app.strata.skin.barTitle
+import app.strata.skin.skinTopBarColors
+import app.strata.vfs.Paths
 import app.strata.vfs.Archives
 import app.strata.vfs.FileEntry
 import app.strata.vfs.TextFiles
@@ -31,6 +55,59 @@ object Tools {
         else -> null
     }
 
+}
+
+/**
+ * The file at [path] as something that can be read in place: the file itself, or a copy in the cache
+ * when it sits behind the helper or on a server. Copies are cleared when the app next starts.
+ */
+suspend fun localCopy(context: Context, path: String, limit: Long = 256L shl 20): File = withContext(Dispatchers.IO) {
+    if (!Operations.fs.needsCopyToOpen(path)) return@withContext File(path)
+    val entry = Operations.fs.stat(path) ?: throw IllegalArgumentException("${Paths.name(path)} isn't there any more")
+    if (entry.size > limit) throw IllegalArgumentException("${entry.name} is too big to fetch for a look")
+    val dir = File(File(context.cacheDir, PEEK_DIR), System.nanoTime().toString()).apply { mkdirs() }
+    File(dir, entry.name).also { copy ->
+        Operations.fs.openInput(path).use { input -> copy.outputStream().use { input.copyTo(it) } }
+    }
+}
+
+/** The shell every tool screen shares: the skin's backdrop, a title bar with Back, and room for a subtitle and actions. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ToolScaffold(
+    title: String,
+    onBack: () -> Unit,
+    subtitle: String? = null,
+    snackbar: SnackbarHostState? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    val colors = LocalSkin.current.colors
+    SkinBackdrop {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentColor = colors.text,
+            snackbarHost = { if (snackbar != null) SnackbarHost(snackbar) },
+            bottomBar = bottomBar,
+            topBar = {
+                TopAppBar(
+                    colors = skinTopBarColors(),
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                    title = {
+                        Column {
+                            Text(barTitle(title), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (subtitle != null) {
+                                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.barMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    },
+                    actions = actions,
+                )
+            },
+            content = content,
+        )
+    }
 }
 
 /**

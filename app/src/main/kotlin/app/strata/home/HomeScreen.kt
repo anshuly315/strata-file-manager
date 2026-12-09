@@ -30,7 +30,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Palette
@@ -134,6 +136,8 @@ fun HomeScreen(
     onOpenElevated: () -> Unit,
     onOpenNetwork: () -> Unit,
     onOpenFeel: () -> Unit,
+    onOpenApps: () -> Unit = {},
+    onOpenAnalyzer: () -> Unit = {},
     /** Opens a file in one of Strata's own screens. False if it belongs to another app. */
     onOpenFile: (FileEntry) -> Boolean,
 ) {
@@ -247,6 +251,20 @@ fun HomeScreen(
                                 icon = Icons.Filled.CleaningServices,
                                 tint = colors.accent2,
                                 onClick = { onOpenFiles(FilesView.CLEANUP) },
+                            ),
+                            Tile(
+                                label = "Installed apps",
+                                note = "Back up, open, remove",
+                                icon = Icons.Filled.Apps,
+                                tint = colors.accent3,
+                                onClick = onOpenApps,
+                            ),
+                            Tile(
+                                label = "Storage analyser",
+                                note = "Where the space went",
+                                icon = Icons.Filled.DonutLarge,
+                                tint = colors.accent,
+                                onClick = onOpenAnalyzer,
                             ),
                         )
                         for (pair in tiles.chunked(2)) {

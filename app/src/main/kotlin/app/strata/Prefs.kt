@@ -1,6 +1,7 @@
 package app.strata
 
 import android.content.Context
+import app.strata.browser.FolderLook
 import app.strata.vfs.ListOptions
 import app.strata.vfs.SortKey
 
@@ -56,6 +57,17 @@ class Prefs(context: Context) {
     var recents: List<String>
         get() = readList("recents")
         set(value) = writeList("recents", value)
+
+    /** Folders with a sort order and view of their own, oldest first. */
+    var folderLooks: Map<String, FolderLook>
+        get() = readList("folderLooks").mapNotNull { line ->
+            val parts = line.split('\u0001')
+            runCatching { parts[0] to FolderLook(SortKey.valueOf(parts[1]), parts[2] == "1", ViewMode.valueOf(parts[3])) }.getOrNull()
+        }.toMap()
+        set(value) = writeList(
+            "folderLooks",
+            value.map { (path, look) -> listOf(path, look.sortKey.name, if (look.descending) "1" else "0", look.viewMode.name).joinToString("\u0001") },
+        )
 
     var askedNotifications: Boolean
         get() = p.getBoolean("askedNotifications", false)
