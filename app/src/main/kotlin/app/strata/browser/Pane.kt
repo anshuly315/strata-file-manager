@@ -45,18 +45,26 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,11 +85,12 @@ import app.strata.ViewMode
 import app.strata.elevated.ElevatedMode
 import app.strata.elevated.ElevatedState
 import app.strata.elevated.RoutingFileSystem
-import app.strata.motion.DelayedSpinner
+import app.strata.motion.LoadingRows
 import app.strata.motion.LocalMotion
 import app.strata.motion.SkinMotion
 import app.strata.motion.entrance
 import app.strata.motion.fadeSwitch
+import app.strata.motion.popIn
 import app.strata.motion.rememberEntrance
 import app.strata.motion.rememberPressFeel
 import app.strata.motion.screenSwitch
@@ -94,6 +103,9 @@ import app.strata.skin.toShape
 import app.strata.vfs.FileEntry
 import app.strata.vfs.Paths
 import kotlin.math.abs
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * The top of a pane: which pane has focus, the path (or the search), and the note that the helper is serving it.
@@ -145,6 +157,7 @@ fun PaneHeader(
 private class ScrollSpot(val index: Int, val offset: Int)
 
 /** The files of a pane. [contentPadding] is the room taken by glass bars that the list scrolls under. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PaneBody(
     tab: TabState,
@@ -153,6 +166,7 @@ fun PaneBody(
     onClick: (FileEntry) -> Unit,
     onLongClick: (FileEntry) -> Unit,
     onSetUpElevated: () -> Unit,
+    onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
@@ -177,11 +191,40 @@ fun PaneBody(
     ) { t ->
         val needsHelper = remember(t.path) { RoutingFileSystem.needsHelper(t.path) }
         val search = t.search
-        Box(Modifier.fillMaxSize()) {
+        // Pull down to load the folder again. The spinner stays for a moment even when the folder is quick,
+        // so the pull always gets an answer.
+        val loadingNow by rememberUpdatedState(t.loading)
+        val scope = rememberCoroutineScope()
+        var refreshing by remember { mutableStateOf(false) }
+        val pull = rememberPullToRefreshState()
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                refreshing = true
+                onRefresh()
+                scope.launch {
+                    delay(450)
+                    snapshotFlow { loadingNow }.first { !it }
+                    refreshing = false
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+            state = pull,
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pull,
+                    isRefreshing = refreshing,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = contentPadding.calculateTopPadding()),
+                    containerColor = LocalSkin.current.colors.card,
+                    color = LocalSkin.current.colors.accent,
+                )
+            },
+        ) {
             val shown = t.shown
             val middle = Modifier.align(Alignment.Center).padding(contentPadding)
             when {
-                search == null && t.loading && shown.isEmpty() -> DelayedSpinner(middle)
+                search == null && t.loading && shown.isEmpty() ->
+                    LoadingRows(Modifier.align(Alignment.TopCenter).padding(contentPadding).padding(top = 4.dp))
                 search == null && needsHelper && !elevated.connected && !t.loading &&
                     (t.error != null || (t.entries.isEmpty() && t.filter.isBlank())) ->
                     LockedFolder(elevated, onSetUpElevated, middle)
@@ -309,7 +352,7 @@ private fun LockedFolder(elevated: ElevatedState, onSetUp: () -> Unit, modifier:
 private fun Message(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        modifier = modifier.padding(32.dp),
+        modifier = modifier.popIn().padding(32.dp),
         style = MaterialTheme.typography.bodyLarge,
         color = LocalSkin.current.colors.textSecondary,
         textAlign = TextAlign.Center,

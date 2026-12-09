@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -82,6 +83,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
@@ -106,6 +109,7 @@ import app.strata.glass.tabPillSlot
 import app.strata.motion.AnimatedText
 import app.strata.motion.LocalMotion
 import app.strata.motion.barSwitch
+import app.strata.motion.fadeSwitch
 import app.strata.motion.rememberPressFeel
 import app.strata.motion.squeeze
 import app.strata.ops.Operations
@@ -312,6 +316,7 @@ fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: ()
                             onClick = { entry -> onItemClick(t, entry) },
                             onLongClick = { entry -> onItemLongClick(t, entry) },
                             onSetUpElevated = onOpenElevated,
+                            onRefresh = { vm.refresh(t.id) },
                             modifier = modifier,
                             contentPadding = room,
                         )
@@ -370,10 +375,10 @@ fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: ()
     }
 
     when (nameDialog) {
-        NameDialog.NEW_FOLDER -> NameInputDialog("New folder", "", "Create", onDismiss = { nameDialog = null }) {
+        NameDialog.NEW_FOLDER -> NameInputDialog("New folder", "", "Create", validate = ::nameProblem, onDismiss = { nameDialog = null }) {
             vm.createFolder(it); nameDialog = null
         }
-        NameDialog.NEW_FILE -> NameInputDialog("New file", "", "Create", onDismiss = { nameDialog = null }) {
+        NameDialog.NEW_FILE -> NameInputDialog("New file", "", "Create", validate = ::nameProblem, onDismiss = { nameDialog = null }) {
             vm.createFile(it); nameDialog = null
         }
         NameDialog.RENAME -> {
@@ -381,7 +386,7 @@ fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: ()
             if (path == null) {
                 nameDialog = null
             } else {
-                NameInputDialog("Rename", Paths.name(path), "Rename", onDismiss = { nameDialog = null }) {
+                NameInputDialog("Rename", Paths.name(path), "Rename", validate = ::nameProblem, onDismiss = { nameDialog = null }) {
                     vm.rename(path, it); nameDialog = null
                 }
             }
@@ -428,23 +433,29 @@ private fun MainBar(
     val tab = state.active
     var sortMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
+    val motion = LocalMotion.current
     val inSearchField = searching && tab.search == null
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
         navigationIcon = { IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, contentDescription = "Menu") } },
         title = {
-            if (inSearchField) {
-                OutlinedTextField(
-                    value = tab.filter,
-                    onValueChange = onFilter,
-                    placeholder = { Text("Filter this folder") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSearchDeep() }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                AnimatedText(tabTitle(tab, state.root), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // The title gives way to the search field, which takes the keyboard as it arrives.
+            AnimatedContent(targetState = inSearchField, transitionSpec = { fadeSwitch(motion) }, label = "search field") { field ->
+                if (field) {
+                    val focus = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                    OutlinedTextField(
+                        value = tab.filter,
+                        onValueChange = onFilter,
+                        placeholder = { Text("Filter this folder") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { onSearchDeep() }),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    )
+                } else {
+                    AnimatedText(tabTitle(tab, state.root), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         },
         actions = {
@@ -702,7 +713,9 @@ private fun OperationStrip(op: RunningOperation, waiting: Int, onCancel: () -> U
         if (p == null || p.bytesTotal <= 0) {
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(end = 12.dp))
         } else {
-            LinearProgressIndicator(progress = { p.fraction }, modifier = Modifier.fillMaxWidth().padding(end = 12.dp))
+            // The bar glides between updates instead of jumping.
+            val shown by animateFloatAsState(p.fraction, LocalMotion.current.effect(300), label = "progress")
+            LinearProgressIndicator(progress = { shown }, modifier = Modifier.fillMaxWidth().padding(end = 12.dp))
         }
     }
 }

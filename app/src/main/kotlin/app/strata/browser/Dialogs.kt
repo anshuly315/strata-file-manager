@@ -15,14 +15,27 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.strata.motion.shake
 import app.strata.vfs.ConflictChoice
 import app.strata.vfs.FileEntry
+
+/** What is wrong with a file or folder name, or null if it can be used. */
+fun nameProblem(name: String): String? {
+    val trimmed = name.trim()
+    return when {
+        '/' in trimmed -> "A name can't contain /"
+        trimmed == "." || trimmed == ".." -> "That name is reserved"
+        trimmed.length > 255 -> "That name is too long"
+        else -> null
+    }
+}
 
 @Composable
 fun NameInputDialog(
@@ -30,18 +43,41 @@ fun NameInputDialog(
     initial: String,
     confirm: String,
     label: String = "Name",
+    /** Returns what is wrong with the text, or null if it is fine. A problem shakes the field. */
+    validate: (String) -> String? = { null },
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
     var text by remember { mutableStateOf(initial) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var shakes by remember { mutableIntStateOf(0) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, label = { Text(label) })
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it; problem = null },
+                singleLine = true,
+                label = { Text(label) },
+                isError = problem != null,
+                supportingText = problem?.let { message -> { Text(message) } },
+                modifier = Modifier.shake(shakes),
+            )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(text) }, enabled = text.isNotBlank() && text != initial) { Text(confirm) }
+            TextButton(
+                onClick = {
+                    val found = validate(text)
+                    if (found == null) {
+                        onConfirm(text)
+                    } else {
+                        problem = found
+                        shakes++
+                    }
+                },
+                enabled = text.isNotBlank() && text != initial,
+            ) { Text(confirm) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
