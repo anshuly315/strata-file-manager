@@ -1,0 +1,396 @@
+package app.strata.home
+
+import android.text.format.Formatter
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.strata.browser.FileKind
+import app.strata.browser.KindIcon
+import app.strata.browser.color
+import app.strata.browser.details
+import app.strata.browser.icon
+import app.strata.browser.openWithOtherApp
+import app.strata.motion.LocalMotion
+import app.strata.motion.entrance
+import app.strata.motion.rememberEntrance
+import app.strata.motion.rememberPressFeel
+import app.strata.motion.squeeze
+import app.strata.ops.Operations
+import app.strata.skin.LocalSkin
+import app.strata.skin.SkinBackdrop
+import app.strata.skin.SkinColors
+import app.strata.skin.skinBarColor
+import app.strata.skin.skinCard
+import app.strata.vfs.Category
+import app.strata.vfs.FileEntry
+import app.strata.vfs.Paths
+import app.strata.vfs.StorageScan
+import kotlinx.coroutines.launch
+
+/** The lists the home screen can open. */
+enum class FilesView(val title: String, val category: Category? = null) {
+    IMAGES("Images", Category.IMAGES),
+    VIDEOS("Videos", Category.VIDEOS),
+    AUDIO("Audio", Category.AUDIO),
+    DOCUMENTS("Documents", Category.DOCUMENTS),
+    APPS("Installation files", Category.APPS),
+    ARCHIVES("Archives", Category.ARCHIVES),
+    RECENT("Recent files"),
+    CLEANUP("Clean up"),
+}
+
+internal fun Category.kind(): FileKind = when (this) {
+    Category.IMAGES -> FileKind.IMAGE
+    Category.VIDEOS -> FileKind.VIDEO
+    Category.AUDIO -> FileKind.AUDIO
+    Category.DOCUMENTS -> FileKind.DOCUMENT
+    Category.APPS -> FileKind.APP
+    Category.ARCHIVES -> FileKind.ARCHIVE
+}
+
+private const val RECENT_ON_HOME = 8
+
+/** The start screen: how full the storage is, files by kind, cleanup and the latest files. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(
+    vm: HomeViewModel,
+    onOpenFolder: (String) -> Unit,
+    onOpenFiles: (FilesView) -> Unit,
+    onOpenSkins: () -> Unit,
+    onOpenTrash: () -> Unit,
+    onOpenElevated: () -> Unit,
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val operation by Operations.running.collectAsStateWithLifecycle()
+    val colors = LocalSkin.current.colors
+    val context = LocalContext.current
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val entrance = rememberEntrance()
+
+    DisposableEffect(Unit) {
+        vm.setVisible(true)
+        onDispose { vm.setVisible(false) }
+    }
+    LaunchedEffect(Unit) { Operations.finished.collect { snackbar.showSnackbar(it) } }
+
+    SkinBackdrop {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentColor = colors.text,
+            snackbarHost = { SnackbarHost(snackbar) },
+            topBar = {
+                Column {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = skinBarColor(),
+                            titleContentColor = colors.text,
+                            actionIconContentColor = colors.text,
+                        ),
+                        title = { Text("Strata") },
+                        actions = {
+                            IconButton(onClick = vm::refresh) { Icon(Icons.Filled.Refresh, contentDescription = "Scan again") }
+                            IconButton(onClick = onOpenTrash) { Icon(Icons.Filled.Delete, contentDescription = "Recycle bin") }
+                            IconButton(onClick = onOpenSkins) { Icon(Icons.Filled.Palette, contentDescription = "Skins") }
+                            IconButton(onClick = onOpenElevated) { Icon(Icons.Filled.Security, contentDescription = "Elevated access") }
+                        },
+                    )
+                    if (state.scanning || operation != null) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = Color.Transparent)
+                    }
+                }
+            },
+        ) { padding ->
+            val scan = state.scan
+            val recent = remember(scan) { scan?.recent.orEmpty().take(RECENT_ON_HOME) }
+            LazyColumn(
+                Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                itemsIndexed(state.volumes, key = { _, v -> "volume:${v.path}" }) { index, volume ->
+                    VolumeCard(
+                        volume = volume,
+                        // The split by kind covers every volume together, so only show it when there is one.
+                        scan = scan.takeIf { state.volumes.size == 1 },
+                        onClick = { onOpenFolder(volume.path) },
+                        modifier = Modifier.entrance(entrance, index),
+                    )
+                }
+                item(key = "categories") {
+                    Column(Modifier.entrance(entrance, 2), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val tiles = Category.entries.map { category ->
+                            val total = scan?.total(category)
+                            Tile(
+                                label = category.label,
+                                note = when {
+                                    total == null -> "Counting…"
+                                    total.count == 0 -> "None"
+                                    else -> "${total.count} · ${Formatter.formatShortFileSize(context, total.bytes)}"
+                                },
+                                icon = category.kind().icon(LocalSkin.current.skin.layout.iconSet),
+                                tint = category.kind().color(colors),
+                                onClick = { onOpenFiles(FilesView.valueOf(category.name)) },
+                            )
+                        } + listOf(
+                            Tile(
+                                label = "Downloads",
+                                note = "Open the folder",
+                                icon = Icons.Filled.Download,
+                                tint = colors.accent,
+                                onClick = { onOpenFolder(Paths.join(state.volumes.firstOrNull()?.path ?: "/", "Download")) },
+                            ),
+                            Tile(
+                                label = "Clean up",
+                                note = "Large, old and duplicate files",
+                                icon = Icons.Filled.CleaningServices,
+                                tint = colors.accent2,
+                                onClick = { onOpenFiles(FilesView.CLEANUP) },
+                            ),
+                        )
+                        for (pair in tiles.chunked(2)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                for (tile in pair) TileCard(tile, Modifier.weight(1f))
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+                if (recent.isNotEmpty()) {
+                    item(key = "recent-title") {
+                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Recent files",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { onOpenFiles(FilesView.RECENT) }) { Text("Show all") }
+                        }
+                    }
+                    itemsIndexed(recent, key = { _, f -> "recent:${f.path}" }) { index, file ->
+                        HomeFileRow(
+                            entry = file,
+                            selected = false,
+                            modifier = Modifier.entrance(entrance, 4 + index),
+                            onClick = {
+                                openWithOtherApp(context, file)?.let { problem -> scope.launch { snackbar.showSnackbar(problem) } }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private class Tile(val label: String, val note: String, val icon: ImageVector, val tint: Color, val onClick: () -> Unit)
+
+@Composable
+private fun TileCard(tile: Tile, modifier: Modifier = Modifier) {
+    val active = LocalSkin.current
+    val colors = active.colors
+    val corner = active.skin.shape.card.dp
+    val press = rememberPressFeel(rest = corner, held = corner * 0.6f, squeezeTo = 0.95f)
+    Row(
+        modifier
+            .squeeze(press)
+            .skinCard(press.corner)
+            .clickable(interactionSource = press.interaction, indication = LocalIndication.current, onClick = tile.onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(tile.tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+            Icon(tile.icon, contentDescription = null, tint = tile.tint, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(tile.label, style = MaterialTheme.typography.bodyLarge, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(tile.note, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** One volume: how much is used, counting up, over a bar split by kind of file. */
+@Composable
+private fun VolumeCard(volume: Volume, scan: StorageScan?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val active = LocalSkin.current
+    val colors = active.colors
+    val context = LocalContext.current
+    val motion = LocalMotion.current
+    val corner = active.skin.shape.card.dp
+    val press = rememberPressFeel(rest = corner, held = corner * 0.7f, squeezeTo = 0.98f)
+    // 0 to 1 once: the number counts up and the bar fills while it runs.
+    val grow by animateFloatAsState(if (volume.total > 0) 1f else 0f, motion.effect<Float>(900), label = "storage")
+    val segments = remember(volume, scan, colors) { segments(volume, scan, colors) }
+    Column(
+        modifier
+            .fillMaxWidth()
+            .squeeze(press)
+            .skinCard(press.corner)
+            .clickable(interactionSource = press.interaction, indication = LocalIndication.current, onClick = onClick)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(volume.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(
+                "${Formatter.formatShortFileSize(context, volume.free)} free",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+        }
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
+            Text(
+                Formatter.formatShortFileSize(context, (volume.used * grow).toLong()),
+                style = MaterialTheme.typography.headlineMedium,
+                color = colors.text,
+            )
+            Text(
+                "  used of ${Formatter.formatShortFileSize(context, volume.total)}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        val track = colors.line.copy(alpha = 0.5f)
+        Canvas(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(50))) {
+            drawRect(track)
+            var x = 0f
+            for ((fraction, color) in segments) {
+                val width = size.width * fraction * grow
+                drawRect(color, topLeft = Offset(x, 0f), size = Size(width, size.height))
+                x += width
+            }
+        }
+    }
+}
+
+/** The used part of the bar as fractions of the whole volume: each kind of file, then everything else. */
+private fun segments(volume: Volume, scan: StorageScan?, colors: SkinColors): List<Pair<Float, Color>> {
+    if (volume.total <= 0) return emptyList()
+    val total = volume.total.toFloat()
+    if (scan == null) return listOf(volume.used / total to colors.accent)
+    val parts = Category.entries.map { scan.total(it).bytes to it.kind().color(colors) }.filter { it.first > 0 }
+    val known = parts.sumOf { it.first }
+    // Apps, system files and whatever belongs to no kind.
+    val rest = (volume.used - known).coerceAtLeast(0)
+    return parts.map { it.first / total to it.second } + (rest / total to colors.textSecondary.copy(alpha = 0.55f))
+}
+
+/** A file row for the home lists: icon, name, then size, date and where it is. */
+@Composable
+internal fun HomeFileRow(
+    entry: FileEntry,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    showFolder: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val active = LocalSkin.current
+    val colors = active.colors
+    val context = LocalContext.current
+    val corner = active.skin.shape.card.dp
+    val press = rememberPressFeel(rest = corner, held = corner * 0.6f, squeezeTo = 0.98f)
+    val details = remember(entry.path, entry.size, entry.lastModified, showFolder) {
+        if (showFolder) "${entry.details(context)}\n${Paths.parent(entry.path) ?: "/"}" else entry.details(context)
+    }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .squeeze(press)
+            .skinCard(press.corner)
+            .background(colors.accent.copy(alpha = if (selected) 0.18f else 0f))
+            .pressable(press.interaction, onClick, onLongClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KindIcon(entry, selected, 40.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(entry.name, style = MaterialTheme.typography.bodyLarge, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                details,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+                maxLines = if (showFolder) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (trailing != null) trailing()
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.pressable(
+    interaction: MutableInteractionSource,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+): Modifier = combinedClickable(
+    interactionSource = interaction,
+    indication = LocalIndication.current,
+    onClick = onClick,
+    onLongClick = onLongClick,
+)

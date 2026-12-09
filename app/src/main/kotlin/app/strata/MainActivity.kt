@@ -28,6 +28,10 @@ import app.strata.browser.BrowserViewModel
 import app.strata.browser.TrashScreen
 import app.strata.elevated.Elevated
 import app.strata.elevated.ElevatedScreen
+import app.strata.home.FilesScreen
+import app.strata.home.FilesView
+import app.strata.home.HomeScreen
+import app.strata.home.HomeViewModel
 import app.strata.motion.LocalMotion
 import app.strata.motion.screenSwitch
 import app.strata.skin.SkinStore
@@ -35,7 +39,7 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { BROWSER, SKINS, TRASH, ELEVATED }
+private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,35 +61,69 @@ class MainActivity : ComponentActivity() {
             val tweaks by store.tweaks.collectAsStateWithLifecycle()
             val look = remember(skin, tweaks) { tweaks.applyTo(skin) }
             SkinTheme(look, tweaks.motion, tweaks.accent) {
-                var screen by rememberSaveable { mutableStateOf(Screen.BROWSER) }
+                // The screens opened on top of home, newest last. Back closes the newest.
+                var stack by rememberSaveable { mutableStateOf(listOf(Screen.HOME.name)) }
+                var files by rememberSaveable { mutableStateOf(FilesView.RECENT) }
+                var forward by remember { mutableStateOf(true) }
+                fun go(screen: Screen) {
+                    forward = true
+                    stack = stack - screen.name + screen.name
+                }
+                fun back() {
+                    forward = false
+                    if (stack.size > 1) stack = stack.dropLast(1)
+                }
                 PermissionGate {
                     val vm: BrowserViewModel = viewModel()
+                    val home: HomeViewModel = viewModel()
                     val motion = LocalMotion.current
                     AskForNotifications(prefs)
-                    // Leaving the browser slides the new screen in from the right; coming back, from the left.
+                    // A newly opened screen slides in from the right; going back, from the left.
                     AnimatedContent(
-                        targetState = screen,
-                        transitionSpec = { screenSwitch(motion, forward = targetState != Screen.BROWSER) },
+                        targetState = Screen.valueOf(stack.last()),
+                        transitionSpec = { screenSwitch(motion, forward = forward) },
                         label = "screen",
                     ) { shown ->
                         when (shown) {
-                            Screen.BROWSER -> BrowserScreen(
-                                vm = vm,
-                                onOpenSkins = { screen = Screen.SKINS },
-                                onOpenTrash = { screen = Screen.TRASH },
-                                onOpenElevated = { screen = Screen.ELEVATED },
+                            Screen.HOME -> HomeScreen(
+                                vm = home,
+                                onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                onOpenFiles = { view -> files = view; go(Screen.FILES) },
+                                onOpenSkins = { go(Screen.SKINS) },
+                                onOpenTrash = { go(Screen.TRASH) },
+                                onOpenElevated = { go(Screen.ELEVATED) },
                             )
+                            Screen.FILES -> {
+                                BackHandler { back() }
+                                FilesScreen(
+                                    view = files,
+                                    vm = home,
+                                    onBack = { back() },
+                                    onShowInFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                )
+                            }
+                            Screen.BROWSER -> {
+                                // The browser's own back steps (close search, go up a folder) come first.
+                                BackHandler { back() }
+                                BrowserScreen(
+                                    vm = vm,
+                                    onOpenHome = { forward = false; stack = listOf(Screen.HOME.name) },
+                                    onOpenSkins = { go(Screen.SKINS) },
+                                    onOpenTrash = { go(Screen.TRASH) },
+                                    onOpenElevated = { go(Screen.ELEVATED) },
+                                )
+                            }
                             Screen.ELEVATED -> {
-                                BackHandler { screen = Screen.BROWSER }
-                                ElevatedScreen(onBack = { screen = Screen.BROWSER })
+                                BackHandler { back() }
+                                ElevatedScreen(onBack = { back() })
                             }
                             Screen.SKINS -> {
-                                BackHandler { screen = Screen.BROWSER }
-                                SkinsScreen(store, onBack = { screen = Screen.BROWSER })
+                                BackHandler { back() }
+                                SkinsScreen(store, onBack = { back() })
                             }
                             Screen.TRASH -> {
-                                BackHandler { screen = Screen.BROWSER }
-                                TrashScreen(vm, onBack = { screen = Screen.BROWSER })
+                                BackHandler { back() }
+                                TrashScreen(vm, onBack = { back() })
                             }
                         }
                     }

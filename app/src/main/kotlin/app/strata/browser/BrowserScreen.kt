@@ -126,7 +126,13 @@ import kotlinx.coroutines.launch
 private enum class NameDialog { NEW_FOLDER, NEW_FILE, RENAME, GO_TO }
 
 @Composable
-fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: () -> Unit, onOpenElevated: () -> Unit) {
+fun BrowserScreen(
+    vm: BrowserViewModel,
+    onOpenHome: () -> Unit,
+    onOpenSkins: () -> Unit,
+    onOpenTrash: () -> Unit,
+    onOpenElevated: () -> Unit,
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val elevated by Elevated.state.collectAsStateWithLifecycle()
     val operation by Operations.running.collectAsStateWithLifecycle()
@@ -183,6 +189,7 @@ fun BrowserScreen(vm: BrowserViewModel, onOpenSkins: () -> Unit, onOpenTrash: ()
                 state = state,
                 onOpen = { path -> scope.launch { drawer.close() }; searching = false; vm.open(path) },
                 onToggleBookmark = vm::toggleBookmark,
+                onOpenHome = { scope.launch { drawer.close() }; onOpenHome() },
                 onOpenTrash = { scope.launch { drawer.close() }; onOpenTrash() },
                 onOpenSkins = { scope.launch { drawer.close() }; onOpenSkins() },
                 onOpenElevated = { scope.launch { drawer.close() }; onOpenElevated() },

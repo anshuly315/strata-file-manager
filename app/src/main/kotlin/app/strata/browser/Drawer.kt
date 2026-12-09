@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
@@ -48,6 +49,7 @@ fun BrowserDrawer(
     state: BrowserState,
     onOpen: (String) -> Unit,
     onToggleBookmark: (String) -> Unit,
+    onOpenHome: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSkins: () -> Unit,
     onOpenElevated: () -> Unit,
@@ -73,6 +75,7 @@ fun BrowserDrawer(
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 12.dp),
             )
+            Item("Home", Icons.Filled.Home, false, onClick = onOpenHome)
             Item("Internal storage", Icons.Filled.PhoneAndroid, current == Paths.normalize(state.root)) { onOpen(state.root) }
             for ((label, path, icon) in places) {
                 Item(label, icon, current == path) { onOpen(path) }

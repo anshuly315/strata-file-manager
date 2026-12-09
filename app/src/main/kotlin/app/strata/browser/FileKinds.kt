@@ -54,29 +54,19 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import app.strata.skin.IconSet
 import app.strata.skin.SkinColors
 import app.strata.vfs.FileEntry
+import app.strata.vfs.FileTypes
 
 enum class FileKind { FOLDER, IMAGE, VIDEO, AUDIO, DOCUMENT, ARCHIVE, APP, CODE, OTHER }
 
-private val images = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif", "svg", "tiff", "raw", "dng")
-private val videos = setOf("mp4", "mkv", "webm", "avi", "mov", "3gp", "m4v", "ts", "flv", "wmv")
-private val audio = setOf("mp3", "flac", "ogg", "opus", "wav", "m4a", "aac", "wma", "mid", "amr")
-private val documents = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "txt", "rtf", "epub", "md", "csv")
-private val archives = setOf("zip", "7z", "rar", "tar", "gz", "bz2", "xz", "zst", "tgz", "iso", "jar")
-private val apps = setOf("apk", "apks", "xapk", "apkm", "aab")
-private val code = setOf(
-    "kt", "kts", "java", "py", "js", "ts", "tsx", "jsx", "c", "h", "cpp", "hpp", "cs", "go", "rs", "rb", "php",
-    "html", "css", "xml", "json", "yaml", "yml", "toml", "sh", "bat", "sql", "gradle", "lua", "dart", "swift",
-)
-
 fun FileEntry.kind(): FileKind = when {
     isDirectory -> FileKind.FOLDER
-    extension in images -> FileKind.IMAGE
-    extension in videos -> FileKind.VIDEO
-    extension in audio -> FileKind.AUDIO
-    extension in documents -> FileKind.DOCUMENT
-    extension in archives -> FileKind.ARCHIVE
-    extension in apps -> FileKind.APP
-    extension in code -> FileKind.CODE
+    extension in FileTypes.images -> FileKind.IMAGE
+    extension in FileTypes.videos -> FileKind.VIDEO
+    extension in FileTypes.audio -> FileKind.AUDIO
+    extension in FileTypes.documents -> FileKind.DOCUMENT
+    extension in FileTypes.archives -> FileKind.ARCHIVE
+    extension in FileTypes.apps -> FileKind.APP
+    extension in FileTypes.code -> FileKind.CODE
     else -> FileKind.OTHER
 }
 

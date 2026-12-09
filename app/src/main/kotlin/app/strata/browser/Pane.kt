@@ -472,7 +472,7 @@ private fun FileGrid(
 
 /** The coloured icon for a file, drawn in the skin's icon style. */
 @Composable
-private fun KindIcon(entry: FileEntry, selected: Boolean, box: Dp) {
+internal fun KindIcon(entry: FileEntry, selected: Boolean, box: Dp) {
     val active = LocalSkin.current
     val colors = active.colors
     val style = active.skin.layout.iconStyle
