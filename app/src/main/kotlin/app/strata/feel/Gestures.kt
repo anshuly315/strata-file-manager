@@ -100,6 +100,9 @@ fun Modifier.dragSelect(
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) break
+                    // Nothing is picked until the row's own long press has picked the first file. Until then
+                    // the touch is left alone, so that long press is never taken away from the row.
+                    if (selectionNow.isEmpty()) continue
                     if (change.positionChanged()) change.consume()
                     run.point = change.position
                     val y = change.position.y
@@ -120,13 +123,10 @@ fun Modifier.dragSelect(
     }
 }
 
-/**
- * True when the finger stayed down and in place for as long as a long press takes. It waits a moment
- * longer than that, so a row's own long press has always happened first.
- */
+/** True when the finger stayed down and in place for as long as a long press takes. */
 private suspend fun AwaitPointerEventScope.heldStill(down: PointerInputChange): Boolean {
     val slop = viewConfiguration.touchSlop
-    val gaveUp = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis + 60) {
+    val gaveUp = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
         var still = true
         while (still) {
             val event = awaitPointerEvent(PointerEventPass.Initial)

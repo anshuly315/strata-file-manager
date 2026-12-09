@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
+import app.strata.motion.MovingDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -53,7 +53,7 @@ fun NameInputDialog(
     var text by remember { mutableStateOf(initial) }
     var problem by remember { mutableStateOf<String?>(null) }
     var shakes by remember { mutableIntStateOf(0) }
-    AlertDialog(
+    MovingDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -88,7 +88,7 @@ fun NameInputDialog(
 @Composable
 fun DeleteDialog(count: Int, useTrash: Boolean, onDismiss: () -> Unit, onConfirm: (permanently: Boolean) -> Unit) {
     val items = if (count == 1) "1 item" else "$count items"
-    AlertDialog(
+    MovingDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (useTrash) "Move $items to the recycle bin?" else "Delete $items?") },
         text = {
@@ -121,7 +121,7 @@ fun DeleteDialog(count: Int, useTrash: Boolean, onDismiss: () -> Unit, onConfirm
 @Composable
 fun ConflictDialog(existing: FileEntry, onAnswer: (ConflictChoice, Boolean) -> Unit) {
     var forAll by remember { mutableStateOf(false) }
-    AlertDialog(
+    MovingDialog(
         onDismissRequest = { onAnswer(ConflictChoice.SKIP, false) },
         title = { Text("${existing.name} already exists") },
         text = {

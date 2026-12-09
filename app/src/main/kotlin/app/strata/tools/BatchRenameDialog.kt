@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import app.strata.motion.MovingDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -50,7 +50,7 @@ fun BatchRenameDialog(entries: List<FileEntry>, siblings: Collection<String>, on
     var digits by remember { mutableStateOf("1") }
     val plan = remember(entries, rule, siblings) { BatchRename.plan(entries, rule, siblings) }
 
-    AlertDialog(
+    MovingDialog(
         onDismissRequest = onDismiss,
         title = { Text("Rename ${entries.size} items") },
         text = {

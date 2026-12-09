@@ -181,7 +181,7 @@ private fun androidName(api: Int): String = when (api) {
 /** What is inside an APK and a button to install it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ApkScreen(path: String, onBack: () -> Unit) {
+fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null) {
     val colors = LocalSkin.current.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -306,6 +306,10 @@ fun ApkScreen(path: String, onBack: () -> Unit) {
                                     }
                                 }) { Text("App settings") }
                             }
+                        }
+                        if (onExplore != null) {
+                            // An app package is a zip: its manifest, resources, code and libraries can be looked through.
+                            FilledTonalButton(onClick = onExplore) { Text("Explore contents") }
                         }
                         if (!context.packageManager.canRequestPackageInstalls()) {
                             Text(

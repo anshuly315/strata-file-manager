@@ -25,7 +25,7 @@ import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.RestoreFromTrash
-import androidx.compose.material3.AlertDialog
+import app.strata.motion.MovingDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -152,7 +152,7 @@ fun TrashScreen(vm: BrowserViewModel, onBack: () -> Unit) {
 
     confirm?.let { what ->
         val all = what == "all"
-        AlertDialog(
+        MovingDialog(
             onDismissRequest = { confirm = null },
             title = { Text(if (all) "Empty the recycle bin?" else "Delete ${chosen.size} permanently?") },
             text = { Text("This can't be undone.") },

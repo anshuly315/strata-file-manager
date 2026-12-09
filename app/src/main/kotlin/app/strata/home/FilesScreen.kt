@@ -22,7 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material3.AlertDialog
+import app.strata.motion.MovingDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,6 +61,7 @@ import app.strata.motion.LoadingRows
 import app.strata.motion.LocalMotion
 import app.strata.ops.Operations
 import app.strata.skin.LocalSkin
+import app.strata.skin.Joined
 import app.strata.skin.SkinBackdrop
 import app.strata.skin.skinBarColor
 import app.strata.skin.skinCard
@@ -204,7 +205,8 @@ fun FilesScreen(
                 LazyColumn(
                     Modifier.fillMaxSize().padding(padding),
                     contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    // Rows of one section are joined into one rounded list; titles bring their own room.
+                    verticalArrangement = Arrangement.spacedBy(Joined.Gap),
                 ) {
                     if (sections.all { it.files.isEmpty() } && !cleanup) {
                         item(key = "empty") {
@@ -214,7 +216,7 @@ fun FilesScreen(
                     for (section in sections) {
                         if (section.title != null) {
                             item(key = "title:${section.id}") {
-                                Column(Modifier.padding(top = 8.dp)) {
+                                Column(Modifier.padding(top = 14.dp, bottom = 6.dp)) {
                                     Text(
                                         "${section.title}  ·  ${Formatter.formatShortFileSize(context, section.files.sumOf { it.size })}",
                                         style = MaterialTheme.typography.titleMedium,
@@ -232,6 +234,7 @@ fun FilesScreen(
                                 entry = file,
                                 selected = file.path in selection,
                                 showFolder = true,
+                                join = Joined.shape(index, section.files.size, LocalSkin.current.skin.shape.card),
                                 modifier = Modifier.animateItem(),
                                 onLongClick = { toggle(file) },
                                 trailing = {
@@ -270,7 +273,7 @@ fun FilesScreen(
 
     if (confirm) {
         val toBin = vm.usesTrash
-        AlertDialog(
+        MovingDialog(
             onDismissRequest = { confirm = false },
             title = { Text(if (chosen.size == 1) "Delete 1 file?" else "Delete ${chosen.size} files?") },
             text = {

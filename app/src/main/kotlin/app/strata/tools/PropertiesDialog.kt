@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import app.strata.motion.MovingDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -72,7 +72,7 @@ fun PropertiesDialog(entries: List<FileEntry>, onDismiss: () -> Unit) {
     var problem by remember { mutableStateOf<String?>(null) }
     var copied by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    MovingDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
         title = { Text(one?.name?.ifEmpty { "/" } ?: "${entries.size} items", maxLines = 2) },

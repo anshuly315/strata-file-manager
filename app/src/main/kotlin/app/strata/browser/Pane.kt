@@ -126,6 +126,8 @@ import app.strata.skin.DrawnIcon
 import app.strata.skin.LocalFolderColors
 import app.strata.skin.folderColor
 import app.strata.skin.LocalSkin
+import app.strata.skin.Joined
+import app.strata.skin.joinedRow
 import app.strata.skin.skinCard
 import app.strata.skin.toShape
 import app.strata.vfs.FileEntry
@@ -474,8 +476,10 @@ private fun FileList(
         onDispose { spots[spotKey] = ScrollSpot(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
     }
     val entrance = rememberEntrance(saved?.index ?: 0)
+    // Plain rows of a rounded skin are drawn as one joined list, like Lede's.
+    val joined = !cards && Joined.on(active.skin)
     // Rows that aren't cards still stand a little in from the edges, so their press and selection shapes can be round.
-    val side = if (cards) 12.dp else 6.dp
+    val side = if (cards || joined) 12.dp else 6.dp
     val paths = remember(shown) { shown.map { it.path } }
     val swipeShape = RoundedCornerShape(if (cards) active.skin.shape.card.dp else rowCorner(active.skin.shape.card, compact))
     val context = LocalContext.current
@@ -503,11 +507,13 @@ private fun FileList(
             top = 4.dp + contentPadding.calculateTopPadding(),
             bottom = 96.dp + contentPadding.calculateBottomPadding(),
         ),
-        verticalArrangement = Arrangement.spacedBy(if (cards) 8.dp else 0.dp),
+        verticalArrangement = Arrangement.spacedBy(if (cards) 8.dp else if (joined) Joined.Gap else 0.dp),
     ) {
         itemsIndexed(shown, key = { _, entry -> entry.path }) { index, entry ->
             val selected = entry.path in tab.selection
             val place = moving(motion).entrance(entrance, index)
+            val join = if (joined) Joined.shape(index, shown.size, active.skin.shape.card, small = compact) else null
+            val rowShape = join ?: swipeShape
             val click = {
                 if (tab.selecting) haptics.tick() else haptics.tap()
                 onClick(entry)
@@ -516,14 +522,14 @@ private fun FileList(
             val right = rowSwipe(feel.swipeRight, tab.selecting, entry, onSwipe)
             val left = rowSwipe(feel.swipeLeft, tab.selecting, entry, onSwipe)
             if (compact) {
-                SwipeRow(right, left, place, swipeShape) { CompactRow(entry, selected, click, longClick) }
+                SwipeRow(right, left, place, rowShape) { CompactRow(entry, selected, join, click, longClick) }
             } else if (active.skin.layout.dividers && !cards) {
                 Column(place) {
-                    SwipeRow(right, left, shape = swipeShape) { FileRow(entry, selected, tab.search != null, scale, click, longClick) }
+                    SwipeRow(right, left, shape = rowShape) { FileRow(entry, selected, tab.search != null, scale, join, click, longClick) }
                     HorizontalDivider(color = active.colors.parts[Part.DIVIDER] ?: active.colors.line.copy(alpha = 0.6f))
                 }
             } else {
-                SwipeRow(right, left, place, swipeShape) { FileRow(entry, selected, tab.search != null, scale, click, longClick) }
+                SwipeRow(right, left, place, rowShape) { FileRow(entry, selected, tab.search != null, scale, join, click, longClick) }
             }
         }
     }
@@ -776,6 +782,8 @@ private fun FileRow(
     showFolder: Boolean,
     /** 1 is the skin's own row size; pinching makes it larger. */
     scale: Float,
+    /** The row's shape in a joined list, or null when the list isn't one. */
+    join: RoundedCornerShape?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -794,8 +802,14 @@ private fun FileRow(
     val base = modifier.fillMaxWidth().squeeze(press)
     Row(
         // A plain row is see-through, but its press and selection still get the skin's round corners.
-        (if (layout.rowCards) base.skinCard(press.corner) else base.clip(RoundedCornerShape(press.corner)))
-            .selectedLook(selected, RoundedCornerShape(press.corner))
+        (
+            when {
+                layout.rowCards -> base.skinCard(press.corner)
+                join != null -> base.joinedRow(join)
+                else -> base.clip(RoundedCornerShape(press.corner))
+            }
+            )
+            .selectedLook(selected, if (join != null && !layout.rowCards) join else RoundedCornerShape(press.corner))
             .combinedClickable(
                 interactionSource = press.interaction,
                 indication = LocalIndication.current,
@@ -803,7 +817,7 @@ private fun FileRow(
                 onLongClick = onLongClick,
             )
             .heightIn(min = layout.rowHeight.dp * scale)
-            .padding(horizontal = if (layout.rowCards) 16.dp else 12.dp, vertical = 6.dp),
+            .padding(horizontal = if (layout.rowCards || join != null) 16.dp else 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         KindIcon(entry, selected, (layout.rowHeight - 24).coerceIn(28, 48).dp * scale)
@@ -836,6 +850,7 @@ private fun rowCorner(card: Int, compact: Boolean): Dp = card.coerceAtMost(if (c
 private fun CompactRow(
     entry: FileEntry,
     selected: Boolean,
+    join: RoundedCornerShape?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -844,11 +859,12 @@ private fun CompactRow(
     val motion = LocalMotion.current
     val context = LocalContext.current
     val (nameColor, detailColor) = rowTextColors(selected)
+    val shape = join ?: RoundedCornerShape(rowCorner(LocalSkin.current.skin.shape.card, compact = true))
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(rowCorner(LocalSkin.current.skin.shape.card, compact = true)))
-            .selectedLook(selected, RoundedCornerShape(rowCorner(LocalSkin.current.skin.shape.card, compact = true)))
+            .then(if (join != null) Modifier.joinedRow(join) else Modifier.clip(shape))
+            .selectedLook(selected, shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .height(40.dp)
             .padding(horizontal = 12.dp),

@@ -47,7 +47,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -86,6 +87,8 @@ import app.strata.motion.rememberPressFeel
 import app.strata.motion.squeeze
 import app.strata.ops.Operations
 import app.strata.skin.LocalSkin
+import app.strata.skin.Joined
+import app.strata.skin.joinedRow
 import app.strata.skin.SkinBackdrop
 import app.strata.skin.SkinColors
 import app.strata.skin.skinBarColor
@@ -149,15 +152,19 @@ fun HomeScreen(
     }
     LaunchedEffect(Unit) { Operations.finished.collect { snackbar.showSnackbar(it) } }
 
+    // A large title that folds into the bar as the page scrolls, as in Lede.
+    val collapse = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     SkinBackdrop {
         Scaffold(
+            modifier = Modifier.nestedScroll(collapse.nestedScrollConnection),
             containerColor = Color.Transparent,
             contentColor = colors.text,
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 Column {
-                    TopAppBar(
+                    LargeTopAppBar(
                         colors = skinTopBarColors(),
+                        scrollBehavior = collapse,
                         title = { Text(barTitle("Strata")) },
                         actions = {
                             IconButton(onClick = onOpenNetwork) { Icon(Icons.Filled.Router, contentDescription = "Network") }
@@ -262,14 +269,14 @@ fun HomeScreen(
                             TextButton(onClick = { onOpenFiles(FilesView.RECENT) }) { Text("Show all") }
                         }
                     }
-                    // One card for the whole list, so the screen isn't a stack of boxes.
+                    // One joined list, so the screen isn't a stack of boxes.
                     item(key = "recent") {
-                        Column(Modifier.fillMaxWidth().entrance(entrance, 4).skinCard().padding(vertical = 4.dp)) {
-                            for (file in recent) {
+                        Column(Modifier.fillMaxWidth().entrance(entrance, 4), verticalArrangement = Arrangement.spacedBy(Joined.Gap)) {
+                            recent.forEachIndexed { index, file ->
                                 HomeFileRow(
                                     entry = file,
                                     selected = false,
-                                    plain = true,
+                                    join = Joined.shape(index, recent.size, LocalSkin.current.skin.shape.card),
                                     onClick = {
                                         if (!onOpenFile(file)) {
                                             openWithOtherApp(context, file)?.let { problem -> scope.launch { snackbar.showSnackbar(problem) } }
@@ -409,8 +416,8 @@ internal fun HomeFileRow(
     selected: Boolean,
     modifier: Modifier = Modifier,
     showFolder: Boolean = false,
-    /** True for a row that sits on a card shared with other rows, so it draws no card of its own. */
-    plain: Boolean = false,
+    /** The row's shape in a joined list. Null draws the row as a card of its own. */
+    join: RoundedCornerShape? = null,
     onLongClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
@@ -428,8 +435,8 @@ internal fun HomeFileRow(
         modifier
             .fillMaxWidth()
             .squeeze(press)
-            .then(if (plain) Modifier.padding(horizontal = 4.dp).clip(RoundedCornerShape(press.corner)) else Modifier.skinCard(press.corner))
-            .selectedLook(selected, RoundedCornerShape(press.corner))
+            .then(if (join != null) Modifier.joinedRow(join) else Modifier.skinCard(press.corner))
+            .selectedLook(selected, join ?: RoundedCornerShape(press.corner))
             .pressable(press.interaction, onClick, onLongClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

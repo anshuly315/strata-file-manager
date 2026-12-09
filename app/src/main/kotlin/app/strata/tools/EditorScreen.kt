@@ -37,7 +37,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
+import app.strata.motion.MovingDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -334,7 +334,7 @@ fun EditorScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) 
 
     if (goToLine) {
         var typed by remember { mutableStateOf("") }
-        AlertDialog(
+        MovingDialog(
             onDismissRequest = { goToLine = false },
             title = { Text("Go to line") },
             text = {
@@ -362,7 +362,7 @@ fun EditorScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) 
     }
 
     if (confirmClose) {
-        AlertDialog(
+        MovingDialog(
             onDismissRequest = { confirmClose = false },
             title = { Text("Save your changes to $name?") },
             text = { Text("If you don't save, your changes are lost.") },

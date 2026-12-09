@@ -76,7 +76,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.AlertDialog
+import app.strata.motion.MovingDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -120,6 +120,7 @@ import app.strata.glass.rememberTabPillState
 import app.strata.glass.tabPillOrigin
 import app.strata.glass.tabPillSlot
 import app.strata.motion.AnimatedText
+import app.strata.motion.BackSwipe
 import app.strata.net.Net
 import app.strata.motion.LocalMotion
 import app.strata.motion.barSwitch
@@ -136,6 +137,7 @@ import app.strata.skin.SkinBackdrop
 import app.strata.skin.skinBarColor
 import app.strata.vfs.FileEntry
 import app.strata.feel.LocalHaptics
+import app.strata.feel.LocalFeel
 import app.strata.feel.SwipeChoice
 import app.strata.vfs.ListOptions
 import app.strata.vfs.Paths
@@ -156,6 +158,8 @@ fun BrowserScreen(
     /** Opens a file in one of Strata's own screens. False if it belongs to another app. */
     onOpenBuiltIn: (FileEntry) -> Boolean,
     onEditAsText: (FileEntry) -> Unit,
+    /** Opens an archive, or an app package, in the archive browser. */
+    onBrowseInside: (FileEntry) -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val elevated by Elevated.state.collectAsStateWithLifecycle()
@@ -186,7 +190,7 @@ fun BrowserScreen(
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     // Internal storage and the list of network connections are where the browser starts, so Back leaves from there.
     val atStart = Paths.normalize(tab.path).let { it == Paths.normalize(state.root) || it == Net.ROOT }
-    BackHandler(enabled = !drawer.isOpen && (searching || tab.selecting || tab.search != null || !atStart)) {
+    BackSwipe(enabled = !drawer.isOpen && (searching || tab.selecting || tab.search != null || !atStart)) {
         if (searching && !tab.selecting && tab.search == null) {
             searching = false
             vm.setFilter("")
@@ -245,6 +249,9 @@ fun BrowserScreen(
 
     ModalNavigationDrawer(
         drawerState = drawer,
+        // A swipe to the right on a file row belongs to the row, so the drawer opens from its button
+        // (and still closes with a swipe). With no right swipe set, it can be pulled open as before.
+        gesturesEnabled = drawer.isOpen || LocalFeel.current.swipeRight == SwipeChoice.NONE,
         drawerContent = {
             BrowserDrawer(
                 state = state,
@@ -295,6 +302,10 @@ fun BrowserScreen(
                                             onOpenWith = oneFile?.let { file -> { vm.clearSelection(); vm.openFile(file) } },
                                             onEditText = oneFile?.let { file -> { vm.clearSelection(); onEditAsText(file) } },
                                             onExtract = oneFile?.takeIf { Archives.canOpen(it.name) }?.let { file -> { vm.extract(file) } },
+                                            // A tap on an app package shows its details; this looks inside it instead.
+                                            onExplore = oneFile
+                                                ?.takeIf { it.extension == "apk" && !Operations.fs.needsCopyToOpen(it.path) }
+                                                ?.let { file -> { vm.clearSelection(); onBrowseInside(file) } },
                                             onCompress = { nameDialog = NameDialog.COMPRESS },
                                             onBatchRename = if (picked.size >= 2) ({ batchRename = true }) else null,
                                             onShare = if (picked.any { !it.isDirectory }) vm::shareSelection else null,
@@ -521,7 +532,7 @@ fun BrowserScreen(
     }
 
     colourFolders?.let { folders ->
-        AlertDialog(
+        MovingDialog(
             onDismissRequest = { colourFolders = null },
             title = { Text(if (folders.size == 1) "Colour for ${Paths.name(folders.first())}" else "Colour for ${folders.size} folders") },
             text = {
@@ -710,6 +721,7 @@ private fun SelectionBar(
     onOpenWith: (() -> Unit)?,
     onEditText: (() -> Unit)?,
     onExtract: (() -> Unit)?,
+    onExplore: (() -> Unit)? = null,
     onCompress: () -> Unit,
     onBatchRename: (() -> Unit)?,
     onShare: (() -> Unit)?,
@@ -753,6 +765,9 @@ private fun SelectionBar(
                 }
                 if (onEditText != null) {
                     DropdownMenuItem(text = { Text("Edit as text") }, onClick = { menu = false; onEditText() })
+                }
+                if (onExplore != null) {
+                    DropdownMenuItem(text = { Text("Explore contents") }, onClick = { menu = false; onExplore() })
                 }
                 if (onExtract != null) {
                     DropdownMenuItem(text = { Text("Extract here") }, onClick = { menu = false; onExtract() })

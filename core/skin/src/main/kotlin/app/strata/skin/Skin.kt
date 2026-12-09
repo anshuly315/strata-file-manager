@@ -198,6 +198,11 @@ data class Layout(
     val dividers: Boolean = false,
     /** Draw each list row on its own card. */
     val rowCards: Boolean = false,
+    /**
+     * Draw plain rows as one joined list: each row on its own surface, big corners on the outside of
+     * the list and small ones between rows. Not used with [rowCards], [dividers] or sharp corners.
+     */
+    val rowJoined: Boolean = true,
     /** Which drawing of each file icon to use. */
     val iconSet: IconSet = IconSet.FILLED,
     /** The outline of the badge behind each file icon. */

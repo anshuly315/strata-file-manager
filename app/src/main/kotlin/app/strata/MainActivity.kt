@@ -49,6 +49,15 @@ import app.strata.motion.LocalMotion
 import app.strata.net.Net
 import app.strata.net.NetworkScreen
 import app.strata.motion.screenSwitch
+import app.strata.motion.BackSwipe
+import app.strata.motion.followsBackSwipe
+import app.strata.skin.LocalSkin
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import app.strata.skin.FolderColors
 import app.strata.skin.LocalFolderColors
 import app.strata.skin.SkinStore
@@ -68,6 +77,8 @@ class MainActivity : ComponentActivity() {
         Elevated.init(applicationContext)
         Net.init(applicationContext)
         FeelStore.init(applicationContext)
+        // Files unpacked from archives for a look, left from last time.
+        Thread { java.io.File(cacheDir, app.strata.tools.PEEK_DIR).deleteRecursively() }.start()
         setContent {
             val daySkin by store.current.collectAsStateWithLifecycle()
             val nightSkin by store.night.collectAsStateWithLifecycle()
@@ -101,6 +112,9 @@ class MainActivity : ComponentActivity() {
                 var files by rememberSaveable { mutableStateOf(FilesView.RECENT) }
                 // The file open in one of Strata's own viewers.
                 var toolPath by rememberSaveable { mutableStateOf("") }
+                // The archive browser and the APK screen keep paths of their own, since one can open the other.
+                var archivePath by rememberSaveable { mutableStateOf("") }
+                var apkPath by rememberSaveable { mutableStateOf("") }
                 var forward by remember { mutableStateOf(true) }
                 fun go(screen: Screen) {
                     forward = true
@@ -111,7 +125,11 @@ class MainActivity : ComponentActivity() {
                     if (stack.size > 1) stack = stack.dropLast(1)
                 }
                 fun openTool(tool: BuiltIn, path: String) {
-                    toolPath = path
+                    when (tool) {
+                        BuiltIn.ARCHIVE -> archivePath = path
+                        BuiltIn.APK -> apkPath = path
+                        else -> toolPath = path
+                    }
                     go(
                         when (tool) {
                             BuiltIn.ARCHIVE -> Screen.ARCHIVE
@@ -136,8 +154,12 @@ class MainActivity : ComponentActivity() {
                     val motion = LocalMotion.current
                     AskForNotifications(prefs)
                     // A newly opened screen slides in from the right; going back, from the left.
+                    // Behind a screen that shrinks under a back swipe: the skin's background, a shade darker.
+                    val behind = lerp(LocalSkin.current.colors.background, Color.Black, 0.3f)
+                    Box(Modifier.fillMaxSize().background(behind)) {
                     AnimatedContent(
                         targetState = Screen.valueOf(stack.last()),
+                        modifier = Modifier.followsBackSwipe(),
                         transitionSpec = { screenSwitch(motion, forward = forward) },
                         label = "screen",
                     ) { shown ->
@@ -154,7 +176,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenFile = ::openBuiltIn,
                             )
                             Screen.FILES -> {
-                                BackHandler { back() }
+                                BackSwipe { back() }
                                 FilesScreen(
                                     view = files,
                                     vm = home,
@@ -165,7 +187,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Screen.BROWSER -> {
                                 // The browser's own back steps (close search, go up a folder) come first.
-                                BackHandler { back() }
+                                BackSwipe { back() }
                                 BrowserScreen(
                                     vm = vm,
                                     onOpenHome = { forward = false; stack = listOf(Screen.HOME.name) },
@@ -176,11 +198,16 @@ class MainActivity : ComponentActivity() {
                                     onOpenFeel = { go(Screen.FEEL) },
                                     onOpenBuiltIn = ::openBuiltIn,
                                     onEditAsText = { entry -> openTool(BuiltIn.EDITOR, entry.path) },
+                                    onBrowseInside = { entry -> openTool(BuiltIn.ARCHIVE, entry.path) },
                                 )
                             }
                             // The archive browser and the editor handle Back themselves: a folder up, or unsaved changes.
                             Screen.ARCHIVE -> ArchiveScreen(
-                                path = toolPath,
+                                path = archivePath,
+                                onOpenFile = { path ->
+                                    val entry = FileEntry(path, java.io.File(path).name, isDirectory = false, size = 0, lastModified = 0)
+                                    if (!openBuiltIn(entry)) vm.openPathElsewhere(path)
+                                },
                                 onBack = { back() },
                                 onShowFolder = { path -> vm.open(path); go(Screen.BROWSER) },
                             )
@@ -190,15 +217,20 @@ class MainActivity : ComponentActivity() {
                                 onOpenElsewhere = { vm.openPathElsewhere(toolPath) },
                             )
                             Screen.APK -> {
-                                BackHandler { back() }
-                                ApkScreen(path = toolPath, onBack = { back() })
+                                BackSwipe { back() }
+                                ApkScreen(
+                                    path = apkPath,
+                                    onBack = { back() },
+                                    // Browsing needs the file itself, so not for packages behind the helper or on a server.
+                                    onExplore = if (Operations.fs.needsCopyToOpen(apkPath)) null else ({ openTool(BuiltIn.ARCHIVE, apkPath) }),
+                                )
                             }
                             Screen.PHOTO -> {
-                                BackHandler { back() }
+                                BackSwipe { back() }
                                 PhotoScreen(path = toolPath, onBack = { back() }, onOpenElsewhere = { path -> vm.openPathElsewhere(path) })
                             }
                             Screen.VIDEO -> {
-                                BackHandler { back() }
+                                BackSwipe { back() }
                                 VideoScreen(path = toolPath, onBack = { back() }, onOpenElsewhere = { vm.openPathElsewhere(toolPath) })
                             }
                             // Handles Back itself: it closes the connection form first.
@@ -207,22 +239,23 @@ class MainActivity : ComponentActivity() {
                                 onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
                             )
                             Screen.FEEL -> {
-                                BackHandler { back() }
+                                BackSwipe { back() }
                                 FeelScreen(onBack = { back() })
                             }
                             Screen.ELEVATED -> {
-                                BackHandler { back() }
+                                BackSwipe { back() }
                                 ElevatedScreen(onBack = { back() })
                             }
                             Screen.SKINS -> {
-                                BackHandler { back() }
+                                BackSwipe { back() }
                                 SkinsScreen(store, onBack = { back() })
                             }
                             Screen.TRASH -> {
-                                BackHandler { back() }
+                                BackSwipe { back() }
                                 TrashScreen(vm, onBack = { back() })
                             }
                         }
+                    }
                     }
                 }
                }

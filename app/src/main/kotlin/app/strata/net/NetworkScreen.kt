@@ -28,7 +28,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
+import app.strata.motion.MovingDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -169,7 +169,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
     }
 
     removing?.let { config ->
-        AlertDialog(
+        MovingDialog(
             onDismissRequest = { removing = null },
             title = { Text("Remove ${config.name}?") },
             text = { Text("Strata forgets this connection and its password. Nothing on the server is deleted.") },

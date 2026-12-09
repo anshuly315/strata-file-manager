@@ -49,6 +49,8 @@ import app.strata.home.HomeFileRow
 import app.strata.motion.LoadingRows
 import app.strata.ops.Operations
 import app.strata.skin.LocalSkin
+import app.strata.skin.Joined
+import androidx.compose.foundation.lazy.itemsIndexed
 import app.strata.skin.SkinBackdrop
 import app.strata.skin.barTitle
 import app.strata.skin.skinCard
@@ -67,7 +69,13 @@ import java.io.File
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ArchiveScreen(path: String, onBack: () -> Unit, onShowFolder: (String) -> Unit) {
+fun ArchiveScreen(
+    path: String,
+    onBack: () -> Unit,
+    onShowFolder: (String) -> Unit,
+    /** Opens a file that was unpacked to the cache for a look, by its path there. */
+    onOpenFile: (String) -> Unit = {},
+) {
     val colors = LocalSkin.current.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -93,6 +101,30 @@ fun ArchiveScreen(path: String, onBack: () -> Unit, onShowFolder: (String) -> Un
             selection.isNotEmpty() -> selection = emptySet()
             inside != "/" -> inside = Paths.parent(inside) ?: "/"
             else -> onBack()
+        }
+    }
+
+    // A tap on a file unpacks just that file to the cache and opens it from there.
+    var peeking by remember(path) { mutableStateOf(false) }
+    fun peek(entry: app.strata.vfs.FileEntry) {
+        if (peeking) return
+        if (entry.size > PEEK_LIMIT) {
+            scope.launch { snackbar.showSnackbar("${entry.name} is large. Hold to pick it, then extract it to open it.") }
+            return
+        }
+        peeking = true
+        scope.launch {
+            val file = try {
+                withContext(Dispatchers.IO) {
+                    val dir = File(File(context.cacheDir, PEEK_DIR), System.nanoTime().toString())
+                    Archives.extract(archive, dir, only = setOf(entry.path))
+                    File(dir, entry.path.removePrefix("/")).takeIf { it.isFile }
+                }
+            } catch (_: Exception) {
+                null
+            }
+            peeking = false
+            if (file != null) onOpenFile(file.path) else snackbar.showSnackbar("Couldn't open ${entry.name}")
         }
     }
 
@@ -179,21 +211,22 @@ fun ArchiveScreen(path: String, onBack: () -> Unit, onShowFolder: (String) -> Un
                 else -> LazyColumn(
                     Modifier.fillMaxSize().padding(padding),
                     contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(Joined.Gap),
                 ) {
                     if (shown.isEmpty()) {
                         item(key = "empty") { Text("This folder is empty.", color = colors.textSecondary, modifier = Modifier.padding(top = 24.dp)) }
                     }
-                    items(shown, key = { it.path }) { entry ->
+                    itemsIndexed(shown, key = { _, entry -> entry.path }) { index, entry ->
                         HomeFileRow(
                             entry = entry,
                             selected = entry.path in selection,
+                            join = Joined.shape(index, shown.size, LocalSkin.current.skin.shape.card),
                             onLongClick = { selection = if (entry.path in selection) selection - entry.path else selection + entry.path },
                             onClick = {
                                 when {
                                     selection.isNotEmpty() -> selection = if (entry.path in selection) selection - entry.path else selection + entry.path
                                     entry.isDirectory -> inside = entry.path
-                                    else -> scope.launch { snackbar.showSnackbar("Hold to pick ${entry.name}, then extract it to open it") }
+                                    else -> peek(entry)
                                 }
                             },
                         )
@@ -203,3 +236,9 @@ fun ArchiveScreen(path: String, onBack: () -> Unit, onShowFolder: (String) -> Un
         }
     }
 }
+
+/** Where files tapped inside an archive are unpacked for a look. Emptied when the app starts. */
+const val PEEK_DIR = "peek"
+
+/** The largest file unpacked to the cache just to look at it. */
+private const val PEEK_LIMIT = 256L * 1024 * 1024

@@ -1,5 +1,6 @@
 package app.strata.motion
 
+import androidx.compose.material3.AlertDialog
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -139,4 +140,29 @@ fun LoadingRows(modifier: Modifier = Modifier, rows: Int = 7, afterMillis: Long 
             }
         }
     }
+}
+
+/**
+ * A dialog that pops in with the skin's motion (a small grow and fade, with a bounce when the skin
+ * is springy) instead of just appearing. Takes what [AlertDialog] takes.
+ */
+@Composable
+fun MovingDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = confirmButton,
+        modifier = modifier.popIn(),
+        dismissButton = dismissButton,
+        icon = icon,
+        title = title,
+        text = text,
+    )
 }

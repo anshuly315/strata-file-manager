@@ -36,7 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
+import app.strata.motion.MovingDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -379,6 +379,11 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
                         }
                         Switch2("Each row on its own card", null, draft.layout.rowCards) { draft = draft.copy(layout = draft.layout.copy(rowCards = it)) }
                         Switch2("Lines between rows", null, draft.layout.dividers) { draft = draft.copy(layout = draft.layout.copy(dividers = it)) }
+                        Switch2(
+                            "Rows joined into one rounded list",
+                            "Each row on its own surface, big corners outside and small ones between rows. Used when rows are neither cards nor lined, and the card corner is 8 or more.",
+                            draft.layout.rowJoined,
+                        ) { draft = draft.copy(layout = draft.layout.copy(rowJoined = it)) }
                         Switch2("Names in bold", null, draft.layout.boldNames) { draft = draft.copy(layout = draft.layout.copy(boldNames = it)) }
                         Chips("Selected row", SelectedRow.entries.toList(), draft.layout.selected, { it.label }) {
                             draft = draft.copy(layout = draft.layout.copy(selected = it))
@@ -437,7 +442,7 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
         }
     }
     if (confirmClose) {
-        AlertDialog(
+        MovingDialog(
             onDismissRequest = { confirmClose = false },
             title = { Text("Discard your changes?") },
             text = { Text("Your edits to this skin will be lost.") },
@@ -512,15 +517,24 @@ private fun Preview(skin: Skin, dark: Boolean, modifier: Modifier = Modifier) {
                     Text("Internal storage  ›  ", style = MaterialTheme.typography.labelMedium, color = colors.pathText)
                     Text("Download", style = MaterialTheme.typography.labelMedium, color = colors.pathCurrent, fontWeight = FontWeight.SemiBold)
                 }
-                Column(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(if (active.skin.layout.rowCards) 6.dp else 0.dp)) {
+                val joined = Joined.on(active.skin)
+                Column(
+                    Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (active.skin.layout.rowCards) 6.dp else if (joined) Joined.Gap else 0.dp),
+                ) {
                     for ((index, entry) in samples.withIndex()) {
                         // The last row is shown selected, so the skin's way of marking a selection can be seen.
                         val selected = index == samples.lastIndex
-                        val shape = if (active.skin.layout.rowCards) RoundedCornerShape(active.skin.shape.card.dp) else RectangleShape
+                        val shape: androidx.compose.ui.graphics.Shape = when {
+                            active.skin.layout.rowCards -> RoundedCornerShape(active.skin.shape.card.dp)
+                            joined -> Joined.shape(index, samples.size, active.skin.shape.card, small = true)
+                            else -> RectangleShape
+                        }
                         val (nameColor, detailColor) = rowTextColors(selected)
                         val row = Modifier.fillMaxWidth().heightIn(min = 40.dp)
                         Row(
-                            (if (active.skin.layout.rowCards) row.skinCard() else row).selectedLook(selected, shape).padding(horizontal = 8.dp, vertical = 4.dp),
+                            (if (active.skin.layout.rowCards) row.skinCard() else if (joined) row.joinedRow(shape) else row)
+                                .selectedLook(selected, shape).padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             KindIcon(entry, selected, 32.dp)
@@ -682,7 +696,7 @@ private fun ColourDialog(title: String, initial: String, suggestions: List<Strin
         hue = hsv[0]; strength = hsv[1]; brightness = hsv[2]
         typed = "#%06X".format(parsed and 0xFFFFFF)
     }
-    AlertDialog(
+    MovingDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -724,7 +738,7 @@ private fun hexOf(hue: Float, strength: Float, brightness: Float): String =
 private fun JsonDialog(skin: Skin, onDismiss: () -> Unit, onApply: (Skin) -> Unit) {
     var text by remember { mutableStateOf(SkinJson.encode(skin)) }
     var problem by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
+    MovingDialog(
         onDismissRequest = onDismiss,
         title = { Text("Skin as JSON") },
         text = {

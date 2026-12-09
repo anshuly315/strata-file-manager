@@ -35,7 +35,9 @@ object Archives {
             n.endsWith(".tar.gz") || n.endsWith(".tgz") -> Format.TAR_GZ
             n.endsWith(".tar.bz2") || n.endsWith(".tbz2") -> Format.TAR_BZ2
             n.endsWith(".tar.xz") || n.endsWith(".txz") -> Format.TAR_XZ
-            n.endsWith(".zip") || n.endsWith(".jar") || n.endsWith(".apks") || n.endsWith(".xapk") || n.endsWith(".apkm") -> Format.ZIP
+            // An app package is a zip too, so its insides can be browsed and unpacked.
+            n.endsWith(".zip") || n.endsWith(".jar") || n.endsWith(".apk") || n.endsWith(".apks") || n.endsWith(".xapk") ||
+                n.endsWith(".apkm") -> Format.ZIP
             n.endsWith(".7z") -> Format.SEVEN_Z
             n.endsWith(".tar") -> Format.TAR
             n.endsWith(".gz") -> Format.GZ
@@ -50,7 +52,7 @@ object Archives {
     /** The archive's name without its archive extension, used for the folder it unpacks into. */
     fun baseName(name: String): String {
         val n = name.lowercase()
-        val ending = listOf(".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".tbz2", ".txz", ".zip", ".jar", ".apks", ".xapk", ".apkm", ".7z", ".tar", ".gz", ".bz2", ".xz")
+        val ending = listOf(".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".tbz2", ".txz", ".zip", ".jar", ".apk", ".apks", ".xapk", ".apkm", ".7z", ".tar", ".gz", ".bz2", ".xz")
             .firstOrNull { n.endsWith(it) } ?: return name
         return name.dropLast(ending.length).ifEmpty { name }
     }
