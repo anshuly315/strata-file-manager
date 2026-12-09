@@ -773,24 +773,31 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Packs the selection into a zip in the folder that is open. */
-    fun compressSelection(name: String, password: String? = null) {
+    fun compressSelection(name: String, password: String? = null, format: Archives.PackFormat = Archives.PackFormat.ZIP) {
         val s = _state.value
         val sources = s.active.selection.toList()
-        val zipName = name.trim().let { if (it.endsWith(".zip", ignoreCase = true)) it else "$it.zip" }
-        val target = Paths.join(s.active.path, zipName)
+        val ending = ".${format.ending}"
+        val packName = name.trim().let { if (it.endsWith(ending, ignoreCase = true)) it else "$it$ending" }
+        val target = Paths.join(s.active.path, packName)
         clearSelection()
         Operations.enqueue(getApplication(), "Compressing ${count(sources.size)}") {
-            if (fs.stat(target) != null) throw FileSystemException("$zipName already exists")
+            if (fs.stat(target) != null) throw FileSystemException("$packName already exists")
             val context = currentCoroutineContext()
             try {
                 val packed = withContext(Dispatchers.IO) {
                     fs.openOutput(target).use { out ->
-                        Archives.zip(fs, sources, out, isCancelled = { !context.isActive }, password = password, onProgress = report)
+                        Archives.pack(
+                            fs, sources, format, out,
+                            scratch = getApplication<Application>().cacheDir,
+                            isCancelled = { !context.isActive },
+                            password = password,
+                            onProgress = report,
+                        )
                     }
                 }
-                "Packed ${if (packed == 1) "1 file" else "$packed files"} into $zipName"
+                "Packed ${if (packed == 1) "1 file" else "$packed files"} into $packName"
             } catch (e: Exception) {
-                // Don't leave half a zip behind.
+                // Don't leave half an archive behind.
                 runCatching { fs.delete(target) }
                 throw e
             }

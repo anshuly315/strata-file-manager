@@ -30,12 +30,19 @@ class ArchiveListing(
 }
 
 /**
- * Reads zip, 7z and tar archives, and files packed with gzip, bzip2 or xz. Writes zip.
+ * Reads zip, 7z and tar archives, and files packed with gzip, bzip2 or xz. Writes zip, 7z, tar.gz and tar.xz.
  * Password-protected zips (AES and the old zip encryption) and 7z archives open with their password,
  * and zips can be written protected with AES-256.
  */
 object Archives {
     enum class Format { ZIP, SEVEN_Z, TAR, TAR_GZ, TAR_BZ2, TAR_XZ, GZ, BZ2, XZ }
+
+    /** The kinds of archive Strata can make. Only zip can be protected with a password. */
+    enum class PackFormat(val ending: String) {
+        ZIP("zip"), SEVEN_Z("7z"), TAR_GZ("tar.gz"), TAR_XZ("tar.xz");
+
+        val takesPassword: Boolean get() = this == ZIP
+    }
 
     /** The archive format a file name stands for, or null if Strata can't open it. */
     fun format(name: String): Format? {
@@ -298,7 +305,7 @@ object Archives {
     /** What the two zip writers have in common, so one loop can feed either. */
     private interface ZipSink {
         fun folder(name: String, time: Long)
-        fun file(name: String, time: Long)
+        fun file(name: String, time: Long, size: Long)
         fun write(buffer: ByteArray, count: Int)
         fun endFile()
         fun close()
@@ -310,7 +317,7 @@ object Archives {
             zip.putNextEntry(ZipEntry("$name/").apply { if (time > 0) this.time = time })
             zip.closeEntry()
         }
-        override fun file(name: String, time: Long) = zip.putNextEntry(ZipEntry(name).apply { if (time > 0) this.time = time })
+        override fun file(name: String, time: Long, size: Long) = zip.putNextEntry(ZipEntry(name).apply { if (time > 0) this.time = time })
         override fun write(buffer: ByteArray, count: Int) = zip.write(buffer, 0, count)
         override fun endFile() = zip.closeEntry()
         override fun close() = zip.close()
@@ -326,7 +333,7 @@ object Archives {
             })
             zip.closeEntry()
         }
-        override fun file(name: String, time: Long) {
+        override fun file(name: String, time: Long, size: Long) {
             zip.putNextEntry(net.lingala.zip4j.model.ZipParameters().apply {
                 fileNameInZip = name
                 isEncryptFiles = true
@@ -342,6 +349,80 @@ object Archives {
         override fun close() = zip.close()
     }
 
+    /** Writes a tar, packed with gzip or xz. A tar needs each file's size before its bytes. */
+    private class TarSink(out: OutputStream, xz: Boolean) : ZipSink {
+        private val packed = out.buffered(64 * 1024).let {
+            if (xz) org.apache.commons.compress.compressors.xz.XZCompressorOutputStream(it)
+            else org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream(it)
+        }
+        private val tar = org.apache.commons.compress.archivers.tar.TarArchiveOutputStream(packed).apply {
+            setLongFileMode(org.apache.commons.compress.archivers.tar.TarArchiveOutputStream.LONGFILE_POSIX)
+            setBigNumberMode(org.apache.commons.compress.archivers.tar.TarArchiveOutputStream.BIGNUMBER_POSIX)
+        }
+        private fun entry(name: String, time: Long) = org.apache.commons.compress.archivers.tar.TarArchiveEntry(name).apply {
+            if (time > 0) setModTime(time)
+        }
+        override fun folder(name: String, time: Long) {
+            tar.putArchiveEntry(entry("$name/", time))
+            tar.closeArchiveEntry()
+        }
+        override fun file(name: String, time: Long, size: Long) = tar.putArchiveEntry(entry(name, time).apply { this.size = size })
+        override fun write(buffer: ByteArray, count: Int) = tar.write(buffer, 0, count)
+        override fun endFile() = tar.closeArchiveEntry()
+        override fun close() = tar.close()
+    }
+
+    /** Writes a 7z (LZMA2). 7z goes back to the start to write its index, so it is made in a file of its own. */
+    private class SevenZSink(file: File) : ZipSink {
+        private val sz = org.apache.commons.compress.archivers.sevenz.SevenZOutputFile(file)
+        private fun entry(name: String, time: Long, folder: Boolean) = org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry().apply {
+            this.name = name
+            isDirectory = folder
+            if (time > 0) {
+                setHasLastModifiedDate(true)
+                lastModifiedDate = java.util.Date(time)
+            }
+        }
+        override fun folder(name: String, time: Long) {
+            sz.putArchiveEntry(entry(name, time, true))
+            sz.closeArchiveEntry()
+        }
+        override fun file(name: String, time: Long, size: Long) = sz.putArchiveEntry(entry(name, time, false))
+        override fun write(buffer: ByteArray, count: Int) = sz.write(buffer, 0, count)
+        override fun endFile() = sz.closeArchiveEntry()
+        override fun close() = sz.close()
+    }
+
+    /**
+     * Packs [sources] (files or folders in [fs]) into an archive of [format] written to [out]. A 7z is first
+     * made in [scratch], a folder for a temporary file, then copied to [out].
+     * With a [password] (zip only) the files are protected with AES-256; their names stay readable.
+     * Returns the number of files packed.
+     */
+    suspend fun pack(
+        fs: FileSystem,
+        sources: List<String>,
+        format: PackFormat,
+        out: OutputStream,
+        scratch: File? = null,
+        isCancelled: () -> Boolean = { false },
+        password: String? = null,
+        onProgress: (Progress) -> Unit = {},
+    ): Int = when (format) {
+        PackFormat.ZIP -> zip(fs, sources, out, isCancelled, password, onProgress)
+        PackFormat.TAR_GZ, PackFormat.TAR_XZ -> fill(fs, sources, TarSink(out, format == PackFormat.TAR_XZ), isCancelled, onProgress)
+        PackFormat.SEVEN_Z -> {
+            val temp = File.createTempFile("pack", ".7z", scratch)
+            try {
+                val done = fill(fs, sources, SevenZSink(temp), isCancelled, onProgress)
+                temp.inputStream().use { it.copyTo(out, 64 * 1024) }
+                done
+            } finally {
+                temp.delete()
+            }
+        }
+    }
+
     /**
      * Packs [sources] (files or folders in [fs]) into a zip written to [out].
      * With a [password] the files in it are protected with AES-256; their names stay readable.
@@ -355,10 +436,21 @@ object Archives {
         password: String? = null,
         onProgress: (Progress) -> Unit = {},
     ): Int {
+        val zip: ZipSink = if (password.isNullOrEmpty()) PlainSink(out) else LockedSink(out, password)
+        return fill(fs, sources, zip, isCancelled, onProgress)
+    }
+
+    /** The loop every archive writer shares: folders first as entries, then each file's bytes. Closes [zip]. */
+    private suspend fun fill(
+        fs: FileSystem,
+        sources: List<String>,
+        zip: ZipSink,
+        isCancelled: () -> Boolean,
+        onProgress: (Progress) -> Unit,
+    ): Int {
         var done = 0
         var bytes = 0L
         val buffer = ByteArray(64 * 1024)
-        val zip: ZipSink = if (password.isNullOrEmpty()) PlainSink(out) else LockedSink(out, password)
         try {
             suspend fun add(entry: FileEntry, name: String) {
                 if (isCancelled()) throw ArchiveException("Cancelled")
@@ -368,7 +460,7 @@ object Archives {
                     for (child in fs.list(entry.path).sortedBy { it.name }) add(child, "$name/${child.name}")
                 } else {
                     onProgress(Progress(done, 0, bytes, 0, entry.name))
-                    zip.file(name, entry.lastModified)
+                    zip.file(name, entry.lastModified, entry.size)
                     fs.openInput(entry.path).use { input ->
                         while (true) {
                             if (isCancelled()) throw ArchiveException("Cancelled")

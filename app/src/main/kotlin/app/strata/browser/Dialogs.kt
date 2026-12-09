@@ -183,7 +183,7 @@ fun PasswordDialog(
             Column(Modifier.shake(shakes)) {
                 Text(note, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
+                if (format.takesPassword) OutlinedTextField(
                     value = password,
                     onValueChange = { password = it; problem = null },
                     singleLine = true,
@@ -334,7 +334,12 @@ fun OpenAsDialog(name: String, builtIn: List<Pair<String, () -> Unit>>, onOther:
 
 /** Asks for the name of a new zip and, if wanted, a password to protect what goes into it. */
 @Composable
-fun CompressDialog(suggested: String, onDismiss: () -> Unit, onConfirm: (name: String, password: String?) -> Unit) {
+fun CompressDialog(
+    suggested: String,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, format: app.strata.vfs.Archives.PackFormat, password: String?) -> Unit,
+) {
+    var format by remember { mutableStateOf(app.strata.vfs.Archives.PackFormat.ZIP) }
     var name by remember { mutableStateOf(suggested) }
     var password by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
@@ -342,14 +347,25 @@ fun CompressDialog(suggested: String, onDismiss: () -> Unit, onConfirm: (name: S
     var shakes by remember { mutableIntStateOf(0) }
     MovingDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Compress to zip") },
+        title = { Text("Compress") },
         text = {
             Column {
+                // zip opens everywhere; 7z and tar.xz are smaller; tar.gz suits Linux and servers.
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (kind in app.strata.vfs.Archives.PackFormat.entries) {
+                        androidx.compose.material3.FilterChip(
+                            selected = format == kind,
+                            onClick = { format = kind },
+                            label = { Text(kind.ending) },
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it; problem = null },
                     singleLine = true,
-                    label = { Text("Zip name") },
+                    label = { Text("Name") },
+                    suffix = { Text(".${format.ending}") },
                     isError = problem != null,
                     supportingText = problem?.let { message -> { Text(message) } },
                     modifier = Modifier.shake(shakes),
@@ -363,7 +379,7 @@ fun CompressDialog(suggested: String, onDismiss: () -> Unit, onConfirm: (name: S
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     supportingText = if (password.isEmpty()) null else ({ Text("Protected with AES-256. File names stay readable.") }),
                 )
-                if (password.isNotEmpty()) {
+                if (format.takesPassword && password.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth().clickable { show = !show }, verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = show, onCheckedChange = { show = it })
                         Text("Show the password")
@@ -377,7 +393,7 @@ fun CompressDialog(suggested: String, onDismiss: () -> Unit, onConfirm: (name: S
                 onClick = {
                     val found = nameProblem(name)
                     if (found == null) {
-                        onConfirm(name, password.takeIf { it.isNotEmpty() })
+                        onConfirm(name, format, password.takeIf { it.isNotEmpty() && format.takesPassword })
                     } else {
                         problem = found
                         shakes++

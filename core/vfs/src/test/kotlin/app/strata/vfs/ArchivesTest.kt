@@ -58,6 +58,26 @@ class ArchivesTest {
     }
 
     @Test
+    fun packsSevenZAndTars() = runTest {
+        val dir = sampleTree()
+        for (format in listOf(Archives.PackFormat.SEVEN_Z, Archives.PackFormat.TAR_GZ, Archives.PackFormat.TAR_XZ)) {
+            val file = File(tmp.root, "out.${format.ending}")
+            val packed = file.outputStream().use { Archives.pack(LocalFileSystem(), listOf(dir.path), format, it, scratch = tmp.root) }
+            assertEquals(format.name, 2, packed)
+            val listing = Archives.list(file)
+            assertEquals(format.name, 2, listing.fileCount)
+            assertEquals(format.name, setOf("a.txt", "sub", "empty"), listing.list("/photos").map { it.name }.toSet())
+            assertEquals(format.name, "bravo bravo", Archives.read(file, "/photos/sub/b.txt", 100)?.decodeToString())
+            val target = File(tmp.root, "unpacked-${format.name}")
+            assertEquals(format.name, 2, Archives.extract(file, target))
+            assertEquals(format.name, "alpha", File(target, "photos/a.txt").readText())
+            assertTrue(format.name, File(target, "photos/empty").isDirectory)
+        }
+        // The 7z was made in a temporary file that is gone again.
+        assertTrue(tmp.root.listFiles()!!.none { it.name.startsWith("pack") })
+    }
+
+    @Test
     fun namesThatClimbOutStayInside() {
         val zip = File(tmp.root, "evil.zip")
         ZipOutputStream(zip.outputStream()).use {

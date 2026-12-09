@@ -681,8 +681,8 @@ fun BrowserScreen(
             // Suggest the item's own name for one item, the folder's name for several.
             val suggested = tab.selection.singleOrNull()?.let { Paths.name(it).substringBeforeLast('.') }
                 ?: Paths.name(tab.path).ifEmpty { "Archive" }
-            CompressDialog(suggested, onDismiss = { nameDialog = null }) { name, password ->
-                vm.compressSelection(name, password); nameDialog = null
+            CompressDialog(suggested, onDismiss = { nameDialog = null }) { name, format, password ->
+                vm.compressSelection(name, password, format); nameDialog = null
             }
         }
         NameDialog.WORKSPACE -> NameInputDialog(
@@ -1100,7 +1100,7 @@ private fun SelectionBar(
                 if (onExtract != null) {
                     DropdownMenuItem(text = { Text("Extract here") }, onClick = { menu = false; onExtract() })
                 }
-                DropdownMenuItem(text = { Text("Compress to zip") }, onClick = { menu = false; onCompress() })
+                DropdownMenuItem(text = { Text("Compress") }, onClick = { menu = false; onCompress() })
                 if (onOpenLocked != null) {
                     DropdownMenuItem(text = { Text("Open with password") }, onClick = { menu = false; onOpenLocked() })
                 }
