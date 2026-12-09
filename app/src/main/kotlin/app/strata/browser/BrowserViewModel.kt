@@ -12,6 +12,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.strata.Prefs
 import app.strata.ViewMode
+import app.strata.GRID_DEFAULT
+import app.strata.GRID_TILES
+import app.strata.LIST_SCALES
 import app.strata.elevated.Elevated
 import app.strata.elevated.RoutingFileSystem
 import app.strata.ops.Operations
@@ -84,6 +87,9 @@ data class BrowserState(
     val companionId: Long? = null,
     val options: ListOptions = ListOptions(),
     val viewMode: ViewMode = ViewMode.LIST,
+    /** Sizes set by pinching: an index into GRID_TILES and into LIST_SCALES. */
+    val gridSize: Int = GRID_DEFAULT,
+    val listSize: Int = 0,
     val clipboard: Clipboard? = null,
     val bookmarks: List<String> = emptyList(),
     val recents: List<String> = emptyList(),
@@ -111,6 +117,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             activeId = 0,
             options = prefs.listOptions,
             viewMode = prefs.viewMode,
+            gridSize = prefs.gridSize,
+            listSize = prefs.listSize,
             bookmarks = prefs.bookmarks,
             recents = prefs.recents,
             useTrash = prefs.useTrash,
@@ -329,13 +337,37 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     /** Replaces a tab's selection, as when dragging over files or swiping one. */
     fun setSelection(tabId: Long, paths: Set<String>) = updateTab(tabId) { it.copy(selection = paths) }
 
-    /** One step towards bigger (+1) or smaller (-1) items: compact, list, grid. True if the view changed. */
-    fun stepViewMode(step: Int): Boolean {
-        val order = listOf(ViewMode.COMPACT, ViewMode.LIST, ViewMode.GRID)
-        val now = _state.value.viewMode
-        val next = order[(order.indexOf(now) + step).coerceIn(0, order.lastIndex)]
-        if (next == now) return false
-        setViewMode(next)
+    /**
+     * One step bigger (+1) or smaller (-1), as from a pinch. A grid gets larger or smaller tiles. A list
+     * goes compact, normal, large, extra large. True if anything changed.
+     */
+    fun resize(step: Int): Boolean {
+        val s = _state.value
+        when (s.viewMode) {
+            ViewMode.GRID -> {
+                val next = (s.gridSize + step).coerceIn(0, GRID_TILES.lastIndex)
+                if (next == s.gridSize) return false
+                prefs.gridSize = next
+                _state.update { it.copy(gridSize = next) }
+            }
+            ViewMode.COMPACT -> {
+                if (step < 0) return false
+                prefs.listSize = 0
+                _state.update { it.copy(listSize = 0) }
+                setViewMode(ViewMode.LIST)
+            }
+            ViewMode.LIST -> {
+                val next = s.listSize + step
+                when {
+                    next < 0 -> setViewMode(ViewMode.COMPACT)
+                    next > LIST_SCALES.lastIndex -> return false
+                    else -> {
+                        prefs.listSize = next
+                        _state.update { it.copy(listSize = next) }
+                    }
+                }
+            }
+        }
         return true
     }
 

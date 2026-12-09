@@ -6,6 +6,13 @@ import app.strata.vfs.SortKey
 
 enum class ViewMode { LIST, COMPACT, GRID }
 
+/** The widths a grid tile can have, in dp, from many small tiles to a few large ones. Pinching steps through them. */
+val GRID_TILES = listOf(68, 84, 104, 132, 168, 220)
+const val GRID_DEFAULT = 2
+
+/** How much bigger list rows can be made by pinching: normal, large, extra large. */
+val LIST_SCALES = listOf(1f, 1.22f, 1.5f)
+
 /** Small settings kept between launches. */
 class Prefs(context: Context) {
     private val p = context.getSharedPreferences("browser", Context.MODE_PRIVATE)
@@ -13,6 +20,16 @@ class Prefs(context: Context) {
     var viewMode: ViewMode
         get() = runCatching { ViewMode.valueOf(p.getString("viewMode", null) ?: "LIST") }.getOrDefault(ViewMode.LIST)
         set(value) = p.edit().putString("viewMode", value.name).apply()
+
+    /** How big grid tiles are: an index into [GRID_TILES]. */
+    var gridSize: Int
+        get() = p.getInt("gridSize", GRID_DEFAULT).coerceIn(0, GRID_TILES.lastIndex)
+        set(value) = p.edit().putInt("gridSize", value).apply()
+
+    /** How big list rows are: an index into [LIST_SCALES]. */
+    var listSize: Int
+        get() = p.getInt("listSize", 0).coerceIn(0, LIST_SCALES.lastIndex)
+        set(value) = p.edit().putInt("listSize", value).apply()
 
     var listOptions: ListOptions
         get() = ListOptions(

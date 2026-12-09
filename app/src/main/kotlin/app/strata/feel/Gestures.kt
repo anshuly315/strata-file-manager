@@ -141,9 +141,11 @@ private suspend fun AwaitPointerEventScope.heldStill(down: PointerInputChange): 
 
 /**
  * Two fingers moving apart or together. [onStep] gets +1 each time they have spread by a third,
- * and -1 each time they have closed by as much.
+ * and -1 each time they have closed by as much. [onStretch] follows the fingers in between: 1 at
+ * rest, above 1 while spreading towards the next step, below 1 while closing, and 1 again when
+ * the fingers lift.
  */
-fun Modifier.pinchSteps(enabled: Boolean, onStep: (Int) -> Unit): Modifier =
+fun Modifier.pinchSteps(enabled: Boolean, onStretch: (Float) -> Unit = {}, onStep: (Int) -> Unit): Modifier =
     if (!enabled) {
         this
     } else {
@@ -167,12 +169,15 @@ fun Modifier.pinchSteps(enabled: Boolean, onStep: (Int) -> Unit): Modifier =
                                 base = span
                             }
                         }
+                        onStretch(if (base > 0f) span / base else 1f)
                         // Two fingers never scroll the list or press a row.
                         event.changes.forEach { it.consume() }
                     } else {
                         base = 0f
+                        onStretch(1f)
                     }
                 } while (event.changes.any { it.pressed })
+                onStretch(1f)
             }
         }
     }

@@ -46,7 +46,7 @@ data class Feel(
     val swipeLeft: SwipeChoice = SwipeChoice.DELETE,
     /** Long-press, then drag over more files to pick them too. */
     val dragSelect: Boolean = true,
-    /** Two fingers apart or together step through compact, list and grid. */
+    /** Two fingers apart or together make rows and grid tiles bigger or smaller. */
     val pinchView: Boolean = true,
     /** Flick a photo down to close it. */
     val flickClose: Boolean = true,

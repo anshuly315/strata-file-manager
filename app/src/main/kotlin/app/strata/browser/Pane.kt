@@ -62,6 +62,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -189,6 +190,9 @@ private class ScrollSpot(val index: Int, val offset: Int)
 fun PaneBody(
     tab: TabState,
     viewMode: ViewMode,
+    /** The width of a grid tile in dp, and how much bigger than normal list rows are. Both are set by pinching. */
+    gridTile: Int,
+    listScale: Float,
     /** How the folder is sorted, for the words in the fast-scroll bubble. */
     sortKey: SortKey,
     elevated: ElevatedState,
@@ -208,11 +212,21 @@ fun PaneBody(
     val feel = LocalFeel.current
     val haptics by rememberUpdatedState(LocalHaptics.current)
     val pinch by rememberUpdatedState(onPinch)
+    // The files swell or shrink a little under a pinch, so the hand feels the size about to change.
+    var stretch by remember { mutableFloatStateOf(1f) }
+    val swell by animateFloatAsState(
+        (1f + (stretch - 1f) * 0.22f).coerceIn(0.94f, 1.06f), motion.press(), label = "pinch swell",
+    )
     val spots = remember(tab.id) { HashMap<String, ScrollSpot>() }
     // Each folder is its own page: going deeper slides the new one in from the right, going up from the left.
     AnimatedContent(
         targetState = tab,
-        modifier = modifier.pinchSteps(feel.pinchView) { step -> pinch(step) },
+        modifier = modifier
+            .pinchSteps(feel.pinchView, onStretch = { stretch = it }) { step -> pinch(step) }
+            .graphicsLayer {
+                scaleX = swell
+                scaleY = swell
+            },
         contentKey = { "${it.id}\u0000${it.path}\u0000${it.search != null}" },
         transitionSpec = {
             val from = initialState
@@ -279,9 +293,11 @@ fun PaneBody(
                     },
                     middle,
                 )
-                viewMode == ViewMode.GRID -> FileGrid(t, shown, sortKey, contentPadding, spots, onClick, onLongClick, onSelect)
+                viewMode == ViewMode.GRID ->
+                    FileGrid(t, shown, gridTile, sortKey, contentPadding, spots, onClick, onLongClick, onSelect)
                 else -> FileList(
-                    t, shown, viewMode == ViewMode.COMPACT, sortKey, contentPadding, spots, onClick, onLongClick, onSelect, onSwipe,
+                    t, shown, viewMode == ViewMode.COMPACT, listScale, sortKey, contentPadding, spots, onClick, onLongClick,
+                    onSelect, onSwipe,
                 )
             }
         }
@@ -436,6 +452,7 @@ private fun FileList(
     tab: TabState,
     shown: List<FileEntry>,
     compact: Boolean,
+    scale: Float,
     sortKey: SortKey,
     contentPadding: PaddingValues,
     spots: MutableMap<String, ScrollSpot>,
@@ -457,9 +474,10 @@ private fun FileList(
         onDispose { spots[spotKey] = ScrollSpot(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
     }
     val entrance = rememberEntrance(saved?.index ?: 0)
-    val side = if (cards) 12.dp else 0.dp
+    // Rows that aren't cards still stand a little in from the edges, so their press and selection shapes can be round.
+    val side = if (cards) 12.dp else 6.dp
     val paths = remember(shown) { shown.map { it.path } }
-    val swipeShape = if (cards) RoundedCornerShape(active.skin.shape.card.dp) else RectangleShape
+    val swipeShape = RoundedCornerShape(if (cards) active.skin.shape.card.dp else rowCorner(active.skin.shape.card, compact))
     val context = LocalContext.current
     Box(Modifier.fillMaxSize()) {
     LazyColumn(
@@ -498,14 +516,14 @@ private fun FileList(
             val right = rowSwipe(feel.swipeRight, tab.selecting, entry, onSwipe)
             val left = rowSwipe(feel.swipeLeft, tab.selecting, entry, onSwipe)
             if (compact) {
-                SwipeRow(right, left, place) { CompactRow(entry, selected, click, longClick) }
+                SwipeRow(right, left, place, swipeShape) { CompactRow(entry, selected, click, longClick) }
             } else if (active.skin.layout.dividers && !cards) {
                 Column(place) {
-                    SwipeRow(right, left) { FileRow(entry, selected, tab.search != null, click, longClick) }
+                    SwipeRow(right, left, shape = swipeShape) { FileRow(entry, selected, tab.search != null, scale, click, longClick) }
                     HorizontalDivider(color = active.colors.parts[Part.DIVIDER] ?: active.colors.line.copy(alpha = 0.6f))
                 }
             } else {
-                SwipeRow(right, left, place, swipeShape) { FileRow(entry, selected, tab.search != null, click, longClick) }
+                SwipeRow(right, left, place, swipeShape) { FileRow(entry, selected, tab.search != null, scale, click, longClick) }
             }
         }
     }
@@ -527,6 +545,7 @@ private fun FileList(
 private fun FileGrid(
     tab: TabState,
     shown: List<FileEntry>,
+    tile: Int,
     sortKey: SortKey,
     contentPadding: PaddingValues,
     spots: MutableMap<String, ScrollSpot>,
@@ -550,7 +569,7 @@ private fun FileGrid(
     val context = LocalContext.current
     Box(Modifier.fillMaxSize()) {
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(104.dp),
+        columns = GridCells.Adaptive(tile.dp),
         state = gridState,
         modifier = Modifier.fillMaxSize().dragSelect(
             enabled = feel.dragSelect,
@@ -588,6 +607,7 @@ private fun FileGrid(
                     onClick(entry)
                 },
                 { onLongClick(entry) },
+                tile,
                 moving(motion).entrance(entrance, index),
             )
         }
@@ -754,6 +774,8 @@ private fun FileRow(
     entry: FileEntry,
     selected: Boolean,
     showFolder: Boolean,
+    /** 1 is the skin's own row size; pinching makes it larger. */
+    scale: Float,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -763,7 +785,7 @@ private fun FileRow(
     val layout = active.skin.layout
     val motion = LocalMotion.current
     val context = LocalContext.current
-    val corner = active.skin.shape.card.dp
+    val corner = if (layout.rowCards) active.skin.shape.card.dp else rowCorner(active.skin.shape.card, compact = false)
     val press = rememberPressFeel(rest = corner, held = corner * 0.6f, squeezeTo = if (layout.rowCards) 0.97f else 0.985f)
     val (nameColor, detailColor) = rowTextColors(selected)
     val details = remember(entry.path, entry.size, entry.lastModified, showFolder) {
@@ -771,33 +793,43 @@ private fun FileRow(
     }
     val base = modifier.fillMaxWidth().squeeze(press)
     Row(
-        (if (layout.rowCards) base.skinCard(press.corner) else base)
-            .selectedLook(selected, if (layout.rowCards) RoundedCornerShape(press.corner) else RectangleShape)
+        // A plain row is see-through, but its press and selection still get the skin's round corners.
+        (if (layout.rowCards) base.skinCard(press.corner) else base.clip(RoundedCornerShape(press.corner)))
+            .selectedLook(selected, RoundedCornerShape(press.corner))
             .combinedClickable(
                 interactionSource = press.interaction,
                 indication = LocalIndication.current,
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .heightIn(min = layout.rowHeight.dp)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .heightIn(min = layout.rowHeight.dp * scale)
+            .padding(horizontal = if (layout.rowCards) 16.dp else 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        KindIcon(entry, selected, (layout.rowHeight - 24).coerceIn(28, 48).dp)
+        KindIcon(entry, selected, (layout.rowHeight - 24).coerceIn(28, 48).dp * scale)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 entry.name,
-                style = MaterialTheme.typography.bodyLarge,
+                style = if (scale >= 1.4f) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
                 color = nameColor,
                 fontWeight = if (layout.boldNames) FontWeight.SemiBold else null,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(details, style = MaterialTheme.typography.bodySmall, color = detailColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                details,
+                style = if (scale >= 1.4f) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+                color = detailColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
+
+/** The corner of a list row that isn't a card: the skin's card corner, kept small enough to suit a row. */
+private fun rowCorner(card: Int, compact: Boolean): Dp = card.coerceAtMost(if (compact) 12 else 22).dp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -815,10 +847,11 @@ private fun CompactRow(
     Row(
         modifier
             .fillMaxWidth()
-            .selectedLook(selected)
+            .clip(RoundedCornerShape(rowCorner(LocalSkin.current.skin.shape.card, compact = true)))
+            .selectedLook(selected, RoundedCornerShape(rowCorner(LocalSkin.current.skin.shape.card, compact = true)))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .height(40.dp)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         KindIcon(entry, selected, 24.dp)
@@ -850,12 +883,14 @@ private fun GridCell(
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    /** The tile's width in dp, set by pinching. The icon and the name grow with it. */
+    tile: Int,
     modifier: Modifier = Modifier,
 ) {
     val active = LocalSkin.current
     val colors = active.colors
     val motion = LocalMotion.current
-    val corner = active.skin.shape.card.coerceAtMost(20).dp
+    val corner = active.skin.shape.card.coerceAtMost(if (tile >= 132) 28 else 20).dp
     val press = rememberPressFeel(rest = corner, held = corner * 0.6f)
     val (nameColor, detailColor) = rowTextColors(selected)
     Column(
@@ -873,11 +908,11 @@ private fun GridCell(
             .padding(horizontal = 6.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        KindIcon(entry, selected, 56.dp)
+        KindIcon(entry, selected, (tile * 0.54f).dp)
         Spacer(Modifier.height(6.dp))
         Text(
             entry.name,
-            style = MaterialTheme.typography.bodySmall,
+            style = if (tile >= 132) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
             color = nameColor,
             fontWeight = if (active.skin.layout.boldNames) FontWeight.SemiBold else null,
             maxLines = 2,

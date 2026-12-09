@@ -203,7 +203,7 @@ fun HomeScreen(
                 }
                 item(key = "categories") {
                     Column(Modifier.entrance(entrance, 2), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val tiles = Category.entries.map { category ->
+                        val kinds = Category.entries.map { category ->
                             val total = scan?.total(category)
                             Tile(
                                 label = category.label,
@@ -216,7 +216,17 @@ fun HomeScreen(
                                 tint = category.kind().color(colors),
                                 onClick = { onOpenFiles(FilesView.valueOf(category.name)) },
                             )
-                        } + listOf(
+                        }
+                        // The kinds of file sit together on one card as round badges, rather than as a box each.
+                        Column(Modifier.fillMaxWidth().skinCard().padding(horizontal = 4.dp, vertical = 8.dp)) {
+                            for (row in kinds.chunked(3)) {
+                                Row(Modifier.fillMaxWidth()) {
+                                    for (tile in row) TileBadge(tile, Modifier.weight(1f))
+                                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                        val tiles = listOf(
                             Tile(
                                 label = "Downloads",
                                 note = "Open the folder",
@@ -252,17 +262,22 @@ fun HomeScreen(
                             TextButton(onClick = { onOpenFiles(FilesView.RECENT) }) { Text("Show all") }
                         }
                     }
-                    itemsIndexed(recent, key = { _, f -> "recent:${f.path}" }) { index, file ->
-                        HomeFileRow(
-                            entry = file,
-                            selected = false,
-                            modifier = Modifier.entrance(entrance, 4 + index),
-                            onClick = {
-                                if (!onOpenFile(file)) {
-                                    openWithOtherApp(context, file)?.let { problem -> scope.launch { snackbar.showSnackbar(problem) } }
-                                }
-                            },
-                        )
+                    // One card for the whole list, so the screen isn't a stack of boxes.
+                    item(key = "recent") {
+                        Column(Modifier.fillMaxWidth().entrance(entrance, 4).skinCard().padding(vertical = 4.dp)) {
+                            for (file in recent) {
+                                HomeFileRow(
+                                    entry = file,
+                                    selected = false,
+                                    plain = true,
+                                    onClick = {
+                                        if (!onOpenFile(file)) {
+                                            openWithOtherApp(context, file)?.let { problem -> scope.launch { snackbar.showSnackbar(problem) } }
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -276,7 +291,8 @@ private class Tile(val label: String, val note: String, val icon: ImageVector, v
 private fun TileCard(tile: Tile, modifier: Modifier = Modifier) {
     val active = LocalSkin.current
     val colors = active.colors
-    val corner = active.skin.shape.card.dp
+    // A pill, unless the skin is one of the sharp-cornered ones.
+    val corner = if (active.skin.shape.card < 8) active.skin.shape.card.dp else 34.dp
     val press = rememberPressFeel(rest = corner, held = corner * 0.6f, squeezeTo = 0.95f)
     Row(
         modifier
@@ -294,6 +310,28 @@ private fun TileCard(tile: Tile, modifier: Modifier = Modifier) {
             Text(tile.label, style = MaterialTheme.typography.bodyLarge, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(tile.note, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/** One kind of file as a round badge with its name and count under it. */
+@Composable
+private fun TileBadge(tile: Tile, modifier: Modifier = Modifier) {
+    val colors = LocalSkin.current.colors
+    val press = rememberPressFeel(rest = 22.dp, held = 14.dp, squeezeTo = 0.93f)
+    Column(
+        modifier
+            .squeeze(press)
+            .clip(RoundedCornerShape(press.corner))
+            .clickable(interactionSource = press.interaction, indication = LocalIndication.current, onClick = tile.onClick)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(54.dp).clip(CircleShape).background(tile.tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+            Icon(tile.icon, contentDescription = null, tint = tile.tint, modifier = Modifier.size(28.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(tile.label, style = MaterialTheme.typography.bodyMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(tile.note, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -371,6 +409,8 @@ internal fun HomeFileRow(
     selected: Boolean,
     modifier: Modifier = Modifier,
     showFolder: Boolean = false,
+    /** True for a row that sits on a card shared with other rows, so it draws no card of its own. */
+    plain: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
@@ -388,7 +428,7 @@ internal fun HomeFileRow(
         modifier
             .fillMaxWidth()
             .squeeze(press)
-            .skinCard(press.corner)
+            .then(if (plain) Modifier.padding(horizontal = 4.dp).clip(RoundedCornerShape(press.corner)) else Modifier.skinCard(press.corner))
             .selectedLook(selected, RoundedCornerShape(press.corner))
             .pressable(press.interaction, onClick, onLongClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),

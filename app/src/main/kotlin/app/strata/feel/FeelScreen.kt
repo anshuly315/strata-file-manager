@@ -118,8 +118,8 @@ fun FeelScreen(onBack: () -> Unit) {
                         feel.dragSelect,
                     ) { on -> FeelStore.update { it.copy(dragSelect = on) } }
                     Toggle(
-                        "Pinch to change the view",
-                        "Two fingers apart for bigger items, together for smaller: compact, list, grid",
+                        "Pinch to resize",
+                        "Two fingers apart for bigger rows and tiles, together for smaller. Also under Sort and view as Bigger and Smaller.",
                         feel.pinchView,
                     ) { on -> FeelStore.update { it.copy(pinchView = on) } }
                     Toggle(

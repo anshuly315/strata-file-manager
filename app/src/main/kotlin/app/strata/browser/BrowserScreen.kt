@@ -106,6 +106,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.strata.ViewMode
+import app.strata.GRID_TILES
+import app.strata.LIST_SCALES
 import app.strata.elevated.Elevated
 import app.strata.elevated.RoutingFileSystem
 import app.strata.glass.GlassHost
@@ -327,6 +329,7 @@ fun BrowserScreen(
                                             onSearchDeep = { if (tab.filter.isNotBlank()) vm.searchDeep(tab.filter.trim()) },
                                             onOptions = vm::setOptions,
                                             onViewMode = { mode -> haptics.tick(); vm.setViewMode(mode) },
+                                            onResize = { step -> if (vm.resize(step)) haptics.tick() else haptics.reject() },
                                             onNewTab = { vm.newTab() },
                                             onNewFile = { nameDialog = NameDialog.NEW_FILE },
                                             onGoTo = { nameDialog = NameDialog.GO_TO },
@@ -391,6 +394,8 @@ fun BrowserScreen(
                         PaneBody(
                             tab = t,
                             viewMode = state.viewMode,
+                            gridTile = GRID_TILES[state.gridSize.coerceIn(0, GRID_TILES.lastIndex)],
+                            listScale = LIST_SCALES[state.listSize.coerceIn(0, LIST_SCALES.lastIndex)],
                             sortKey = state.options.sortKey,
                             elevated = elevated,
                             onClick = { entry -> onItemClick(t, entry) },
@@ -399,7 +404,7 @@ fun BrowserScreen(
                                 if (t.id == state.activeId) vm.setSelection(t.id, paths)
                             },
                             onSwipe = { entry, choice -> onItemSwipe(t, entry, choice) },
-                            onPinch = { step -> if (vm.stepViewMode(step)) haptics.tick() },
+                            onPinch = { step -> if (vm.resize(step)) haptics.tick() },
                             onSetUpElevated = onOpenElevated,
                             onRefresh = { vm.refresh(t.id) },
                             modifier = modifier,
@@ -569,6 +574,8 @@ private fun MainBar(
     onGoTo: () -> Unit,
     onToggleBookmark: () -> Unit,
     onRefresh: () -> Unit,
+    /** Bigger (+1) or smaller (-1) rows and tiles: the same as pinching. */
+    onResize: (Int) -> Unit = {},
 ) {
     val tab = state.active
     var sortMenu by remember { mutableStateOf(false) }
@@ -632,6 +639,9 @@ private fun MainBar(
                 for ((mode, label) in listOf(ViewMode.LIST to "List", ViewMode.COMPACT to "Compact", ViewMode.GRID to "Grid")) {
                     CheckItem(label, state.viewMode == mode) { onViewMode(mode); sortMenu = false }
                 }
+                // The same as pinching with two fingers. The menu stays open, so each can be tapped more than once.
+                DropdownMenuItem(text = { Text("Bigger") }, onClick = { onResize(1) })
+                DropdownMenuItem(text = { Text("Smaller") }, onClick = { onResize(-1) })
                 HorizontalDivider()
                 for ((key, label) in listOf(
                     SortKey.NAME to "By name", SortKey.SIZE to "By size", SortKey.DATE to "By date", SortKey.TYPE to "By type",
@@ -770,7 +780,8 @@ private fun TabStrip(state: BrowserState, companionId: Long?, onFocus: (Long) ->
     val skin = LocalSkin.current
     val colors = skin.colors
     val motion = LocalMotion.current
-    val shape = RoundedCornerShape(skin.skin.shape.button.coerceAtMost(16).dp)
+    // Tabs are pills, unless the skin is one of the sharp-cornered ones.
+    val shape = if (skin.skin.shape.button < 8) RoundedCornerShape(skin.skin.shape.button.dp) else RoundedCornerShape(50)
     // The open tab's highlight is one pill that slides from tab to tab (a small lens on glass).
     val sliding = motion.enabled && skin.skin.glass.slidingTabs
     val pill = rememberTabPillState()
@@ -918,20 +929,25 @@ private fun OperationStrip(op: RunningOperation, waiting: Int, onCancel: () -> U
 
 @Composable
 private fun PasteBar(clip: Clipboard, onPaste: () -> Unit, onCancel: () -> Unit) {
-    GlassOrSurface(
-        shape = RectangleShape,
-        color = skinBarColor(),
-        contentColor = LocalSkin.current.colors.barText,
-        overText = true,
-    ) {
-        PasteBarRow(clip, onPaste, onCancel)
+    // A capsule floating over the files, not a slab across the bottom. Sharp-cornered skins keep their corners.
+    val button = LocalSkin.current.skin.shape.button
+    val shape = RoundedCornerShape(if (button < 8) button.dp else 30.dp)
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp)) {
+        GlassOrSurface(
+            shape = shape,
+            color = skinBarColor(),
+            contentColor = LocalSkin.current.colors.barText,
+            overText = true,
+        ) {
+            PasteBarRow(clip, onPaste, onCancel)
+        }
     }
 }
 
 @Composable
 private fun PasteBarRow(clip: Clipboard, onPaste: () -> Unit, onCancel: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val n = clip.paths.size
