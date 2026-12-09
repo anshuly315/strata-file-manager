@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the APK as the latest release
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -36,7 +41,8 @@ jobs:
       # One fixed download link for the newest build:
       # https://github.com/anshuly315/strata-file-manager/releases/download/latest/strata.apk
       - name: Publish the APK as the "latest" release
-        if: github.event_name != 'pull_request'
+        # Pushes to main always publish; a manual run only when asked, so test builds of wip don't replace the download.
+        if: github.event_name == 'push' || inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
