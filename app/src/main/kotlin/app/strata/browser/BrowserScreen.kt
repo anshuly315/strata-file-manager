@@ -395,6 +395,7 @@ fun BrowserScreen(
                         PaneBody(
                             tab = t,
                             viewMode = state.viewMode,
+                            sortKey = state.options.sortKey,
                             elevated = elevated,
                             onClick = { entry -> onItemClick(t, entry) },
                             onLongClick = { entry -> onItemLongClick(t, entry) },

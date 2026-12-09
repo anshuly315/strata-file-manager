@@ -91,7 +91,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.strata.ViewMode
+import app.strata.feel.FastScroller
 import app.strata.feel.LocalFeel
+import android.content.Context
+import android.text.format.DateUtils
+import app.strata.vfs.SortKey
 import app.strata.feel.LocalHaptics
 import app.strata.feel.SwipeAct
 import app.strata.feel.SwipeChoice
@@ -185,6 +189,8 @@ private class ScrollSpot(val index: Int, val offset: Int)
 fun PaneBody(
     tab: TabState,
     viewMode: ViewMode,
+    /** How the folder is sorted, for the words in the fast-scroll bubble. */
+    sortKey: SortKey,
     elevated: ElevatedState,
     onClick: (FileEntry) -> Unit,
     onLongClick: (FileEntry) -> Unit,
@@ -273,9 +279,9 @@ fun PaneBody(
                     },
                     middle,
                 )
-                viewMode == ViewMode.GRID -> FileGrid(t, shown, contentPadding, spots, onClick, onLongClick, onSelect)
+                viewMode == ViewMode.GRID -> FileGrid(t, shown, sortKey, contentPadding, spots, onClick, onLongClick, onSelect)
                 else -> FileList(
-                    t, shown, viewMode == ViewMode.COMPACT, contentPadding, spots, onClick, onLongClick, onSelect, onSwipe,
+                    t, shown, viewMode == ViewMode.COMPACT, sortKey, contentPadding, spots, onClick, onLongClick, onSelect, onSwipe,
                 )
             }
         }
@@ -430,6 +436,7 @@ private fun FileList(
     tab: TabState,
     shown: List<FileEntry>,
     compact: Boolean,
+    sortKey: SortKey,
     contentPadding: PaddingValues,
     spots: MutableMap<String, ScrollSpot>,
     onClick: (FileEntry) -> Unit,
@@ -453,6 +460,8 @@ private fun FileList(
     val side = if (cards) 12.dp else 0.dp
     val paths = remember(shown) { shown.map { it.path } }
     val swipeShape = if (cards) RoundedCornerShape(active.skin.shape.card.dp) else RectangleShape
+    val context = LocalContext.current
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().dragSelect(
@@ -500,12 +509,25 @@ private fun FileList(
             }
         }
     }
+    FastScroller(
+        count = shown.size,
+        first = { listState.firstVisibleItemIndex },
+        visible = { listState.layoutInfo.visibleItemsInfo.size },
+        moving = listState.isScrollInProgress,
+        topRoom = contentPadding.calculateTopPadding(),
+        // Stops above the New folder button.
+        bottomRoom = contentPadding.calculateBottomPadding() + 88.dp,
+        label = { row -> scrollLabel(shown.getOrNull(row), sortKey, context) },
+        scrollTo = { row -> listState.scrollToItem(row) },
+    )
+    }
 }
 
 @Composable
 private fun FileGrid(
     tab: TabState,
     shown: List<FileEntry>,
+    sortKey: SortKey,
     contentPadding: PaddingValues,
     spots: MutableMap<String, ScrollSpot>,
     onClick: (FileEntry) -> Unit,
@@ -525,6 +547,8 @@ private fun FileGrid(
     val entrance = rememberEntrance(saved?.index ?: 0)
     val paths = remember(shown) { shown.map { it.path } }
     val startRoom = with(LocalDensity.current) { (8.dp + contentPadding.calculateStartPadding(direction)).toPx() }
+    val context = LocalContext.current
+    Box(Modifier.fillMaxSize()) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(104.dp),
         state = gridState,
@@ -568,6 +592,30 @@ private fun FileGrid(
             )
         }
     }
+    FastScroller(
+        count = shown.size,
+        first = { gridState.firstVisibleItemIndex },
+        visible = { gridState.layoutInfo.visibleItemsInfo.size },
+        moving = gridState.isScrollInProgress,
+        topRoom = contentPadding.calculateTopPadding(),
+        bottomRoom = contentPadding.calculateBottomPadding() + 88.dp,
+        label = { row -> scrollLabel(shown.getOrNull(row), sortKey, context) },
+        scrollTo = { row -> gridState.scrollToItem(row) },
+    )
+    }
+}
+
+/** The words in the fast-scroll bubble: whatever the list is sorted by, for the row at the top. */
+private fun scrollLabel(entry: FileEntry?, sortKey: SortKey, context: Context): String = when {
+    entry == null -> ""
+    sortKey == SortKey.DATE && entry.lastModified > 0 -> DateUtils.formatDateTime(
+        context, entry.lastModified,
+        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_MONTH_DAY or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_YEAR,
+    )
+    sortKey == SortKey.SIZE && !entry.isDirectory -> Formatter.formatShortFileSize(context, entry.size)
+    sortKey == SortKey.TYPE ->
+        if (entry.isDirectory) "Folders" else entry.name.substringAfterLast('.', "").uppercase().take(6).ifEmpty { "No type" }
+    else -> entry.name.firstOrNull()?.uppercaseChar()?.toString() ?: ""
 }
 
 /** What a swipe on a row does right now. While files are being picked, only "Select" stays. */
