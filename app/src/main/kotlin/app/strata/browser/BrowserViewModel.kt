@@ -118,6 +118,8 @@ data class BrowserState(
     val workspaces: List<Workspace> = emptyList(),
     /** Files and folders marked as favourites, by path, oldest first. */
     val favourites: List<String> = emptyList(),
+    /** Tagged paths, each with its tag colours as bits (see TAG_COLOURS). */
+    val tags: Map<String, Int> = emptyMap(),
     /** Sets copied or cut earlier and not pasted yet, newest first. The paste bar can bring one back. */
     val shelf: List<Clipboard> = emptyList(),
     val bookmarks: List<String> = emptyList(),
@@ -157,6 +159,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             folderLooks = prefs.folderLooks,
             workspaces = prefs.workspaces,
             favourites = prefs.favourites,
+            tags = prefs.tags,
             bookmarks = prefs.bookmarks,
             recents = prefs.recents,
             useTrash = prefs.useTrash,
@@ -312,21 +315,53 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Shows the favourites in the open tab, in place of its folder. Ones that no longer exist are forgotten. */
-    fun showFavourites() {
+    fun showFavourites() = showKept(FAVOURITES, newestFirst = true, { it.favourites }) { gone ->
+        val kept = _state.value.favourites - gone
+        prefs.favourites = kept
+        _state.update { it.copy(favourites = kept) }
+    }
+
+    /** Gives every selected item tag [colour], or takes it from them all. The list of that tag follows at once. */
+    fun setTag(colour: Int, on: Boolean) {
+        val s = _state.value
+        val paths = s.active.selection
+        if (paths.isEmpty()) return
+        val bit = 1 shl colour
+        val tags = s.tags.toMutableMap()
+        for (path in paths) {
+            val bits = (tags[path] ?: 0).let { if (on) it or bit else it and bit.inv() }
+            if (bits == 0) tags.remove(path) else tags[path] = bits
+        }
+        prefs.tags = tags
+        _state.update { it.copy(tags = tags) }
+        s.active.search?.title?.let { title -> TAG_COLOURS.indices.firstOrNull { tagTitle(it) == title }?.let(::showTag) }
+    }
+
+    /** Shows everything with tag [colour] in the open tab. Tagged items that no longer exist are forgotten. */
+    fun showTag(colour: Int) {
+        val bit = 1 shl colour
+        showKept(tagTitle(colour), newestFirst = false, { s -> s.tags.filterValues { it and bit != 0 }.keys.sorted() }) { gone ->
+            val tags = _state.value.tags - gone
+            prefs.tags = tags
+            _state.update { it.copy(tags = tags) }
+        }
+    }
+
+    /**
+     * Shows a list Strata keeps, such as the favourites or a tag, in the open tab in place of its folder.
+     * [forget] gets the paths that are surely gone: not ones on a server that is switched off or behind the helper.
+     */
+    private fun showKept(title: String, newestFirst: Boolean, paths: (BrowserState) -> List<String>, forget: (Set<String>) -> Unit) {
         val tabId = _state.value.activeId
         searchJobs.remove(tabId)?.cancel()
-        updateTab(tabId) { it.copy(search = DeepSearch(text = "", title = FAVOURITES), selection = emptySet(), filter = "") }
+        updateTab(tabId) { it.copy(search = DeepSearch(text = "", title = title), selection = emptySet(), filter = "") }
         searchJobs[tabId] = viewModelScope.launch {
-            val wanted = _state.value.favourites
+            val wanted = paths(_state.value)
             val found = wanted.mapNotNull { path -> runCatching { fs.stat(path) }.getOrNull() }
-            // Only forget what is surely gone: a favourite on a server that is switched off stays.
             val gone = wanted.filter { path -> found.none { it.path == path } && !RoutingFileSystem.isRemote(path) && !RoutingFileSystem.needsHelper(path) }
-            if (gone.isNotEmpty()) {
-                val kept = _state.value.favourites - gone.toSet()
-                prefs.favourites = kept
-                _state.update { it.copy(favourites = kept) }
-            }
-            updateTab(tabId) { t -> if (t.search?.title == FAVOURITES) t.copy(search = t.search?.copy(results = found.reversed(), running = false)) else t }
+            if (gone.isNotEmpty()) forget(gone.toSet())
+            val shown = if (newestFirst) found.reversed() else found
+            updateTab(tabId) { t -> if (t.search?.title == title) t.copy(search = t.search?.copy(results = shown, running = false)) else t }
         }
     }
 

@@ -209,6 +209,7 @@ fun BrowserScreen(
     var askShred by remember { mutableStateOf(false) }
     var askOpenAs by remember { mutableStateOf<FileEntry?>(null) }
     var askResize by remember { mutableStateOf(0) }
+    var askTags by remember { mutableStateOf(false) }
     // Files carried by a finger, and the folder they were let go on, waiting for "move or copy".
     val carry = remember { CarryState() }
     var askDrop by remember { mutableStateOf<Pair<List<String>, DropSpot.Folder>?>(null) }
@@ -359,7 +360,7 @@ fun BrowserScreen(
 
     val configuration = LocalConfiguration.current
     val besideOtherApp = remember(configuration) { context.findActivity()?.isInMultiWindowMode == true }
-    CompositionLocalProvider(LocalCarry provides carry) {
+    CompositionLocalProvider(LocalCarry provides carry, LocalTags provides state.tags) {
     Box(Modifier.fillMaxSize()) {
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -382,6 +383,7 @@ fun BrowserScreen(
                 onOpenWorkspace = { name -> scope.launch { drawer.close() }; searching = false; haptics.confirm(); vm.openWorkspace(name) },
                 onDeleteWorkspace = vm::deleteWorkspace,
                 onMoveBookmark = vm::moveBookmark,
+                onShowTag = { colour -> scope.launch { drawer.close() }; searching = false; vm.showTag(colour) },
                 onSaveWorkspace = { scope.launch { drawer.close() }; nameDialog = NameDialog.WORKSPACE },
                 onAnalyze = { scope.launch { drawer.close() }; onAnalyze(state.root) },
                 elevatedOn = elevated.connected,
@@ -435,6 +437,7 @@ fun BrowserScreen(
                                             onOpenAs = oneFile?.let { file -> { askOpenAs = file } },
                                             allFavourites = picked.isNotEmpty() && picked.all { it.path in state.favourites },
                                             onFavourite = { haptics.tick(); vm.toggleFavourites() },
+                                            onTags = { askTags = true },
                                             onResize = if (picked.isNotEmpty() && picked.all {
                                                     !it.isDirectory && it.extension in BrowserViewModel.RESIZABLE && !Operations.fs.needsCopyToOpen(it.path)
                                                 }
@@ -807,6 +810,19 @@ fun BrowserScreen(
             vm.dropInto(paths, folder.path, move)
         }
     }
+    if (askTags) {
+        val picked = tab.selection
+        if (picked.isEmpty()) {
+            askTags = false
+        } else {
+            TagDialog(
+                count = picked.size,
+                ticked = { colour -> picked.all { (state.tags[it] ?: 0) and (1 shl colour) != 0 } },
+                onToggle = { colour, on -> haptics.tick(); vm.setTag(colour, on) },
+                onDismiss = { askTags = false },
+            )
+        }
+    }
     if (askResize > 0) {
         ResizeDialog(askResize, onDismiss = { askResize = 0 }) { side ->
             askResize = 0
@@ -1024,6 +1040,7 @@ private fun SelectionBar(
     /** True when everything selected is a favourite already. */
     allFavourites: Boolean = false,
     onFavourite: () -> Unit = {},
+    onTags: () -> Unit = {},
     onSplit: (() -> Unit)? = null,
     onJoin: (() -> Unit)? = null,
     onShred: (() -> Unit)? = null,
@@ -1049,6 +1066,7 @@ private fun SelectionBar(
                     text = { Text(if (allFavourites) "Remove from favourites" else "Add to favourites") },
                     onClick = { menu = false; onFavourite() },
                 )
+                DropdownMenuItem(text = { Text("Tags") }, onClick = { menu = false; onTags() })
                 DropdownMenuItem(text = { Text("Select by name") }, onClick = { menu = false; onSelectByName() })
                 if (count == 1) {
                     DropdownMenuItem(

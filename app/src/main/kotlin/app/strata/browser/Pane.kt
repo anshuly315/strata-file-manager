@@ -974,14 +974,18 @@ private fun FileRow(
         KindIcon(entry, selected, (layout.rowHeight - 24).coerceIn(28, 48).dp * scale)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                entry.name,
-                style = if (scale >= 1.4f) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                color = nameColor,
-                fontWeight = if (layout.boldNames) FontWeight.SemiBold else null,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    entry.name,
+                    style = if (scale >= 1.4f) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                    color = nameColor,
+                    fontWeight = if (layout.boldNames) FontWeight.SemiBold else null,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                TagDots(entry.path)
+            }
             Text(
                 details,
                 style = if (scale >= 1.4f) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
@@ -1032,6 +1036,7 @@ private fun CompactRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        TagDots(entry.path, 6.dp)
         if (!entry.isDirectory) {
             Spacer(Modifier.width(8.dp))
             Text(
@@ -1075,7 +1080,10 @@ private fun GridCell(
             .padding(horizontal = 6.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        KindIcon(entry, selected, (tile * 0.54f).dp)
+        Box {
+            KindIcon(entry, selected, (tile * 0.54f).dp)
+            Box(Modifier.align(Alignment.BottomEnd)) { TagDots(entry.path, 7.dp) }
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             entry.name,

@@ -70,6 +70,14 @@ class Prefs(context: Context) {
             value.map { (path, look) -> listOf(path, look.sortKey.name, if (look.descending) "1" else "0", look.viewMode.name).joinToString("\u0001") },
         )
 
+    /** Tagged paths, each with its tag colours as bits. */
+    var tags: Map<String, Int>
+        get() = readList("tags").mapNotNull { line ->
+            val parts = line.split('\u0001')
+            parts.getOrNull(1)?.toIntOrNull()?.let { parts[0] to it }
+        }.toMap()
+        set(value) = writeList("tags", value.filterValues { it != 0 }.map { (path, bits) -> "$path\u0001$bits" })
+
     var favourites: List<String>
         get() = readList("favourites")
         set(value) = writeList("favourites", value)

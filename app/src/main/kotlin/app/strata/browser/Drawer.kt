@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.DonutLarge
@@ -85,6 +86,7 @@ fun BrowserDrawer(
     onSaveWorkspace: () -> Unit = {},
     /** A bookmark held and dragged to another place in the list. */
     onMoveBookmark: (from: Int, to: Int) -> Unit = { _, _ -> },
+    onShowTag: (colour: Int) -> Unit = {},
     onAnalyze: () -> Unit = {},
     elevatedOn: Boolean,
     onUseTrash: (Boolean) -> Unit,
@@ -136,6 +138,14 @@ fun BrowserDrawer(
                     Item(Paths.name(path).ifEmpty { "/" }, Icons.Filled.Bookmark, current == path, role = IconRole.FOLDER_FAVORITES, onRemove = { onToggleBookmark(path) }) {
                         onOpen(path)
                     }
+                }
+            }
+            // Only the tag colours in use, with how many items carry each.
+            val tagCounts = TAG_COLOURS.indices.associateWith { i -> state.tags.values.count { it and (1 shl i) != 0 } }.filterValues { it > 0 }
+            if (tagCounts.isNotEmpty()) {
+                Section("Tags")
+                for ((i, n) in tagCounts) {
+                    Item("${TAG_COLOURS[i].first} ($n)", Icons.AutoMirrored.Filled.Label, false, tint = TAG_COLOURS[i].second) { onShowTag(i) }
                 }
             }
             Section("Workspaces")
@@ -248,11 +258,19 @@ private fun Item(
     /** The skin's icon pack picture to show instead of [icon], when the skin uses a pack. */
     role: IconRole? = null,
     onRemove: (() -> Unit)? = null,
+    /** A colour for [icon], such as a tag's. */
+    tint: androidx.compose.ui.graphics.Color? = null,
     onClick: () -> Unit,
 ) {
     NavigationDrawerItem(
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        icon = { if (role != null) PackIcon(role, icon, contentDescription = null, Modifier.size(24.dp)) else Icon(icon, contentDescription = null) },
+        icon = {
+            when {
+                tint != null -> Icon(icon, contentDescription = null, tint = tint)
+                role != null -> PackIcon(role, icon, contentDescription = null, Modifier.size(24.dp))
+                else -> Icon(icon, contentDescription = null)
+            }
+        },
         selected = selected,
         onClick = onClick,
         badge = if (onRemove == null) null else ({
