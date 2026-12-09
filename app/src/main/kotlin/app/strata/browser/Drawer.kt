@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.DonutLarge
@@ -65,6 +66,7 @@ fun BrowserDrawer(
     onOpenNetwork: () -> Unit,
     onOpenFeel: () -> Unit,
     onOpenApps: () -> Unit = {},
+    onShowFavourites: () -> Unit = {},
     onOpenWorkspace: (String) -> Unit = {},
     onDeleteWorkspace: (String) -> Unit = {},
     onSaveWorkspace: () -> Unit = {},
@@ -109,6 +111,7 @@ fun BrowserDrawer(
             Item("Recycle bin", Icons.Filled.Delete, false, role = IconRole.TRASH, onClick = onOpenTrash)
             Item("Skins", Icons.Filled.Palette, false, onClick = onOpenSkins)
             Item(if (elevatedOn) "Elevated access (on)" else "Elevated access", Icons.Filled.Security, false, role = IconRole.LOCK, onClick = onOpenElevated)
+            Item(if (state.favourites.isEmpty()) "Favourites" else "Favourites (${state.favourites.size})", Icons.Filled.Star, false, onClick = onShowFavourites)
             Item("Installed apps", Icons.Filled.Apps, false, onClick = onOpenApps)
             Item("Storage analyser", Icons.Filled.DonutLarge, false, onClick = onAnalyze)
 

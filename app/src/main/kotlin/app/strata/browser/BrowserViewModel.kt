@@ -11,6 +11,10 @@ import app.strata.vfs.FileParts
 import app.strata.vfs.WrongPasswordException
 import app.strata.tools.extractArchive
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -61,6 +65,8 @@ data class DeepSearch(
     val age: Int = 0,
     /** True when the text is looked for inside files rather than in their names. */
     val inside: Boolean = false,
+    /** Set when this is not a search but a list kept by Strata, such as "Favourites". */
+    val title: String? = null,
     val results: List<FileEntry> = emptyList(),
     val running: Boolean = true,
 )
@@ -108,6 +114,8 @@ data class BrowserState(
     val folderLooks: Map<String, FolderLook> = emptyMap(),
     val clipboard: Clipboard? = null,
     val workspaces: List<Workspace> = emptyList(),
+    /** Files and folders marked as favourites, by path, oldest first. */
+    val favourites: List<String> = emptyList(),
     /** Sets copied or cut earlier and not pasted yet, newest first. The paste bar can bring one back. */
     val shelf: List<Clipboard> = emptyList(),
     val bookmarks: List<String> = emptyList(),
@@ -146,6 +154,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             listSize = prefs.listSize,
             folderLooks = prefs.folderLooks,
             workspaces = prefs.workspaces,
+            favourites = prefs.favourites,
             bookmarks = prefs.bookmarks,
             recents = prefs.recents,
             useTrash = prefs.useTrash,
@@ -210,6 +219,39 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 if (companion == active) companion = null
             }
             s.copy(tabs = tabs, activeId = active, companionId = companion)
+        }
+    }
+
+    /** Marks the selection as favourites, or unmarks it if all of it already is. */
+    fun toggleFavourites() {
+        val s = _state.value
+        val paths = s.active.selection.toList()
+        if (paths.isEmpty()) return
+        val all = if (s.favourites.containsAll(paths)) s.favourites - paths.toSet() else (s.favourites - paths.toSet() + paths).takeLast(MAX_FAVOURITES)
+        val added = all.size > s.favourites.size || !s.favourites.containsAll(paths)
+        prefs.favourites = all
+        _state.update { it.copy(favourites = all, message = if (added) "Added to favourites" else "Removed from favourites") }
+        clearSelection()
+        // The favourites list itself shows the change at once.
+        if (s.active.search?.title == FAVOURITES) showFavourites()
+    }
+
+    /** Shows the favourites in the open tab, in place of its folder. Ones that no longer exist are forgotten. */
+    fun showFavourites() {
+        val tabId = _state.value.activeId
+        searchJobs.remove(tabId)?.cancel()
+        updateTab(tabId) { it.copy(search = DeepSearch(text = "", title = FAVOURITES), selection = emptySet(), filter = "") }
+        searchJobs[tabId] = viewModelScope.launch {
+            val wanted = _state.value.favourites
+            val found = wanted.mapNotNull { path -> runCatching { fs.stat(path) }.getOrNull() }
+            // Only forget what is surely gone: a favourite on a server that is switched off stays.
+            val gone = wanted.filter { path -> found.none { it.path == path } && !RoutingFileSystem.isRemote(path) && !RoutingFileSystem.needsHelper(path) }
+            if (gone.isNotEmpty()) {
+                val kept = _state.value.favourites - gone.toSet()
+                prefs.favourites = kept
+                _state.update { it.copy(favourites = kept) }
+            }
+            updateTab(tabId) { t -> if (t.search?.title == FAVOURITES) t.copy(search = t.search?.copy(results = found.reversed(), running = false)) else t }
         }
     }
 
@@ -857,6 +899,65 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Writes a smaller copy of each selected picture beside it, with its longest side at most [maxSide] pixels.
+     * The originals stay. Photos keep the way they were turned; PNGs stay PNG, everything else becomes JPEG.
+     */
+    fun resizePictures(maxSide: Int) {
+        val files = selectedFiles().filter { it.extension in RESIZABLE && !fs.needsCopyToOpen(it.path) }
+        if (files.isEmpty()) return
+        clearSelection()
+        Operations.enqueue(getApplication(), if (files.size == 1) "Resizing ${files[0].name}" else "Resizing ${files.size} pictures") {
+            val context = currentCoroutineContext()
+            var done = 0
+            val failed = mutableListOf<Pair<String, String>>()
+            for (file in files) {
+                context.ensureActive()
+                report(Progress(done, files.size, done.toLong(), files.size.toLong(), file.name))
+                val folder = Paths.parent(file.path) ?: continue
+                val png = file.extension == "png"
+                val target = Paths.join(folder, freeName(folder, "${file.name.substringBeforeLast('.')} (${maxSide}px).${if (png) "png" else "jpg"}"))
+                try {
+                    withContext(Dispatchers.IO) {
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(file.path, bounds)
+                        val longest = maxOf(bounds.outWidth, bounds.outHeight)
+                        if (longest <= 0) throw java.io.IOException("Android can't read this picture")
+                        // Decode at a half, a quarter... first, so a huge photo never has to fit in memory whole.
+                        var sample = 1
+                        while (longest / (sample * 2) >= maxSide) sample *= 2
+                        var picture = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+                            ?: throw java.io.IOException("Android can't read this picture")
+                        val scale = maxSide.toFloat() / maxOf(picture.width, picture.height)
+                        val turn = when (runCatching { ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }.getOrDefault(1)) {
+                            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                            else -> 0f
+                        }
+                        if (scale < 1f || turn != 0f) {
+                            val matrix = Matrix()
+                            if (scale < 1f) matrix.postScale(scale, scale)
+                            if (turn != 0f) matrix.postRotate(turn)
+                            picture = Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height, matrix, true)
+                        }
+                        File(target).outputStream().use { out ->
+                            picture.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 88, out)
+                        }
+                    }
+                    done++
+                } catch (e: java.io.IOException) {
+                    runCatching { File(target).delete() }
+                    failed += file.path to (e.message ?: "Couldn't resize it")
+                } catch (e: OutOfMemoryError) {
+                    runCatching { File(target).delete() }
+                    failed += file.path to "The picture is too big for this phone's memory"
+                }
+            }
+            summary("Resized", done, 0, failed)
+        }
+    }
+
     fun batchRename(plan: RenamePlan) {
         clearSelection()
         simple {
@@ -1031,6 +1132,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         private const val MAX_RECENTS = 8
         private const val MAX_FOLDER_LOOKS = 200
         private const val MAX_SHELF = 6
+        private const val MAX_FAVOURITES = 300
+        const val FAVOURITES = "Favourites"
+        /** Pictures a smaller copy can be made of. */
+        val RESIZABLE = setOf("jpg", "jpeg", "png", "webp", "heic", "heif")
         private const val MAX_WORKSPACES = 12
         /** Largest helper-only file copied to the cache just to open it. */
         private const val MAX_OPEN_COPY = 512L * 1024 * 1024

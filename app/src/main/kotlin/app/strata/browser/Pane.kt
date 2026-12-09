@@ -353,14 +353,18 @@ private fun SearchHeader(tab: TabState, search: DeepSearch, onChange: (Int, Int,
             Column(Modifier.weight(1f)) {
                 val n = search.results.size
                 Text(
-                    "${if (n == 1) "1 result" else "$n results"}${if (search.running) "…" else ""} ${if (search.inside) "with" else "for"} \"${search.text}\"${if (search.inside) " inside" else ""}",
+                    if (search.title != null) {
+                        "${search.title}: ${if (n == 1) "1 item" else "$n items"}${if (search.running) "…" else ""}"
+                    } else {
+                        "${if (n == 1) "1 result" else "$n results"}${if (search.running) "…" else ""} ${if (search.inside) "with" else "for"} \"${search.text}\"${if (search.inside) " inside" else ""}"
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.accent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "in ${Paths.name(tab.path).ifEmpty { "/" }} and its subfolders",
+                    if (search.title != null) "Select items to take them off the list" else "in ${Paths.name(tab.path).ifEmpty { "/" }} and its subfolders",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary,
                     maxLines = 1,
@@ -370,7 +374,8 @@ private fun SearchHeader(tab: TabState, search: DeepSearch, onChange: (Int, Int,
             if (search.running) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             IconButton(onClick = onClose) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Close search") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // A kept list, such as the favourites, has nothing to filter.
+        if (search.title == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AssistChip(
                 onClick = { onChange((search.size + 1) % SIZE_FILTERS.size, search.age, search.inside) },
                 label = { Text(SIZE_FILTERS[search.size].first) },

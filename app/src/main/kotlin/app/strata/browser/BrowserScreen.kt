@@ -189,6 +189,7 @@ fun BrowserScreen(
     var askSplit by remember { mutableStateOf<FileEntry?>(null) }
     var askShred by remember { mutableStateOf(false) }
     var askOpenAs by remember { mutableStateOf<FileEntry?>(null) }
+    var askResize by remember { mutableStateOf(0) }
     var properties by remember { mutableStateOf<List<FileEntry>?>(null) }
     val folderColors = LocalFolderColors.current
     var searching by remember { mutableStateOf(false) }
@@ -281,6 +282,7 @@ fun BrowserScreen(
                 onOpenNetwork = { scope.launch { drawer.close() }; onOpenNetwork() },
                 onOpenFeel = { scope.launch { drawer.close() }; onOpenFeel() },
                 onOpenApps = { scope.launch { drawer.close() }; onOpenApps() },
+                onShowFavourites = { scope.launch { drawer.close() }; searching = false; vm.showFavourites() },
                 onOpenWorkspace = { name -> scope.launch { drawer.close() }; searching = false; haptics.confirm(); vm.openWorkspace(name) },
                 onDeleteWorkspace = vm::deleteWorkspace,
                 onSaveWorkspace = { scope.launch { drawer.close() }; nameDialog = NameDialog.WORKSPACE },
@@ -334,6 +336,12 @@ fun BrowserScreen(
                                             onProperties = { if (picked.isNotEmpty()) properties = picked },
                                             onInvert = { haptics.tick(); vm.invertSelection() },
                                             onOpenAs = oneFile?.let { file -> { askOpenAs = file } },
+                                            allFavourites = picked.isNotEmpty() && picked.all { it.path in state.favourites },
+                                            onFavourite = { haptics.tick(); vm.toggleFavourites() },
+                                            onResize = if (picked.isNotEmpty() && picked.all {
+                                                    !it.isDirectory && it.extension in BrowserViewModel.RESIZABLE && !Operations.fs.needsCopyToOpen(it.path)
+                                                }
+                                            ) ({ askResize = picked.size }) else null,
                                             onLock = if (picked.any { !it.isDirectory }) ({ askLock = true }) else null,
                                             onOpenLocked = if (picked.isNotEmpty() && picked.all { !it.isDirectory && AesCrypt.isLocked(it.name) }) ({ askOpenLocked = true }) else null,
                                             onSplit = oneFile?.takeIf { it.size > 1 }?.let { file -> { askSplit = file } },
@@ -672,6 +680,12 @@ fun BrowserScreen(
             onDismiss = { askOpenAs = null },
         )
     }
+    if (askResize > 0) {
+        ResizeDialog(askResize, onDismiss = { askResize = 0 }) { side ->
+            askResize = 0
+            vm.resizePictures(side)
+        }
+    }
     if (askShred) {
         ShredDialog(
             count = tab.selection.size,
@@ -831,7 +845,7 @@ private fun MainBar(
 }
 
 private fun tabTitle(tab: TabState, root: String): String = when {
-    tab.search != null -> "Search"
+    tab.search != null -> tab.search.title ?: "Search"
     Paths.normalize(tab.path) == Paths.normalize(root) -> "Internal storage"
     Paths.normalize(tab.path) == "/" -> "Device"
     else -> Paths.name(tab.path)
@@ -879,6 +893,10 @@ private fun SelectionBar(
     onLock: (() -> Unit)? = null,
     onOpenLocked: (() -> Unit)? = null,
     onOpenAs: (() -> Unit)? = null,
+    onResize: (() -> Unit)? = null,
+    /** True when everything selected is a favourite already. */
+    allFavourites: Boolean = false,
+    onFavourite: () -> Unit = {},
     onSplit: (() -> Unit)? = null,
     onJoin: (() -> Unit)? = null,
     onShred: (() -> Unit)? = null,
@@ -900,6 +918,10 @@ private fun SelectionBar(
                     onClick = { menu = false; onSelectAll() },
                 )
                 DropdownMenuItem(text = { Text("Invert selection") }, onClick = { menu = false; onInvert() })
+                DropdownMenuItem(
+                    text = { Text(if (allFavourites) "Remove from favourites" else "Add to favourites") },
+                    onClick = { menu = false; onFavourite() },
+                )
                 DropdownMenuItem(text = { Text("Select by name") }, onClick = { menu = false; onSelectByName() })
                 if (count == 1) {
                     DropdownMenuItem(
@@ -939,6 +961,9 @@ private fun SelectionBar(
                 }
                 if (onLock != null) {
                     DropdownMenuItem(text = { Text("Lock with a password") }, onClick = { menu = false; onLock() })
+                }
+                if (onResize != null) {
+                    DropdownMenuItem(text = { Text("Make smaller copies") }, onClick = { menu = false; onResize() })
                 }
                 if (onJoin != null) {
                     DropdownMenuItem(text = { Text("Join parts") }, onClick = { menu = false; onJoin() })

@@ -388,3 +388,32 @@ fun CompressDialog(suggested: String, onDismiss: () -> Unit, onConfirm: (name: S
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+/** Asks how big the smaller copies of the selected pictures should be. Hands back the longest side in pixels. */
+@Composable
+fun ResizeDialog(count: Int, onDismiss: () -> Unit, onConfirm: (maxSide: Int) -> Unit) {
+    MovingDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (count == 1) "Make a smaller copy" else "Make $count smaller copies") },
+        text = {
+            Column {
+                Text("The originals stay as they are. Choose the longest side of the copies:")
+                Spacer(Modifier.height(8.dp))
+                for ((side, use) in listOf(
+                    640 to "for chats and e-mail",
+                    1280 to "for a phone screen",
+                    1920 to "Full HD",
+                    2560 to "for a tablet or laptop",
+                    3840 to "4K",
+                )) {
+                    Text(
+                        "$side pixels, $use",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.fillMaxWidth().clickable { onConfirm(side) }.padding(vertical = 12.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

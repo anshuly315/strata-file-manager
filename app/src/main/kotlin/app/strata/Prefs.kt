@@ -70,6 +70,10 @@ class Prefs(context: Context) {
             value.map { (path, look) -> listOf(path, look.sortKey.name, if (look.descending) "1" else "0", look.viewMode.name).joinToString("\u0001") },
         )
 
+    var favourites: List<String>
+        get() = readList("favourites")
+        set(value) = writeList("favourites", value)
+
     var workspaces: List<Workspace>
         get() = readList("workspaces").mapNotNull { line ->
             val parts = line.split('\u0001')
