@@ -1,5 +1,8 @@
 package app.strata.skin
 
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Visibility
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -102,6 +105,9 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
     // The skin on the editor's bench, as text so it survives a screen rotation.
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val editingSkin = remember(editing) { editing?.let { runCatching { SkinJson.decode(it) }.getOrNull() } }
+    // The skin being looked at full screen before it is used, and the search over the skin list.
+    var showcase by remember { mutableStateOf<Skin?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
     if (editingSkin != null) {
         SkinEditorScreen(
             start = editingSkin,
@@ -114,6 +120,19 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
             onClose = { editing = null },
         )
         return
+    }
+    showcase?.let { shown ->
+        SkinShowcase(
+            skin = shown,
+            inUse = shown.id == current.id,
+            onUse = { haptics.tick(); store.choose(shown, systemDark); showcase = null },
+            onCustomise = {
+                val copy = if (store.isBuiltIn(shown)) shown.copy(name = "${shown.name} (mine)", author = "", description = "") else shown
+                showcase = null
+                editing = SkinJson.encode(copy)
+            },
+            onClose = { showcase = null },
+        )
     }
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -284,15 +303,42 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                         onPick = store::setNight,
                     )
                 }
-                items(BuiltInSkins.all + userSkins, key = { it.id }) { skin ->
-                    SkinTile(
-                        skin = skin,
-                        systemDark = systemDark,
-                        selected = skin.id == current.id,
-                        onClick = { haptics.tick(); store.choose(skin, systemDark) },
-                        onDelete = if (store.isBuiltIn(skin)) null else ({ store.delete(skin) }),
-                        modifier = if (motion.enabled) Modifier.animateItem() else Modifier,
+                item(key = "\u0000search", span = { GridItemSpan(maxLineSpan) }) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        placeholder = { Text("Search skins") },
+                        leadingIcon = { PackIcon(IconRole.SEARCH, Icons.Filled.Search, contentDescription = null) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(LocalSkin.current.skin.shape.button.dp),
                     )
+                }
+                val matches: (Skin) -> Boolean = { skin ->
+                    query.isBlank() || skin.name.contains(query.trim(), ignoreCase = true) || skin.description.contains(query.trim(), ignoreCase = true)
+                }
+                val sections = listOf("Built in" to BuiltInSkins.all.filter(matches), "Your skins" to userSkins.filter(matches))
+                if (sections.all { it.second.isEmpty() }) {
+                    item(key = "\u0000none", span = { GridItemSpan(maxLineSpan) }) {
+                        Text("No skins match \u201c${query.trim()}\u201d", color = LocalSkin.current.colors.textSecondary, modifier = Modifier.padding(8.dp))
+                    }
+                }
+                for ((title, skins) in sections) {
+                    if (skins.isEmpty()) continue
+                    item(key = "\u0000head$title", span = { GridItemSpan(maxLineSpan) }) {
+                        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp, start = 4.dp))
+                    }
+                    items(skins, key = { it.id }) { skin ->
+                        SkinTile(
+                            skin = skin,
+                            systemDark = systemDark,
+                            selected = skin.id == current.id,
+                            onClick = { haptics.tick(); store.choose(skin, systemDark) },
+                            onDelete = if (store.isBuiltIn(skin)) null else ({ store.delete(skin) }),
+                            onPreview = { showcase = skin },
+                            modifier = if (motion.enabled) Modifier.animateItem() else Modifier,
+                        )
+                    }
                 }
             }
         }
@@ -448,11 +494,13 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
                             IconSet.PAPIRUS -> Icons.Filled.Folder
                             IconSet.MATERIAL_COLOR -> Icons.Rounded.Folder
                             IconSet.ELEVEN_FLAT -> Icons.Outlined.Folder
+                            IconSet.CUSTOM -> Icons.Rounded.Folder
                             null -> null
                         }
                     },
                     onPick = { onChange(tweaks.copy(iconSet = it)) },
                 )
+                CustomIconPackRow(tweaks.iconSet ?: skin.layout.iconSet) { onChange(tweaks.copy(iconSet = IconSet.CUSTOM)) }
                 Column {
                     Text("Folder colour", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     ColourDots(
@@ -572,6 +620,7 @@ private fun SkinTile(
     selected: Boolean,
     onClick: () -> Unit,
     onDelete: (() -> Unit)?,
+    onPreview: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val p = skin.palette(systemDark)
@@ -655,10 +704,9 @@ private fun SkinTile(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            IconButton(onClick = onPreview) { PackIcon(IconRole.HIDDEN, Icons.Filled.Visibility, contentDescription = "Preview ${skin.name}") }
             if (onDelete != null) {
                 IconButton(onClick = onDelete) { PackIcon(IconRole.DELETE, Icons.Filled.Delete, contentDescription = "Delete ${skin.name}") }
-            } else {
-                Spacer(Modifier.width(12.dp))
             }
         }
     }

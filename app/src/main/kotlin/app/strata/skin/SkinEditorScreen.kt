@@ -129,7 +129,7 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
             },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                Preview(draft, editDark, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                SkinListPreview(draft, editDark, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -482,12 +482,12 @@ private fun derive(from: Palette, toDark: Boolean): Palette = ContrastCheck.fix(
 
 /** A small file list drawn with the draft skin, in the colours being edited. */
 @Composable
-private fun Preview(skin: Skin, dark: Boolean, modifier: Modifier = Modifier) {
+internal fun SkinListPreview(skin: Skin, dark: Boolean, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 236.dp, files: List<FileEntry>? = null) {
     // Showing only one set of colours makes the theme use it whatever mode the phone is in.
     val shown = remember(skin, dark) {
         if (dark && skin.dark != null) skin.copy(light = null) else if (!dark && skin.light != null) skin.copy(dark = null) else skin
     }
-    val samples = remember {
+    val samples = files ?: remember {
         listOf(
             FileEntry("/preview/Photos", "Photos", true, 0, 0),
             FileEntry("/preview/Report.pdf", "Report.pdf", false, 0, 0),
@@ -497,7 +497,7 @@ private fun Preview(skin: Skin, dark: Boolean, modifier: Modifier = Modifier) {
     SkinTheme(shown) {
         val active = LocalSkin.current
         val colors = active.colors
-        SkinBackdrop(modifier.fillMaxWidth().height(236.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, colors.line, RoundedCornerShape(16.dp))) {
+        SkinBackdrop(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(16.dp)).border(1.dp, colors.line, RoundedCornerShape(16.dp))) {
             Column {
                 Row(
                     Modifier.fillMaxWidth().background(skinBarColor()).padding(horizontal = 16.dp, vertical = 10.dp),

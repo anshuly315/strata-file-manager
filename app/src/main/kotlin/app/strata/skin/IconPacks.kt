@@ -80,9 +80,14 @@ object IconPacks {
         var r: IconRole? = role
         while (r != null) {
             val key = "$pack/${r.asset}"
+            val role2 = r
             val hit = cache.get(key) ?: run {
                 val bitmap = runCatching {
-                    context.assets.open("iconpacks/$key.webp").use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
+                    if (pack == "custom") {
+                        CustomIconPacks.file(context, role2)?.inputStream()?.use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
+                    } else {
+                        context.assets.open("iconpacks/$key.webp").use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
+                    }
                 }.getOrNull()
                 (bitmap ?: missing).also { cache.put(key, it) }
             }
@@ -91,6 +96,9 @@ object IconPacks {
         }
         return null
     }
+
+    /** Forgets loaded pictures, after the person's own pack changes. */
+    fun clear() = cache.evictAll()
 
     /** The colour each pack's plain folder is drawn in, for recolouring it to the person's folder colour. */
     fun folderColor(pack: String): Color = when (pack) {
@@ -109,7 +117,8 @@ object IconPacks {
 fun rememberPackIcon(set: IconSet, role: IconRole): ImageBitmap? {
     val pack = set.pack ?: return null
     val context = LocalContext.current
-    return remember(pack, role) { IconPacks.load(context, pack, role) }
+    val version = if (pack == "custom") CustomIconPacks.version else 0
+    return remember(pack, role, version) { IconPacks.load(context, pack, role) }
 }
 
 /**

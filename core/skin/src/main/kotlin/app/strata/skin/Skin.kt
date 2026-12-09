@@ -264,6 +264,8 @@ enum class IconSet(val label: String, val pack: String? = null) {
     PAPIRUS("Papirus", "papirus"),
     MATERIAL_COLOR("Material colour", "material"),
     ELEVEN_FLAT("Eleven flat", "elevenflat"),
+    /** The person's own imported pack, whichever one they chose last. */
+    CUSTOM("Your pack", "custom"),
     ;
 
     /** True for the full-colour packs, which draw pictures rather than a symbol on a badge. */
