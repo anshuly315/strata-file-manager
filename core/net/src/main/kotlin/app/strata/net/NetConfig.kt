@@ -8,6 +8,15 @@ enum class NetKind(val label: String, val defaultPort: Int, val securePort: Int)
     SFTP("SFTP (SSH)", 22, 22),
     SMB("Windows share (SMB)", 445, 445),
     WEBDAV("WebDAV", 80, 443),
+    /**
+     * A folder another app shares with Android (a cloud app, a USB drive, an SD card), picked in Android's
+     * own folder chooser. [NetConfig.host] holds the folder's content address; there is no server or port.
+     */
+    DOCUMENTS("From another app", 0, 0),
+    ;
+
+    /** Kinds that are typed into the connection form, as opposed to picked in Android's chooser. */
+    val typed: Boolean get() = this != DOCUMENTS
 }
 
 /** One saved connection. Its [name] is also the folder it appears as under the network root. */
@@ -36,17 +45,21 @@ data class NetConfig(
     val privateKey: String = "",
     /** SFTP: the server key's fingerprint, remembered the first time and checked ever after. */
     val hostKey: String = "",
+    /** From another app: which app and place it is, e.g. "OneDrive" or "USB drive", to show under the name. */
+    val label: String = "",
 ) {
     val effectivePort: Int get() = if (port > 0) port else if (secure) kind.securePort else kind.defaultPort
 
     /** A short address to show under the name, e.g. "sftp://me@nas:22/home". */
     val address: String
         get() {
+            if (kind == NetKind.DOCUMENTS) return label.ifEmpty { "A folder from another app" }
             val scheme = when (kind) {
                 NetKind.FTP -> if (secure) "ftps" else "ftp"
                 NetKind.SFTP -> "sftp"
                 NetKind.SMB -> "smb"
                 NetKind.WEBDAV -> if (secure) "https" else "http"
+                NetKind.DOCUMENTS -> "content"
             }
             val who = if (user.isEmpty()) "" else "$user@"
             val where = when (kind) {
@@ -60,7 +73,7 @@ data class NetConfig(
     fun problem(): String? = when {
         name.isBlank() -> "Give the connection a name"
         name.contains('/') || name == "." || name == ".." -> "The name can't contain /"
-        host.isBlank() -> "Enter the server's address"
+        host.isBlank() -> if (kind == NetKind.DOCUMENTS) "Pick the folder again" else "Enter the server's address"
         port !in 0..65535 -> "The port must be between 1 and 65535"
         kind == NetKind.SMB && share.isBlank() -> "Enter the shared folder's name"
         else -> null

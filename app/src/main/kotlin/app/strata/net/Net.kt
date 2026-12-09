@@ -12,10 +12,20 @@ object Net {
 
     val store: NetStore get() = saved ?: error("Net.init has not run")
 
+    @Volatile
+    private var app: Context? = null
+
     val mounts: NetMounts = NetMounts(
         prefix = ROOT,
         configs = { saved?.connections ?: emptyList() },
-        open = { config -> Remotes.open(config) { c, key -> saved?.setHostKey(c.id, key) } },
+        open = { config ->
+            val context = app
+            if (config.kind == NetKind.DOCUMENTS && context != null) {
+                SharedFolderFileSystem(context, config)
+            } else {
+                Remotes.open(config) { c, key -> saved?.setHostKey(c.id, key) }
+            }
+        },
     )
 
     fun init(context: Context) {
@@ -24,6 +34,7 @@ object Net {
             if (saved == null) {
                 // Android ships a cut-down set of ciphers; SSH needs the full one.
                 runCatching { Remotes.useFullCrypto() }
+                app = context.applicationContext
                 saved = NetStore(context.applicationContext)
             }
         }

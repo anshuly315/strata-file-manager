@@ -1,5 +1,10 @@
 package app.strata.net
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.FolderShared
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.AssistChip
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import androidx.activity.compose.BackHandler
@@ -89,6 +94,18 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
     val data by store.data.collectAsStateWithLifecycle()
     val colors = LocalSkin.current.colors
     var editing by remember { mutableStateOf<NetConfig?>(null) }
+    var pickProblem by remember { mutableStateOf<String?>(null) }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) {
+            try {
+                val config = SharedFolderFileSystem.connect(context, tree, data.connections.map { it.name }.toSet())
+                store.save(config)
+                onOpenFolder(Net.folderOf(config))
+            } catch (e: Exception) {
+                pickProblem = "Strata couldn't keep access to that folder: ${e.message ?: "the app said no"}"
+            }
+        }
+    }
     var removing by remember { mutableStateOf<NetConfig?>(null) }
 
     BackHandler { if (editing != null) editing = null else onBack() }
@@ -162,12 +179,32 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                         Spacer(Modifier.width(8.dp))
                         Text("Add connection")
                     }
+                    // Cloud apps (OneDrive, Nextcloud...), USB drives and SD cards share folders through Android's chooser.
+                    OutlinedButton(onClick = { pickFolder.launch(null) }) {
+                        Icon(Icons.Filled.FolderShared, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Add a folder from another app or USB drive")
+                    }
+                    Text(
+                        "Works with apps that share their folders with Android, such as OneDrive, Nextcloud or a USB drive. Google Drive doesn't share whole folders this way.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
                     Spacer(Modifier.height(8.dp))
                     ShareCard(data.share, onChange = store::setShare)
                     Spacer(Modifier.height(24.dp))
                 }
             }
         }
+    }
+
+    pickProblem?.let { text ->
+        MovingDialog(
+            onDismissRequest = { pickProblem = null },
+            title = { Text("Couldn't add the folder") },
+            text = { Text(text) },
+            confirmButton = { TextButton(onClick = { pickProblem = null }) { Text("OK") } },
+        )
     }
 
     removing?.let { config ->
@@ -179,6 +216,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                 TextButton(onClick = {
                     store.remove(config.id)
                     Net.mounts.forget(config.id)
+                    SharedFolderFileSystem.disconnect(context, config)
                     removing = null
                 }) { Text("Remove") }
             },
@@ -192,6 +230,7 @@ private fun iconFor(kind: NetKind): ImageVector = when (kind) {
     NetKind.SFTP -> Icons.Filled.VpnKey
     NetKind.SMB -> Icons.Filled.Computer
     NetKind.WEBDAV -> Icons.Filled.Cloud
+    NetKind.DOCUMENTS -> Icons.Filled.FolderShared
 }
 
 @Composable
@@ -216,7 +255,8 @@ private fun ConnectionCard(config: NetConfig, onOpen: () -> Unit, onEdit: () -> 
         IconButton(onClick = { menu = true }) {
             PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More for ${config.name}")
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
+                // A folder from another app has nothing to type; it is picked again instead.
+                if (config.kind.typed) DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
                 DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove() })
             }
         }
@@ -251,7 +291,7 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (kind in NetKind.entries) {
+            for (kind in NetKind.entries.filter { it.typed }) {
                 FilterChip(
                     selected = draft.kind == kind,
                     onClick = {
@@ -260,6 +300,27 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
                     },
                     label = { Text(kind.label) },
                 )
+            }
+        }
+        if (draft.kind == NetKind.WEBDAV) {
+            // Cloud services that speak WebDAV, filled in with their usual address. Sign in with that service's
+            // e-mail and password, or an app password where it offers one.
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (preset in WEBDAV_PRESETS) {
+                    AssistChip(
+                        onClick = {
+                            draft = draft.copy(
+                                name = draft.name.ifBlank { preset.name },
+                                host = preset.host.ifEmpty { draft.host },
+                                path = preset.path,
+                                secure = true,
+                            )
+                            port = ""
+                            result = null
+                        },
+                        label = { Text(preset.name) },
+                    )
+                }
             }
         }
         Field("Name", draft.name, placeholder = "Home NAS") { draft = draft.copy(name = it) }
@@ -551,3 +612,14 @@ private fun Address(text: String) {
         )
     }
 }
+
+/** A cloud service reached over WebDAV: its address and the folder its files start in. An empty host is typed by hand. */
+private class WebDavPreset(val name: String, val host: String, val path: String)
+
+private val WEBDAV_PRESETS = listOf(
+    WebDavPreset("pCloud", "webdav.pcloud.com", "/"),
+    WebDavPreset("pCloud (Europe)", "ewebdav.pcloud.com", "/"),
+    WebDavPreset("Koofr", "app.koofr.net", "/dav/Koofr"),
+    WebDavPreset("Yandex Disk", "webdav.yandex.com", "/"),
+    WebDavPreset("Nextcloud", "", "/remote.php/dav/files/"),
+)

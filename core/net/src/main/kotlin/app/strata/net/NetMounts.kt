@@ -158,5 +158,7 @@ object Remotes {
         NetKind.SFTP -> SftpFileSystem(config) { key -> onHostKey(config, key) }
         NetKind.SMB -> SmbFileSystem(config)
         NetKind.WEBDAV -> WebDavFileSystem(config)
+        // Only Android can open these; the app passes its own opener to NetMounts.
+        NetKind.DOCUMENTS -> throw app.strata.vfs.FileSystemException("${config.name} can only be opened on the phone")
     }
 }
