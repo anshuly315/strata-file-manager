@@ -22,6 +22,9 @@ dependencies {
     implementation(libs.smbj)
     // The full set of ciphers SSH and SMB need; Android only ships part of it (MIT-style licence).
     implementation(libs.bcprov)
+    // Its companion jars at the matching release: older ones repeat classes that have since moved.
+    implementation(libs.bcpkix)
+    implementation(libs.bcutil)
     implementation(libs.okhttp)
     // The FTP server Strata runs on the phone (Apache 2.0).
     implementation(libs.ftpserver.core)
