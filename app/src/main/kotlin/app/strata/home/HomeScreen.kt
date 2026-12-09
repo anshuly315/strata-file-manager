@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -122,6 +123,7 @@ fun HomeScreen(
     onOpenSkins: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenElevated: () -> Unit,
+    onOpenNetwork: () -> Unit,
     /** Opens a file in one of Strata's own screens. False if it belongs to another app. */
     onOpenFile: (FileEntry) -> Boolean,
 ) {
@@ -151,6 +153,7 @@ fun HomeScreen(
                         title = { Text(barTitle("Strata")) },
                         actions = {
                             IconButton(onClick = vm::refresh) { Icon(Icons.Filled.Refresh, contentDescription = "Scan again") }
+                            IconButton(onClick = onOpenNetwork) { Icon(Icons.Filled.Router, contentDescription = "Network") }
                             IconButton(onClick = onOpenTrash) { Icon(Icons.Filled.Delete, contentDescription = "Recycle bin") }
                             IconButton(onClick = onOpenSkins) { Icon(Icons.Filled.Palette, contentDescription = "Skins") }
                             IconButton(onClick = onOpenElevated) { Icon(Icons.Filled.Security, contentDescription = "Elevated access") }

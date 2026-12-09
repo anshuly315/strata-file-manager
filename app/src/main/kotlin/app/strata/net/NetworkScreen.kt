@@ -1,0 +1,538 @@
+package app.strata.net
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.strata.skin.LocalSkin
+import app.strata.skin.SkinBackdrop
+import app.strata.skin.barTitle
+import app.strata.skin.skinCard
+import app.strata.skin.skinTopBarColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+/** Saved network connections, and the switches that share this phone's files with other devices. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
+    val context = LocalContext.current
+    val store = remember {
+        Net.init(context)
+        Net.store
+    }
+    val data by store.data.collectAsStateWithLifecycle()
+    val colors = LocalSkin.current.colors
+    var editing by remember { mutableStateOf<NetConfig?>(null) }
+    var removing by remember { mutableStateOf<NetConfig?>(null) }
+
+    BackHandler { if (editing != null) editing = null else onBack() }
+
+    SkinBackdrop {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentColor = colors.text,
+            topBar = {
+                val form = editing
+                TopAppBar(
+                    colors = skinTopBarColors(),
+                    navigationIcon = {
+                        IconButton(onClick = { if (editing != null) editing = null else onBack() }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    title = {
+                        Text(
+                            barTitle(
+                                when {
+                                    form == null -> "Network"
+                                    data.connections.any { it.id == form.id } -> "Edit connection"
+                                    else -> "New connection"
+                                },
+                            ),
+                        )
+                    },
+                )
+            },
+        ) { padding ->
+            val form = editing
+            if (form != null) {
+                ConnectionForm(
+                    initial = form,
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    onCancel = { editing = null },
+                    onSave = { config ->
+                        store.save(config)
+                        Net.mounts.forget(config.id)
+                        editing = null
+                    },
+                )
+            } else {
+                Column(
+                    Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("Connections", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (data.connections.isEmpty()) {
+                        Text(
+                            "Add a computer, NAS or server to browse it like a folder: copy, move, rename and search work the same as on the phone.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary,
+                        )
+                    }
+                    for (config in data.connections) {
+                        ConnectionCard(
+                            config = config,
+                            onOpen = { onOpenFolder(Net.folderOf(config)) },
+                            onEdit = { editing = config },
+                            onRemove = { removing = config },
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            editing = NetConfig(id = UUID.randomUUID().toString(), name = "", kind = NetKind.SMB, host = "")
+                        },
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Add connection")
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    ShareCard(data.share, onChange = store::setShare)
+                    Spacer(Modifier.height(24.dp))
+                }
+            }
+        }
+    }
+
+    removing?.let { config ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Remove ${config.name}?") },
+            text = { Text("Strata forgets this connection and its password. Nothing on the server is deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    store.remove(config.id)
+                    Net.mounts.forget(config.id)
+                    removing = null
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+private fun iconFor(kind: NetKind): ImageVector = when (kind) {
+    NetKind.FTP -> Icons.Filled.Dns
+    NetKind.SFTP -> Icons.Filled.VpnKey
+    NetKind.SMB -> Icons.Filled.Computer
+    NetKind.WEBDAV -> Icons.Filled.Cloud
+}
+
+@Composable
+private fun ConnectionCard(config: NetConfig, onOpen: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit) {
+    val colors = LocalSkin.current.colors
+    var menu by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().skinCard().clickable(onClick = onOpen).padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(iconFor(config.kind), contentDescription = config.kind.label, tint = colors.accent, modifier = Modifier.size(28.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(config.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                config.address,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = { menu = true }) {
+            Icon(Icons.Filled.MoreVert, contentDescription = "More for ${config.name}")
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
+                DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove() })
+            }
+        }
+    }
+}
+
+private class TestResult(val ok: Boolean, val text: String)
+
+@Composable
+private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () -> Unit, onSave: (NetConfig) -> Unit) {
+    val colors = LocalSkin.current.colors
+    val scope = rememberCoroutineScope()
+    var draft by remember(initial.id) { mutableStateOf(initial) }
+    var port by remember(initial.id) { mutableStateOf(if (initial.port > 0) initial.port.toString() else "") }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var testing by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<TestResult?>(null) }
+
+    fun candidate(): NetConfig = draft.copy(
+        name = draft.name.trim(),
+        host = draft.host.trim(),
+        port = port.trim().toIntOrNull() ?: if (port.isBlank()) 0 else -1,
+        user = draft.user.trim(),
+        share = draft.share.trim(),
+        domain = draft.domain.trim(),
+        path = draft.path.trim(),
+    )
+
+    Column(
+        modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (kind in NetKind.entries) {
+                FilterChip(
+                    selected = draft.kind == kind,
+                    onClick = {
+                        draft = draft.copy(kind = kind)
+                        result = null
+                    },
+                    label = { Text(kind.label) },
+                )
+            }
+        }
+        Field("Name", draft.name, placeholder = "Home NAS") { draft = draft.copy(name = it) }
+        Field(
+            "Server address", draft.host,
+            placeholder = if (draft.kind == NetKind.WEBDAV) "cloud.example.org" else "192.168.1.10",
+            keyboard = KeyboardType.Uri,
+        ) { draft = draft.copy(host = it) }
+        Field(
+            "Port", port,
+            placeholder = "${if (draft.secure) draft.kind.securePort else draft.kind.defaultPort} (usual)",
+            keyboard = KeyboardType.Number,
+        ) { text -> port = text.filter { it.isDigit() }.take(5) }
+
+        if (draft.kind == NetKind.SMB) {
+            Field("Shared folder", draft.share, placeholder = "Media") { draft = draft.copy(share = it) }
+        }
+        Field(
+            "User name", draft.user,
+            placeholder = when (draft.kind) {
+                NetKind.FTP -> "Leave empty for anonymous"
+                NetKind.SMB -> "Leave empty for guest"
+                else -> ""
+            },
+        ) { draft = draft.copy(user = it) }
+        Field(
+            if (draft.kind == NetKind.SFTP && draft.privateKey.isNotBlank()) "Passphrase of the key (if it has one)" else "Password",
+            draft.password,
+            secret = true,
+        ) { draft = draft.copy(password = it) }
+        if (draft.kind == NetKind.SMB) {
+            Field("Domain (rarely needed)", draft.domain) { draft = draft.copy(domain = it) }
+        }
+        Field(
+            "Start folder (optional)", draft.path,
+            placeholder = when (draft.kind) {
+                NetKind.WEBDAV -> "/remote.php/dav/files/me"
+                NetKind.SMB -> "Films/Family"
+                else -> "/home/me"
+            },
+        ) { draft = draft.copy(path = it) }
+
+        if (draft.kind == NetKind.FTP || draft.kind == NetKind.WEBDAV) {
+            Toggle(
+                if (draft.kind == NetKind.FTP) "Encrypt with TLS (FTPS)" else "Use https",
+                if (draft.kind == NetKind.FTP) "Only if the server supports it." else "Needed for servers on the internet.",
+                draft.secure,
+            ) { draft = draft.copy(secure = it) }
+            if (draft.secure) {
+                Toggle(
+                    "Accept any certificate",
+                    "For home servers with a self-made certificate. Leave off for servers on the internet.",
+                    draft.trustAll,
+                ) { draft = draft.copy(trustAll = it) }
+            }
+        }
+        if (draft.kind == NetKind.SFTP) {
+            OutlinedTextField(
+                value = draft.privateKey,
+                onValueChange = { draft = draft.copy(privateKey = it) },
+                label = { Text("Private key (optional)") },
+                placeholder = { Text("Paste the text of your key file to sign in with a key instead of a password") },
+                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                minLines = 3,
+                maxLines = 6,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (draft.hostKey.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Server key remembered", style = MaterialTheme.typography.bodyMedium)
+                        Text(draft.hostKey, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                    }
+                    TextButton(onClick = { draft = draft.copy(hostKey = "") }) { Text("Forget server key") }
+                }
+            } else {
+                Text(
+                    "The server's key is remembered the first time you connect and checked every time after.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+
+        if (testing) {
+            LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.progress, trackColor = colors.progressTrack)
+        }
+        result?.let {
+            Text(it.text, style = MaterialTheme.typography.bodyMedium, color = if (it.ok) colors.accent else colors.error)
+        }
+        problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.error) }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalButton(
+                enabled = !testing,
+                onClick = {
+                    val config = candidate()
+                    problem = config.copy(name = config.name.ifEmpty { "Test" }).problem()
+                    if (problem != null) return@FilledTonalButton
+                    testing = true
+                    result = null
+                    scope.launch {
+                        var key = config.hostKey
+                        val fs = Remotes.open(config) { _, seen -> key = seen }
+                        result = try {
+                            val count = fs.list("/").size
+                            if (key != config.hostKey) draft = draft.copy(hostKey = key)
+                            TestResult(true, "Connected. The folder has ${if (count == 1) "1 item" else "$count items"}.")
+                        } catch (e: Exception) {
+                            TestResult(false, e.message ?: "Couldn't connect")
+                        } finally {
+                            withContext(Dispatchers.IO) { runCatching { fs.close() } }
+                        }
+                        testing = false
+                    }
+                },
+            ) { Text("Test") }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onCancel) { Text("Cancel") }
+            Button(
+                onClick = {
+                    val config = candidate()
+                    problem = config.problem()
+                    if (problem == null) onSave(config)
+                },
+            ) { Text("Save") }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun Field(
+    label: String,
+    value: String,
+    placeholder: String = "",
+    keyboard: KeyboardType = KeyboardType.Text,
+    secret: Boolean = false,
+    enabled: Boolean = true,
+    onChange: (String) -> Unit,
+) {
+    var shown by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        enabled = enabled,
+        label = { Text(label) },
+        placeholder = if (placeholder.isEmpty()) null else ({ Text(placeholder) }),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboard),
+        visualTransformation = if (secret && !shown) PasswordVisualTransformation() else VisualTransformation.None,
+        trailingIcon = if (!secret) null else ({
+            IconButton(onClick = { shown = !shown }) {
+                Icon(
+                    if (shown) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    contentDescription = if (shown) "Hide the password" else "Show the password",
+                )
+            }
+        }),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun Toggle(title: String, detail: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (detail.isNotEmpty()) {
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary)
+            }
+        }
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled, modifier = Modifier.padding(start = 12.dp))
+    }
+}
+
+/** The FTP server and the web share, with what other devices need to type to reach them. */
+@Composable
+private fun ShareCard(setup: ShareSetup, onChange: (ShareSetup) -> Unit) {
+    val context = LocalContext.current
+    val colors = LocalSkin.current.colors
+    val state by Shares.state.collectAsStateWithLifecycle()
+    var ftpPort by remember { mutableStateOf(setup.ftpPort.toString()) }
+    var httpPort by remember { mutableStateOf(setup.httpPort.toString()) }
+    val locked = state.any || state.busy
+
+    LaunchedEffect(Unit) { if (state.any) Shares.refreshAddresses() }
+
+    Column(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Share this phone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Lets a computer or another phone on the same Wi-Fi reach this phone's files. Sharing stays on, with a notification, until you turn it off.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+        )
+
+        Toggle(
+            "Web sharing",
+            "Open the address in any browser to download and upload, or add it as a WebDAV drive.",
+            state.http,
+            enabled = !state.busy,
+        ) { Shares.set(context, wantFtp = state.ftp, wantHttp = it) }
+        state.httpAddress()?.let { Address(it) }
+
+        Toggle(
+            "FTP server",
+            "For file managers and FTP programs.",
+            state.ftp,
+            enabled = !state.busy,
+        ) { Shares.set(context, wantFtp = it, wantHttp = state.http) }
+        state.ftpAddress()?.let { Address(it) }
+
+        if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.progress, trackColor = colors.progressTrack)
+        if (state.any && state.addresses.isEmpty()) {
+            Text("This phone isn't on Wi-Fi, so nothing can reach it yet.", style = MaterialTheme.typography.bodyMedium, color = colors.error)
+        }
+        state.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.error) }
+
+        Text(
+            if (locked) "Turn sharing off to change these." else "What is shared, and who may connect:",
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.textSecondary,
+        )
+        Field("Folder to share", setup.folder, placeholder = "Internal storage", enabled = !locked) { onChange(setup.copy(folder = it.trim())) }
+        Field("User name", setup.user, placeholder = "Leave empty to let anyone on the Wi-Fi in", enabled = !locked) {
+            onChange(setup.copy(user = it.trim()))
+        }
+        if (setup.user.isNotEmpty()) {
+            Field("Password", setup.password, secret = true, enabled = !locked) { onChange(setup.copy(password = it)) }
+        }
+        Toggle("Read-only", "Others can look and download, not change anything.", setup.readOnly, enabled = !locked) {
+            onChange(setup.copy(readOnly = it))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = httpPort,
+                onValueChange = { text ->
+                    httpPort = text.filter { it.isDigit() }.take(5)
+                    httpPort.toIntOrNull()?.let { onChange(setup.copy(httpPort = it)) }
+                },
+                enabled = !locked,
+                label = { Text("Web port") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = ftpPort,
+                onValueChange = { text ->
+                    ftpPort = text.filter { it.isDigit() }.take(5)
+                    ftpPort.toIntOrNull()?.let { onChange(setup.copy(ftpPort = it)) }
+                },
+                enabled = !locked,
+                label = { Text("FTP port") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (setup.user.isEmpty() && !setup.readOnly) {
+            Text(
+                "Without a user name, anyone on this Wi-Fi can change and delete files while sharing is on.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.error,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Address(text: String) {
+    SelectionContainer {
+        Text(
+            text,
+            style = MaterialTheme.typography.titleMedium,
+            fontFamily = FontFamily.Monospace,
+            color = LocalSkin.current.colors.accent,
+        )
+    }
+}

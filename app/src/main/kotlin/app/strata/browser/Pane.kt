@@ -91,6 +91,7 @@ import app.strata.ViewMode
 import app.strata.elevated.ElevatedMode
 import app.strata.elevated.ElevatedState
 import app.strata.elevated.RoutingFileSystem
+import app.strata.net.Net
 import app.strata.motion.LoadingRows
 import app.strata.motion.LocalMotion
 import app.strata.motion.SkinMotion
@@ -258,7 +259,9 @@ fun PaneBody(
 @Composable
 private fun Breadcrumbs(path: String, root: String, onOpen: (String) -> Unit) {
     val colors = LocalSkin.current.colors
-    val segments = remember(path, root) { Paths.segments(path, root) }
+    // Network folders count from the network root, so a server's name comes right after "Network".
+    val top = if (RoutingFileSystem.isRemote(path)) Net.ROOT else root
+    val segments = remember(path, top) { Paths.segments(path, top) }
     val scroll = rememberScrollState()
     LaunchedEffect(path) { scroll.animateScrollTo(scroll.maxValue) }
     Row(
@@ -268,7 +271,11 @@ private fun Breadcrumbs(path: String, root: String, onOpen: (String) -> Unit) {
         segments.forEachIndexed { i, (label, target) ->
             val last = i == segments.lastIndex
             Text(
-                text = if (i == 0 && target == Paths.normalize(root)) "Internal storage" else label,
+                text = when {
+                    i == 0 && target == Net.ROOT -> "Network"
+                    i == 0 && target == Paths.normalize(root) -> "Internal storage"
+                    else -> label
+                },
                 style = MaterialTheme.typography.labelLarge,
                 color = if (last) colors.pathCurrent else colors.pathText,
                 fontWeight = if (last) FontWeight.SemiBold else FontWeight.Normal,

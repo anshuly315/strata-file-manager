@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.HorizontalDivider
@@ -53,6 +54,7 @@ fun BrowserDrawer(
     onOpenTrash: () -> Unit,
     onOpenSkins: () -> Unit,
     onOpenElevated: () -> Unit,
+    onOpenNetwork: () -> Unit,
     elevatedOn: Boolean,
     onUseTrash: (Boolean) -> Unit,
 ) {
@@ -81,6 +83,7 @@ fun BrowserDrawer(
                 Item(label, icon, current == path) { onOpen(path) }
             }
             Item("Device (/)", Icons.Filled.Storage, current == "/") { onOpen("/") }
+            Item("Network", Icons.Filled.Router, current == "/net" || current.startsWith("/net/"), onClick = onOpenNetwork)
             Item("Recycle bin", Icons.Filled.Delete, false, onClick = onOpenTrash)
             Item("Skins", Icons.Filled.Palette, false, onClick = onOpenSkins)
             Item(if (elevatedOn) "Elevated access (on)" else "Elevated access", Icons.Filled.Security, false, onClick = onOpenElevated)

@@ -140,6 +140,18 @@ class NetMounts(
 }
 
 object Remotes {
+    /**
+     * Swaps Android's cut-down "BC" security provider for the full Bouncy Castle that ships with
+     * the app, which SSH key exchange and key files need. Only for Android; call once at start.
+     */
+    fun useFullCrypto() {
+        val full = org.bouncycastle.jce.provider.BouncyCastleProvider()
+        val have = java.security.Security.getProvider(full.name)
+        if (have != null && have.javaClass == full.javaClass) return
+        java.security.Security.removeProvider(full.name)
+        java.security.Security.addProvider(full)
+    }
+
     /** The right client for a connection. [onHostKey] is told an SFTP server's key the first time it is seen. */
     fun open(config: NetConfig, onHostKey: (NetConfig, String) -> Unit = { _, _ -> }): RemoteFileSystem = when (config.kind) {
         NetKind.FTP -> FtpFileSystem(config)

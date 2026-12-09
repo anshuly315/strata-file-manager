@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.core.content.ContextCompat
 import app.strata.elevated.Elevated
 import app.strata.elevated.RoutingFileSystem
+import app.strata.net.Net
 import app.strata.vfs.ConflictChoice
 import app.strata.vfs.FileEntry
 import app.strata.vfs.FileOperations
@@ -44,8 +45,8 @@ class OperationScope internal constructor(
  * the screen that started them; [OperationService] keeps the app alive meanwhile.
  */
 object Operations {
-    /** Normal storage access, with the privileged helper for the paths that need it. */
-    val fs: RoutingFileSystem = RoutingFileSystem(LocalFileSystem()) { Elevated.fileSystem }
+    /** Normal storage access, the privileged helper for the paths that need it, and network connections. */
+    val fs: RoutingFileSystem = RoutingFileSystem(LocalFileSystem(), Net.mounts) { Elevated.fileSystem }
     val engine = FileOperations()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

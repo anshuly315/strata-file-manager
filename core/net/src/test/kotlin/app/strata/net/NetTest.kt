@@ -423,4 +423,25 @@ class NetTest {
         assertEquals("ftp://ftp.example.org:21", NetConfig(id = "3", name = "F", kind = NetKind.FTP, host = "ftp.example.org").address)
         assertEquals("Mon, 01 Jan 2024 00:00:00 GMT", HttpShare.httpDate(1704067200000))
     }
+
+    @Test
+    fun savedDataRoundTripsAndKeepsNamesUnique() {
+        val nas = NetConfig(id = "1", name = "NAS", kind = NetKind.SMB, host = "nas", share = "media", password = "p\"w")
+        var data = NetData().with(nas).with(nas.copy(id = "2")).with(nas.copy(id = "3", name = "nas "))
+        // The third clashes with "NAS" and then with "NAS (2)", whatever the case.
+        assertEquals(listOf("NAS", "NAS (2)", "nas (3)"), data.connections.map { it.name })
+        assertEquals(3, data.connections.map { it.name.lowercase() }.toSet().size)
+        data = data.with(nas.copy(host = "nas.local")).copy(share = ShareSetup(user = "me", password = "pw", readOnly = true))
+        assertEquals("nas.local", data.connections[0].host)
+        assertEquals(3, data.connections.size)
+        val back = NetData.decode(data.encode())
+        assertEquals(data, back)
+        assertEquals(2, back.without("2").connections.size)
+        assertEquals(NetData(), NetData.decode("not json"))
+        assertEquals(NetData(), NetData.decode(""))
+        assertNull(ShareSetup().problem())
+        assertNotNull(ShareSetup(ftpPort = 80).problem())
+        assertNotNull(ShareSetup(ftpPort = 8080).problem())
+        assertNotNull(ShareSetup(user = "me").problem())
+    }
 }

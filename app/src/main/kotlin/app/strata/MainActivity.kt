@@ -43,6 +43,8 @@ import app.strata.home.FilesView
 import app.strata.home.HomeScreen
 import app.strata.home.HomeViewModel
 import app.strata.motion.LocalMotion
+import app.strata.net.Net
+import app.strata.net.NetworkScreen
 import app.strata.motion.screenSwitch
 import app.strata.skin.FolderColors
 import app.strata.skin.LocalFolderColors
@@ -52,7 +54,7 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, ARCHIVE, EDITOR, APK, PHOTO, VIDEO }
+private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, ARCHIVE, EDITOR, APK, PHOTO, VIDEO }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,6 +63,7 @@ class MainActivity : ComponentActivity() {
         val store = SkinStore(applicationContext)
         val prefs = Prefs(applicationContext)
         Elevated.init(applicationContext)
+        Net.init(applicationContext)
         setContent {
             val skin by store.current.collectAsStateWithLifecycle()
             val dark = skin.isDark(isSystemInDarkTheme())
@@ -113,8 +116,8 @@ class MainActivity : ComponentActivity() {
                 // A tap on a file: Strata's own screen if it has one for that kind, else false for "another app".
                 fun openBuiltIn(entry: FileEntry): Boolean {
                     val tool = Tools.builtInFor(entry) ?: return false
-                    // Archives and videos are read straight from the file, so those only the helper can reach go elsewhere.
-                    if ((tool == BuiltIn.ARCHIVE || tool == BuiltIn.VIDEO) && Operations.fs.usesHelper(entry.path)) return false
+                    // Archives and videos are read straight from the file, so those behind the helper or on the network go elsewhere.
+                    if ((tool == BuiltIn.ARCHIVE || tool == BuiltIn.VIDEO) && Operations.fs.needsCopyToOpen(entry.path)) return false
                     openTool(tool, entry.path)
                     return true
                 }
@@ -137,6 +140,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenSkins = { go(Screen.SKINS) },
                                 onOpenTrash = { go(Screen.TRASH) },
                                 onOpenElevated = { go(Screen.ELEVATED) },
+                                onOpenNetwork = { go(Screen.NETWORK) },
                                 onOpenFile = ::openBuiltIn,
                             )
                             Screen.FILES -> {
@@ -158,6 +162,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenSkins = { go(Screen.SKINS) },
                                     onOpenTrash = { go(Screen.TRASH) },
                                     onOpenElevated = { go(Screen.ELEVATED) },
+                                    onOpenNetwork = { go(Screen.NETWORK) },
                                     onOpenBuiltIn = ::openBuiltIn,
                                     onEditAsText = { entry -> openTool(BuiltIn.EDITOR, entry.path) },
                                 )
@@ -185,6 +190,11 @@ class MainActivity : ComponentActivity() {
                                 BackHandler { back() }
                                 VideoScreen(path = toolPath, onBack = { back() }, onOpenElsewhere = { vm.openPathElsewhere(toolPath) })
                             }
+                            // Handles Back itself: it closes the connection form first.
+                            Screen.NETWORK -> NetworkScreen(
+                                onBack = { back() },
+                                onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                            )
                             Screen.ELEVATED -> {
                                 BackHandler { back() }
                                 ElevatedScreen(onBack = { back() })

@@ -337,10 +337,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     fun showMessage(text: String) = _state.update { it.copy(message = text) }
 
-    /** Opens a file in another app. Files only the helper can read are copied to a private cache first. */
+    /** Opens a file in another app. Files behind the helper or on the network are copied to a private cache first. */
     fun openFile(entry: FileEntry) {
         val app = getApplication<Application>()
-        if (!fs.usesHelper(entry.path)) {
+        if (!fs.needsCopyToOpen(entry.path)) {
             openWithOtherApp(app, entry)?.let(::showMessage)
             return
         }
@@ -348,6 +348,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             showMessage("${entry.name} is too large to open from here. Copy it to your storage first.")
             return
         }
+        if (RoutingFileSystem.isRemote(entry.path)) showMessage("Fetching ${entry.name}…")
         viewModelScope.launch {
             val error = try {
                 val copy = withContext(Dispatchers.IO) {
@@ -386,7 +387,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     /** Unpacks an archive into a new folder beside it. */
     fun extract(entry: FileEntry) {
         val folder = Paths.parent(entry.path) ?: return
-        if (fs.usesHelper(entry.path)) {
+        if (fs.needsCopyToOpen(entry.path)) {
             showMessage("Copy ${entry.name} to your storage first, then extract it there.")
             return
         }
@@ -466,8 +467,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteSelection(permanently: Boolean) {
         val paths = _state.value.active.selection.toList()
         clearSelection()
-        // The recycle bin lives on shared storage, so files only the helper can reach are deleted outright.
-        val toBin = !permanently && _state.value.useTrash && paths.none { RoutingFileSystem.needsHelper(it) }
+        // The recycle bin lives on shared storage, so files behind the helper or on the network are deleted outright.
+        val toBin = !permanently && _state.value.useTrash && paths.none { RoutingFileSystem.skipsTrash(it) }
         Operations.enqueue(getApplication(), "${if (toBin) "Moving to recycle bin" else "Deleting"} ${count(paths.size)}") {
             var done = 0
             val failed = mutableListOf<Pair<String, String>>()

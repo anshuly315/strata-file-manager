@@ -46,11 +46,24 @@ android {
     lint {
         abortOnError = false
     }
+
+    packaging {
+        resources {
+            // Notices that several libraries ship under the same name; none is read at run time.
+            excludes += setOf(
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+            )
+        }
+    }
 }
 
 dependencies {
     implementation(project(":core:vfs"))
     implementation(project(":core:skin"))
+    implementation(project(":core:net"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

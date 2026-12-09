@@ -145,6 +145,7 @@ fun BrowserScreen(
     onOpenSkins: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenElevated: () -> Unit,
+    onOpenNetwork: () -> Unit,
     /** Opens a file in one of Strata's own screens. False if it belongs to another app. */
     onOpenBuiltIn: (FileEntry) -> Boolean,
     onEditAsText: (FileEntry) -> Unit,
@@ -212,6 +213,7 @@ fun BrowserScreen(
                 onOpenTrash = { scope.launch { drawer.close() }; onOpenTrash() },
                 onOpenSkins = { scope.launch { drawer.close() }; onOpenSkins() },
                 onOpenElevated = { scope.launch { drawer.close() }; onOpenElevated() },
+                onOpenNetwork = { scope.launch { drawer.close() }; onOpenNetwork() },
                 elevatedOn = elevated.connected,
                 onUseTrash = vm::setUseTrash,
             )
@@ -485,7 +487,7 @@ fun BrowserScreen(
         DeleteDialog(
             count = tab.selection.size,
             // Files only the helper can reach never go to the recycle bin, so don't offer it.
-            useTrash = state.useTrash && tab.selection.none { RoutingFileSystem.needsHelper(it) },
+            useTrash = state.useTrash && tab.selection.none { RoutingFileSystem.skipsTrash(it) },
             onDismiss = { confirmDelete = false },
             onConfirm = { permanently -> confirmDelete = false; vm.deleteSelection(permanently) },
         )

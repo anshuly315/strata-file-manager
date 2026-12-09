@@ -198,8 +198,8 @@ fun ApkScreen(path: String, onBack: () -> Unit) {
         try {
             info = withContext(Dispatchers.IO) {
                 val entry = Operations.fs.stat(path) ?: throw IllegalArgumentException("${Paths.name(path)} isn't there any more")
-                // A file only the helper can read is copied to the cache first.
-                val local = if (!Operations.fs.usesHelper(path)) {
+                // A file behind the helper or on the network is copied to the cache first.
+                val local = if (!Operations.fs.needsCopyToOpen(path)) {
                     File(path)
                 } else {
                     File(File(context.cacheDir, "opened").apply { deleteRecursively(); mkdirs() }, entry.name).also { copy ->
