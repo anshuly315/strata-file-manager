@@ -183,7 +183,7 @@ fun PasswordDialog(
             Column(Modifier.shake(shakes)) {
                 Text(note, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(12.dp))
-                if (format.takesPassword) OutlinedTextField(
+                OutlinedTextField(
                     value = password,
                     onValueChange = { password = it; problem = null },
                     singleLine = true,
@@ -370,7 +370,7 @@ fun CompressDialog(
                     supportingText = problem?.let { message -> { Text(message) } },
                     modifier = Modifier.shake(shakes),
                 )
-                OutlinedTextField(
+                if (format.takesPassword) OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
                     singleLine = true,
