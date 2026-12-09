@@ -96,6 +96,7 @@ object IconPacks {
     fun folderColor(pack: String): Color = when (pack) {
         "bigsur" -> Color(0xFF5AB4F0)
         "eleven" -> Color(0xFFFFC75C)
+        "elevenflat" -> Color(0xFFFFD575)
         "yaru" -> Color(0xFFE95420)
         "papirus" -> Color(0xFF5294E2)
         "material" -> Color(0xFF42A5F5)

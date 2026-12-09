@@ -247,7 +247,7 @@ enum class IconStyle(val label: String) {
 }
 
 /**
- * The five drawings of the Material icons, then five full-colour icon packs ([pack]): pictures of every
+ * The five drawings of the Material icons, then six full-colour icon packs ([pack]): pictures of every
  * folder, file type and button, rendered from open icon sets (see assets/iconpacks/CREDITS.md). The packs
  * ignore the badge. The enum names MAC, WINDOWS and UBUNTU are kept so saved skins still load.
  */
@@ -263,6 +263,7 @@ enum class IconSet(val label: String, val pack: String? = null) {
     UBUNTU("Yaru", "yaru"),
     PAPIRUS("Papirus", "papirus"),
     MATERIAL_COLOR("Material colour", "material"),
+    ELEVEN_FLAT("Eleven flat", "elevenflat"),
     ;
 
     /** True for the full-colour packs, which draw pictures rather than a symbol on a badge. */

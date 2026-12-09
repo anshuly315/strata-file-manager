@@ -431,7 +431,7 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
                 }
                 ChoiceRow(
                     title = "Icons",
-                    note = "The drawing of each file icon. Big Sur (Mac-like), Eleven (Windows 11-like), Yaru (Ubuntu), Papirus and Material colour are full icon packs: their own folders, file types and buttons.",
+                    note = "The drawing of each file icon. Big Sur (Mac-like), Eleven (Windows 11, 3D folders), Eleven flat, Yaru (Ubuntu), Papirus and Material colour are full icon packs: their own folders, file types and buttons.",
                     options = listOf<IconSet?>(null) + IconSet.entries,
                     selected = tweaks.iconSet,
                     label = { it?.label ?: "From the skin" },
@@ -447,6 +447,7 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
                             IconSet.UBUNTU -> Icons.Filled.Folder
                             IconSet.PAPIRUS -> Icons.Filled.Folder
                             IconSet.MATERIAL_COLOR -> Icons.Rounded.Folder
+                            IconSet.ELEVEN_FLAT -> Icons.Outlined.Folder
                             null -> null
                         }
                     },
