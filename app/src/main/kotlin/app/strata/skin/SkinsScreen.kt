@@ -86,7 +86,6 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
-    val current by store.current.collectAsStateWithLifecycle()
     val userSkins by store.userSkins.collectAsStateWithLifecycle()
     val tweaks by store.tweaks.collectAsStateWithLifecycle()
     val motion = LocalMotion.current
@@ -94,6 +93,10 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val systemDark = isSystemInDarkTheme()
+    val daySkin by store.current.collectAsStateWithLifecycle()
+    val nightSkin by store.night.collectAsStateWithLifecycle()
+    // The skin on screen now: in dark mode that is the night skin, if one is set.
+    val current = if (systemDark) nightSkin ?: daySkin else daySkin
     // The skin on the editor's bench, as text so it survives a screen rotation.
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val editingSkin = remember(editing) { editing?.let { runCatching { SkinJson.decode(it) }.getOrNull() } }
@@ -102,7 +105,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
             start = editingSkin,
             systemDark = systemDark,
             onSave = { edited ->
-                val saved = store.save(edited)
+                val saved = store.save(edited, systemDark)
                 editing = null
                 scope.launch { snackbar.showSnackbar("Saved ${saved.name}") }
             },
@@ -118,7 +121,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                 // A Strata skin is JSON. A MiXplorer skin is a .mit file (a zip) or its properties.xml: its colours are taken over.
                 if (SkinPack.isPack(bytes)) {
                     val added = store.importPack(bytes)
-                    store.select(added.last())
+                    store.choose(added.last(), systemDark)
                     scope.launch { snackbar.showSnackbar(if (added.size == 1) "Added ${added[0].name}" else "Added ${added.size} skins") }
                     return@rememberLauncherForActivityResult
                 }
@@ -128,7 +131,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                     else -> bytes.decodeToString()
                 }
                 val skin = store.import(text)
-                store.select(skin)
+                store.choose(skin, systemDark)
                 "Added ${skin.name}"
             } catch (e: Exception) {
                 e.message ?: "Couldn't read that file"
@@ -268,15 +271,54 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                         ) { Text("Edit") }
                     }
                 }
+                item(key = "\u0000night", span = { GridItemSpan(maxLineSpan) }) {
+                    NightSkinCard(
+                        all = BuiltInSkins.all + userSkins,
+                        day = daySkin,
+                        night = nightSkin,
+                        systemDark = systemDark,
+                        onPick = store::setNight,
+                    )
+                }
                 items(BuiltInSkins.all + userSkins, key = { it.id }) { skin ->
                     SkinTile(
                         skin = skin,
                         systemDark = systemDark,
                         selected = skin.id == current.id,
-                        onClick = { store.select(skin) },
+                        onClick = { store.choose(skin, systemDark) },
                         onDelete = if (store.isBuiltIn(skin)) null else ({ store.delete(skin) }),
                         modifier = if (motion.enabled) Modifier.animateItem() else Modifier,
                     )
+                }
+            }
+        }
+    }
+}
+
+/** Lets dark mode have a skin of its own, for example a bright skin by day and a glass one at night. */
+@Composable
+private fun NightSkinCard(all: List<Skin>, day: Skin, night: Skin?, systemDark: Boolean, onPick: (Skin?) -> Unit) {
+    val colors = LocalSkin.current.colors
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().skinCard().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Skin in dark mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                when {
+                    night == null -> "The same skin day and night. Pick another one here for when the phone is in dark mode."
+                    systemDark -> "${night.name} is in use now. By day it is ${day.name}. Tapping a skin below changes the dark-mode one."
+                    else -> "${day.name} by day, ${night.name} in dark mode. Tapping a skin below changes the daytime one."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
+        }
+        FilledTonalButton(onClick = { menu = true }, modifier = Modifier.padding(start = 12.dp)) {
+            Text(night?.name ?: "Same skin", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Same skin as by day") }, onClick = { menu = false; onPick(null) })
+                for (skin in all) {
+                    DropdownMenuItem(text = { Text(skin.name) }, onClick = { menu = false; onPick(skin) })
                 }
             }
         }

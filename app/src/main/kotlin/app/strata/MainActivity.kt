@@ -65,8 +65,12 @@ class MainActivity : ComponentActivity() {
         Elevated.init(applicationContext)
         Net.init(applicationContext)
         setContent {
-            val skin by store.current.collectAsStateWithLifecycle()
-            val dark = skin.isDark(isSystemInDarkTheme())
+            val daySkin by store.current.collectAsStateWithLifecycle()
+            val nightSkin by store.night.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            // Dark mode can have a skin of its own.
+            val skin = if (systemDark) nightSkin ?: daySkin else daySkin
+            val dark = skin.isDark(systemDark)
             // Keep status and navigation bar icons readable on the skin's background.
             DisposableEffect(dark) {
                 val transparent = android.graphics.Color.TRANSPARENT

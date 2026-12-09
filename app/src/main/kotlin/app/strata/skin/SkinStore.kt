@@ -19,6 +19,23 @@ class SkinStore(context: Context) {
     private val _current = MutableStateFlow(find(prefs.getString(KEY, null)) ?: BuiltInSkins.dynamic)
     val current: StateFlow<Skin> = _current.asStateFlow()
 
+    private val _night = MutableStateFlow(find(prefs.getString(NIGHT, null)))
+    /** The skin for when the phone is in dark mode, or null to use [current] day and night. */
+    val night: StateFlow<Skin?> = _night.asStateFlow()
+
+    fun setNight(skin: Skin?) {
+        prefs.edit().apply { if (skin == null) remove(NIGHT) else putString(NIGHT, skin.id) }.apply()
+        _night.value = skin
+    }
+
+    /** The skin on screen right now. */
+    fun inUse(systemDark: Boolean): Skin = if (systemDark) _night.value ?: _current.value else _current.value
+
+    /** Picks a skin for the mode the phone is in: the night skin in dark mode if one is set, else the main skin. */
+    fun choose(skin: Skin, systemDark: Boolean) {
+        if (systemDark && _night.value != null) setNight(skin) else select(skin)
+    }
+
     private val _tweaks = MutableStateFlow(loadTweaks())
     /** The choices that overrule every skin: motion, font, accent colour and icons. */
     val tweaks: StateFlow<Tweaks> = _tweaks.asStateFlow()
@@ -122,11 +139,14 @@ class SkinStore(context: Context) {
      * Keeps an edited skin. A built-in skin is never changed: its edit is kept as a new skin
      * of the person's own. Returns the skin as stored, which becomes the one in use.
      */
-    fun save(skin: Skin): Skin {
+    fun save(skin: Skin, systemDark: Boolean = false): Skin {
         val own = if (isBuiltIn(skin)) skin.copy(id = "user-${System.currentTimeMillis()}") else skin
         File(dir, safeName(own.id) + ".json").writeText(SkinJson.encode(own))
         _userSkins.value = loadUserSkins()
-        select(own)
+        // An edit of a skin that is in use in both modes shows in both.
+        if (_current.value.id == own.id) _current.value = own
+        if (_night.value?.id == own.id) _night.value = own
+        choose(own, systemDark)
         return own
     }
 
@@ -134,6 +154,7 @@ class SkinStore(context: Context) {
         File(dir, safeName(skin.id) + ".json").delete()
         _userSkins.value = loadUserSkins()
         if (_current.value.id == skin.id) select(BuiltInSkins.dynamic)
+        if (_night.value?.id == skin.id) setNight(null)
     }
 
     fun isBuiltIn(skin: Skin): Boolean = BuiltInSkins.byId(skin.id) != null
@@ -153,6 +174,7 @@ class SkinStore(context: Context) {
 
     private companion object {
         const val KEY = "current"
+        const val NIGHT = "night"
         const val MOTION = "motion"
         const val FONT = "font"
         const val ACCENT = "accent"
