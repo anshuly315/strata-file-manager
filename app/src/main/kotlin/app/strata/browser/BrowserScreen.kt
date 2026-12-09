@@ -149,7 +149,7 @@ import app.strata.vfs.Paths
 import app.strata.vfs.SortKey
 import kotlinx.coroutines.launch
 
-private enum class NameDialog { NEW_FOLDER, NEW_FILE, RENAME, GO_TO, COMPRESS, SELECT }
+private enum class NameDialog { NEW_FOLDER, NEW_FILE, RENAME, GO_TO, COMPRESS, SELECT, WORKSPACE }
 
 @Composable
 fun BrowserScreen(
@@ -166,6 +166,8 @@ fun BrowserScreen(
     /** Opens an archive, or an app package, in the archive browser. */
     onBrowseInside: (FileEntry) -> Unit = {},
     onOpenApps: () -> Unit = {},
+    /** Plays a file in the built-in player, whatever its ending. */
+    onPlayVideo: (FileEntry) -> Unit = {},
     /** Opens the storage analyser on a folder. */
     onAnalyze: (String) -> Unit = {},
 ) {
@@ -186,6 +188,7 @@ fun BrowserScreen(
     var askOpenLocked by remember { mutableStateOf(false) }
     var askSplit by remember { mutableStateOf<FileEntry?>(null) }
     var askShred by remember { mutableStateOf(false) }
+    var askOpenAs by remember { mutableStateOf<FileEntry?>(null) }
     var properties by remember { mutableStateOf<List<FileEntry>?>(null) }
     val folderColors = LocalFolderColors.current
     var searching by remember { mutableStateOf(false) }
@@ -278,6 +281,9 @@ fun BrowserScreen(
                 onOpenNetwork = { scope.launch { drawer.close() }; onOpenNetwork() },
                 onOpenFeel = { scope.launch { drawer.close() }; onOpenFeel() },
                 onOpenApps = { scope.launch { drawer.close() }; onOpenApps() },
+                onOpenWorkspace = { name -> scope.launch { drawer.close() }; searching = false; haptics.confirm(); vm.openWorkspace(name) },
+                onDeleteWorkspace = vm::deleteWorkspace,
+                onSaveWorkspace = { scope.launch { drawer.close() }; nameDialog = NameDialog.WORKSPACE },
                 onAnalyze = { scope.launch { drawer.close() }; onAnalyze(state.root) },
                 elevatedOn = elevated.connected,
                 onUseTrash = vm::setUseTrash,
@@ -327,6 +333,7 @@ fun BrowserScreen(
                                             onShare = if (picked.any { !it.isDirectory }) vm::shareSelection else null,
                                             onProperties = { if (picked.isNotEmpty()) properties = picked },
                                             onInvert = { haptics.tick(); vm.invertSelection() },
+                                            onOpenAs = oneFile?.let { file -> { askOpenAs = file } },
                                             onLock = if (picked.any { !it.isDirectory }) ({ askLock = true }) else null,
                                             onOpenLocked = if (picked.isNotEmpty() && picked.all { !it.isDirectory && AesCrypt.isLocked(it.name) }) ({ askOpenLocked = true }) else null,
                                             onSplit = oneFile?.takeIf { it.size > 1 }?.let { file -> { askSplit = file } },
@@ -372,6 +379,7 @@ fun BrowserScreen(
                                             onOwnLook = { on -> haptics.toggle(on); vm.setOwnLook(on) },
                                             onPinFolder = { vm.showMessage(pinFolder(context, tab.path)) },
                                             onCopyPath = { vm.showMessage(copyText(context, "Path", tab.path)) },
+                                            onCompare = if (companion != null) ({ vm.selectDifferences()?.let(vm::showMessage) }) else null,
                                             onPasteText = {
                                                 val text = clipboardText(context)
                                                 if (text.isNullOrEmpty()) vm.showMessage("There is no text on the clipboard") else vm.createTextFile(text)
@@ -404,7 +412,9 @@ fun BrowserScreen(
                             enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
                             exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
                         ) {
-                            lastClip[0]?.let { clip -> PasteBar(clip, onPaste = vm::paste, onCancel = vm::clearClipboard) }
+                            lastClip[0]?.let { clip ->
+                                PasteBar(clip, state.shelf, onPaste = vm::paste, onCancel = vm::clearClipboard, onUseShelf = vm::useShelf, onClearAll = vm::clearShelf)
+                            }
                         }
                     },
                     floatingActionButton = {
@@ -539,12 +549,16 @@ fun BrowserScreen(
             // Suggest the item's own name for one item, the folder's name for several.
             val suggested = tab.selection.singleOrNull()?.let { Paths.name(it).substringBeforeLast('.') }
                 ?: Paths.name(tab.path).ifEmpty { "Archive" }
-            NameInputDialog(
-                "Compress to zip", suggested, "Compress", label = "Zip name", allowInitial = true,
-                validate = ::nameProblem, onDismiss = { nameDialog = null },
-            ) {
-                vm.compressSelection(it); nameDialog = null
+            CompressDialog(suggested, onDismiss = { nameDialog = null }) { name, password ->
+                vm.compressSelection(name, password); nameDialog = null
             }
+        }
+        NameDialog.WORKSPACE -> NameInputDialog(
+            "Save tabs as a workspace", "", "Save", label = "Name, such as Photos sorting",
+            validate = { text -> if (text.contains('\u0001') || text.contains('\u0000')) "That name can't be used" else null },
+            onDismiss = { nameDialog = null },
+        ) {
+            vm.saveWorkspace(it); nameDialog = null
         }
         NameDialog.SELECT -> NameInputDialog(
             "Select by name", "*.", "Select", label = "Name, or a pattern like *.jpg", allowInitial = false,
@@ -644,6 +658,20 @@ fun BrowserScreen(
             vm.splitSelection(partBytes)
         }
     }
+    askOpenAs?.let { file ->
+        val local = !Operations.fs.needsCopyToOpen(file.path)
+        OpenAsDialog(
+            name = file.name,
+            builtIn = buildList<Pair<String, () -> Unit>> {
+                add("Text, in the editor" to { askOpenAs = null; vm.clearSelection(); onEditAsText(file) })
+                // These read the file where it is, so not behind the helper or on a server.
+                if (local) add("Archive, to look inside" to { askOpenAs = null; vm.clearSelection(); onBrowseInside(file) })
+                if (local) add("Video, in the player" to { askOpenAs = null; vm.clearSelection(); onPlayVideo(file) })
+            },
+            onOther = { kind -> askOpenAs = null; vm.clearSelection(); vm.openFile(file, kind.mime) },
+            onDismiss = { askOpenAs = null },
+        )
+    }
     if (askShred) {
         ShredDialog(
             count = tab.selection.size,
@@ -678,6 +706,8 @@ private fun MainBar(
     onAnalyze: (() -> Unit)? = null,
     /** Saves the text on the clipboard as a new file here. */
     onPasteText: () -> Unit = {},
+    /** Null without a second pane. */
+    onCompare: (() -> Unit)? = null,
 ) {
     val tab = state.active
     var sortMenu by remember { mutableStateOf(false) }
@@ -790,6 +820,9 @@ private fun MainBar(
                     if (onAnalyze != null) {
                         DropdownMenuItem(text = { Text("What takes up space here") }, onClick = { moreMenu = false; onAnalyze() })
                     }
+                    if (onCompare != null) {
+                        DropdownMenuItem(text = { Text("Compare with the other pane") }, onClick = { moreMenu = false; onCompare() })
+                    }
                 }
                 DropdownMenuItem(text = { Text("Refresh") }, onClick = { moreMenu = false; onRefresh() })
             }
@@ -845,6 +878,7 @@ private fun SelectionBar(
     /** These are null when they don't fit what is selected. */
     onLock: (() -> Unit)? = null,
     onOpenLocked: (() -> Unit)? = null,
+    onOpenAs: (() -> Unit)? = null,
     onSplit: (() -> Unit)? = null,
     onJoin: (() -> Unit)? = null,
     onShred: (() -> Unit)? = null,
@@ -883,6 +917,9 @@ private fun SelectionBar(
                 }
                 if (onOpenWith != null) {
                     DropdownMenuItem(text = { Text("Open with another app") }, onClick = { menu = false; onOpenWith() })
+                }
+                if (onOpenAs != null) {
+                    DropdownMenuItem(text = { Text("Open as") }, onClick = { menu = false; onOpenAs() })
                 }
                 if (onShare != null) {
                     DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; onShare() })
@@ -1086,7 +1123,14 @@ private fun OperationStrip(op: RunningOperation, waiting: Int, onCancel: () -> U
 }
 
 @Composable
-private fun PasteBar(clip: Clipboard, onPaste: () -> Unit, onCancel: () -> Unit) {
+private fun PasteBar(
+    clip: Clipboard,
+    shelf: List<Clipboard>,
+    onPaste: () -> Unit,
+    onCancel: () -> Unit,
+    onUseShelf: (Int) -> Unit,
+    onClearAll: () -> Unit,
+) {
     // A capsule floating over the files, not a slab across the bottom. Sharp-cornered skins keep their corners.
     val button = LocalSkin.current.skin.shape.button
     val shape = RoundedCornerShape(if (button < 8) button.dp else 30.dp)
@@ -1097,23 +1141,50 @@ private fun PasteBar(clip: Clipboard, onPaste: () -> Unit, onCancel: () -> Unit)
             contentColor = LocalSkin.current.colors.barText,
             overText = true,
         ) {
-            PasteBarRow(clip, onPaste, onCancel)
+            PasteBarRow(clip, shelf, onPaste, onCancel, onUseShelf, onClearAll)
         }
     }
 }
 
 @Composable
-private fun PasteBarRow(clip: Clipboard, onPaste: () -> Unit, onCancel: () -> Unit) {
+private fun PasteBarRow(
+    clip: Clipboard,
+    shelf: List<Clipboard>,
+    onPaste: () -> Unit,
+    onCancel: () -> Unit,
+    onUseShelf: (Int) -> Unit,
+    onClearAll: () -> Unit,
+) {
+    var shelfMenu by remember { mutableStateOf(false) }
+    fun describe(set: Clipboard): String {
+        val n = set.paths.size
+        return "${if (set.cut) "Move" else "Copy"} ${if (n == 1) Paths.name(set.paths[0]) else "$n items"}"
+    }
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val n = clip.paths.size
         Text(
-            "${if (clip.cut) "Move" else "Copy"} ${if (n == 1) "1 item" else "$n items"} here",
+            "${describe(clip)} here",
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
+        if (shelf.isNotEmpty()) {
+            // Sets copied earlier wait on a shelf; any of them can be brought back to paste.
+            TextButton(onClick = { shelfMenu = true }, colors = barTextButtonColors()) { Text("+${shelf.size}") }
+            DropdownMenu(expanded = shelfMenu, onDismissRequest = { shelfMenu = false }) {
+                shelf.forEachIndexed { index, set ->
+                    DropdownMenuItem(
+                        text = { Text(describe(set), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        onClick = { shelfMenu = false; onUseShelf(index) },
+                    )
+                }
+                HorizontalDivider()
+                DropdownMenuItem(text = { Text("Forget all of them") }, onClick = { shelfMenu = false; onClearAll() })
+            }
+        }
         TextButton(onClick = onCancel, colors = barTextButtonColors()) { Text("Cancel") }
         TextButton(onClick = onPaste, colors = barTextButtonColors()) {
             PackIcon(IconRole.PASTE, Icons.Filled.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))

@@ -72,6 +72,9 @@ val AGE_FILTERS: List<Pair<String, Int?>> = listOf(
     "Any time" to null, "Last 24 hours" to 1, "Last 7 days" to 7, "Last 30 days" to 30,
 )
 
+/** A set of tabs saved under a name, to bring back later in one tap. */
+data class Workspace(val name: String, val paths: List<String>)
+
 /** A folder's own sort order and view, kept apart from the general choice. */
 data class FolderLook(val sortKey: SortKey, val descending: Boolean, val viewMode: ViewMode)
 
@@ -104,6 +107,9 @@ data class BrowserState(
     /** Folders that keep a sort order and view of their own, by path. */
     val folderLooks: Map<String, FolderLook> = emptyMap(),
     val clipboard: Clipboard? = null,
+    val workspaces: List<Workspace> = emptyList(),
+    /** Sets copied or cut earlier and not pasted yet, newest first. The paste bar can bring one back. */
+    val shelf: List<Clipboard> = emptyList(),
     val bookmarks: List<String> = emptyList(),
     val recents: List<String> = emptyList(),
     val useTrash: Boolean = true,
@@ -139,6 +145,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             gridSize = prefs.gridSize,
             listSize = prefs.listSize,
             folderLooks = prefs.folderLooks,
+            workspaces = prefs.workspaces,
             bookmarks = prefs.bookmarks,
             recents = prefs.recents,
             useTrash = prefs.useTrash,
@@ -204,6 +211,37 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             }
             s.copy(tabs = tabs, activeId = active, companionId = companion)
         }
+    }
+
+    /** Saves the folders of the open tabs under [name], replacing a workspace of that name. */
+    fun saveWorkspace(name: String) {
+        val s = _state.value
+        val saved = Workspace(name.trim(), s.tabs.map { it.path }.distinct())
+        val all = (s.workspaces.filter { !it.name.equals(saved.name, ignoreCase = true) } + saved).takeLast(MAX_WORKSPACES)
+        prefs.workspaces = all
+        _state.update { it.copy(workspaces = all, message = "Saved ${count(saved.paths.size).replace("item", "tab")} as \"${saved.name}\"") }
+    }
+
+    /** Closes the open tabs and opens the workspace's folders in their place. */
+    fun openWorkspace(name: String) {
+        val s = _state.value
+        val workspace = s.workspaces.firstOrNull { it.name == name } ?: return
+        if (workspace.paths.isEmpty()) return
+        searchJobs.values.forEach { it.cancel() }
+        searchJobs.clear()
+        raw.clear()
+        val tabs = workspace.paths.map { TabState(id = nextId++, path = Paths.normalize(it)) }
+        _state.update {
+            // Two panes stay two panes: the second tab goes to the other one.
+            it.copy(tabs = tabs, activeId = tabs[0].id, companionId = if (it.companionId != null) tabs.getOrNull(1)?.id else null)
+        }
+        tabs.forEach { load(it.id) }
+    }
+
+    fun deleteWorkspace(name: String) {
+        val all = _state.value.workspaces.filter { it.name != name }
+        prefs.workspaces = all
+        _state.update { it.copy(workspaces = all) }
     }
 
     /** Makes sure a second tab exists for the second pane. Called when the screen is wide. */
@@ -448,19 +486,70 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     fun copySelection(cut: Boolean) {
         val paths = _state.value.active.selection.toList()
-        _state.update { it.copy(clipboard = Clipboard(paths, cut)) }
+        if (paths.isEmpty()) return
+        val fresh = Clipboard(paths, cut)
+        _state.update { s ->
+            // What was waiting to be pasted moves to the shelf instead of being forgotten.
+            val shelf = (listOfNotNull(s.clipboard) + s.shelf).filter { it != fresh }.take(MAX_SHELF)
+            s.copy(clipboard = fresh, shelf = shelf)
+        }
         clearSelection()
     }
 
-    fun clearClipboard() = _state.update { it.copy(clipboard = null) }
+    /** Drops the set that is up for pasting. The next one on the shelf, if any, takes its place. */
+    fun clearClipboard() = _state.update { it.copy(clipboard = it.shelf.firstOrNull(), shelf = it.shelf.drop(1)) }
+
+    /** Makes the shelf's set at [index] the one to paste; the current one goes onto the shelf. */
+    fun useShelf(index: Int) = _state.update { s ->
+        val chosen = s.shelf.getOrNull(index) ?: return@update s
+        s.copy(clipboard = chosen, shelf = listOfNotNull(s.clipboard) + s.shelf.filterIndexed { i, _ -> i != index })
+    }
+
+    fun clearShelf() = _state.update { it.copy(clipboard = null, shelf = emptyList()) }
+
+    /**
+     * Compares the two panes by name and size, and selects in each what the other one lacks or holds
+     * in a different size. Folders are compared by name only. Returns null without a second pane.
+     */
+    fun selectDifferences(): String? {
+        val s = _state.value
+        val mine = s.active
+        val other = s.tabs.firstOrNull { it.id == s.companionId && it.id != mine.id } ?: return null
+        fun differing(from: TabState, against: TabState): Set<String> {
+            val there = against.shown.associateBy { it.name }
+            return from.shown.filter { entry ->
+                val twin = there[entry.name]
+                twin == null || twin.isDirectory != entry.isDirectory || (!entry.isDirectory && twin.size != entry.size)
+            }.map { it.path }.toSet()
+        }
+        val here = differing(mine, other)
+        val theirs = differing(other, mine)
+        _state.update { st ->
+            st.copy(
+                tabs = st.tabs.map {
+                    when (it.id) {
+                        mine.id -> it.copy(selection = here)
+                        other.id -> it.copy(selection = theirs)
+                        else -> it
+                    }
+                },
+            )
+        }
+        return if (here.isEmpty() && theirs.isEmpty()) {
+            "Both folders hold the same names and sizes"
+        } else {
+            "Selected what differs: ${here.size} here, ${theirs.size} in the other pane"
+        }
+    }
 
     fun showMessage(text: String) = _state.update { it.copy(message = text) }
 
     /** Opens a file in another app. Files behind the helper or on the network are copied to a private cache first. */
-    fun openFile(entry: FileEntry) {
+    /** Hands a file to another app. [asType] offers it as that kind of file, whatever its ending says. */
+    fun openFile(entry: FileEntry, asType: String? = null) {
         val app = getApplication<Application>()
         if (!fs.needsCopyToOpen(entry.path)) {
-            openWithOtherApp(app, entry)?.let(::showMessage)
+            openWithOtherApp(app, entry, asType)?.let(::showMessage)
             return
         }
         if (entry.size > MAX_OPEN_COPY) {
@@ -479,7 +568,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                         fs.openInput(entry.path).use { input -> target.outputStream().use { input.copyTo(it) } }
                     }
                 }
-                openWithOtherApp(app, entry.copy(path = copy.path))
+                openWithOtherApp(app, entry.copy(path = copy.path), asType)
             } catch (e: Exception) {
                 "Couldn't open ${entry.name}: ${e.message}"
             }
@@ -532,7 +621,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Packs the selection into a zip in the folder that is open. */
-    fun compressSelection(name: String) {
+    fun compressSelection(name: String, password: String? = null) {
         val s = _state.value
         val sources = s.active.selection.toList()
         val zipName = name.trim().let { if (it.endsWith(".zip", ignoreCase = true)) it else "$it.zip" }
@@ -544,7 +633,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val packed = withContext(Dispatchers.IO) {
                     fs.openOutput(target).use { out ->
-                        Archives.zip(fs, sources, out, isCancelled = { !context.isActive }, onProgress = report)
+                        Archives.zip(fs, sources, out, isCancelled = { !context.isActive }, password = password, onProgress = report)
                     }
                 }
                 "Packed ${if (packed == 1) "1 file" else "$packed files"} into $zipName"
@@ -784,7 +873,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         val target = s.active.path
         val n = clip.paths.size
         val sources = clip.paths.map { fs to it }
-        if (clip.cut) _state.update { it.copy(clipboard = null) }
+        // A moved set is used up; the next one on the shelf takes its place.
+        if (clip.cut) _state.update { it.copy(clipboard = it.shelf.firstOrNull(), shelf = it.shelf.drop(1)) }
         Operations.enqueue(getApplication(), "${if (clip.cut) "Moving" else "Copying"} ${count(n)}") {
             val result = if (clip.cut) {
                 Operations.engine.move(sources, fs, target, onConflict, report)
@@ -940,6 +1030,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         private const val MAX_RESULTS = 2000
         private const val MAX_RECENTS = 8
         private const val MAX_FOLDER_LOOKS = 200
+        private const val MAX_SHELF = 6
+        private const val MAX_WORKSPACES = 12
         /** Largest helper-only file copied to the cache just to open it. */
         private const val MAX_OPEN_COPY = 512L * 1024 * 1024
     }

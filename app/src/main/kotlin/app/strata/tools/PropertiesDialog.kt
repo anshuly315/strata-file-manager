@@ -7,13 +7,16 @@ import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import app.strata.motion.MovingDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -23,15 +26,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import app.strata.elevated.Elevated
 import app.strata.elevated.RoutingFileSystem
+import app.strata.skin.skinCard
 import app.strata.ops.Operations
 import app.strata.skin.LocalSkin
 import app.strata.vfs.FileEntry
@@ -71,6 +78,9 @@ fun PropertiesDialog(entries: List<FileEntry>, onDismiss: () -> Unit) {
     var progress by remember { mutableFloatStateOf(0f) }
     var problem by remember { mutableStateOf<String?>(null) }
     var copied by remember { mutableStateOf<String?>(null) }
+    var editPermissions by remember { mutableStateOf(false) }
+    // What the permissions were changed to while this dialog is open.
+    var changedPermissions by remember { mutableStateOf<String?>(null) }
 
     MovingDialog(
         onDismissRequest = onDismiss,
@@ -112,7 +122,34 @@ fun PropertiesDialog(entries: List<FileEntry>, onDismiss: () -> Unit) {
                             ),
                         )
                     }
-                    one.permissions?.let { Fact("Permissions", it, mono = true) }
+                    val shownPermissions = changedPermissions ?: one.permissions
+                    // Changing who may do what needs the helper (root or Shizuku), and only it reports permissions at all.
+                    val helper = Elevated.fileSystem.takeIf { RoutingFileSystem.needsHelper(one.path) && !RoutingFileSystem.isRemote(one.path) }
+                    shownPermissions?.let { text ->
+                        if (helper != null && !one.isSymlink) {
+                            Fact("Permissions", "$text  (${octal(text)})", mono = true, note = "Tap to change", onClick = { editPermissions = true })
+                        } else {
+                            Fact("Permissions", "$text  (${octal(text)})", mono = true)
+                        }
+                    }
+                    if (editPermissions && shownPermissions != null && helper != null) {
+                        PermissionEditor(
+                            start = shownPermissions,
+                            onCancel = { editPermissions = false },
+                            onApply = { mode ->
+                                scope.launch {
+                                    try {
+                                        helper.chmod(one.path, mode)
+                                        changedPermissions = permissionText(mode)
+                                        editPermissions = false
+                                        problem = null
+                                    } catch (e: Exception) {
+                                        problem = e.message ?: "Couldn't change the permissions"
+                                    }
+                                }
+                            },
+                        )
+                    }
                     val notes = listOfNotNull("Hidden".takeIf { one.isHidden }, "Link".takeIf { one.isSymlink })
                     if (notes.isNotEmpty()) Fact("Also", notes.joinToString(", "))
                 }
@@ -160,8 +197,8 @@ fun PropertiesDialog(entries: List<FileEntry>, onDismiss: () -> Unit) {
                             },
                         ) { Text("Work out checksums") }
                     }
-                    problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.error) }
                 }
+                problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.error) }
             }
         },
     )
@@ -192,6 +229,55 @@ private fun Fact(
         }
         // A tap copies the checksums; everything else can be selected by hand.
         if (onClick != null) text() else SelectionContainer { text() }
+    }
+}
+
+/** "rwxr-x---" as a number: 488 (0750). Letters other than '-' count as set. */
+private fun modeOf(text: String): Int {
+    var mode = 0
+    for (i in 0 until 9) if (text.getOrNull(i).let { it != null && it != '-' }) mode = mode or (1 shl (8 - i))
+    return mode
+}
+
+private fun permissionText(mode: Int): String = buildString {
+    for (i in 0 until 9) append(if (mode and (1 shl (8 - i)) != 0) "rwx"[i % 3] else '-')
+}
+
+private fun octal(text: String): String = modeOf(text).toString(8).padStart(3, '0')
+
+/** Nine switches: owner, group and everyone else, each for reading, writing and running. */
+@Composable
+private fun PermissionEditor(start: String, onCancel: () -> Unit, onApply: (Int) -> Unit) {
+    val colors = LocalSkin.current.colors
+    var mode by remember { mutableIntStateOf(modeOf(start)) }
+    Column(Modifier.fillMaxWidth().skinCard().padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("", Modifier.weight(1.4f))
+            for (head in listOf("Read", "Write", "Run")) {
+                Text(head, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+            }
+        }
+        listOf("Owner", "Group", "Others").forEachIndexed { who, label ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1.4f), style = MaterialTheme.typography.bodyMedium)
+                for (what in 0 until 3) {
+                    val bit = 1 shl (8 - (who * 3 + what))
+                    Box(Modifier.weight(1f)) {
+                        Checkbox(checked = mode and bit != 0, onCheckedChange = { on -> mode = if (on) mode or bit else mode and bit.inv() })
+                    }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "${permissionText(mode)}  (${mode.toString(8).padStart(3, '0')})",
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = FontFamily.Monospace,
+            )
+            TextButton(onClick = onCancel) { Text("Cancel") }
+            TextButton(onClick = { onApply(mode) }, enabled = mode != modeOf(start)) { Text("Apply") }
+        }
     }
 }
 

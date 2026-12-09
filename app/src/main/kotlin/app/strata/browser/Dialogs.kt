@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import app.strata.motion.MovingDialog
 import androidx.compose.material3.Checkbox
@@ -164,6 +165,8 @@ fun PasswordDialog(
     locking: Boolean,
     note: String,
     onDismiss: () -> Unit,
+    /** Said under the field, for a password that was tried and didn't fit. */
+    error: String? = null,
     onConfirm: (password: String, removeOriginals: Boolean) -> Unit,
 ) {
     var password by remember { mutableStateOf("") }
@@ -187,8 +190,8 @@ fun PasswordDialog(
                     label = { Text("Password") },
                     visualTransformation = hidden,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    isError = problem != null,
-                    supportingText = problem?.let { message -> { Text(message) } },
+                    isError = problem != null || error != null,
+                    supportingText = (problem ?: error)?.let { message -> { Text(message) } },
                 )
                 if (locking) {
                     OutlinedTextField(
@@ -288,6 +291,100 @@ fun ShredDialog(count: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
             )
         },
         confirmButton = { TextButton(onClick = onConfirm) { Text("Shred", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** The kinds of file another app can be asked to treat a file as. */
+enum class OpenAs(val label: String, val mime: String) {
+    TEXT("Text", "text/plain"),
+    PICTURE("Picture", "image/*"),
+    AUDIO("Audio", "audio/*"),
+    VIDEO("Video", "video/*"),
+    ANY("Any kind: show every app", "*/*"),
+}
+
+/**
+ * For a file whose ending is missing or wrong: open it in one of Strata's own screens ([builtIn],
+ * label and action), or offer it to other apps as a kind of file.
+ */
+@Composable
+fun OpenAsDialog(name: String, builtIn: List<Pair<String, () -> Unit>>, onOther: (OpenAs) -> Unit, onDismiss: () -> Unit) {
+    MovingDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Open $name as") },
+        text = {
+            Column {
+                if (builtIn.isNotEmpty()) {
+                    Text("In Strata", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    for ((label, action) in builtIn) {
+                        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth().clickable(onClick = action).padding(vertical = 12.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                Text("In another app, as", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                for (kind in OpenAs.entries) {
+                    Text(kind.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth().clickable { onOther(kind) }.padding(vertical = 12.dp))
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Asks for the name of a new zip and, if wanted, a password to protect what goes into it. */
+@Composable
+fun CompressDialog(suggested: String, onDismiss: () -> Unit, onConfirm: (name: String, password: String?) -> Unit) {
+    var name by remember { mutableStateOf(suggested) }
+    var password by remember { mutableStateOf("") }
+    var show by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var shakes by remember { mutableIntStateOf(0) }
+    MovingDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Compress to zip") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it; problem = null },
+                    singleLine = true,
+                    label = { Text("Zip name") },
+                    isError = problem != null,
+                    supportingText = problem?.let { message -> { Text(message) } },
+                    modifier = Modifier.shake(shakes),
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    singleLine = true,
+                    label = { Text("Password (leave empty for none)") },
+                    visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    supportingText = if (password.isEmpty()) null else ({ Text("Protected with AES-256. File names stay readable.") }),
+                )
+                if (password.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().clickable { show = !show }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = show, onCheckedChange = { show = it })
+                        Text("Show the password")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank(),
+                onClick = {
+                    val found = nameProblem(name)
+                    if (found == null) {
+                        onConfirm(name, password.takeIf { it.isNotEmpty() })
+                    } else {
+                        problem = found
+                        shakes++
+                    }
+                },
+            ) { Text("Compress") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

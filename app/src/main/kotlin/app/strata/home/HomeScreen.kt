@@ -36,6 +36,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.Delete
@@ -154,6 +159,7 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val entrance = rememberEntrance()
     var more by remember { mutableStateOf(false) }
+    val pinned = remember { app.strata.Prefs(context).bookmarks }
 
     DisposableEffect(Unit) {
         vm.setVisible(true)
@@ -284,6 +290,20 @@ fun HomeScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 for (tile in pair) TileCard(tile, Modifier.weight(1f))
                                 if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                        // Folders bookmarked in the browser, one tap away.
+                        if (pinned.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (path in pinned) {
+                                    AssistChip(
+                                        onClick = { onOpenFolder(path) },
+                                        label = { Text(Paths.name(path).ifEmpty { "Device" }, maxLines = 1) },
+                                        leadingIcon = { Icon(Icons.Filled.Bookmark, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                        shape = RoundedCornerShape(50),
+                                        colors = AssistChipDefaults.assistChipColors(labelColor = colors.text, leadingIconContentColor = colors.accent),
+                                    )
+                                }
                             }
                         }
                     }

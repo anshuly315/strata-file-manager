@@ -59,7 +59,10 @@ import app.strata.skin.skinCard
 import app.strata.skin.skinTopBarColors
 import app.strata.vfs.ArchiveListing
 import app.strata.vfs.Archives
+import app.strata.browser.PasswordDialog
+import app.strata.vfs.PasswordNeededException
 import app.strata.vfs.Paths
+import app.strata.vfs.WrongPasswordException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,11 +92,64 @@ fun ArchiveScreen(
     var inside by rememberSaveable(path) { mutableStateOf("/") }
     var selection by remember(path) { mutableStateOf(emptySet<String>()) }
 
-    LaunchedEffect(path) {
-        try {
-            listing = withContext(Dispatchers.IO) { Archives.list(archive) }
-        } catch (e: Exception) {
-            problem = e.message ?: "Couldn't read ${archive.name}"
+    // The password of a protected archive, once it has been given and found to fit.
+    var password by remember(path) { mutableStateOf<String?>(null) }
+    // What waits for the password: null for nothing, else the step to take with it.
+    var waiting by remember(path) { mutableStateOf<((String) -> Unit)?>(null) }
+    var passwordError by remember(path) { mutableStateOf<String?>(null) }
+    var checking by remember(path) { mutableStateOf(false) }
+    // A 7z can protect its files without saying so in its list of names; this is set once one is met.
+    var foundLocked by remember(path) { mutableStateOf(false) }
+    fun firstFile() = listing?.children?.values?.flatten()?.firstOrNull { !it.isDirectory }
+
+    fun load(with: String?) {
+        scope.launch {
+            try {
+                listing = withContext(Dispatchers.IO) { Archives.list(archive, password = with) }
+                password = with
+                waiting = null
+                passwordError = null
+            } catch (_: PasswordNeededException) {
+                // Even the list of names is protected.
+                waiting = { typed -> load(typed) }
+            } catch (_: WrongPasswordException) {
+                passwordError = "That password doesn't open this archive"
+                waiting = { typed -> load(typed) }
+            } catch (e: Exception) {
+                problem = e.message ?: "Couldn't read ${archive.name}"
+            }
+        }
+    }
+    LaunchedEffect(path) { load(null) }
+
+    /** Runs [step] with the archive's password: at once if none is needed or it is known, else after asking. */
+    fun withPassword(step: (String?) -> Unit) {
+        val known = password
+        if ((listing?.locked != true && !foundLocked) || known != null) {
+            step(known)
+            return
+        }
+        waiting = { typed ->
+            // Try the password on one small read before anything is unpacked with it.
+            val first = firstFile()
+            checking = true
+            scope.launch {
+                val fits = try {
+                    withContext(Dispatchers.IO) { if (first != null) Archives.read(archive, first.path, 1, password = typed) }
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+                checking = false
+                if (fits) {
+                    password = typed
+                    waiting = null
+                    passwordError = null
+                    step(typed)
+                } else {
+                    passwordError = "That password doesn't open this archive"
+                }
+            }
         }
     }
     LaunchedEffect(Unit) { Operations.finished.collect { snackbar.showSnackbar(it) } }
@@ -114,27 +170,71 @@ fun ArchiveScreen(
             scope.launch { snackbar.showSnackbar("${entry.name} is large. Hold to pick it, then extract it to open it.") }
             return
         }
-        peeking = true
-        scope.launch {
-            val file = try {
-                withContext(Dispatchers.IO) {
-                    val dir = File(File(context.cacheDir, PEEK_DIR), System.nanoTime().toString())
-                    Archives.extract(archive, dir, only = setOf(entry.path))
-                    File(dir, entry.path.removePrefix("/")).takeIf { it.isFile }
+        withPassword { secret ->
+            peeking = true
+            scope.launch {
+                val file = try {
+                    withContext(Dispatchers.IO) {
+                        val dir = File(File(context.cacheDir, PEEK_DIR), System.nanoTime().toString())
+                        Archives.extract(archive, dir, only = setOf(entry.path), password = secret)
+                        File(dir, entry.path.removePrefix("/")).takeIf { it.isFile }
+                    }
+                } catch (_: PasswordNeededException) {
+                    // Now it is known: ask, and try this file again with the answer.
+                    peeking = false
+                    foundLocked = true
+                    peek(entry)
+                    return@launch
+                } catch (_: Exception) {
+                    null
                 }
-            } catch (_: Exception) {
-                null
+                peeking = false
+                if (file != null) onOpenFile(file.path) else snackbar.showSnackbar("Couldn't open ${entry.name}")
             }
-            peeking = false
-            if (file != null) onOpenFile(file.path) else snackbar.showSnackbar("Couldn't open ${entry.name}")
         }
     }
 
     fun unpack(only: Set<String>?) {
         val parent = archive.parent ?: return
         val total = listing?.totalBytes ?: 0
-        Operations.enqueue(context, "Extracting ${archive.name}") { extractArchive(archive, parent, only, if (only == null) total else 0) }
-        selection = emptySet()
+        scope.launch {
+            if (password == null && listing?.locked != true && !foundLocked && Archives.format(archive.name) == Archives.Format.SEVEN_Z) {
+                // One small read tells whether this 7z wants a password before the unpacking is queued.
+                val first = firstFile()
+                foundLocked = withContext(Dispatchers.IO) {
+                    try {
+                        if (first != null) Archives.read(archive, first.path, 1)
+                        false
+                    } catch (_: PasswordNeededException) {
+                        true
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+            }
+            withPassword { secret ->
+                Operations.enqueue(context, "Extracting ${archive.name}") {
+                    extractArchive(archive, parent, only, if (only == null) total else 0, password = secret)
+                }
+                selection = emptySet()
+            }
+        }
+    }
+
+    waiting?.let { step ->
+        PasswordDialog(
+            title = "Password for ${archive.name}",
+            confirm = if (checking) "Checking…" else "Open",
+            locking = false,
+            note = "This archive is protected. Its password is only kept while this screen is open.",
+            error = passwordError,
+            onDismiss = {
+                waiting = null
+                passwordError = null
+                // Without its list of names there is nothing to show.
+                if (listing == null) onBack()
+            },
+        ) { typed, _ -> if (!checking) step(typed) }
     }
 
     val shown = remember(listing, inside) {
@@ -168,7 +268,8 @@ fun ArchiveScreen(
                                 if (found != null && selection.isEmpty()) {
                                     Text(
                                         if (inside == "/") {
-                                            "${found.fileCount} files, ${Formatter.formatShortFileSize(context, found.totalBytes)} unpacked"
+                                            "${found.fileCount} files, ${Formatter.formatShortFileSize(context, found.totalBytes)} unpacked" +
+                                                if (found.locked || foundLocked) ", password-protected" else ""
                                         } else {
                                             inside
                                         },

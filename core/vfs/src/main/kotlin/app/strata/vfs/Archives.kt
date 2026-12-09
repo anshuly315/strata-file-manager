@@ -15,16 +15,25 @@ import java.util.zip.ZipOutputStream
 
 class ArchiveException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+/** The archive, or the file wanted from it, is protected and no password was given. */
+class PasswordNeededException(name: String) : Exception("$name is protected by a password")
+
 /** What an archive holds, as folder listings. Paths start at "/" for the top of the archive. */
 class ArchiveListing(
     val children: Map<String, List<FileEntry>>,
     val fileCount: Int,
     val totalBytes: Long,
+    /** True if files in it are protected by a password. Their names can be listed without it. */
+    val locked: Boolean = false,
 ) {
     fun list(path: String): List<FileEntry> = children[Paths.normalize(path)].orEmpty()
 }
 
-/** Reads zip, 7z and tar archives, and files packed with gzip, bzip2 or xz. Writes zip. */
+/**
+ * Reads zip, 7z and tar archives, and files packed with gzip, bzip2 or xz. Writes zip.
+ * Password-protected zips (AES and the old zip encryption) and 7z archives open with their password,
+ * and zips can be written protected with AES-256.
+ */
 object Archives {
     enum class Format { ZIP, SEVEN_Z, TAR, TAR_GZ, TAR_BZ2, TAR_XZ, GZ, BZ2, XZ }
 
@@ -65,12 +74,16 @@ object Archives {
         val time: Long,
         /** True when [open] gives a stream of its own that the reader should close. */
         val ownStream: Boolean = false,
+        val locked: Boolean = false,
         val open: () -> InputStream,
     )
 
-    fun list(file: File, isCancelled: () -> Boolean = { false }): ArchiveListing {
+    /** Lists an archive. A 7z whose list of names is protected too needs its [password] already here. */
+    fun list(file: File, isCancelled: () -> Boolean = { false }, password: String? = null): ArchiveListing {
         val files = LinkedHashMap<String, FileEntry>()
-        walk(file, isCancelled) { item ->
+        var locked = false
+        walk(file, isCancelled, password = password) { item ->
+            if (item.locked) locked = true
             files[item.path] = FileEntry(
                 path = item.path,
                 name = Paths.name(item.path),
@@ -89,7 +102,7 @@ object Archives {
         }
         val children = files.values.groupBy { Paths.parent(it.path) ?: "/" }
         val plain = files.values.filter { !it.isDirectory }
-        return ArchiveListing(children, plain.size, plain.sumOf { it.size })
+        return ArchiveListing(children, plain.size, plain.sumOf { it.size }, locked)
     }
 
     /**
@@ -103,6 +116,7 @@ object Archives {
         /** The unpacked size, when known from [list], for the progress bar. */
         totalBytes: Long = 0,
         isCancelled: () -> Boolean = { false },
+        password: String? = null,
         onProgress: (Progress) -> Unit = {},
     ): Int {
         val wanted = only?.map { Paths.normalize(it) }
@@ -113,7 +127,7 @@ object Archives {
         if (!target.isDirectory) throw ArchiveException("Couldn't create ${target.name}")
         val root = target.canonicalFile
         val buffer = ByteArray(64 * 1024)
-        walk(file, isCancelled) { item ->
+        walk(file, isCancelled, password = password) { item ->
             if (wanted != null && wanted.none { Paths.isInside(item.path, it) }) return@walk
             // Paths are normalised, so nothing can land outside the target folder; check anyway.
             val out = File(root, item.path.removePrefix("/"))
@@ -123,19 +137,25 @@ object Archives {
             } else {
                 out.parentFile?.mkdirs()
                 onProgress(Progress(done, 0, bytes, total, Paths.name(item.path)))
-                val input = item.open()
                 try {
-                    out.outputStream().use { output ->
-                        while (true) {
-                            if (isCancelled()) throw ArchiveException("Cancelled")
-                            val n = input.read(buffer)
-                            if (n < 0) break
-                            output.write(buffer, 0, n)
-                            bytes += n
+                    val input = item.open()
+                    try {
+                        out.outputStream().use { output ->
+                            while (true) {
+                                if (isCancelled()) throw ArchiveException("Cancelled")
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                output.write(buffer, 0, n)
+                                bytes += n
+                            }
                         }
+                    } finally {
+                        if (item.ownStream) input.close()
                     }
-                } finally {
-                    if (item.ownStream) input.close()
+                } catch (e: Exception) {
+                    // Not half a file, and never the nonsense a wrong password unpacks to.
+                    out.delete()
+                    throw e
                 }
                 done++
             }
@@ -145,10 +165,10 @@ object Archives {
     }
 
     /** Reads one file out of the archive, up to [limit] bytes, or null if it isn't there. */
-    fun read(file: File, path: String, limit: Int): ByteArray? {
+    fun read(file: File, path: String, limit: Int, password: String? = null): ByteArray? {
         val wanted = Paths.normalize(path)
         var result: ByteArray? = null
-        walk(file, stop = { result != null }) { item ->
+        walk(file, stop = { result != null }, password = password) { item ->
             if (item.path == wanted && !item.isDirectory) {
                 val input = item.open()
                 try {
@@ -168,26 +188,44 @@ object Archives {
         return result
     }
 
-    private fun walk(file: File, isCancelled: () -> Boolean = { false }, stop: () -> Boolean = { false }, visit: (Item) -> Unit) {
+    private fun walk(
+        file: File,
+        isCancelled: () -> Boolean = { false },
+        stop: () -> Boolean = { false },
+        password: String? = null,
+        visit: (Item) -> Unit,
+    ) {
         val format = format(file.name) ?: throw ArchiveException("Strata can't open ${file.name}")
+        val secret = password?.takeIf { it.isNotEmpty() }
         try {
             when (format) {
                 Format.ZIP -> ZipFile.builder().setFile(file).get().use { zip ->
-                    for (entry in zip.entries) {
-                        if (isCancelled()) throw ArchiveException("Cancelled")
-                        if (stop()) break
-                        if (entry.isUnixSymlink) continue
-                        visit(
-                            Item(clean(entry.name), entry.isDirectory, entry.size, entry.time.coerceAtLeast(0), ownStream = true) {
-                                if (entry.generalPurposeBit.usesEncryption()) {
-                                    throw ArchiveException("${file.name} is protected by a password, which Strata can't open yet")
-                                }
-                                zip.getInputStream(entry)
-                            },
-                        )
+                    // Protected entries are read through zip4j, opened only when one is met.
+                    var protectedZip: net.lingala.zip4j.ZipFile? = null
+                    try {
+                        for (entry in zip.entries) {
+                            if (isCancelled()) throw ArchiveException("Cancelled")
+                            if (stop()) break
+                            if (entry.isUnixSymlink) continue
+                            val locked = entry.generalPurposeBit.usesEncryption()
+                            visit(
+                                Item(clean(entry.name), entry.isDirectory, entry.size, entry.time.coerceAtLeast(0), ownStream = true, locked = locked) {
+                                    if (!locked) {
+                                        zip.getInputStream(entry)
+                                    } else {
+                                        if (secret == null) throw PasswordNeededException(file.name)
+                                        val opened = protectedZip ?: net.lingala.zip4j.ZipFile(file, secret.toCharArray()).also { protectedZip = it }
+                                        val header = opened.getFileHeader(entry.name) ?: throw ArchiveException("${entry.name} can't be found in ${file.name}")
+                                        opened.getInputStream(header)
+                                    }
+                                },
+                            )
+                        }
+                    } finally {
+                        protectedZip?.close()
                     }
                 }
-                Format.SEVEN_Z -> SevenZFile.builder().setFile(file).get().use { archive ->
+                Format.SEVEN_Z -> SevenZFile.builder().setFile(file).setPassword(secret?.toCharArray()).get().use { archive ->
                     // Reads the entry the archive is standing on, which is the fast way through a 7z.
                     val current = object : InputStream() {
                         override fun read(): Int = archive.read()
@@ -233,24 +271,80 @@ object Archives {
             }
         } catch (e: ArchiveException) {
             throw e
+        } catch (e: PasswordNeededException) {
+            throw e
+        } catch (e: WrongPasswordException) {
+            throw e
+        } catch (e: org.apache.commons.compress.PasswordRequiredException) {
+            throw PasswordNeededException(file.name)
+        } catch (e: net.lingala.zip4j.exception.ZipException) {
+            // With the old zip encryption a wrong password only shows as a failed checksum at the end.
+            val wrong = e.type == net.lingala.zip4j.exception.ZipException.Type.WRONG_PASSWORD ||
+                e.type == net.lingala.zip4j.exception.ZipException.Type.CHECKSUM_MISMATCH
+            if (wrong) throw WrongPasswordException()
+            throw ArchiveException("Couldn't read ${file.name}: ${e.message.orEmpty().ifEmpty { "it may be damaged" }}", e)
         } catch (e: Exception) {
             val text = e.message.orEmpty()
-            throw ArchiveException(
-                when {
-                    "password" in text.lowercase() || "encrypt" in text.lowercase() ->
-                        "${file.name} is protected by a password, which Strata can't open yet"
-                    else -> "Couldn't read ${file.name}: ${text.ifEmpty { e.javaClass.simpleName }}"
-                },
-                e,
-            )
+            // A 7z read with the wrong password fails as damaged data, since nothing in it says "wrong password".
+            if (format == Format.SEVEN_Z && secret != null) throw WrongPasswordException()
+            if ("password" in text.lowercase() || "encrypt" in text.lowercase()) throw PasswordNeededException(file.name)
+            throw ArchiveException("Couldn't read ${file.name}: ${text.ifEmpty { e.javaClass.simpleName }}", e)
         }
     }
 
     /** Entry names use either slash and may try to climb out with ".."; normalising removes both. */
     private fun clean(name: String): String = Paths.normalize(name.replace('\\', '/'))
 
+    /** What the two zip writers have in common, so one loop can feed either. */
+    private interface ZipSink {
+        fun folder(name: String, time: Long)
+        fun file(name: String, time: Long)
+        fun write(buffer: ByteArray, count: Int)
+        fun endFile()
+        fun close()
+    }
+
+    private class PlainSink(out: OutputStream) : ZipSink {
+        private val zip = ZipOutputStream(out.buffered(64 * 1024))
+        override fun folder(name: String, time: Long) {
+            zip.putNextEntry(ZipEntry("$name/").apply { if (time > 0) this.time = time })
+            zip.closeEntry()
+        }
+        override fun file(name: String, time: Long) = zip.putNextEntry(ZipEntry(name).apply { if (time > 0) this.time = time })
+        override fun write(buffer: ByteArray, count: Int) = zip.write(buffer, 0, count)
+        override fun endFile() = zip.closeEntry()
+        override fun close() = zip.close()
+    }
+
+    /** Writes a zip whose files are protected with AES-256, the kind 7-Zip, WinZip and others open. */
+    private class LockedSink(out: OutputStream, password: String) : ZipSink {
+        private val zip = net.lingala.zip4j.io.outputstream.ZipOutputStream(out.buffered(64 * 1024), password.toCharArray())
+        override fun folder(name: String, time: Long) {
+            zip.putNextEntry(net.lingala.zip4j.model.ZipParameters().apply {
+                fileNameInZip = "$name/"
+                if (time > 0) lastModifiedFileTime = time
+            })
+            zip.closeEntry()
+        }
+        override fun file(name: String, time: Long) {
+            zip.putNextEntry(net.lingala.zip4j.model.ZipParameters().apply {
+                fileNameInZip = name
+                isEncryptFiles = true
+                encryptionMethod = net.lingala.zip4j.model.enums.EncryptionMethod.AES
+                aesKeyStrength = net.lingala.zip4j.model.enums.AesKeyStrength.KEY_STRENGTH_256
+                if (time > 0) lastModifiedFileTime = time
+            })
+        }
+        override fun write(buffer: ByteArray, count: Int) = zip.write(buffer, 0, count)
+        override fun endFile() {
+            zip.closeEntry()
+        }
+        override fun close() = zip.close()
+    }
+
     /**
      * Packs [sources] (files or folders in [fs]) into a zip written to [out].
+     * With a [password] the files in it are protected with AES-256; their names stay readable.
      * Returns the number of files packed.
      */
     suspend fun zip(
@@ -258,32 +352,33 @@ object Archives {
         sources: List<String>,
         out: OutputStream,
         isCancelled: () -> Boolean = { false },
+        password: String? = null,
         onProgress: (Progress) -> Unit = {},
     ): Int {
         var done = 0
         var bytes = 0L
         val buffer = ByteArray(64 * 1024)
-        ZipOutputStream(out.buffered(64 * 1024)).use { zip ->
+        val zip: ZipSink = if (password.isNullOrEmpty()) PlainSink(out) else LockedSink(out, password)
+        try {
             suspend fun add(entry: FileEntry, name: String) {
                 if (isCancelled()) throw ArchiveException("Cancelled")
                 if (entry.isSymlink) return
                 if (entry.isDirectory) {
-                    zip.putNextEntry(ZipEntry("$name/").apply { if (entry.lastModified > 0) time = entry.lastModified })
-                    zip.closeEntry()
+                    zip.folder(name, entry.lastModified)
                     for (child in fs.list(entry.path).sortedBy { it.name }) add(child, "$name/${child.name}")
                 } else {
                     onProgress(Progress(done, 0, bytes, 0, entry.name))
-                    zip.putNextEntry(ZipEntry(name).apply { if (entry.lastModified > 0) time = entry.lastModified })
+                    zip.file(name, entry.lastModified)
                     fs.openInput(entry.path).use { input ->
                         while (true) {
                             if (isCancelled()) throw ArchiveException("Cancelled")
                             val n = input.read(buffer)
                             if (n < 0) break
-                            zip.write(buffer, 0, n)
+                            zip.write(buffer, n)
                             bytes += n
                         }
                     }
-                    zip.closeEntry()
+                    zip.endFile()
                     done++
                 }
             }
@@ -291,6 +386,8 @@ object Archives {
                 val entry = fs.stat(source) ?: throw ArchiveException("${Paths.name(source)} isn't there any more")
                 add(entry, entry.name)
             }
+        } finally {
+            zip.close()
         }
         return done
     }

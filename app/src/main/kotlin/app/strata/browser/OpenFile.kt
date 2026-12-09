@@ -12,9 +12,12 @@ import app.strata.vfs.Paths
 import app.strata.vfs.FileEntry
 import java.io.File
 
-/** Opens a file in whichever installed app handles its type. Returns an error message, or null. */
-fun openWithOtherApp(context: Context, entry: FileEntry): String? {
-    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(entry.extension) ?: "*/*"
+/**
+ * Opens a file in whichever installed app handles its type. Returns an error message, or null.
+ * [asType] offers it as that kind of file instead, whatever its ending says.
+ */
+fun openWithOtherApp(context: Context, entry: FileEntry, asType: String? = null): String? {
+    val mime = asType ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(entry.extension) ?: "*/*"
     return try {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", File(entry.path))
         val intent = Intent(Intent.ACTION_VIEW)
@@ -96,4 +99,19 @@ fun clipboardText(context: Context): String? = try {
     if (clip == null || clip.itemCount == 0) null else clip.getItemAt(0).coerceToText(context)?.toString()
 } catch (_: Exception) {
     null
+}
+
+/** Offers the picture at [path] to the apps that can set a wallpaper or a contact photo. Returns an error message, or null. */
+fun setPictureAs(context: Context, path: String): String? = try {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", File(path))
+    val intent = Intent(Intent.ACTION_ATTACH_DATA)
+        .setDataAndType(uri, "image/*")
+        .putExtra("mimeType", "image/*")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(Intent.createChooser(intent, "Use picture as").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    null
+} catch (_: ActivityNotFoundException) {
+    "No app here can use a picture as wallpaper"
+} catch (e: Exception) {
+    "Couldn't hand the picture over: ${e.message}"
 }

@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.Close
@@ -63,6 +65,9 @@ fun BrowserDrawer(
     onOpenNetwork: () -> Unit,
     onOpenFeel: () -> Unit,
     onOpenApps: () -> Unit = {},
+    onOpenWorkspace: (String) -> Unit = {},
+    onDeleteWorkspace: (String) -> Unit = {},
+    onSaveWorkspace: () -> Unit = {},
     onAnalyze: () -> Unit = {},
     elevatedOn: Boolean,
     onUseTrash: (Boolean) -> Unit,
@@ -115,6 +120,14 @@ fun BrowserDrawer(
                     }
                 }
             }
+            Section("Workspaces")
+            for (workspace in state.workspaces) {
+                Item(
+                    "${workspace.name} (${workspace.paths.size})", Icons.Filled.Tab, false,
+                    onRemove = { onDeleteWorkspace(workspace.name) },
+                ) { onOpenWorkspace(workspace.name) }
+            }
+            Item(if (state.tabs.size == 1) "Save this tab as a workspace" else "Save these ${state.tabs.size} tabs as a workspace", Icons.Filled.Add, false, onClick = onSaveWorkspace)
             if (state.recents.isNotEmpty()) {
                 Section("Recent folders")
                 for (path in state.recents) {

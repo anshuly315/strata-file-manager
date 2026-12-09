@@ -116,7 +116,13 @@ fun ToolScaffold(
  * Unpacks [archive] into a new folder in [parent] named after the archive.
  * Runs as a queued operation and returns its closing message.
  */
-suspend fun OperationScope.extractArchive(archive: File, parent: String, only: Set<String>? = null, totalBytes: Long = 0): String {
+suspend fun OperationScope.extractArchive(
+    archive: File,
+    parent: String,
+    only: Set<String>? = null,
+    totalBytes: Long = 0,
+    password: String? = null,
+): String {
     val context = currentCoroutineContext()
     return withContext(Dispatchers.IO) {
         val base = Archives.baseName(archive.name)
@@ -124,7 +130,13 @@ suspend fun OperationScope.extractArchive(archive: File, parent: String, only: S
         var n = 2
         // Never unpack over something that is already there.
         while (target.exists()) target = File(parent, "$base (${n++})")
-        val count = Archives.extract(archive, target, only, totalBytes, isCancelled = { !context.isActive }, onProgress = report)
+        val count = try {
+            Archives.extract(archive, target, only, totalBytes, isCancelled = { !context.isActive }, password = password, onProgress = report)
+        } catch (e: Exception) {
+            // A protected archive opened without its password leaves only an empty folder: take it away again.
+            if (target.walkTopDown().none { it.isFile }) target.deleteRecursively()
+            throw e
+        }
         "Extracted ${if (count == 1) "1 file" else "$count files"} into ${target.name}"
     }
 }

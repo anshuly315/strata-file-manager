@@ -2,6 +2,7 @@ package app.strata
 
 import android.content.Context
 import app.strata.browser.FolderLook
+import app.strata.browser.Workspace
 import app.strata.vfs.ListOptions
 import app.strata.vfs.SortKey
 
@@ -68,6 +69,13 @@ class Prefs(context: Context) {
             "folderLooks",
             value.map { (path, look) -> listOf(path, look.sortKey.name, if (look.descending) "1" else "0", look.viewMode.name).joinToString("\u0001") },
         )
+
+    var workspaces: List<Workspace>
+        get() = readList("workspaces").mapNotNull { line ->
+            val parts = line.split('\u0001')
+            if (parts.size < 2) null else Workspace(parts[0], parts.drop(1))
+        }
+        set(value) = writeList("workspaces", value.map { (listOf(it.name) + it.paths).joinToString("\u0001") })
 
     var askedNotifications: Boolean
         get() = p.getBoolean("askedNotifications", false)

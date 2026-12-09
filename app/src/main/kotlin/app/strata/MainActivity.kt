@@ -231,6 +231,7 @@ class MainActivity : ComponentActivity() {
                                     onEditAsText = { entry -> openTool(BuiltIn.EDITOR, entry.path) },
                                     onBrowseInside = { entry -> openTool(BuiltIn.ARCHIVE, entry.path) },
                                     onOpenApps = { go(Screen.APPS) },
+                                    onPlayVideo = { entry -> openTool(BuiltIn.VIDEO, entry.path) },
                                     onAnalyze = { path -> analyze(path) },
                                 )
                             }

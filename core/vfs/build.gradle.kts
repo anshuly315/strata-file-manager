@@ -16,6 +16,8 @@ dependencies {
     // Reading zip, 7z and tar archives (Apache 2.0); xz is the decoder 7z and .xz need (public domain).
     implementation(libs.commons.compress)
     implementation(libs.xz)
+    // Zips protected by a password, read and written (Apache 2.0).
+    implementation(libs.zip4j)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }

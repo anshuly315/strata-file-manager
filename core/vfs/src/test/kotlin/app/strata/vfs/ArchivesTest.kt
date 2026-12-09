@@ -127,4 +127,39 @@ class ArchivesTest {
         assertEquals("backup", Archives.baseName("backup.tar.xz"))
         assertEquals("My Files", Archives.baseName("My Files.zip"))
     }
+
+    @Test fun lockedZipNeedsItsPassword() = runTest {
+        val dir = tmp.newFolder("secret")
+        File(dir, "a.txt").writeText("alpha")
+        File(dir, "sub").mkdirs()
+        File(dir, "sub/b.bin").writeBytes(ByteArray(70_000) { (it % 251).toByte() })
+        val zip = File(tmp.root, "locked.zip")
+        val packed = zip.outputStream().use { Archives.zip(LocalFileSystem(), listOf(dir.path), it, password = "s3cret pä") }
+        assertEquals(2, packed)
+
+        // Names can be listed without the password, and the listing says it is locked.
+        val listing = Archives.list(zip)
+        assertEquals(true, listing.locked)
+        assertEquals(listOf("a.txt", "sub"), listing.list("/secret").map { it.name }.sorted())
+        assertEquals(false, Archives.list(File(tmp.root, "plain.zip").also { plain ->
+            plain.outputStream().use { Archives.zip(LocalFileSystem(), listOf(dir.path), it) }
+        }).locked)
+
+        val target = tmp.newFolder("out")
+        try {
+            Archives.extract(zip, target); org.junit.Assert.fail()
+        } catch (_: PasswordNeededException) {
+        }
+        try {
+            Archives.extract(zip, target, password = "wrong"); org.junit.Assert.fail()
+        } catch (_: WrongPasswordException) {
+        }
+        // Nothing half-written is left behind by the failed tries.
+        assertEquals(false, File(target, "secret/a.txt").exists())
+
+        assertEquals(2, Archives.extract(zip, target, password = "s3cret pä"))
+        assertEquals("alpha", File(target, "secret/a.txt").readText())
+        assertEquals(70_000L, File(target, "secret/sub/b.bin").length())
+        assertEquals("alpha", Archives.read(zip, "/secret/a.txt", 100, password = "s3cret pä")?.decodeToString())
+    }
 }

@@ -61,6 +61,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import app.strata.ops.Operations
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.filled.Wallpaper
+import app.strata.browser.setPictureAs
 import app.strata.vfs.Paths
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -144,6 +147,13 @@ private fun PhotoPager(photos: List<String>, start: Int, onBack: () -> Unit, onO
                     )
                     if (photos.size > 1) {
                         Text("${pager.currentPage + 1} of ${photos.size}", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                val context = LocalContext.current
+                // Wallpaper and contact apps read the file itself, so not for pictures behind the helper or on a server.
+                if (!Operations.fs.needsCopyToOpen(photos[pager.currentPage])) {
+                    IconButton(onClick = { setPictureAs(context, photos[pager.currentPage]) }) {
+                        Icon(Icons.Filled.Wallpaper, contentDescription = "Use as wallpaper", tint = Color.White)
                     }
                 }
                 IconButton(onClick = { onOpenElsewhere(photos[pager.currentPage]) }) {
