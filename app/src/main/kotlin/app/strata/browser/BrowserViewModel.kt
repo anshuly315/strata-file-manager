@@ -93,6 +93,8 @@ data class TabState(
     val filter: String = "",
     val selection: Set<String> = emptySet(),
     val search: DeepSearch? = null,
+    /** Goes up by one each time the list is asked to go back to its top. */
+    val toTop: Int = 0,
 ) {
     val selecting: Boolean get() = selection.isNotEmpty()
     /** What the list shows: search results while searching, otherwise the folder. */
@@ -202,6 +204,79 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             s.copy(tabs = s.tabs.toMutableList().apply { add(at, tab) }, activeId = id, companionId = s.companionId ?: s.activeId)
         }
         load(id)
+    }
+
+    /** Sends a tab's list back to its top, as after a tap on the open tab or a double tap on the path. */
+    fun scrollToTop(tabId: Long) = updateTab(tabId) { it.copy(toTop = it.toTop + 1) }
+
+    /** Closes every tab but [tabId]. */
+    fun closeOtherTabs(tabId: Long) {
+        val others = _state.value.tabs.filter { it.id != tabId }.map { it.id }
+        focus(tabId)
+        others.forEach(::closeTab)
+    }
+
+    /**
+     * Copies what another app dropped on a pane into the pane's folder: files it shares by address, or its
+     * text as a new text file. [done] runs once everything is read, to give back the right to read them.
+     */
+    fun receiveFromApp(tabId: Long, uris: List<android.net.Uri>, text: String?, done: () -> Unit) {
+        val folder = _state.value.tabs.firstOrNull { it.id == tabId }?.takeIf { it.search == null }?.path
+        if (folder == null) {
+            done()
+            return
+        }
+        val app = getApplication<Application>()
+        val resolver = app.contentResolver
+        val title = if (uris.isEmpty()) "Saving dropped text" else if (uris.size == 1) "Copying a dropped file" else "Copying ${uris.size} dropped files"
+        Operations.enqueue(app, title) {
+            try {
+                val context = currentCoroutineContext()
+                var saved = 0
+                val failed = mutableListOf<Pair<String, String>>()
+                if (uris.isEmpty() && !text.isNullOrEmpty()) {
+                    val name = freeName(folder, "Dropped text.txt")
+                    withContext(Dispatchers.IO) { fs.openOutput(Paths.join(folder, name)).use { it.write(text.toByteArray()) } }
+                    saved++
+                }
+                for ((i, uri) in uris.withIndex()) {
+                    context.ensureActive()
+                    val offered = runCatching {
+                        resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                            if (c.moveToFirst()) c.getString(0) else null
+                        }
+                    }.getOrNull()
+                    // Names from another app are only names: never a path that climbs out of the folder.
+                    val plain = (offered ?: uri.lastPathSegment ?: "Dropped file").substringAfterLast('/').trim()
+                        .takeIf { it.isNotEmpty() && it != "." && it != ".." } ?: "Dropped file"
+                    report(Progress(i, uris.size, i.toLong(), uris.size.toLong(), plain))
+                    val target = Paths.join(folder, freeName(folder, plain))
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val input = resolver.openInputStream(uri) ?: throw java.io.IOException("The other app gave nothing to read")
+                            input.use { inp -> fs.openOutput(target).use { out -> inp.copyTo(out) } }
+                        }
+                        saved++
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        runCatching { fs.delete(target) }
+                        failed += plain to (e.message ?: "Couldn't copy it")
+                    }
+                }
+                summary("Saved", saved, 0, failed)
+            } finally {
+                done()
+            }
+        }
+    }
+
+    /** Moves a bookmark from one place in the list to another, as when it is dragged in the drawer. */
+    fun moveBookmark(from: Int, to: Int) {
+        val list = _state.value.bookmarks.toMutableList()
+        if (from !in list.indices || to !in list.indices || from == to) return
+        list.add(to, list.removeAt(from))
+        prefs.bookmarks = list
+        _state.update { it.copy(bookmarks = list) }
     }
 
     fun closeTab(tabId: Long) {
@@ -990,8 +1065,13 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun sendToOtherPane(move: Boolean) {
         val s = _state.value
         val other = s.tabs.firstOrNull { it.id == s.companionId } ?: return
-        val sources = s.active.selection.map { fs to it }
-        val target = other.path
+        dropInto(s.active.selection.toList(), other.path, move)
+    }
+
+    /** Copies or moves [paths] into the folder [target], as when files carried by a finger are let go there. */
+    fun dropInto(paths: List<String>, target: String, move: Boolean) {
+        if (paths.isEmpty()) return
+        val sources = paths.map { fs to it }
         clearSelection()
         Operations.enqueue(getApplication(), "${if (move) "Moving" else "Copying"} ${count(sources.size)}") {
             val result = if (move) {

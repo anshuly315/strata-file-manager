@@ -1,5 +1,20 @@
 package app.strata.browser
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
+import app.strata.feel.CarryState
+import app.strata.feel.CarryStep
+import app.strata.feel.DropSpot
+import app.strata.feel.LocalCarry
+import app.strata.feel.dropZone
+import kotlinx.coroutines.delay
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import app.strata.tools.PropertiesDialog
@@ -190,6 +205,10 @@ fun BrowserScreen(
     var askShred by remember { mutableStateOf(false) }
     var askOpenAs by remember { mutableStateOf<FileEntry?>(null) }
     var askResize by remember { mutableStateOf(0) }
+    // Files carried by a finger, and the folder they were let go on, waiting for "move or copy".
+    val carry = remember { CarryState() }
+    var askDrop by remember { mutableStateOf<Pair<List<String>, DropSpot.Folder>?>(null) }
+    val view = LocalView.current
     var properties by remember { mutableStateOf<List<FileEntry>?>(null) }
     val folderColors = LocalFolderColors.current
     var searching by remember { mutableStateOf(false) }
@@ -240,6 +259,75 @@ fun BrowserScreen(
         vm.toggle(entry)
     }
 
+    // Files or text let go on a pane from another app beside Strata.
+    val receiveDrop: (Long, DragAndDropEvent) -> Boolean = { tabId, event ->
+        val drag = event.toAndroidDragEvent()
+        val clip = drag.clipData
+        if (clip == null || clip.itemCount == 0) {
+            false
+        } else {
+            val uris = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+            val text = if (uris.isEmpty()) {
+                (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).text?.toString() }.joinToString("\n").ifEmpty { null }
+            } else {
+                null
+            }
+            if (uris.isEmpty() && text == null) {
+                false
+            } else {
+                // The right to read what another app offers lasts until it is given back.
+                val rights = context.findActivity()?.requestDragAndDropPermissions(drag)
+                haptics.confirm()
+                vm.receiveFromApp(tabId, uris, text) { rights?.release() }
+                true
+            }
+        }
+    }
+
+    val onCarry: (TabState, CarryStep, Offset, Set<String>) -> Unit = { t, step, point, picked ->
+        when (step) {
+            CarryStep.START -> {
+                // In the order they are shown, so a move keeps them together the same way.
+                carry.begin(t.shown.map { it.path }.filter { it in picked }.ifEmpty { picked.toList() }, t.path, t.id, point)
+            }
+            CarryStep.MOVE -> carry.move(point)
+            CarryStep.END -> {
+                val (paths, spot) = carry.end()
+                when (spot) {
+                    is DropSpot.Folder -> { haptics.confirm(); askDrop = paths to spot }
+                    DropSpot.Bin -> { vm.setSelection(t.id, paths.toSet()); confirmDelete = true }
+                    DropSpot.Share -> { vm.setSelection(t.id, paths.toSet()); vm.shareSelection() }
+                    DropSpot.OtherApps, null -> Unit
+                }
+            }
+        }
+    }
+    // A tick each time the files are over somewhere new they can go.
+    LaunchedEffect(carry.spot) { if (carry.spot != null) haptics.tick() }
+    // Resting on a folder in the other pane, or on a step of its path, opens it there, so files can go deeper.
+    // Beside another app, resting on its target hands the files over to it.
+    LaunchedEffect(carry.spot) {
+        when (val spot = carry.spot) {
+            is DropSpot.Folder -> if (spot.opensOnHover && spot.tabId != null && spot.tabId != carry.fromTab) {
+                delay(900)
+                haptics.threshold()
+                vm.open(spot.path, spot.tabId)
+            }
+            DropSpot.OtherApps -> {
+                delay(350)
+                val files = carry.paths.filter { !Operations.fs.needsCopyToOpen(it) && java.io.File(it).isFile }
+                val error = handToOtherApps(view, files)
+                if (error == null) {
+                    carry.cancel()
+                    vm.clearSelection()
+                } else {
+                    vm.showMessage(error)
+                }
+            }
+            else -> Unit
+        }
+    }
+
     val onItemSwipe: (TabState, FileEntry, SwipeChoice) -> Unit = { t, entry, choice ->
         vm.focus(t.id)
         when (choice) {
@@ -265,6 +353,10 @@ fun BrowserScreen(
         }
     }
 
+    val configuration = LocalConfiguration.current
+    val besideOtherApp = remember(configuration) { context.findActivity()?.isInMultiWindowMode == true }
+    CompositionLocalProvider(LocalCarry provides carry) {
+    Box(Modifier.fillMaxSize()) {
     ModalNavigationDrawer(
         drawerState = drawer,
         // A swipe to the right on a file row belongs to the row, so the drawer opens from its button
@@ -285,6 +377,7 @@ fun BrowserScreen(
                 onShowFavourites = { scope.launch { drawer.close() }; searching = false; vm.showFavourites() },
                 onOpenWorkspace = { name -> scope.launch { drawer.close() }; searching = false; haptics.confirm(); vm.openWorkspace(name) },
                 onDeleteWorkspace = vm::deleteWorkspace,
+                onMoveBookmark = vm::moveBookmark,
                 onSaveWorkspace = { scope.launch { drawer.close() }; nameDialog = NameDialog.WORKSPACE },
                 onAnalyze = { scope.launch { drawer.close() }; onAnalyze(state.root) },
                 elevatedOn = elevated.connected,
@@ -402,7 +495,15 @@ fun BrowserScreen(
                                         )
                                     }
                                 }
-                                TabStrip(state, companion?.id, onFocus = { id -> haptics.tick(); vm.focus(id) }, onClose = vm::closeTab, onNew = { vm.newTab() })
+                                TabStrip(
+                                    state, companion?.id,
+                                    // A tap on the open tab takes its list back to the top.
+                                    onFocus = { id -> if (id == state.activeId) vm.scrollToTop(id) else { haptics.tick(); vm.focus(id) } },
+                                    onClose = vm::closeTab,
+                                    onNew = { vm.newTab() },
+                                    onDuplicate = { id -> state.tabs.firstOrNull { it.id == id }?.let { vm.newTab(it.path) } },
+                                    onCloseOthers = vm::closeOtherTabs,
+                                )
                                 // Folds open when a copy or move starts, and keeps its last words while it folds shut.
                                 val lastOperation = remember { arrayOfNulls<RunningOperation>(1) }
                                 operation?.let { lastOperation[0] = it }
@@ -454,6 +555,9 @@ fun BrowserScreen(
                             },
                             onCloseSearch = { vm.focus(t.id); vm.closeSearch(); searching = false },
                             modifier = modifier,
+                            onStepNewTab = { path -> vm.newTab(path) },
+                            onStepCopy = { path -> vm.showMessage(copyText(context, "Path", path)) },
+                            onToTop = { vm.scrollToTop(t.id) },
                         )
                     }
                     val body: @Composable (TabState, Modifier, PaddingValues) -> Unit = { t, modifier, room ->
@@ -475,6 +579,9 @@ fun BrowserScreen(
                             onRefresh = { vm.refresh(t.id) },
                             modifier = modifier,
                             contentPadding = room,
+                            onCarry = { step, point, picked -> onCarry(t, step, point, picked) },
+                            onDropFromApp = { event -> receiveDrop(t.id, event) },
+                            toTop = t.toTop,
                         )
                     }
                     if (glassActive()) {
@@ -528,6 +635,9 @@ fun BrowserScreen(
                 }
             }
         }
+    }
+    CarryLayer(carry, besideOtherApp)
+    }
     }
 
     when (nameDialog) {
@@ -679,6 +789,12 @@ fun BrowserScreen(
             onOther = { kind -> askOpenAs = null; vm.clearSelection(); vm.openFile(file, kind.mime) },
             onDismiss = { askOpenAs = null },
         )
+    }
+    askDrop?.let { (paths, folder) ->
+        DropDialog(paths.size, folder.label, onDismiss = { askDrop = null }) { move ->
+            askDrop = null
+            vm.dropInto(paths, folder.path, move)
+        }
     }
     if (askResize > 0) {
         ResizeDialog(askResize, onDismiss = { askResize = 0 }) { side ->
@@ -996,8 +1112,20 @@ private fun SelectionBar(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TabStrip(state: BrowserState, companionId: Long?, onFocus: (Long) -> Unit, onClose: (Long) -> Unit, onNew: () -> Unit) {
+private fun TabStrip(
+    state: BrowserState,
+    companionId: Long?,
+    onFocus: (Long) -> Unit,
+    onClose: (Long) -> Unit,
+    onNew: () -> Unit,
+    onDuplicate: (Long) -> Unit,
+    onCloseOthers: (Long) -> Unit,
+) {
+    val haptics = LocalHaptics.current
+    val carry = LocalCarry.current
+    var menuFor by remember { mutableStateOf<Long?>(null) }
     val skin = LocalSkin.current
     val colors = skin.colors
     val motion = LocalMotion.current
@@ -1033,20 +1161,36 @@ private fun TabStrip(state: BrowserState, companionId: Long?, onFocus: (Long) ->
                     val label by animateColorAsState(
                         if (active) colors.tabSelected else colors.barMuted, motion.effect(), label = "tab label",
                     )
+                    val title = barTitle(tabTitle(t, state.root))
+                    val aimed by remember(t.id) {
+                        derivedStateOf { carry.spot.let { it is DropSpot.Folder && it.tabId == null && it.path == t.path } }
+                    }
+                    Box {
                     Row(
                         Modifier
                             .padding(end = 6.dp)
                             .tabPillSlot(pill, index)
                             .clip(shape)
-                            .background(if (active && !sliding) colors.barAccent.copy(alpha = 0.2f) else Color.Transparent)
+                            .background(
+                                when {
+                                    aimed -> colors.barAccent.copy(alpha = 0.45f)
+                                    active && !sliding -> colors.barAccent.copy(alpha = 0.2f)
+                                    else -> Color.Transparent
+                                },
+                            )
                             .border(1.dp, edge, shape)
-                            .clickable { onFocus(t.id) }
+                            // Carried files let go on a tab land in that tab's folder.
+                            .dropZone { if (t.search == null) DropSpot.Folder(t.path, title) else null }
+                            .combinedClickable(
+                                onClick = { onFocus(t.id) },
+                                onLongClick = { haptics.longPress(); menuFor = t.id },
+                            )
                             .padding(start = 12.dp, end = if (state.tabs.size > 1) 2.dp else 12.dp)
                             .widthIn(max = 180.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            barTitle(tabTitle(t, state.root)),
+                            title,
                             style = MaterialTheme.typography.labelLarge,
                             color = label,
                             maxLines = 1,
@@ -1060,6 +1204,14 @@ private fun TabStrip(state: BrowserState, companionId: Long?, onFocus: (Long) ->
                                 modifier = Modifier.padding(start = 2.dp).clip(RoundedCornerShape(50)).clickable { onClose(t.id) }.padding(6.dp).size(16.dp),
                             )
                         }
+                    }
+                    DropdownMenu(expanded = menuFor == t.id, onDismissRequest = { menuFor = null }) {
+                        DropdownMenuItem(text = { Text("Duplicate tab") }, onClick = { menuFor = null; onDuplicate(t.id) })
+                        if (state.tabs.size > 1) {
+                            DropdownMenuItem(text = { Text("Close other tabs") }, onClick = { menuFor = null; onCloseOthers(t.id) })
+                            DropdownMenuItem(text = { Text("Close tab") }, onClick = { menuFor = null; onClose(t.id) })
+                        }
+                    }
                     }
                 }
             }

@@ -12,6 +12,22 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.mimeTypes
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
+import androidx.compose.ui.geometry.Offset
+import app.strata.feel.CarryState
+import app.strata.feel.CarryStep
+import app.strata.feel.DropSpot
+import app.strata.feel.LocalCarry
+import app.strata.feel.dropZone
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -156,6 +172,11 @@ fun PaneHeader(
     onSearchChange: (size: Int, age: Int, inside: Boolean) -> Unit,
     onCloseSearch: () -> Unit,
     modifier: Modifier = Modifier,
+    /** A step of the path held down: open it in a new tab, or copy its path. */
+    onStepNewTab: (String) -> Unit = {},
+    onStepCopy: (String) -> Unit = {},
+    /** A double tap on the path: back to the top of the list. */
+    onToTop: () -> Unit = {},
 ) {
     val colors = LocalSkin.current.colors
     val motion = LocalMotion.current
@@ -169,7 +190,7 @@ fun PaneHeader(
         }
         val search = tab.search
         if (search == null) {
-            Breadcrumbs(tab.path, root, onOpenPath)
+            Breadcrumbs(tab.path, root, tab.id, onOpenPath, onStepNewTab, onStepCopy, onToTop)
         } else {
             SearchHeader(tab, search, onSearchChange, onCloseSearch)
         }
@@ -191,7 +212,7 @@ fun PaneHeader(
 private class ScrollSpot(val index: Int, val offset: Int)
 
 /** The files of a pane. [contentPadding] is the room taken by glass bars that the list scrolls under. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun PaneBody(
     tab: TabState,
@@ -213,9 +234,29 @@ fun PaneBody(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    /** Picked files carried by the finger, from a long press on one of them. */
+    onCarry: (CarryStep, Offset, Set<String>) -> Unit = { _, _, _ -> },
+    /** Files or text dropped on this pane from another app open beside Strata. */
+    onDropFromApp: (DragAndDropEvent) -> Boolean = { false },
+    /** Bumped to send the list back to its top. */
+    toTop: Int = 0,
 ) {
     val motion = LocalMotion.current
     val feel = LocalFeel.current
+    // Lit while something from another app hovers over the pane.
+    var appHover by remember { mutableStateOf(false) }
+    val dropNow by rememberUpdatedState(onDropFromApp)
+    val appTarget = remember {
+        object : DragAndDropTarget {
+            override fun onEntered(event: DragAndDropEvent) { appHover = true }
+            override fun onExited(event: DragAndDropEvent) { appHover = false }
+            override fun onEnded(event: DragAndDropEvent) { appHover = false }
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                appHover = false
+                return dropNow(event)
+            }
+        }
+    }
     val haptics by rememberUpdatedState(LocalHaptics.current)
     val pinch by rememberUpdatedState(onPinch)
     // The files swell or shrink a little under a pinch, so the hand feels the size about to change.
@@ -228,6 +269,12 @@ fun PaneBody(
     AnimatedContent(
         targetState = tab,
         modifier = modifier
+            // Strata's own hand-over to other apps is not taken back by itself.
+            .dragAndDropTarget(
+                shouldStartDragAndDrop = { event -> event.mimeTypes().isNotEmpty() && event.toAndroidDragEvent().localState !is OwnDrag },
+                target = appTarget,
+            )
+            .then(if (appHover) Modifier.border(2.dp, LocalSkin.current.colors.accent, RoundedCornerShape(16.dp)) else Modifier)
             .pinchSteps(feel.pinchView, onStretch = { stretch = it }) { step -> pinch(step) }
             .graphicsLayer {
                 scaleX = swell
@@ -258,6 +305,7 @@ fun PaneBody(
         LaunchedEffect(pull) {
             snapshotFlow { pull.distanceFraction >= 1f }.collect { far -> if (far && !refreshing) haptics.threshold() }
         }
+        val folderName = Paths.name(t.path).ifEmpty { "/" }
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
@@ -269,7 +317,8 @@ fun PaneBody(
                     refreshing = false
                 }
             },
-            modifier = Modifier.fillMaxSize(),
+            // Files let go anywhere on the pane that isn't a folder land in the pane's own folder.
+            modifier = Modifier.fillMaxSize().dropZone { if (search == null) DropSpot.Folder(t.path, folderName, t.id) else null },
             state = pull,
             indicator = {
                 PullToRefreshDefaults.Indicator(
@@ -300,44 +349,77 @@ fun PaneBody(
                     middle,
                 )
                 viewMode == ViewMode.GRID ->
-                    FileGrid(t, shown, gridTile, sortKey, contentPadding, spots, onClick, onLongClick, onSelect)
+                    FileGrid(t, shown, gridTile, sortKey, contentPadding, spots, onClick, onLongClick, onSelect, onCarry, toTop)
                 else -> FileList(
                     t, shown, viewMode == ViewMode.COMPACT, listScale, sortKey, contentPadding, spots, onClick, onLongClick,
-                    onSelect, onSwipe,
+                    onSelect, onSwipe, onCarry, toTop,
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Breadcrumbs(path: String, root: String, onOpen: (String) -> Unit) {
+private fun Breadcrumbs(
+    path: String,
+    root: String,
+    tabId: Long,
+    onOpen: (String) -> Unit,
+    onNewTab: (String) -> Unit,
+    onCopy: (String) -> Unit,
+    onToTop: () -> Unit,
+) {
     val colors = LocalSkin.current.colors
+    val haptics = LocalHaptics.current
     // Network folders count from the network root, so a server's name comes right after "Network".
     val top = if (RoutingFileSystem.isRemote(path)) Net.ROOT else root
     val segments = remember(path, top) { Paths.segments(path, top) }
     val scroll = rememberScrollState()
+    val carry = LocalCarry.current
     LaunchedEffect(path) { scroll.animateScrollTo(scroll.maxValue) }
+    // The step whose menu is open.
+    var menuFor by remember { mutableStateOf<String?>(null) }
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = 12.dp, vertical = 2.dp),
+        Modifier
+            .fillMaxWidth()
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { haptics.tick(); onToTop() }) }
+            .horizontalScroll(scroll)
+            .padding(horizontal = 12.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         segments.forEachIndexed { i, (label, target) ->
             val last = i == segments.lastIndex
-            Text(
-                text = when {
-                    i == 0 && target == Net.ROOT -> "Network"
-                    i == 0 && target == Paths.normalize(root) -> "Internal storage"
-                    else -> label
-                },
-                style = MaterialTheme.typography.labelLarge,
-                color = if (last) colors.pathCurrent else colors.pathText,
-                fontWeight = if (last) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onOpen(target) }
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-            )
+            val shown = when {
+                i == 0 && target == Net.ROOT -> "Network"
+                i == 0 && target == Paths.normalize(root) -> "Internal storage"
+                else -> label
+            }
+            val aimed by remember(target) {
+                derivedStateOf { carry.spot.let { it is DropSpot.Folder && it.path == target && it.tabId == tabId } }
+            }
+            Box {
+                Text(
+                    text = shown,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (last) colors.pathCurrent else colors.pathText,
+                    fontWeight = if (last) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .then(if (aimed) Modifier.background(colors.accent.copy(alpha = 0.2f)) else Modifier)
+                        // Files carried onto a step of the path land in that folder; resting there opens it.
+                        .dropZone { DropSpot.Folder(target, shown, tabId, opensOnHover = !last) }
+                        .combinedClickable(
+                            onClick = { onOpen(target) },
+                            onLongClick = { haptics.longPress(); menuFor = target },
+                        )
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                )
+                DropdownMenu(expanded = menuFor == target, onDismissRequest = { menuFor = null }) {
+                    DropdownMenuItem(text = { Text("Open in a new tab") }, onClick = { menuFor = null; onNewTab(target) })
+                    DropdownMenuItem(text = { Text("Copy path") }, onClick = { menuFor = null; onCopy(target) })
+                }
+            }
             if (!last) {
                 Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = colors.pathText, modifier = Modifier.size(16.dp))
             }
@@ -476,8 +558,11 @@ private fun FileList(
     onLongClick: (FileEntry) -> Unit,
     onSelect: (Set<String>) -> Unit,
     onSwipe: (FileEntry, SwipeChoice) -> Unit,
+    onCarry: (CarryStep, Offset, Set<String>) -> Unit,
+    toTop: Int,
 ) {
     val active = LocalSkin.current
+    val carry = LocalCarry.current
     val motion = LocalMotion.current
     val feel = LocalFeel.current
     val haptics = LocalHaptics.current
@@ -490,6 +575,7 @@ private fun FileList(
         onDispose { spots[spotKey] = ScrollSpot(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
     }
     val entrance = rememberEntrance(saved?.index ?: 0)
+    BackToTop(toTop) { listState.animateScrollToItem(0) }
     // Plain rows of a rounded skin are drawn as one joined list, like Lede's.
     val joined = !cards && Joined.on(active.skin)
     // Rows that aren't cards still stand a little in from the edges, so their press and selection shapes can be round.
@@ -497,6 +583,12 @@ private fun FileList(
     val paths = remember(shown) { shown.map { it.path } }
     val swipeShape = RoundedCornerShape(if (cards) active.skin.shape.card.dp else rowCorner(active.skin.shape.card, compact))
     val context = LocalContext.current
+    val rowAt: (Offset) -> Int? = { point ->
+        // Rows are measured from under the top padding, the finger from the top of the list.
+        val info = listState.layoutInfo
+        val y = point.y + info.viewportStartOffset
+        info.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }?.index
+    }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
@@ -506,15 +598,12 @@ private fun FileList(
             selection = tab.selection,
             topRoom = contentPadding.calculateTopPadding(),
             bottomRoom = contentPadding.calculateBottomPadding(),
-            itemAt = { point ->
-                // Rows are measured from under the top padding, the finger from the top of the list.
-                val info = listState.layoutInfo
-                val y = point.y + info.viewportStartOffset
-                info.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }?.index
-            },
+            itemAt = rowAt,
             scrollBy = { listState.scrollBy(it) },
             onSelect = onSelect,
-        ),
+            canCarry = tab.search?.title == null,
+            onCarry = onCarry,
+        ).dropZone { point -> folderSpot(tab, shown, rowAt(point)) },
         contentPadding = PaddingValues(
             start = side + contentPadding.calculateStartPadding(direction),
             end = side + contentPadding.calculateEndPadding(direction),
@@ -525,9 +614,9 @@ private fun FileList(
     ) {
         itemsIndexed(shown, key = { _, entry -> entry.path }) { index, entry ->
             val selected = entry.path in tab.selection
-            val place = moving(motion).entrance(entrance, index)
             val join = if (joined) Joined.shape(index, shown.size, active.skin.shape.card, small = compact) else null
             val rowShape = join ?: swipeShape
+            val place = moving(motion).entrance(entrance, index).carryLook(carry, entry, rowShape)
             val click = {
                 if (tab.selecting) haptics.tick() else haptics.tap()
                 onClick(entry)
@@ -572,8 +661,11 @@ private fun FileGrid(
     onClick: (FileEntry) -> Unit,
     onLongClick: (FileEntry) -> Unit,
     onSelect: (Set<String>) -> Unit,
+    onCarry: (CarryStep, Offset, Set<String>) -> Unit,
+    toTop: Int,
 ) {
     val motion = LocalMotion.current
+    val carry = LocalCarry.current
     val feel = LocalFeel.current
     val haptics = LocalHaptics.current
     val direction = LocalLayoutDirection.current
@@ -584,9 +676,19 @@ private fun FileGrid(
         onDispose { spots[spotKey] = ScrollSpot(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) }
     }
     val entrance = rememberEntrance(saved?.index ?: 0)
+    BackToTop(toTop) { gridState.animateScrollToItem(0) }
     val paths = remember(shown) { shown.map { it.path } }
     val startRoom = with(LocalDensity.current) { (8.dp + contentPadding.calculateStartPadding(direction)).toPx() }
     val context = LocalContext.current
+    val cellAt: (Offset) -> Int? = { point ->
+        // Cells are measured from inside the padding, the finger from the corner of the grid.
+        val info = gridState.layoutInfo
+        val x = point.x - startRoom
+        val y = point.y + info.viewportStartOffset
+        info.visibleItemsInfo.firstOrNull {
+            x >= it.offset.x && x < it.offset.x + it.size.width && y >= it.offset.y && y < it.offset.y + it.size.height
+        }?.index
+    }
     Box(Modifier.fillMaxSize()) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(tile.dp),
@@ -597,18 +699,12 @@ private fun FileGrid(
             selection = tab.selection,
             topRoom = contentPadding.calculateTopPadding(),
             bottomRoom = contentPadding.calculateBottomPadding(),
-            itemAt = { point ->
-                // Cells are measured from inside the padding, the finger from the corner of the grid.
-                val info = gridState.layoutInfo
-                val x = point.x - startRoom
-                val y = point.y + info.viewportStartOffset
-                info.visibleItemsInfo.firstOrNull {
-                    x >= it.offset.x && x < it.offset.x + it.size.width && y >= it.offset.y && y < it.offset.y + it.size.height
-                }?.index
-            },
+            itemAt = cellAt,
             scrollBy = { gridState.scrollBy(it) },
             onSelect = onSelect,
-        ),
+            canCarry = tab.search?.title == null,
+            onCarry = onCarry,
+        ).dropZone { point -> folderSpot(tab, shown, cellAt(point)) },
         contentPadding = PaddingValues(
             start = 8.dp + contentPadding.calculateStartPadding(direction),
             end = 8.dp + contentPadding.calculateEndPadding(direction),
@@ -628,7 +724,7 @@ private fun FileGrid(
                 },
                 { onLongClick(entry) },
                 tile,
-                moving(motion).entrance(entrance, index),
+                moving(motion).entrance(entrance, index).carryLook(carry, entry, RoundedCornerShape(16.dp)),
             )
         }
     }
@@ -642,6 +738,37 @@ private fun FileGrid(
         label = { row -> scrollLabel(shown.getOrNull(row), sortKey, context) },
         scrollTo = { row -> gridState.scrollToItem(row) },
     )
+    }
+}
+
+/** The folder under a row or cell, as a place carried files can land. Files never land on a file. */
+private fun folderSpot(tab: TabState, shown: List<FileEntry>, index: Int?): DropSpot? {
+    val entry = index?.let { shown.getOrNull(it) }?.takeIf { it.isDirectory } ?: return null
+    return DropSpot.Folder(entry.path, entry.name, tab.id, opensOnHover = true)
+}
+
+/** Carried files fade where they were picked up, and a folder they hover over lights up. */
+@Composable
+private fun Modifier.carryLook(carry: CarryState, entry: FileEntry, shape: Shape): Modifier {
+    val carried by remember(entry.path) { derivedStateOf { carry.active && entry.path in carry.paths } }
+    val target by remember(entry.path) {
+        derivedStateOf { carry.spot.let { it is DropSpot.Folder && it.path == entry.path } }
+    }
+    val accent = LocalSkin.current.colors.accent
+    return this
+        .graphicsLayer { alpha = if (carried) 0.4f else 1f }
+        .then(if (target) Modifier.background(accent.copy(alpha = 0.16f), shape).border(2.dp, accent, shape) else Modifier)
+}
+
+/** Runs [scroll] each time [signal] changes after the list first appears, such as after a tap on the open tab. */
+@Composable
+private fun BackToTop(signal: Int, scroll: suspend () -> Unit) {
+    val seen = remember { intArrayOf(signal) }
+    LaunchedEffect(signal) {
+        if (signal != seen[0]) {
+            seen[0] = signal
+            scroll()
+        }
     }
 }
 

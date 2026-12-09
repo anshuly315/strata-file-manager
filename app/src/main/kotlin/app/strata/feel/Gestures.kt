@@ -16,6 +16,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -23,12 +25,16 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.delay
 
+/** Where a carry of picked files is: just picked up, moving, or let go. */
+enum class CarryStep { START, MOVE, END }
+
 /** What one drag-to-select gesture remembers between its events. */
 private class DragRun {
     var anchor = -1
     var last = -1
     var base: Set<String> = emptySet()
     var point = Offset.Zero
+    var carrying = false
 }
 
 /**
@@ -49,8 +55,20 @@ fun Modifier.dragSelect(
     itemAt: (Offset) -> Int?,
     scrollBy: suspend (Float) -> Unit,
     onSelect: (Set<String>) -> Unit,
+    /**
+     * Picking up: a long press on a file that is already selected, then moving the finger, carries the whole
+     * selection instead of picking more. [onCarry] follows the finger, in the window root's coordinates, with
+     * the files carried.
+     */
+    canCarry: Boolean = false,
+    onCarry: (CarryStep, Offset, Set<String>) -> Unit = { _, _, _ -> },
 ): Modifier {
-    if (!enabled) return this
+    if (!enabled && !canCarry) return this
+    val selectOn by rememberUpdatedState(enabled)
+    val carryOn by rememberUpdatedState(canCarry)
+    val onCarryNow by rememberUpdatedState(onCarry)
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val toRoot: (Offset) -> Offset = remember { { p -> place[0]?.takeIf { it.isAttached }?.localToRoot(p) ?: p } }
     val haptics by rememberUpdatedState(LocalHaptics.current)
     val pathsNow by rememberUpdatedState(paths)
     val selectionNow by rememberUpdatedState(selection)
@@ -80,18 +98,67 @@ fun Modifier.dragSelect(
         while (scrolling) {
             scrollNow(speed)
             itemAtNow(run.point)?.let(reach)
+            // Carried files: the rows slide under a resting finger, so where they would land changes too.
+            if (run.carrying) onCarryNow(CarryStep.MOVE, toRoot(run.point), run.base)
             delay(16)
         }
     }
 
-    return pointerInput(Unit) {
+    return onGloballyPositioned { place[0] = it }.pointerInput(Unit) {
         val edge = 64.dp.toPx()
         val fastest = 20.dp.toPx()
+        fun edgeSpeed(y: Float): Float {
+            val top = topNow + edge
+            val bottom = size.height - bottomNow - edge
+            return when {
+                y < top -> -fastest * ((top - y) / edge).coerceIn(0f, 1f)
+                y > bottom -> fastest * ((y - bottom) / edge).coerceIn(0f, 1f)
+                else -> 0f
+            }
+        }
+        fun inRoot(point: Offset): Offset = toRoot(point)
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val start = itemAtNow(down.position) ?: return@awaitEachGesture
             val before = selectionNow
+            val pickUp = carryOn && before.isNotEmpty() && pathsNow.getOrNull(start)?.let { it in before } == true
+            if (!pickUp && !selectOn) return@awaitEachGesture
             if (!heldStill(down)) return@awaitEachGesture
+            if (pickUp) {
+                // The row's own long press has just let go of this file. Only a move after it means "carry":
+                // lifting the finger in place keeps that, so a long press still unpicks a file.
+                var carrying = false
+                var last = down.position
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        last = change.position
+                        if (!carrying) {
+                            if ((change.position - down.position).getDistance() < viewConfiguration.touchSlop) continue
+                            carrying = true
+                            run.carrying = true
+                            onSelectNow(before)
+                            haptics.longPress()
+                            run.anchor = -1
+                            run.base = before
+                            onCarryNow(CarryStep.START, inRoot(change.position), before)
+                        }
+                        if (change.positionChanged()) change.consume()
+                        run.point = change.position
+                        // Only a finger over this list scrolls it; over the other pane it is aiming there.
+                        val over = change.position.x >= 0f && change.position.x < size.width
+                        speed = if (over) edgeSpeed(change.position.y) else 0f
+                        onCarryNow(CarryStep.MOVE, inRoot(change.position), before)
+                    }
+                } finally {
+                    speed = 0f
+                    run.carrying = false
+                    if (carrying) onCarryNow(CarryStep.END, inRoot(last), before)
+                }
+                return@awaitEachGesture
+            }
             run.anchor = start
             run.last = start
             run.base = before
@@ -105,14 +172,7 @@ fun Modifier.dragSelect(
                     if (selectionNow.isEmpty()) continue
                     if (change.positionChanged()) change.consume()
                     run.point = change.position
-                    val y = change.position.y
-                    val top = topNow + edge
-                    val bottom = size.height - bottomNow - edge
-                    speed = when {
-                        y < top -> -fastest * ((top - y) / edge).coerceIn(0f, 1f)
-                        y > bottom -> fastest * ((y - bottom) / edge).coerceIn(0f, 1f)
-                        else -> 0f
-                    }
+                    speed = edgeSpeed(change.position.y)
                     itemAtNow(change.position)?.let(reach)
                 }
             } finally {

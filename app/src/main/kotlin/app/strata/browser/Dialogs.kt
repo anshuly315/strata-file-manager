@@ -417,3 +417,20 @@ fun ResizeDialog(count: Int, onDismiss: () -> Unit, onConfirm: (maxSide: Int) ->
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+/** Asks whether files let go on a folder should be moved there or copied. */
+@Composable
+fun DropDialog(count: Int, folder: String, onDismiss: () -> Unit, onConfirm: (move: Boolean) -> Unit) {
+    MovingDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (count == 1) "Move or copy 1 item?" else "Move or copy $count items?") },
+        text = { Text("Into $folder") },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { onConfirm(false) }) { Text("Copy") }
+                TextButton(onClick = { onConfirm(true) }) { Text("Move") }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

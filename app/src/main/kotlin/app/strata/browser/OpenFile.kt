@@ -115,3 +115,59 @@ fun setPictureAs(context: Context, path: String): String? = try {
 } catch (e: Exception) {
     "Couldn't hand the picture over: ${e.message}"
 }
+
+/** Marks a drag Strata itself handed to other apps, so its own panes don't take it back. */
+object OwnDrag
+
+/** The activity a context belongs to, if any. */
+tailrec fun Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+/**
+ * Hands files being carried by a finger over to the system, so they can be let go in another app open beside
+ * Strata, such as a chat or a mail in split screen. The finger must still be down. Returns an error message, or null.
+ */
+fun handToOtherApps(view: android.view.View, paths: List<String>): String? {
+    val context = view.context
+    if (paths.isEmpty()) return "Only files can go to other apps, not folders"
+    return try {
+        val uris = paths.map { FileProvider.getUriForFile(context, "${context.packageName}.files", File(it)) }
+        val label = if (paths.size == 1) Paths.name(paths[0]) else "${paths.size} files"
+        val clip = android.content.ClipData.newUri(context.contentResolver, label, uris[0])
+        for (uri in uris.drop(1)) clip.addItem(android.content.ClipData.Item(uri))
+        val flags = android.view.View.DRAG_FLAG_GLOBAL or android.view.View.DRAG_FLAG_GLOBAL_URI_READ
+        if (view.startDragAndDrop(clip, LabelShadow(label, context.resources.displayMetrics.density), OwnDrag, flags)) {
+            null
+        } else {
+            "Android didn't start the drag"
+        }
+    } catch (e: Exception) {
+        "Couldn't hand the files over: ${e.message}"
+    }
+}
+
+/** The small dark label that follows the finger while files are on their way to another app. */
+private class LabelShadow(private val text: String, private val scale: Float) : android.view.View.DragShadowBuilder() {
+    private val ink = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        textSize = 15f * scale
+    }
+    private val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xE6303030.toInt() }
+    private val width = (ink.measureText(text).coerceAtMost(260f * scale) + 32f * scale).toInt()
+    private val height = (40f * scale).toInt()
+
+    override fun onProvideShadowMetrics(outShadowSize: android.graphics.Point, outShadowTouchPoint: android.graphics.Point) {
+        outShadowSize.set(width, height)
+        // Held by its lower edge, so the label sits just above the finger.
+        outShadowTouchPoint.set(width / 2, height - 1)
+    }
+
+    override fun onDrawShadow(canvas: android.graphics.Canvas) {
+        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), height / 2f, height / 2f, fill)
+        val shown = android.text.TextUtils.ellipsize(text, android.text.TextPaint(ink), 260f * scale, android.text.TextUtils.TruncateAt.MIDDLE).toString()
+        canvas.drawText(shown, 16f * scale, height / 2f + ink.textSize / 3f, ink)
+    }
+}

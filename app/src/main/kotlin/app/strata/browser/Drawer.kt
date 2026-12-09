@@ -1,5 +1,18 @@
 package app.strata.browser
 
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import app.strata.feel.LocalHaptics
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import androidx.compose.foundation.layout.Column
@@ -70,6 +83,8 @@ fun BrowserDrawer(
     onOpenWorkspace: (String) -> Unit = {},
     onDeleteWorkspace: (String) -> Unit = {},
     onSaveWorkspace: () -> Unit = {},
+    /** A bookmark held and dragged to another place in the list. */
+    onMoveBookmark: (from: Int, to: Int) -> Unit = { _, _ -> },
     onAnalyze: () -> Unit = {},
     elevatedOn: Boolean,
     onUseTrash: (Boolean) -> Unit,
@@ -117,7 +132,7 @@ fun BrowserDrawer(
 
             if (state.bookmarks.isNotEmpty()) {
                 Section("Bookmarks")
-                for (path in state.bookmarks) {
+                ReorderableBookmarks(state.bookmarks, onMoveBookmark) { path ->
                     Item(Paths.name(path).ifEmpty { "/" }, Icons.Filled.Bookmark, current == path, role = IconRole.FOLDER_FAVORITES, onRemove = { onToggleBookmark(path) }) {
                         onOpen(path)
                     }
@@ -155,6 +170,61 @@ fun BrowserDrawer(
             }
             Item("Gestures and touch", Icons.Filled.TouchApp, false, role = IconRole.SETTINGS, onClick = onOpenFeel)
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/** Bookmarks that can be put in another order: hold one, then drag it up or down. */
+@Composable
+private fun ReorderableBookmarks(paths: List<String>, onMove: (Int, Int) -> Unit, row: @Composable (String) -> Unit) {
+    val haptics = LocalHaptics.current
+    val pathsNow by rememberUpdatedState(paths)
+    val onMoveNow by rememberUpdatedState(onMove)
+    var held by remember { mutableStateOf<String?>(null) }
+    var shift by remember { mutableFloatStateOf(0f) }
+    val step = with(LocalDensity.current) { 56.dp.toPx() }
+    for (path in paths) {
+        key(path) {
+            val lifted = held == path
+            Box(
+                Modifier
+                    .zIndex(if (lifted) 1f else 0f)
+                    .graphicsLayer {
+                        translationY = if (lifted) shift else 0f
+                        val grow = if (lifted) 1.03f else 1f
+                        scaleX = grow
+                        scaleY = grow
+                    }
+                    .pointerInput(path) {
+                        // Where this bookmark is now: kept here, as the list on screen catches up a frame later.
+                        var at = -1
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                at = pathsNow.indexOf(path)
+                                held = path
+                                shift = 0f
+                                haptics.longPress()
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                shift += amount.y
+                                if (shift > step / 2 && at in 0 until pathsNow.lastIndex) {
+                                    onMoveNow(at, at + 1)
+                                    at++
+                                    shift -= step
+                                    haptics.tick()
+                                } else if (shift < -step / 2 && at > 0) {
+                                    onMoveNow(at, at - 1)
+                                    at--
+                                    shift += step
+                                    haptics.tick()
+                                }
+                            },
+                            onDragEnd = { held = null; shift = 0f },
+                            onDragCancel = { held = null; shift = 0f },
+                        )
+                    },
+            ) { row(path) }
         }
     }
 }
