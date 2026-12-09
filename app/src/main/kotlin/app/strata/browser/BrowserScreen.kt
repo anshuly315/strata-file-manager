@@ -357,6 +357,10 @@ fun BrowserScreen(
                                             onOwnLook = { on -> haptics.toggle(on); vm.setOwnLook(on) },
                                             onPinFolder = { vm.showMessage(pinFolder(context, tab.path)) },
                                             onCopyPath = { vm.showMessage(copyText(context, "Path", tab.path)) },
+                                            onPasteText = {
+                                                val text = clipboardText(context)
+                                                if (text.isNullOrEmpty()) vm.showMessage("There is no text on the clipboard") else vm.createTextFile(text)
+                                            },
                                             // Sizes are added up straight from the phone's storage, so not behind the helper or on a server.
                                             onAnalyze = if (RoutingFileSystem.needsHelper(tab.path) || RoutingFileSystem.isRemote(tab.path)) null else ({ onAnalyze(tab.path) }),
                                             onNewTab = { vm.newTab() },
@@ -411,9 +415,9 @@ fun BrowserScreen(
                             focused = t.id == state.activeId,
                             elevated = elevated,
                             onOpenPath = { path -> vm.focus(t.id); vm.open(path, t.id) },
-                            onSearchChange = { size, age ->
+                            onSearchChange = { size, age, inside ->
                                 vm.focus(t.id)
-                                t.search?.let { vm.searchDeep(it.text, size, age) }
+                                t.search?.let { vm.searchDeep(it.text, size, age, inside) }
                             },
                             onCloseSearch = { vm.focus(t.id); vm.closeSearch(); searching = false },
                             modifier = modifier,
@@ -619,6 +623,8 @@ private fun MainBar(
     onPinFolder: () -> Unit = {},
     onCopyPath: () -> Unit = {},
     onAnalyze: (() -> Unit)? = null,
+    /** Saves the text on the clipboard as a new file here. */
+    onPasteText: () -> Unit = {},
 ) {
     val tab = state.active
     var sortMenu by remember { mutableStateOf(false) }
@@ -717,6 +723,9 @@ private fun MainBar(
             DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
                 DropdownMenuItem(text = { Text("New tab") }, onClick = { moreMenu = false; onNewTab() })
                 DropdownMenuItem(text = { Text("New file") }, onClick = { moreMenu = false; onNewFile() })
+                if (tab.search == null) {
+                    DropdownMenuItem(text = { Text("New file from clipboard") }, onClick = { moreMenu = false; onPasteText() })
+                }
                 DropdownMenuItem(text = { Text("Go to folder") }, onClick = { moreMenu = false; onGoTo() })
                 DropdownMenuItem(
                     text = { Text(if (Paths.normalize(tab.path) in state.bookmarks) "Remove bookmark" else "Bookmark this folder") },

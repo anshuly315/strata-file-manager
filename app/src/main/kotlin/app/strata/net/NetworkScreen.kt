@@ -474,7 +474,11 @@ private fun ShareCard(setup: ShareSetup, onChange: (ShareSetup) -> Unit) {
             state.http,
             enabled = !state.busy,
         ) { Shares.set(context, wantFtp = state.ftp, wantHttp = it) }
-        state.httpAddress()?.let { Address(it) }
+        state.httpAddress()?.let { address ->
+            Address(address)
+            // Point another phone's camera at it to open the page without typing.
+            QrCode(address, Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp).size(184.dp))
+        }
 
         Toggle(
             "FTP server",

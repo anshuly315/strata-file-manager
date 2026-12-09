@@ -14,6 +14,8 @@ data class SearchQuery(
     val modifiedAfter: Long? = null,
     val includeHidden: Boolean = false,
     val foldersToo: Boolean = true,
+    /** Text that must appear inside the file, case ignored. Only text files up to [CONTENT_LIMIT] are read. */
+    val contains: String = "",
 ) {
     private val pattern: Regex? = name.trim().takeIf { it.contains('*') || it.contains('?') }?.let { glob ->
         val body = glob.map {
@@ -26,8 +28,12 @@ data class SearchQuery(
         Regex(body, RegexOption.IGNORE_CASE)
     }
 
+    /** True when [entry] is a file worth opening to look for [contains] in it. */
+    fun readsInside(entry: FileEntry): Boolean =
+        !entry.isDirectory && entry.size in 1..CONTENT_LIMIT && (entry.extension in contentTypes || entry.extension.isEmpty())
+
     fun matches(entry: FileEntry): Boolean {
-        if (entry.isDirectory && !foldersToo) return false
+        if (entry.isDirectory && (!foldersToo || contains.isNotEmpty())) return false
         val text = name.trim()
         if (text.isNotEmpty()) {
             val ok = pattern?.matches(entry.name) ?: entry.name.contains(text, ignoreCase = true)
@@ -42,6 +48,20 @@ data class SearchQuery(
         if (modifiedAfter != null && entry.lastModified < modifiedAfter) return false
         return true
     }
+
+    companion object {
+        /** Bigger files are not read when searching inside files. */
+        const val CONTENT_LIMIT = 4L * 1024 * 1024
+        private val contentTypes = TextFiles.editable + setOf("html", "htm", "ts", "xhtml", "svg")
+    }
+}
+
+/** True if the file at [entry] holds [needle] as text, case ignored. Unreadable and binary files count as no. */
+private fun FileSystem.holds(entry: FileEntry, needle: String): Boolean = try {
+    val bytes = openInput(entry.path).use { TextFiles.readAll(it, SearchQuery.CONTENT_LIMIT.toInt()) }
+    TextFiles.decode(bytes).text.contains(needle, ignoreCase = true)
+} catch (_: Exception) {
+    false
 }
 
 /**
@@ -62,7 +82,14 @@ fun FileSystem.search(root: String, query: SearchQuery, skip: (String) -> Boolea
         for (child in children) {
             if (child.isHidden && !query.includeHidden) continue
             if (skip(child.path)) continue
-            if (query.matches(child)) emit(child)
+            if (query.matches(child)) {
+                if (query.contains.isEmpty()) {
+                    emit(child)
+                } else if (query.readsInside(child)) {
+                    currentCoroutineContext().ensureActive()
+                    if (holds(child, query.contains)) emit(child)
+                }
+            }
             if (child.isDirectory && !child.isSymlink) pending.addLast(child.path)
         }
     }

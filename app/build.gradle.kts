@@ -97,4 +97,6 @@ dependencies {
     implementation(libs.conscrypt)
     // The glass effect of glass skins (the same library Lede and SimpMusic use).
     implementation(libs.kyant.backdrop)
+    // Draws the QR code of the phone-sharing address (ZXing core, Apache 2.0).
+    implementation(libs.zxing.core)
 }

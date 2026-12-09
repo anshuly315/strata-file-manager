@@ -89,3 +89,11 @@ fun pinFolder(context: Context, path: String): String {
         "Couldn't add the shortcut: ${e.message}"
     }
 }
+
+/** The text on the phone's clipboard, or null if it holds none. */
+fun clipboardText(context: Context): String? = try {
+    val clip = context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
+    if (clip == null || clip.itemCount == 0) null else clip.getItemAt(0).coerceToText(context)?.toString()
+} catch (_: Exception) {
+    null
+}

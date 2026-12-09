@@ -123,6 +123,11 @@ fun EditorScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) 
     var query by remember { mutableStateOf("") }
     var matches by remember { mutableStateOf(emptyList<Int>()) }
     var matchIndex by remember { mutableIntStateOf(0) }
+    // Find and replace: the second field, and where to carry on after a replacement.
+    var replacing by remember { mutableStateOf(false) }
+    var replacement by remember { mutableStateOf("") }
+    var finds by remember { mutableIntStateOf(0) }
+    var resumeAt by remember { mutableIntStateOf(-1) }
     var goToLine by remember { mutableStateOf(false) }
     var confirmClose by remember { mutableStateOf(false) }
 
@@ -154,15 +159,25 @@ fun EditorScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) 
     val lineCount by remember(path) { derivedStateOf { field.text.count { it == '\n' } + 1 } }
 
     // Find: look again shortly after the query or the text changes.
-    LaunchedEffect(query, finding) {
+    LaunchedEffect(query, finding, finds) {
         if (!finding || query.isEmpty()) {
             matches = emptyList()
             return@LaunchedEffect
         }
-        delay(200)
+        val resume = resumeAt
+        resumeAt = -1
+        // After a replacement the next match is wanted at once; while typing, wait for a pause.
+        if (resume < 0) delay(200)
         val text = field.text.toString()
-        matches = withContext(Dispatchers.Default) { TextFiles.find(text, query) }
+        val found = withContext(Dispatchers.Default) { TextFiles.find(text, query) }
+        matches = found
         matchIndex = 0
+        if (resume >= 0 && found.isNotEmpty()) {
+            // Carry on with the first match after the one just replaced.
+            matchIndex = found.indexOfFirst { it >= resume }.coerceAtLeast(0)
+            val start = found[matchIndex].coerceAtMost(text.length)
+            field.edit { selection = TextRange(start, (start + query.length).coerceAtMost(text.length)) }
+        }
     }
 
     fun jump(to: Int) {
@@ -171,6 +186,32 @@ fun EditorScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) 
         val start = matches[matchIndex].coerceAtMost(field.text.length)
         val end = (start + query.length).coerceAtMost(field.text.length)
         field.edit { selection = TextRange(start, end) }
+    }
+
+    /** Replaces the match the find bar points at, then moves to the next one. */
+    fun replaceOne() {
+        val start = matches.getOrNull(matchIndex) ?: return
+        val end = start + query.length
+        // The text may have been edited since the matches were found.
+        if (end > field.text.length || !field.text.subSequence(start, end).toString().equals(query, ignoreCase = true)) {
+            finds++
+            return
+        }
+        field.edit { replace(start, end, replacement) }
+        resumeAt = start + replacement.length
+        finds++
+    }
+
+    fun replaceAll() {
+        if (query.isEmpty()) return
+        val text = field.text.toString()
+        val count = TextFiles.find(text, query, max = Int.MAX_VALUE).size
+        if (count == 0) return
+        val changed = text.replace(query, replacement, ignoreCase = true)
+        // One edit, so one Undo brings everything back.
+        field.edit { replace(0, length, changed) }
+        finds++
+        scope.launch { snackbar.showSnackbar(if (count == 1) "Replaced 1 match" else "Replaced $count matches") }
     }
 
     fun save(then: () -> Unit = {}) {
@@ -245,8 +286,9 @@ fun EditorScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) 
                                 DropdownMenuItem(
                                     text = { Text("Find") },
                                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                                    onClick = { menu = false; finding = true },
+                                    onClick = { menu = false; finding = true; replacing = false },
                                 )
+                                DropdownMenuItem(text = { Text("Find and replace") }, onClick = { menu = false; finding = true; replacing = true })
                                 DropdownMenuItem(text = { Text("Go to line") }, onClick = { menu = false; goToLine = true })
                                 DropdownMenuItem(text = { Text(if (wrap) "Don't wrap long lines" else "Wrap long lines") }, onClick = { menu = false; wrap = !wrap })
                                 HorizontalDivider()
@@ -280,6 +322,11 @@ fun EditorScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) 
                                 onNext = { jump(matchIndex + 1) },
                                 onPrevious = { jump(matchIndex - 1) },
                                 onClose = { finding = false },
+                                replacement = replacement.takeIf { replacing },
+                                onReplacement = { replacement = it },
+                                onReplace = { replaceOne() },
+                                onReplaceAll = { replaceAll() },
+                                canReplace = matches.isNotEmpty(),
                             )
                         }
                         val style = TextStyle(
@@ -386,25 +433,52 @@ private fun Notice(text: String, action: String?, onAction: () -> Unit) {
 }
 
 @Composable
-private fun FindBar(query: String, position: String, onQuery: (String) -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onClose: () -> Unit) {
+private fun FindBar(
+    query: String,
+    position: String,
+    onQuery: (String) -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onClose: () -> Unit,
+    /** Null hides the replace row. */
+    replacement: String? = null,
+    onReplacement: (String) -> Unit = {},
+    onReplace: () -> Unit = {},
+    onReplaceAll: () -> Unit = {},
+    canReplace: Boolean = false,
+) {
     val colors = LocalSkin.current.colors
-    Row(
-        Modifier.fillMaxWidth().background(colors.card).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQuery,
-            placeholder = { Text("Find in this file") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onNext() }),
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(position, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
-        IconButton(onClick = onPrevious) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Previous match") }
-        IconButton(onClick = onNext) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Next match") }
-        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close find") }
+    Column(Modifier.fillMaxWidth().background(colors.card).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQuery,
+                placeholder = { Text("Find in this file") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onNext() }),
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(position, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+            IconButton(onClick = onPrevious) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Previous match") }
+            IconButton(onClick = onNext) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Next match") }
+            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close find") }
+        }
+        if (replacement != null) {
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = replacement,
+                    onValueChange = onReplacement,
+                    placeholder = { Text("Replace with") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { onReplace() }),
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onReplace, enabled = canReplace) { Text("Replace") }
+                TextButton(onClick = onReplaceAll, enabled = canReplace) { Text("All") }
+            }
+        }
     }
 }

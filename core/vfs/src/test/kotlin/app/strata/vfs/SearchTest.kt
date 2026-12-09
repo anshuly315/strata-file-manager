@@ -40,4 +40,18 @@ class SearchTest {
         val hits = LocalFileSystem().search(root.path, SearchQuery(minSize = 5)).toList()
         assertEquals(listOf("report.pdf"), hits.map { it.name })
     }
+
+    @Test fun insideFiles() = runTest {
+        val root = setup()
+        File(root, "a/todo.md").writeText("Buy milk\nCall the Bank about the loan\n")
+        File(root, "a/b/readme").writeText("nothing about banks here? yes: BANK")
+        File(root, "a/photo.jpg").writeText("bank")
+        File(root, "bank").mkdirs()
+        val fs = LocalFileSystem()
+        val hits = fs.search(root.path, SearchQuery(contains = "bank")).toList().map { it.name }.sorted()
+        assertEquals(listOf("readme", "todo.md"), hits)
+        // A name and a content text narrow each other.
+        assertEquals(listOf("todo.md"), fs.search(root.path, SearchQuery("*.md", contains = "bank")).toList().map { it.name })
+        assertEquals(emptyList<String>(), fs.search(root.path, SearchQuery(contains = "nowhere to be found")).toList())
+    }
 }

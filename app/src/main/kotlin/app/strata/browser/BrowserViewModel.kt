@@ -55,6 +55,8 @@ data class DeepSearch(
     val size: Int = 0,
     /** Index into [AGE_FILTERS]. */
     val age: Int = 0,
+    /** True when the text is looked for inside files rather than in their names. */
+    val inside: Boolean = false,
     val results: List<FileEntry> = emptyList(),
     val running: Boolean = true,
 )
@@ -341,14 +343,15 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Search in subfolders ----
 
-    fun searchDeep(text: String, size: Int = 0, age: Int = 0) {
+    fun searchDeep(text: String, size: Int = 0, age: Int = 0, inside: Boolean = false) {
         val s = _state.value
         val tabId = s.activeId
         val tab = s.active
         searchJobs.remove(tabId)?.cancel()
-        updateTab(tabId) { it.copy(search = DeepSearch(text, size, age), selection = emptySet()) }
+        updateTab(tabId) { it.copy(search = DeepSearch(text, size, age, inside), selection = emptySet()) }
         val query = SearchQuery(
-            name = text,
+            name = if (inside) "" else text,
+            contains = if (inside) text else "",
             minSize = SIZE_FILTERS[size].second,
             modifiedAfter = AGE_FILTERS[age].second?.let { System.currentTimeMillis() - it * 86_400_000L },
             includeHidden = s.options.showHidden,
@@ -627,6 +630,21 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun rename(path: String, newName: String) = simple {
         fs.rename(path, newName.trim())
         clearSelection()
+    }
+
+    /** Saves [text] as a new text file in the open folder, under a name that isn't taken yet. */
+    fun createTextFile(text: String) {
+        val tab = _state.value.active
+        if (tab.search != null) return
+        simple {
+            val taken = fs.list(tab.path).map { it.name.lowercase() }.toSet()
+            var name = "Pasted text.txt"
+            var n = 2
+            while (name.lowercase() in taken) name = "Pasted text (${n++}).txt"
+            val entry = fs.createFile(tab.path, name)
+            withContext(Dispatchers.IO) { fs.openOutput(entry.path).use { it.write(text.toByteArray()) } }
+            _state.update { it.copy(message = "Saved the clipboard as $name") }
+        }
     }
 
     private fun simple(block: suspend () -> Unit) {

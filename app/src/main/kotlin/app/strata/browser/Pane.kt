@@ -149,7 +149,7 @@ fun PaneHeader(
     focused: Boolean,
     elevated: ElevatedState,
     onOpenPath: (String) -> Unit,
-    onSearchChange: (size: Int, age: Int) -> Unit,
+    onSearchChange: (size: Int, age: Int, inside: Boolean) -> Unit,
     onCloseSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -342,14 +342,14 @@ private fun Breadcrumbs(path: String, root: String, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun SearchHeader(tab: TabState, search: DeepSearch, onChange: (Int, Int) -> Unit, onClose: () -> Unit) {
+private fun SearchHeader(tab: TabState, search: DeepSearch, onChange: (Int, Int, Boolean) -> Unit, onClose: () -> Unit) {
     val colors = LocalSkin.current.colors
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 val n = search.results.size
                 Text(
-                    "${if (n == 1) "1 result" else "$n results"}${if (search.running) "…" else ""} for \"${search.text}\"",
+                    "${if (n == 1) "1 result" else "$n results"}${if (search.running) "…" else ""} ${if (search.inside) "with" else "for"} \"${search.text}\"${if (search.inside) " inside" else ""}",
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.accent,
                     maxLines = 1,
@@ -368,12 +368,17 @@ private fun SearchHeader(tab: TabState, search: DeepSearch, onChange: (Int, Int)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AssistChip(
-                onClick = { onChange((search.size + 1) % SIZE_FILTERS.size, search.age) },
+                onClick = { onChange((search.size + 1) % SIZE_FILTERS.size, search.age, search.inside) },
                 label = { Text(SIZE_FILTERS[search.size].first) },
             )
             AssistChip(
-                onClick = { onChange(search.size, (search.age + 1) % AGE_FILTERS.size) },
+                onClick = { onChange(search.size, (search.age + 1) % AGE_FILTERS.size, search.inside) },
                 label = { Text(AGE_FILTERS[search.age].first) },
+            )
+            // Looks for the words in the text of files instead of in their names. Slower, as each file is read.
+            AssistChip(
+                onClick = { onChange(search.size, search.age, !search.inside) },
+                label = { Text(if (search.inside) "Inside files" else "In names") },
             )
         }
     }
