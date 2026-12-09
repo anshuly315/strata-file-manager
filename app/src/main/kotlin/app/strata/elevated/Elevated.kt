@@ -145,6 +145,23 @@ object Elevated {
         }
     }
 
+    /**
+     * For a Shizuku that was started while Strata was already on screen and so hasn't handed over
+     * its connection: shows an invisible screen for an instant so Shizuku notices Strata again.
+     * When the connection arrives, the listener set up in [init] connects by itself.
+     */
+    fun nudgeShizuku(context: Context) {
+        if (!started) return
+        refreshShizuku()
+        val s = _state.value
+        if (!s.shizukuInstalled || s.shizukuRunning) return
+        runCatching {
+            context.startActivity(
+                Intent(context, ShizukuNudgeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION),
+            )
+        }
+    }
+
     /** Asks Shizuku to show its "allow this app" prompt. */
     fun requestShizuku() {
         refreshShizuku()

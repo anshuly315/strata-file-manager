@@ -33,18 +33,18 @@ internal object PairingNotifier {
             AdbStage.WAITING_FOR_CODE_SCREEN -> builder
                 .setContentTitle("Pairing Strata with this phone")
                 .setContentText(problem ?: "In Wireless debugging, tap \"Pair device with pairing code\".")
-            AdbStage.CODE_NEEDED -> {
-                val input = RemoteInput.Builder(KEY_CODE).setLabel("Six-digit pairing code").build()
-                val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-                val reply = PendingIntent.getBroadcast(
-                    context, 1, Intent(context, PairingReceiver::class.java).setAction(ACTION_CODE),
-                    PendingIntent.FLAG_UPDATE_CURRENT or mutable,
+                .setStyle(
+                    NotificationCompat.BigTextStyle().bigText(
+                        (problem ?: "In Wireless debugging, tap \"Pair device with pairing code\".") +
+                            " If this message doesn't change once that screen is open, type the code, a space, " +
+                            "then the port shown after the colon under \"IP address & Port\".",
+                    ),
                 )
-                builder
-                    .setContentTitle("Enter the pairing code")
-                    .setContentText(problem ?: "Type the six-digit code that Settings is showing.")
-                    .addAction(NotificationCompat.Action.Builder(0, "Enter code", reply).addRemoteInput(input).build())
-            }
+                .addAction(replyAction(context, "Code, space, port", "Enter code and port"))
+            AdbStage.CODE_NEEDED -> builder
+                .setContentTitle("Enter the pairing code")
+                .setContentText(problem ?: "Type the six-digit code that Settings is showing.")
+                .addAction(replyAction(context, "Six-digit pairing code", "Enter code"))
             AdbStage.PAIRING -> builder.setContentTitle("Pairing…").setProgress(0, 0, true)
             else -> {
                 cancel(context)
@@ -57,6 +57,16 @@ internal object PairingNotifier {
         )
         builder.addAction(0, "Cancel", cancel)
         post(context, builder)
+    }
+
+    private fun replyAction(context: Context, hint: String, label: String): NotificationCompat.Action {
+        val input = RemoteInput.Builder(KEY_CODE).setLabel(hint).build()
+        val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+        val reply = PendingIntent.getBroadcast(
+            context, 1, Intent(context, PairingReceiver::class.java).setAction(ACTION_CODE),
+            PendingIntent.FLAG_UPDATE_CURRENT or mutable,
+        )
+        return NotificationCompat.Action.Builder(0, label, reply).addRemoteInput(input).build()
     }
 
     /** Replaces the pairing notification with a short final message that goes away by itself. */
@@ -97,8 +107,10 @@ class PairingReceiver : BroadcastReceiver() {
         Elevated.init(context.applicationContext)
         when (intent.action) {
             PairingNotifier.ACTION_CODE -> {
-                val code = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(PairingNotifier.KEY_CODE)?.toString().orEmpty()
-                WirelessAdb.submitCode(code)
+                val typed = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(PairingNotifier.KEY_CODE)?.toString().orEmpty()
+                // "123456" on its own, or "123456 41234" with the pairing screen's port after it.
+                val parts = Regex("\\d+").findAll(typed).map { it.value }.toList()
+                WirelessAdb.submitCode(parts.firstOrNull().orEmpty(), parts.getOrNull(1)?.toIntOrNull())
             }
             PairingNotifier.ACTION_CANCEL -> WirelessAdb.cancelPairing()
         }

@@ -39,6 +39,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Invisible, in its own process: lets a Shizuku that started later notice Strata. -->
+        <activity
+            android:name=".elevated.ShizukuNudgeActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:process=":nudge"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".ops.OperationService"
             android:exported="false"

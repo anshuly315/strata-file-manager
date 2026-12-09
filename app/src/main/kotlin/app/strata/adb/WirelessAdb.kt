@@ -7,7 +7,6 @@ import android.provider.Settings
 import app.strata.elevated.Elevated
 import app.strata.elevated.HelperCommand
 import io.github.muntashirakon.adb.AdbPairingRequiredException
-import io.github.muntashirakon.adb.android.AdbMdns
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,7 +21,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicInteger
 
 enum class AdbStage {
     IDLE,
@@ -44,6 +43,8 @@ data class WirelessState(
     val debuggingOn: Boolean? = null,
     val stage: AdbStage = AdbStage.IDLE,
     val note: String? = null,
+    /** True after Strata couldn't find the Wireless debugging port by itself, so the person can type it. */
+    val askPort: Boolean = false,
 )
 
 /**
@@ -54,6 +55,7 @@ object WirelessAdb {
     private const val SEARCH_TIMEOUT_MS = 5 * 60_000L
     private const val DISCOVER_TIMEOUT_MS = 8_000L
     private const val HELPER_WAIT_MS = 12_000L
+    private const val LOOPBACK = "127.0.0.1"
 
     private lateinit var app: Context
     private var started = false
@@ -62,11 +64,16 @@ object WirelessAdb {
     private val _state = MutableStateFlow(WirelessState())
     val state: StateFlow<WirelessState> = _state.asStateFlow()
 
-    private var pairingSearch: AdbMdns? = null
+    private var pairingSearch: AdbFinder? = null
     private var searchTimeout: Job? = null
 
+    /** The port of the phone's open pairing screen, once Strata has spotted it. */
     @Volatile
-    private var pairingTarget: Pair<String, Int>? = null
+    private var pairingPort: Int? = null
+
+    /** A Wireless debugging port the person typed, tried first on the next start. */
+    @Volatile
+    private var typedPort: Int? = null
 
     @Synchronized
     fun init(context: Context) {
@@ -92,22 +99,20 @@ object WirelessAdb {
         stopSearch()
         _state.update { it.copy(stage = AdbStage.WAITING_FOR_CODE_SCREEN, note = null) }
         PairingNotifier.show(app, AdbStage.WAITING_FOR_CODE_SCREEN)
-        val search = AdbMdns(app, AdbMdns.SERVICE_TYPE_TLS_PAIRING) { host, port ->
-            scope.launch {
-                val stage = _state.value.stage
-                if (host != null && port > 0) {
-                    pairingTarget = (host.hostAddress ?: "127.0.0.1") to port
-                    if (stage == AdbStage.WAITING_FOR_CODE_SCREEN) {
-                        _state.update { it.copy(stage = AdbStage.CODE_NEEDED) }
-                        PairingNotifier.show(app, AdbStage.CODE_NEEDED)
-                    }
-                } else {
-                    // The pairing screen was closed, so its code no longer works.
-                    pairingTarget = null
-                    if (stage == AdbStage.CODE_NEEDED) {
-                        _state.update { it.copy(stage = AdbStage.WAITING_FOR_CODE_SCREEN) }
-                        PairingNotifier.show(app, AdbStage.WAITING_FOR_CODE_SCREEN)
-                    }
+        val search = AdbFinder(app, AdbFinder.PAIRING) { port ->
+            val stage = _state.value.stage
+            if (port > 0) {
+                pairingPort = port
+                if (stage == AdbStage.WAITING_FOR_CODE_SCREEN) {
+                    _state.update { it.copy(stage = AdbStage.CODE_NEEDED) }
+                    PairingNotifier.show(app, AdbStage.CODE_NEEDED)
+                }
+            } else {
+                // The pairing screen was closed, so its code no longer works.
+                pairingPort = null
+                if (stage == AdbStage.CODE_NEEDED) {
+                    _state.update { it.copy(stage = AdbStage.WAITING_FOR_CODE_SCREEN) }
+                    PairingNotifier.show(app, AdbStage.WAITING_FOR_CODE_SCREEN)
                 }
             }
         }
@@ -128,22 +133,38 @@ object WirelessAdb {
         PairingNotifier.cancel(app)
     }
 
-    /** Tries the six-digit code from the phone's pairing screen. */
-    fun submitCode(code: String) {
+    /** Shows the pairing notification again, for when it could not be posted the first time. */
+    fun showNotification() {
         if (!started) return
-        val target = pairingTarget
-        val digits = code.filter { it.isDigit() }
-        if (_state.value.stage == AdbStage.PAIRING) return
-        if (target == null || _state.value.stage == AdbStage.IDLE) {
-            _state.update { it.copy(note = "Open \"Pair device with pairing code\" in Wireless debugging first, then enter its code.") }
-            if (_state.value.stage == AdbStage.IDLE) {
-                PairingNotifier.finish(app, "Pairing was interrupted", "Open Strata and start pairing again.")
-            }
+        val stage = _state.value.stage
+        if (stage == AdbStage.WAITING_FOR_CODE_SCREEN || stage == AdbStage.CODE_NEEDED) PairingNotifier.show(app, stage)
+    }
+
+    /**
+     * Tries the six-digit code from the phone's pairing screen. [port] is the port that screen shows
+     * next to the IP address, for when Strata hasn't spotted the screen by itself.
+     */
+    fun submitCode(code: String, port: Int? = null) {
+        if (!started) return
+        val stageNow = _state.value.stage
+        if (stageNow == AdbStage.PAIRING) return
+        if (stageNow != AdbStage.WAITING_FOR_CODE_SCREEN && stageNow != AdbStage.CODE_NEEDED) {
+            _state.update { it.copy(note = "Start pairing first, then enter the code.") }
+            PairingNotifier.finish(app, "Pairing was interrupted", "Open Strata and start pairing again.")
             return
         }
+        val digits = code.filter { it.isDigit() }
         if (digits.length != 6) {
             _state.update { it.copy(note = "The pairing code has six digits.") }
-            PairingNotifier.show(app, AdbStage.CODE_NEEDED, "The pairing code has six digits. Try again.")
+            PairingNotifier.show(app, stageNow, "The pairing code has six digits. Try again.")
+            return
+        }
+        val target = port?.takeIf { it in 1..65535 } ?: pairingPort
+        if (target == null) {
+            val text = "Strata hasn't spotted the pairing screen yet. Enter the port as well: " +
+                "it is the number after the colon under \"IP address & Port\" on that screen."
+            _state.update { it.copy(note = text) }
+            PairingNotifier.show(app, stageNow, "Type the code, a space, then the port shown on the pairing screen.")
             return
         }
         _state.update { it.copy(stage = AdbStage.PAIRING, note = null) }
@@ -151,7 +172,7 @@ object WirelessAdb {
         scope.launch {
             val error = withContext(Dispatchers.IO) {
                 try {
-                    AdbLink.get(app).pair(target.first, target.second, digits)
+                    AdbLink.get(app).pair(LOOPBACK, target, digits)
                     null
                 } catch (e: Throwable) {
                     e.message ?: e.javaClass.simpleName
@@ -165,11 +186,12 @@ object WirelessAdb {
                 // Pairing was asked for in order to use elevated access, so switch it on.
                 Elevated.setEnabled(true)
             } else {
-                val stillOpen = pairingTarget != null
+                val stillOpen = pairingPort != null
                 _state.update {
                     it.copy(
                         stage = if (stillOpen) AdbStage.CODE_NEEDED else AdbStage.WAITING_FOR_CODE_SCREEN,
-                        note = "Pairing didn't work. Check the code on the pairing screen and try again.",
+                        note = "Pairing didn't work. Check the code" + (if (port != null) " and the port" else "") +
+                            " on the pairing screen and try again.",
                     )
                 }
                 PairingNotifier.show(
@@ -179,6 +201,11 @@ object WirelessAdb {
                 )
             }
         }
+    }
+
+    /** Keeps a Wireless debugging port the person typed, to be tried first on the next start. */
+    fun rememberPort(port: Int) {
+        typedPort = port.takeIf { it in 1..65535 }
     }
 
     /** Connects to wireless debugging and starts the helper. The helper then reports to [Elevated] by itself. */
@@ -201,18 +228,25 @@ object WirelessAdb {
 
     private suspend fun startHelperBlocking() {
         val link = AdbLink.get(app)
-        val target = discover(AdbMdns.SERVICE_TYPE_TLS_CONNECT, DISCOVER_TIMEOUT_MS)
-            ?: throw IOException("Wireless debugging isn't reachable. Check that it is switched on and Wi-Fi is connected.")
+        val target = connectPort()
+        if (target == null) {
+            _state.update { it.copy(askPort = true) }
+            throw IOException(
+                "Strata couldn't find Wireless debugging. Check that it is switched on and Wi-Fi is connected, " +
+                    "or enter the port shown under \"IP address & Port\" on the Wireless debugging screen.",
+            )
+        }
         try {
             runCatching { link.disconnect() }
             val connected = try {
-                link.connect(target.first, target.second)
+                link.connect(LOOPBACK, target)
             } catch (e: AdbPairingRequiredException) {
                 prefs().edit().putBoolean("paired", false).apply()
                 _state.update { it.copy(paired = false) }
                 throw IOException("This phone no longer trusts Strata's pairing. Pair again.")
             }
             if (!connected) throw IOException("Wireless debugging refused the connection.")
+            _state.update { it.copy(askPort = false) }
             val command = HelperCommand.start(app.applicationInfo.sourceDir, app.packageName, Process.myUserHandle().hashCode())
             val stream = link.openStream("shell:$command")
             try {
@@ -232,13 +266,31 @@ object WirelessAdb {
         }
     }
 
+    /** The port Wireless debugging is listening on right now, or null. Blocks for a few seconds at most. */
+    private fun connectPort(): Int? {
+        typedPort?.let { typed ->
+            if (AdbFinder.portBusy(typed)) return typed
+            typedPort = null
+        }
+        systemPort()?.let { return it }
+        return discover(AdbFinder.CONNECT, DISCOVER_TIMEOUT_MS)
+    }
+
+    /** The phone keeps the port in a system setting that some phones let apps read. */
+    private fun systemPort(): Int? = runCatching {
+        val value = Class.forName("android.os.SystemProperties")
+            .getMethod("get", String::class.java)
+            .invoke(null, "service.adb.tls.port") as? String
+        value?.trim()?.toIntOrNull()?.takeIf { it in 1..65535 && AdbFinder.portBusy(it) }
+    }.getOrNull()
+
     /** Finds this phone's own adb service of the given kind. Blocks for up to [timeoutMs]. */
-    private fun discover(type: String, timeoutMs: Long): Pair<String, Int>? {
-        val found = AtomicReference<Pair<String, Int>?>(null)
+    private fun discover(type: String, timeoutMs: Long): Int? {
+        val found = AtomicInteger(-1)
         val latch = CountDownLatch(1)
-        val search = AdbMdns(app, type) { host, port ->
-            if (host != null && port > 0) {
-                found.set((host.hostAddress ?: "127.0.0.1") to port)
+        val search = AdbFinder(app, type) { port ->
+            if (port > 0) {
+                found.set(port)
                 latch.countDown()
             }
         }
@@ -246,17 +298,17 @@ object WirelessAdb {
         try {
             latch.await(timeoutMs, TimeUnit.MILLISECONDS)
         } finally {
-            runCatching { search.stop() }
+            search.stop()
         }
-        return found.get()
+        return found.get().takeIf { it > 0 }
     }
 
     private fun stopSearch() {
         searchTimeout?.cancel()
         searchTimeout = null
-        pairingSearch?.let { search -> runCatching { search.stop() } }
+        pairingSearch?.stop()
         pairingSearch = null
-        pairingTarget = null
+        pairingPort = null
     }
 
     private fun readDebuggingOn(): Boolean? = try {

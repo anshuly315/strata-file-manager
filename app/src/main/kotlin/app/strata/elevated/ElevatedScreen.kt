@@ -1,8 +1,13 @@
 package app.strata.elevated
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,7 +36,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +47,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.strata.adb.AdbStage
 import app.strata.adb.PairingNotifier
@@ -62,7 +69,8 @@ fun ElevatedScreen(onBack: () -> Unit) {
     val colors = LocalSkin.current.colors
     val context = LocalContext.current
 
-    LaunchedEffect(Unit) { Elevated.recheck() }
+    // Also runs when coming back from Shizuku or Settings, so the cards never show stale news.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { Elevated.recheck() }
 
     SkinBackdrop {
         Scaffold(
@@ -76,7 +84,10 @@ fun ElevatedScreen(onBack: () -> Unit) {
                     },
                     title = { Text("Elevated access") },
                     actions = {
-                        IconButton(onClick = Elevated::recheck) { Icon(Icons.Filled.Refresh, contentDescription = "Check again") }
+                        IconButton(onClick = {
+                            Elevated.recheck()
+                            Elevated.nudgeShizuku(context)
+                        }) { Icon(Icons.Filled.Refresh, contentDescription = "Check again") }
                     },
                 )
             },
@@ -176,6 +187,19 @@ private fun WirelessCard(elevated: ElevatedState, wireless: WirelessState) {
     val colors = LocalSkin.current.colors
     val context = LocalContext.current
     var code by remember { mutableStateOf("") }
+    var port by remember { mutableStateOf("") }
+    // The code is typed into a notification, so ask for notifications before pairing starts.
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        beginPairing(context)
+    }
+    val pair = {
+        val needsAsking = Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (needsAsking) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else beginPairing(context)
+    }
+    val waitingForScreen = wireless.stage == AdbStage.WAITING_FOR_CODE_SCREEN
+    // Notifications may have been allowed in Settings in the meantime.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { WirelessAdb.showNotification() }
     val pairing = wireless.stage == AdbStage.WAITING_FOR_CODE_SCREEN ||
         wireless.stage == AdbStage.CODE_NEEDED || wireless.stage == AdbStage.PAIRING
     val inUse = elevated.mode == ElevatedMode.ADB
@@ -203,7 +227,13 @@ private fun WirelessCard(elevated: ElevatedState, wireless: WirelessState) {
                 pairing ->
                     "In Developer options open Wireless debugging and tap \"Pair device with pairing code\". " +
                         "Keep that screen open and type its six-digit code into Strata's notification" +
-                        (if (PairingNotifier.allowed(context)) "." else ", or here in split screen. Notifications are off for Strata.")
+                        (if (PairingNotifier.allowed(context)) "." else ", or here in split screen. Notifications are off for Strata.") +
+                        (if (waitingForScreen) {
+                            " If Strata doesn't notice the pairing screen, also enter the port: " +
+                                "the number after the colon under \"IP address & Port\" on that screen."
+                        } else {
+                            ""
+                        })
                 inUse -> "The helper keeps running until the phone restarts, even if you switch Wireless debugging off again."
                 wireless.paired ->
                     "Switch on Wireless debugging in Developer options with Wi-Fi connected, then tap Start. " +
@@ -222,28 +252,56 @@ private fun WirelessCard(elevated: ElevatedState, wireless: WirelessState) {
         when {
             !wireless.supported || inUse -> Unit
             pairing -> {
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { typed -> code = typed.filter { it.isDigit() }.take(6) },
-                    label = { Text("Pairing code") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    modifier = Modifier.padding(top = 12.dp),
-                )
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = code,
+                        onValueChange = { typed -> code = typed.filter { it.isDigit() }.take(6) },
+                        label = { Text("Pairing code") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (waitingForScreen) {
+                        OutlinedTextField(
+                            value = port,
+                            onValueChange = { typed -> port = typed.filter { it.isDigit() }.take(5) },
+                            label = { Text("Port") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalButton(
-                        onClick = { WirelessAdb.submitCode(code) },
-                        enabled = code.length == 6 && wireless.stage != AdbStage.PAIRING,
+                        onClick = { WirelessAdb.submitCode(code, port.toIntOrNull().takeIf { waitingForScreen }) },
+                        enabled = code.length == 6 && wireless.stage != AdbStage.PAIRING &&
+                            (!waitingForScreen || port.isNotEmpty()),
                     ) { Text("Pair") }
                     TextButton(onClick = { WirelessAdb.cancelPairing() }, modifier = Modifier.padding(start = 8.dp)) { Text("Cancel") }
                 }
             }
             wireless.stage == AdbStage.STARTING -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
-            wireless.paired -> Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalButton(onClick = { Elevated.setEnabled(true) }) { Text("Start") }
-                TextButton(onClick = { beginPairing(context) }, modifier = Modifier.padding(start = 8.dp)) { Text("Pair again") }
+            wireless.paired -> {
+                if (wireless.askPort) {
+                    OutlinedTextField(
+                        value = port,
+                        onValueChange = { typed -> port = typed.filter { it.isDigit() }.take(5) },
+                        label = { Text("Wireless debugging port") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+                Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalButton(onClick = {
+                        port.toIntOrNull()?.let { WirelessAdb.rememberPort(it) }
+                        Elevated.setEnabled(true)
+                    }) { Text("Start") }
+                    TextButton(onClick = pair, modifier = Modifier.padding(start = 8.dp)) { Text("Pair again") }
+                }
             }
-            else -> FilledTonalButton(onClick = { beginPairing(context) }, modifier = Modifier.padding(top = 12.dp)) {
+            else -> FilledTonalButton(onClick = pair, modifier = Modifier.padding(top = 12.dp)) {
                 Text("Pair with this phone")
             }
         }
