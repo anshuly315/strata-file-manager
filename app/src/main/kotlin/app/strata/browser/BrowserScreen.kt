@@ -173,7 +173,7 @@ fun BrowserScreen(
     val tab = state.active
     val motion = LocalMotion.current
     val haptics = LocalHaptics.current
-    // A swipe to delete asks first only when the file can't go to the recycle bin.
+    // True while the delete question on screen came from a swipe, which picked the file only for that question.
     var swipedAway by remember { mutableStateOf(false) }
 
     // A finished copy, move or delete is felt as well as read.
@@ -233,14 +233,10 @@ fun BrowserScreen(
                 vm.copySelection(cut = choice == SwipeChoice.CUT)
             }
             SwipeChoice.DELETE -> {
+                // A swipe is quick to make by accident, so deleting always asks first.
                 vm.setSelection(t.id, setOf(entry.path))
-                if (state.useTrash && !RoutingFileSystem.skipsTrash(entry.path)) {
-                    // It can be brought back from the recycle bin, so no question.
-                    vm.deleteSelection(permanently = false)
-                } else {
-                    swipedAway = true
-                    confirmDelete = true
-                }
+                swipedAway = true
+                confirmDelete = true
             }
         }
     }
