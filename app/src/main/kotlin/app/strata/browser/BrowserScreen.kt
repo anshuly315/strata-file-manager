@@ -2,6 +2,8 @@ package app.strata.browser
 
 import app.strata.tools.PropertiesDialog
 import app.strata.vfs.Archives
+import app.strata.vfs.FileParts
+import app.strata.vfs.AesCrypt
 import app.strata.tools.BatchRenameDialog
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.shape.CircleShape
@@ -177,6 +179,11 @@ fun BrowserScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var colourFolders by remember { mutableStateOf<List<String>?>(null) }
     var batchRename by remember { mutableStateOf(false) }
+    // Password, split and shred questions for what is selected.
+    var askLock by remember { mutableStateOf(false) }
+    var askOpenLocked by remember { mutableStateOf(false) }
+    var askSplit by remember { mutableStateOf<FileEntry?>(null) }
+    var askShred by remember { mutableStateOf(false) }
     var properties by remember { mutableStateOf<List<FileEntry>?>(null) }
     val folderColors = LocalFolderColors.current
     var searching by remember { mutableStateOf(false) }
@@ -318,6 +325,12 @@ fun BrowserScreen(
                                             onShare = if (picked.any { !it.isDirectory }) vm::shareSelection else null,
                                             onProperties = { if (picked.isNotEmpty()) properties = picked },
                                             onInvert = { haptics.tick(); vm.invertSelection() },
+                                            onLock = if (picked.any { !it.isDirectory }) ({ askLock = true }) else null,
+                                            onOpenLocked = if (picked.isNotEmpty() && picked.all { !it.isDirectory && AesCrypt.isLocked(it.name) }) ({ askOpenLocked = true }) else null,
+                                            onSplit = oneFile?.takeIf { it.size > 1 }?.let { file -> { askSplit = file } },
+                                            onJoin = oneFile?.takeIf { FileParts.isFirstPart(it.name) }?.let { { vm.joinSelection() } },
+                                            // Overwriting in place only works on the phone's own storage.
+                                            onShred = if (picked.isNotEmpty() && picked.all { !it.isDirectory && !Operations.fs.needsCopyToOpen(it.path) }) ({ askShred = true }) else null,
                                             onSelectByName = { nameDialog = NameDialog.SELECT },
                                             onCopyPath = { vm.showMessage(copyText(context, "Path", picked.joinToString("\n") { it.path })) },
                                             onCopyName = { vm.showMessage(copyText(context, "Name", picked.joinToString("\n") { it.name })) },
@@ -598,6 +611,44 @@ fun BrowserScreen(
     }
 
     conflict?.let { ConflictDialog(it.existing, Operations::answerConflict) }
+
+    if (askLock) {
+        PasswordDialog(
+            title = "Lock with a password",
+            confirm = "Lock",
+            locking = true,
+            note = "A locked copy (.aes) of each selected file is made beside it. Without the password nobody can open it, and nobody can get the password back for you.",
+            onDismiss = { askLock = false },
+        ) { password, removeOriginals ->
+            askLock = false
+            vm.lockSelection(password, removeOriginals)
+        }
+    }
+    if (askOpenLocked) {
+        PasswordDialog(
+            title = "Open with password",
+            confirm = "Open",
+            locking = false,
+            note = "The unlocked file is written beside the locked one.",
+            onDismiss = { askOpenLocked = false },
+        ) { password, _ ->
+            askOpenLocked = false
+            vm.openLockedSelection(password)
+        }
+    }
+    askSplit?.let { file ->
+        SplitDialog(file.name, file.size, onDismiss = { askSplit = null }) { partBytes ->
+            askSplit = null
+            vm.splitSelection(partBytes)
+        }
+    }
+    if (askShred) {
+        ShredDialog(
+            count = tab.selection.size,
+            onDismiss = { askShred = false },
+            onConfirm = { askShred = false; vm.shredSelection() },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -789,6 +840,12 @@ private fun SelectionBar(
     onCopyName: () -> Unit = {},
     /** Null unless one folder is selected. */
     onPin: (() -> Unit)? = null,
+    /** These are null when they don't fit what is selected. */
+    onLock: (() -> Unit)? = null,
+    onOpenLocked: (() -> Unit)? = null,
+    onSplit: (() -> Unit)? = null,
+    onJoin: (() -> Unit)? = null,
+    onShred: (() -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
@@ -838,6 +895,21 @@ private fun SelectionBar(
                     DropdownMenuItem(text = { Text("Extract here") }, onClick = { menu = false; onExtract() })
                 }
                 DropdownMenuItem(text = { Text("Compress to zip") }, onClick = { menu = false; onCompress() })
+                if (onOpenLocked != null) {
+                    DropdownMenuItem(text = { Text("Open with password") }, onClick = { menu = false; onOpenLocked() })
+                }
+                if (onLock != null) {
+                    DropdownMenuItem(text = { Text("Lock with a password") }, onClick = { menu = false; onLock() })
+                }
+                if (onJoin != null) {
+                    DropdownMenuItem(text = { Text("Join parts") }, onClick = { menu = false; onJoin() })
+                }
+                if (onSplit != null) {
+                    DropdownMenuItem(text = { Text("Split into parts") }, onClick = { menu = false; onSplit() })
+                }
+                if (onShred != null) {
+                    DropdownMenuItem(text = { Text("Shred") }, onClick = { menu = false; onShred() })
+                }
                 if (onColour != null) {
                     DropdownMenuItem(
                         text = { Text("Folder colour") },

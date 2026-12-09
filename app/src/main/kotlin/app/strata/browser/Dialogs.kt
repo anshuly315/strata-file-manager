@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.KeyboardOptions
 import app.strata.motion.MovingDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -21,10 +22,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.strata.motion.shake
 import app.strata.vfs.ConflictChoice
 import app.strata.vfs.FileEntry
+import app.strata.vfs.FileParts
 
 /** What is wrong with a file or folder name, or null if it can be used. */
 fun nameProblem(name: String): String? {
@@ -145,5 +150,144 @@ fun ConflictDialog(existing: FileEntry, onAnswer: (ConflictChoice, Boolean) -> U
             }
         },
         confirmButton = {},
+    )
+}
+
+/**
+ * Asks for a password. With [locking] it asks twice, since a typo would lock the file for good,
+ * and offers to delete the unlocked originals afterwards.
+ */
+@Composable
+fun PasswordDialog(
+    title: String,
+    confirm: String,
+    locking: Boolean,
+    note: String,
+    onDismiss: () -> Unit,
+    onConfirm: (password: String, removeOriginals: Boolean) -> Unit,
+) {
+    var password by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    var show by remember { mutableStateOf(false) }
+    var remove by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var shakes by remember { mutableIntStateOf(0) }
+    val hidden = if (show) VisualTransformation.None else PasswordVisualTransformation()
+    MovingDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.shake(shakes)) {
+                Text(note, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it; problem = null },
+                    singleLine = true,
+                    label = { Text("Password") },
+                    visualTransformation = hidden,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    isError = problem != null,
+                    supportingText = problem?.let { message -> { Text(message) } },
+                )
+                if (locking) {
+                    OutlinedTextField(
+                        value = again,
+                        onValueChange = { again = it; problem = null },
+                        singleLine = true,
+                        label = { Text("Password again") },
+                        visualTransformation = hidden,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    )
+                }
+                Row(Modifier.fillMaxWidth().clickable { show = !show }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = show, onCheckedChange = { show = it })
+                    Text("Show the password")
+                }
+                if (locking) {
+                    Row(Modifier.fillMaxWidth().clickable { remove = !remove }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = remove, onCheckedChange = { remove = it })
+                        Text("Delete the unlocked originals afterwards (not to the recycle bin)")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = password.isNotEmpty(),
+                onClick = {
+                    if (locking && password != again) {
+                        problem = "The two passwords are not the same"
+                        shakes++
+                    } else {
+                        onConfirm(password, remove)
+                    }
+                },
+            ) { Text(confirm) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Asks how big the parts of a split file should be. Hands back the size in bytes. */
+@Composable
+fun SplitDialog(name: String, size: Long, onDismiss: () -> Unit, onConfirm: (partBytes: Long) -> Unit) {
+    var megabytes by remember { mutableStateOf("100") }
+    val mb = megabytes.toLongOrNull() ?: 0L
+    val parts = if (mb > 0) FileParts.partCount(size, mb shl 20) else 0
+    MovingDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Split into parts") },
+        text = {
+            Column {
+                Text("$name is cut into numbered parts (.001, .002, …) beside it. The file itself stays. \"Join parts\" on the first part puts them together again.")
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = megabytes,
+                    onValueChange = { text -> megabytes = text.filter { it.isDigit() }.take(6) },
+                    singleLine = true,
+                    label = { Text("Size of each part, in MB") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    supportingText = {
+                        Text(
+                            when {
+                                mb <= 0 -> "Give a size"
+                                parts > 999 -> "That would make $parts parts; 999 is the most"
+                                parts == 1 -> "The file is smaller than that: 1 part"
+                                else -> "$parts parts"
+                            },
+                        )
+                    },
+                    isError = mb <= 0 || parts > 999,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // Sizes people split for: e-mail, chat apps, a CD, and drives that can't hold files of 4 GB.
+                    for ((label, value) in listOf("25 MB" to "25", "100 MB" to "100", "700 MB" to "700", "4 GB" to "4095")) {
+                        TextButton(onClick = { megabytes = value }) { Text(label) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = mb > 0 && parts in 2..999, onClick = { onConfirm(mb shl 20) }) { Text("Split") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** The last question before files are overwritten and deleted for good. */
+@Composable
+fun ShredDialog(count: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    MovingDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (count == 1) "Shred this file?" else "Shred $count files?") },
+        text = {
+            Text(
+                "Each file is overwritten with random data and then deleted. Nothing goes to the recycle bin and it can't be undone. " +
+                    "On a phone's storage this makes the files much harder to recover, though no app can promise that every old copy is gone.",
+            )
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Shred", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

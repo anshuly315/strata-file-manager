@@ -4,7 +4,11 @@ import kotlinx.coroutines.isActive
 import app.strata.vfs.FileSystemException
 import app.strata.vfs.RenamePlan
 import app.strata.vfs.BatchRename
+import app.strata.vfs.AesCrypt
 import app.strata.vfs.Archives
+import app.strata.vfs.DamagedFileException
+import app.strata.vfs.FileParts
+import app.strata.vfs.WrongPasswordException
 import app.strata.tools.extractArchive
 import android.app.Application
 import android.os.Environment
@@ -549,6 +553,218 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { fs.delete(target) }
                 throw e
             }
+        }
+    }
+
+    // ---- Lock with a password, split, shred ----
+
+    /** A name that isn't taken in [folder]: the name itself, or with " (2)" and so on before its ending. */
+    private suspend fun freeName(folder: String, name: String): String {
+        val taken = fs.list(folder).map { it.name.lowercase() }.toSet()
+        if (name.lowercase() !in taken) return name
+        val dot = name.lastIndexOf('.')
+        val stem = if (dot > 0) name.substring(0, dot) else name
+        val ending = if (dot > 0) name.substring(dot) else ""
+        var n = 2
+        while ("$stem ($n)$ending".lowercase() in taken) n++
+        return "$stem ($n)$ending"
+    }
+
+    private fun selectedFiles(): List<FileEntry> {
+        val tab = _state.value.active
+        return tab.shown.filter { it.path in tab.selection && !it.isDirectory }
+    }
+
+    /**
+     * Writes a locked copy (".aes", the open AES Crypt format) of each selected file beside it.
+     * With [removeOriginals] the unlocked file is deleted once its locked copy is complete.
+     */
+    fun lockSelection(password: String, removeOriginals: Boolean) {
+        val files = selectedFiles()
+        if (files.isEmpty()) return
+        clearSelection()
+        Operations.enqueue(getApplication(), if (files.size == 1) "Locking ${files[0].name}" else "Locking ${files.size} files") {
+            val context = currentCoroutineContext()
+            val total = files.sumOf { it.size }
+            var before = 0L
+            var done = 0
+            for (file in files) {
+                context.ensureActive()
+                val folder = Paths.parent(file.path) ?: continue
+                val target = Paths.join(folder, freeName(folder, "${file.name}.${AesCrypt.ENDING}"))
+                try {
+                    withContext(Dispatchers.IO) {
+                        fs.openInput(file.path).use { input ->
+                            fs.openOutput(target).buffered().use { output ->
+                                AesCrypt.encrypt(input, output, password, isCancelled = { !context.isActive }) { bytes ->
+                                    report(Progress(done, files.size, before + bytes, total, file.name))
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    // Never leave half a locked file behind.
+                    runCatching { fs.delete(target) }
+                    throw e
+                }
+                if (removeOriginals) fs.delete(file.path)
+                before += file.size
+                done++
+            }
+            if (done == 1) "Locked 1 file" else "Locked $done files"
+        }
+    }
+
+    /** Opens each selected ".aes" file with [password], writing what it holds beside it. */
+    fun openLockedSelection(password: String) {
+        val files = selectedFiles().filter { AesCrypt.isLocked(it.name) }
+        if (files.isEmpty()) return
+        clearSelection()
+        Operations.enqueue(getApplication(), if (files.size == 1) "Opening ${files[0].name}" else "Opening ${files.size} locked files") {
+            val context = currentCoroutineContext()
+            val total = files.sumOf { it.size }
+            var before = 0L
+            var done = 0
+            for (file in files) {
+                context.ensureActive()
+                val folder = Paths.parent(file.path) ?: continue
+                val target = Paths.join(folder, freeName(folder, AesCrypt.openedName(file.name)))
+                try {
+                    withContext(Dispatchers.IO) {
+                        fs.openInput(file.path).buffered().use { input ->
+                            fs.openOutput(target).buffered().use { output ->
+                                AesCrypt.decrypt(input, output, password, isCancelled = { !context.isActive }) { bytes ->
+                                    report(Progress(done, files.size, before + bytes, total, file.name))
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    runCatching { fs.delete(target) }
+                    throw when (e) {
+                        is WrongPasswordException -> FileSystemException("That password doesn't open ${file.name}")
+                        is DamagedFileException -> FileSystemException("${file.name}: ${e.message}")
+                        else -> e
+                    }
+                }
+                before += file.size
+                done++
+            }
+            if (done == 1) "Opened 1 locked file" else "Opened $done locked files"
+        }
+    }
+
+    /** Cuts the selected file into parts of [partBytes] (".001", ".002", ...) beside it. The file itself stays. */
+    fun splitSelection(partBytes: Long) {
+        val file = selectedFiles().singleOrNull() ?: return
+        val folder = Paths.parent(file.path) ?: return
+        clearSelection()
+        Operations.enqueue(getApplication(), "Splitting ${file.name}") {
+            val context = currentCoroutineContext()
+            val expected = FileParts.partCount(file.size, partBytes)
+            if (expected > 999) throw FileSystemException("That would make $expected parts. Choose a bigger part size (999 parts at most).")
+            for (n in 1..expected) {
+                if (fs.stat(Paths.join(folder, FileParts.partName(file.name, n))) != null) {
+                    throw FileSystemException("${FileParts.partName(file.name, n)} already exists here")
+                }
+            }
+            val written = ArrayList<String>()
+            try {
+                val parts = withContext(Dispatchers.IO) {
+                    fs.openInput(file.path).buffered().use { input ->
+                        FileParts.split(
+                            input, partBytes,
+                            isCancelled = { !context.isActive },
+                            onBytes = { bytes -> report(Progress(written.size, expected, bytes, file.size, file.name)) },
+                        ) { n ->
+                            val part = Paths.join(folder, FileParts.partName(file.name, n))
+                            written += part
+                            fs.openOutput(part)
+                        }
+                    }
+                }
+                "Split ${file.name} into ${if (parts == 1) "1 part" else "$parts parts"}"
+            } catch (e: Exception) {
+                written.forEach { runCatching { fs.delete(it) } }
+                throw e
+            }
+        }
+    }
+
+    /** Puts the parts that follow the selected ".001" file together again, under the name without the number. */
+    fun joinSelection() {
+        val first = selectedFiles().singleOrNull()?.takeIf { FileParts.isFirstPart(it.name) } ?: return
+        val folder = Paths.parent(first.path) ?: return
+        clearSelection()
+        Operations.enqueue(getApplication(), "Joining ${FileParts.joinedName(first.name)}") {
+            val context = currentCoroutineContext()
+            val base = FileParts.joinedName(first.name)
+            val parts = ArrayList<FileEntry>()
+            while (true) {
+                parts += fs.stat(Paths.join(folder, FileParts.partName(base, parts.size + 1))) ?: break
+            }
+            val total = parts.sumOf { it.size }
+            val target = Paths.join(folder, freeName(folder, base))
+            try {
+                withContext(Dispatchers.IO) {
+                    fs.openOutput(target).buffered().use { output ->
+                        FileParts.join(
+                            output,
+                            isCancelled = { !context.isActive },
+                            onBytes = { bytes -> report(Progress(0, 1, bytes, total, base)) },
+                        ) { n -> parts.getOrNull(n - 1)?.let { fs.openInput(it.path) } }
+                    }
+                }
+                "Joined ${if (parts.size == 1) "1 part" else "${parts.size} parts"} into ${Paths.name(target)}"
+            } catch (e: Exception) {
+                runCatching { fs.delete(target) }
+                throw e
+            }
+        }
+    }
+
+    /**
+     * Overwrites the selected files with random bytes, then deletes them, so the recycle bin and
+     * simple undelete tools can't bring them back. Only for files on the phone's own storage.
+     */
+    fun shredSelection() {
+        val files = selectedFiles().filter { !fs.needsCopyToOpen(it.path) }
+        if (files.isEmpty()) return
+        clearSelection()
+        Operations.enqueue(getApplication(), if (files.size == 1) "Shredding ${files[0].name}" else "Shredding ${files.size} files") {
+            val context = currentCoroutineContext()
+            val total = files.sumOf { it.size }
+            var before = 0L
+            var done = 0
+            val failed = mutableListOf<Pair<String, String>>()
+            for (file in files) {
+                context.ensureActive()
+                try {
+                    withContext(Dispatchers.IO) {
+                        val random = java.security.SecureRandom()
+                        val buffer = ByteArray(256 * 1024)
+                        java.io.RandomAccessFile(File(file.path), "rws").use { raf ->
+                            var left = raf.length()
+                            var written = 0L
+                            while (left > 0) {
+                                context.ensureActive()
+                                random.nextBytes(buffer)
+                                val n = minOf(left, buffer.size.toLong()).toInt()
+                                raf.write(buffer, 0, n)
+                                left -= n
+                                written += n
+                                report(Progress(done, files.size, before + written, total, file.name))
+                            }
+                        }
+                    }
+                    fs.delete(file.path)
+                    done++
+                } catch (e: java.io.IOException) {
+                    failed += file.path to (e.message ?: "Couldn't overwrite it")
+                }
+                before += file.size
+            }
+            summary("Shredded", done, 0, failed)
         }
     }
 
