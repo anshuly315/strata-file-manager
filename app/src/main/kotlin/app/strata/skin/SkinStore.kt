@@ -83,6 +83,18 @@ class SkinStore(context: Context) {
         return skin
     }
 
+    /**
+     * Keeps an edited skin. A built-in skin is never changed: its edit is kept as a new skin
+     * of the person's own. Returns the skin as stored, which becomes the one in use.
+     */
+    fun save(skin: Skin): Skin {
+        val own = if (isBuiltIn(skin)) skin.copy(id = "user-${System.currentTimeMillis()}") else skin
+        File(dir, safeName(own.id) + ".json").writeText(SkinJson.encode(own))
+        _userSkins.value = loadUserSkins()
+        select(own)
+        return own
+    }
+
     fun delete(skin: Skin) {
         File(dir, safeName(skin.id) + ".json").delete()
         _userSkins.value = loadUserSkins()

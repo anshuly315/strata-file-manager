@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.sharp.Folder
 import androidx.compose.material.icons.twotone.Folder
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,6 +91,22 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val systemDark = isSystemInDarkTheme()
+    // The skin on the editor's bench, as text so it survives a screen rotation.
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingSkin = remember(editing) { editing?.let { runCatching { SkinJson.decode(it) }.getOrNull() } }
+    if (editingSkin != null) {
+        SkinEditorScreen(
+            start = editingSkin,
+            systemDark = systemDark,
+            onSave = { edited ->
+                val saved = store.save(edited)
+                editing = null
+                scope.launch { snackbar.showSnackbar("Saved ${saved.name}") }
+            },
+            onClose = { editing = null },
+        )
+        return
+    }
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -150,6 +167,27 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
             ) {
                 item(key = "\u0000motion", span = { GridItemSpan(maxLineSpan) }) {
                     LookPicker(tweaks, current, onChange = store::setTweaks)
+                }
+                item(key = "\u0000edit", span = { GridItemSpan(maxLineSpan) }) {
+                    val builtIn = store.isBuiltIn(current)
+                    Row(Modifier.fillMaxWidth().skinCard().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Customise ${current.name}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (builtIn) "Opens a copy in the editor: colours, shapes, fonts, icons and more. The original stays as it is."
+                                else "Opens your skin in the editor: colours, shapes, fonts, icons and more.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LocalSkin.current.colors.textSecondary,
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                val copy = if (builtIn) current.copy(name = "${current.name} (mine)", author = "", description = "") else current
+                                editing = SkinJson.encode(copy)
+                            },
+                            modifier = Modifier.padding(start = 12.dp),
+                        ) { Text("Edit") }
+                    }
                 }
                 items(BuiltInSkins.all + userSkins, key = { it.id }) { skin ->
                     SkinTile(
