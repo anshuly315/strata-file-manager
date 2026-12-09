@@ -78,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.strata.motion.LocalMotion
+import app.strata.feel.LocalHaptics
 import app.strata.motion.MotionChoice
 import app.strata.motion.rememberPressFeel
 import app.strata.motion.squeeze
@@ -89,6 +90,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
     val userSkins by store.userSkins.collectAsStateWithLifecycle()
     val tweaks by store.tweaks.collectAsStateWithLifecycle()
     val motion = LocalMotion.current
+    val haptics = LocalHaptics.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -240,8 +242,10 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
         ) { padding ->
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(160.dp),
+                // The grid stops at the title bar: a see-through bar would let the cards show through and collide with its title.
+                modifier = Modifier.padding(top = padding.calculateTopPadding()),
                 contentPadding = PaddingValues(
-                    start = 12.dp, end = 12.dp, top = padding.calculateTopPadding() + 12.dp,
+                    start = 12.dp, end = 12.dp, top = 12.dp,
                     bottom = padding.calculateBottomPadding() + 24.dp,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -285,7 +289,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                         skin = skin,
                         systemDark = systemDark,
                         selected = skin.id == current.id,
-                        onClick = { store.choose(skin, systemDark) },
+                        onClick = { haptics.tick(); store.choose(skin, systemDark) },
                         onDelete = if (store.isBuiltIn(skin)) null else ({ store.delete(skin) }),
                         modifier = if (motion.enabled) Modifier.animateItem() else Modifier,
                     )

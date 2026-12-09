@@ -53,6 +53,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -96,7 +102,7 @@ enum class FilesView(val title: String, val category: Category? = null) {
     VIDEOS("Videos", Category.VIDEOS),
     AUDIO("Audio", Category.AUDIO),
     DOCUMENTS("Documents", Category.DOCUMENTS),
-    APPS("Installation files", Category.APPS),
+    APPS("APK files", Category.APPS),
     ARCHIVES("Archives", Category.ARCHIVES),
     RECENT("Recent files"),
     CLEANUP("Clean up"),
@@ -124,6 +130,7 @@ fun HomeScreen(
     onOpenTrash: () -> Unit,
     onOpenElevated: () -> Unit,
     onOpenNetwork: () -> Unit,
+    onOpenFeel: () -> Unit,
     /** Opens a file in one of Strata's own screens. False if it belongs to another app. */
     onOpenFile: (FileEntry) -> Boolean,
 ) {
@@ -134,6 +141,7 @@ fun HomeScreen(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val entrance = rememberEntrance()
+    var more by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         vm.setVisible(true)
@@ -152,11 +160,23 @@ fun HomeScreen(
                         colors = skinTopBarColors(),
                         title = { Text(barTitle("Strata")) },
                         actions = {
-                            IconButton(onClick = vm::refresh) { Icon(Icons.Filled.Refresh, contentDescription = "Scan again") }
                             IconButton(onClick = onOpenNetwork) { Icon(Icons.Filled.Router, contentDescription = "Network") }
                             IconButton(onClick = onOpenTrash) { Icon(Icons.Filled.Delete, contentDescription = "Recycle bin") }
                             IconButton(onClick = onOpenSkins) { Icon(Icons.Filled.Palette, contentDescription = "Skins") }
                             IconButton(onClick = onOpenElevated) { Icon(Icons.Filled.Security, contentDescription = "Elevated access") }
+                            IconButton(onClick = { more = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+                            DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Scan again") },
+                                    leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                                    onClick = { more = false; vm.refresh() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Gestures and touch") },
+                                    leadingIcon = { Icon(Icons.Filled.TouchApp, contentDescription = null) },
+                                    onClick = { more = false; onOpenFeel() },
+                                )
+                            }
                         },
                     )
                     if (state.scanning || operation != null) {

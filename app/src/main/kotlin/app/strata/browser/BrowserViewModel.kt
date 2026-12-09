@@ -18,6 +18,7 @@ import app.strata.ops.Operations
 import app.strata.vfs.FileEntry
 import app.strata.vfs.ListOptions
 import app.strata.vfs.Paths
+import app.strata.net.Net
 import app.strata.vfs.Progress
 import app.strata.vfs.SearchQuery
 import app.strata.vfs.Trash
@@ -219,6 +220,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             tab.selecting -> { clearSelection(); true }
             tab.search != null -> { closeSearch(); true }
             tab.filter.isNotEmpty() -> { setFilter(""); true }
+            // The list of network connections is a starting point of its own, not a folder under "/".
+            Paths.normalize(tab.path) == Net.ROOT -> false
             Paths.normalize(tab.path) != Paths.normalize(s.root) && s.canGoUp(tab) -> {
                 open(Paths.parent(tab.path) ?: "/"); true
             }
@@ -321,6 +324,19 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggle(entry: FileEntry) = updateTab(_state.value.activeId) {
         it.copy(selection = if (entry.path in it.selection) it.selection - entry.path else it.selection + entry.path)
+    }
+
+    /** Replaces a tab's selection, as when dragging over files or swiping one. */
+    fun setSelection(tabId: Long, paths: Set<String>) = updateTab(tabId) { it.copy(selection = paths) }
+
+    /** One step towards bigger (+1) or smaller (-1) items: compact, list, grid. True if the view changed. */
+    fun stepViewMode(step: Int): Boolean {
+        val order = listOf(ViewMode.COMPACT, ViewMode.LIST, ViewMode.GRID)
+        val now = _state.value.viewMode
+        val next = order[(order.indexOf(now) + step).coerceIn(0, order.lastIndex)]
+        if (next == now) return false
+        setViewMode(next)
+        return true
     }
 
     fun selectAll() = updateTab(_state.value.activeId) { t -> t.copy(selection = t.shown.map { it.path }.toSet()) }

@@ -118,6 +118,7 @@ import app.strata.glass.rememberTabPillState
 import app.strata.glass.tabPillOrigin
 import app.strata.glass.tabPillSlot
 import app.strata.motion.AnimatedText
+import app.strata.net.Net
 import app.strata.motion.LocalMotion
 import app.strata.motion.barSwitch
 import app.strata.motion.fadeSwitch
@@ -132,6 +133,8 @@ import app.strata.skin.LocalSkin
 import app.strata.skin.SkinBackdrop
 import app.strata.skin.skinBarColor
 import app.strata.vfs.FileEntry
+import app.strata.feel.LocalHaptics
+import app.strata.feel.SwipeChoice
 import app.strata.vfs.ListOptions
 import app.strata.vfs.Paths
 import app.strata.vfs.SortKey
@@ -147,6 +150,7 @@ fun BrowserScreen(
     onOpenTrash: () -> Unit,
     onOpenElevated: () -> Unit,
     onOpenNetwork: () -> Unit,
+    onOpenFeel: () -> Unit,
     /** Opens a file in one of Strata's own screens. False if it belongs to another app. */
     onOpenBuiltIn: (FileEntry) -> Boolean,
     onEditAsText: (FileEntry) -> Unit,
@@ -168,11 +172,19 @@ fun BrowserScreen(
     var searching by remember { mutableStateOf(false) }
     val tab = state.active
     val motion = LocalMotion.current
+    val haptics = LocalHaptics.current
+    // A swipe to delete asks first only when the file can't go to the recycle bin.
+    var swipedAway by remember { mutableStateOf(false) }
+
+    // A finished copy, move or delete is felt as well as read.
+    LaunchedEffect(haptics) {
+        Operations.finished.collect { text -> if (" failed" in text) haptics.reject() else haptics.confirm() }
+    }
 
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
-    BackHandler(
-        enabled = !drawer.isOpen && (searching || tab.selecting || tab.search != null || tab.path != Paths.normalize(state.root)),
-    ) {
+    // Internal storage and the list of network connections are where the browser starts, so Back leaves from there.
+    val atStart = Paths.normalize(tab.path).let { it == Paths.normalize(state.root) || it == Net.ROOT }
+    BackHandler(enabled = !drawer.isOpen && (searching || tab.selecting || tab.search != null || !atStart)) {
         if (searching && !tab.selecting && tab.search == null) {
             searching = false
             vm.setFilter("")
@@ -204,6 +216,35 @@ fun BrowserScreen(
         vm.toggle(entry)
     }
 
+    val onItemSwipe: (TabState, FileEntry, SwipeChoice) -> Unit = { t, entry, choice ->
+        vm.focus(t.id)
+        when (choice) {
+            SwipeChoice.NONE -> Unit
+            SwipeChoice.SELECT ->
+                vm.setSelection(t.id, if (entry.path in t.selection) t.selection - entry.path else t.selection + entry.path)
+            SwipeChoice.PROPERTIES -> properties = listOf(entry)
+            SwipeChoice.OPEN_WITH -> if (entry.isDirectory) vm.newTab(entry.path) else vm.openFile(entry)
+            SwipeChoice.SHARE -> {
+                vm.setSelection(t.id, setOf(entry.path))
+                vm.shareSelection()
+            }
+            SwipeChoice.COPY, SwipeChoice.CUT -> {
+                vm.setSelection(t.id, setOf(entry.path))
+                vm.copySelection(cut = choice == SwipeChoice.CUT)
+            }
+            SwipeChoice.DELETE -> {
+                vm.setSelection(t.id, setOf(entry.path))
+                if (state.useTrash && !RoutingFileSystem.skipsTrash(entry.path)) {
+                    // It can be brought back from the recycle bin, so no question.
+                    vm.deleteSelection(permanently = false)
+                } else {
+                    swipedAway = true
+                    confirmDelete = true
+                }
+            }
+        }
+    }
+
     ModalNavigationDrawer(
         drawerState = drawer,
         drawerContent = {
@@ -216,6 +257,7 @@ fun BrowserScreen(
                 onOpenSkins = { scope.launch { drawer.close() }; onOpenSkins() },
                 onOpenElevated = { scope.launch { drawer.close() }; onOpenElevated() },
                 onOpenNetwork = { scope.launch { drawer.close() }; onOpenNetwork() },
+                onOpenFeel = { scope.launch { drawer.close() }; onOpenFeel() },
                 elevatedOn = elevated.connected,
                 onUseTrash = vm::setUseTrash,
             )
@@ -262,7 +304,7 @@ fun BrowserScreen(
                                             count = lastCount[0],
                                             hasOtherPane = companion != null,
                                             onClose = vm::clearSelection,
-                                            onSelectAll = vm::selectAll,
+                                            onSelectAll = { haptics.tick(); vm.selectAll() },
                                             onCopy = { vm.copySelection(cut = false) },
                                             onCut = { vm.copySelection(cut = true) },
                                             onRename = { nameDialog = NameDialog.RENAME },
@@ -288,7 +330,7 @@ fun BrowserScreen(
                                             onFilter = vm::setFilter,
                                             onSearchDeep = { if (tab.filter.isNotBlank()) vm.searchDeep(tab.filter.trim()) },
                                             onOptions = vm::setOptions,
-                                            onViewMode = vm::setViewMode,
+                                            onViewMode = { mode -> haptics.tick(); vm.setViewMode(mode) },
                                             onNewTab = { vm.newTab() },
                                             onNewFile = { nameDialog = NameDialog.NEW_FILE },
                                             onGoTo = { nameDialog = NameDialog.GO_TO },
@@ -297,7 +339,7 @@ fun BrowserScreen(
                                         )
                                     }
                                 }
-                                TabStrip(state, companion?.id, onFocus = vm::focus, onClose = vm::closeTab, onNew = { vm.newTab() })
+                                TabStrip(state, companion?.id, onFocus = { id -> haptics.tick(); vm.focus(id) }, onClose = vm::closeTab, onNew = { vm.newTab() })
                                 // Folds open when a copy or move starts, and keeps its last words while it folds shut.
                                 val lastOperation = remember { arrayOfNulls<RunningOperation>(1) }
                                 operation?.let { lastOperation[0] = it }
@@ -324,7 +366,7 @@ fun BrowserScreen(
                             enter = scaleIn(motion.spatial()) + fadeIn(motion.effect()),
                             exit = scaleOut(motion.effect()) + fadeOut(motion.effect()),
                         ) {
-                            NewFolderButton(onClick = { nameDialog = NameDialog.NEW_FOLDER })
+                            NewFolderButton(onClick = { haptics.tap(); nameDialog = NameDialog.NEW_FOLDER })
                         }
                     },
                 ) { padding ->
@@ -356,6 +398,11 @@ fun BrowserScreen(
                             elevated = elevated,
                             onClick = { entry -> onItemClick(t, entry) },
                             onLongClick = { entry -> onItemLongClick(t, entry) },
+                            onSelect = { paths ->
+                                if (t.id == state.activeId) vm.setSelection(t.id, paths)
+                            },
+                            onSwipe = { entry, choice -> onItemSwipe(t, entry, choice) },
+                            onPinch = { step -> if (vm.stepViewMode(step)) haptics.tick() },
                             onSetUpElevated = onOpenElevated,
                             onRefresh = { vm.refresh(t.id) },
                             modifier = modifier,
@@ -496,8 +543,13 @@ fun BrowserScreen(
             count = tab.selection.size,
             // Files only the helper can reach never go to the recycle bin, so don't offer it.
             useTrash = state.useTrash && tab.selection.none { RoutingFileSystem.skipsTrash(it) },
-            onDismiss = { confirmDelete = false },
-            onConfirm = { permanently -> confirmDelete = false; vm.deleteSelection(permanently) },
+            onDismiss = {
+                confirmDelete = false
+                // A swiped file was only picked for this question.
+                if (swipedAway) vm.clearSelection()
+                swipedAway = false
+            },
+            onConfirm = { permanently -> confirmDelete = false; swipedAway = false; vm.deleteSelection(permanently) },
         )
     }
 

@@ -46,7 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import app.strata.feel.FeelSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -610,7 +610,7 @@ private fun Switch2(title: String, note: String?, checked: Boolean, onChange: (B
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary)
         }
-        Switch(checked = checked, onCheckedChange = onChange, modifier = Modifier.padding(start = 12.dp))
+        FeelSwitch(checked = checked, onCheckedChange = onChange, modifier = Modifier.padding(start = 12.dp))
     }
 }
 

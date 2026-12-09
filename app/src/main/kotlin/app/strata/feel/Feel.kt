@@ -1,0 +1,190 @@
+package app.strata.feel
+
+import android.content.Context
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import android.view.View
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** How much the phone taps back. */
+enum class HapticLevel(val label: String, val detail: String) {
+    OFF("Off", "No vibration from Strata"),
+    LIGHT("Light", "Only for long presses, swipes that take hold, and finished or failed jobs"),
+    FULL("Full", "Also a small tick for taps, switches and every item picked"),
+}
+
+/** What a sideways swipe on a file row does. */
+enum class SwipeChoice(val label: String) {
+    NONE("Nothing"),
+    SELECT("Select"),
+    DELETE("Delete"),
+    SHARE("Share"),
+    COPY("Copy"),
+    CUT("Cut"),
+    PROPERTIES("Properties"),
+    OPEN_WITH("Open with another app"),
+}
+
+/** The gesture and feedback choices, kept between launches. */
+data class Feel(
+    val haptics: HapticLevel = HapticLevel.FULL,
+    val swipeRight: SwipeChoice = SwipeChoice.SELECT,
+    val swipeLeft: SwipeChoice = SwipeChoice.DELETE,
+    /** Long-press, then drag over more files to pick them too. */
+    val dragSelect: Boolean = true,
+    /** Two fingers apart or together step through compact, list and grid. */
+    val pinchView: Boolean = true,
+    /** Flick a photo down to close it. */
+    val flickClose: Boolean = true,
+)
+
+object FeelStore {
+    private const val FILE = "feel"
+    private var context: Context? = null
+    private val _state = MutableStateFlow(Feel())
+    val state: StateFlow<Feel> = _state.asStateFlow()
+
+    fun init(context: Context) {
+        if (this.context != null) return
+        this.context = context.applicationContext
+        val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val base = Feel()
+        _state.value = Feel(
+            haptics = named(p.getString("haptics", null), base.haptics),
+            swipeRight = named(p.getString("swipeRight", null), base.swipeRight),
+            swipeLeft = named(p.getString("swipeLeft", null), base.swipeLeft),
+            dragSelect = p.getBoolean("dragSelect", base.dragSelect),
+            pinchView = p.getBoolean("pinchView", base.pinchView),
+            flickClose = p.getBoolean("flickClose", base.flickClose),
+        )
+    }
+
+    fun update(change: (Feel) -> Feel) {
+        val next = change(_state.value)
+        _state.value = next
+        context?.getSharedPreferences(FILE, Context.MODE_PRIVATE)?.edit()
+            ?.putString("haptics", next.haptics.name)
+            ?.putString("swipeRight", next.swipeRight.name)
+            ?.putString("swipeLeft", next.swipeLeft.name)
+            ?.putBoolean("dragSelect", next.dragSelect)
+            ?.putBoolean("pinchView", next.pinchView)
+            ?.putBoolean("flickClose", next.flickClose)
+            ?.apply()
+    }
+
+    private inline fun <reified T : Enum<T>> named(name: String?, fallback: T): T =
+        enumValues<T>().firstOrNull { it.name == name } ?: fallback
+}
+
+/**
+ * The taps the phone gives back, by what happened rather than by vibration pattern. The kinds follow
+ * the ones Lede uses (a tick per step, a firmer one when a gesture takes hold, confirm and reject).
+ * Android plays each in the way the phone's maker tuned it, and stays silent when touch feedback is
+ * turned off in the system settings.
+ */
+class Haptics(private val view: View?, private val level: HapticLevel) {
+    private val api = Build.VERSION.SDK_INT
+
+    /** A plain tap on something: a row, a tile, a button. */
+    fun tap() = full(HapticFeedbackConstants.CONTEXT_CLICK)
+
+    /** One step of many: an item picked, a view size passed, a slider notch. */
+    fun tick() = full(if (api >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK)
+
+    /** A switch flipped. */
+    fun toggle(on: Boolean) = full(
+        when {
+            api >= 34 -> if (on) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.TOGGLE_OFF
+            else -> HapticFeedbackConstants.CLOCK_TICK
+        },
+    )
+
+    /** A long press took hold. */
+    fun longPress() = light(HapticFeedbackConstants.LONG_PRESS)
+
+    /** A swipe or pull went far enough to count when let go. */
+    fun threshold() = light(
+        when {
+            api >= 34 -> HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
+            else -> HapticFeedbackConstants.CONTEXT_CLICK
+        },
+    )
+
+    /** Something finished well. */
+    fun confirm() = light(if (api >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK)
+
+    /** Something failed or isn't allowed. */
+    fun reject() = light(if (api >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+
+    private fun full(kind: Int) {
+        if (level == HapticLevel.FULL) view?.performHapticFeedback(kind)
+    }
+
+    private fun light(kind: Int) {
+        if (level != HapticLevel.OFF) view?.performHapticFeedback(kind)
+    }
+}
+
+val LocalHaptics = staticCompositionLocalOf { Haptics(null, HapticLevel.OFF) }
+
+/** The gesture choices in use. */
+val LocalFeel = staticCompositionLocalOf { Feel() }
+
+/**
+ * Gives [content] the person's gesture choices and haptics. Compose's own vibrations (a long press on
+ * a row, text handles) go through the same level, so "Off" really is off.
+ */
+@Composable
+fun ProvideFeel(content: @Composable () -> Unit) {
+    val feel by FeelStore.state.collectAsStateWithLifecycle()
+    val view = LocalView.current
+    val platform = LocalHapticFeedback.current
+    val haptics = remember(view, feel.haptics) { Haptics(view, feel.haptics) }
+    val gated = remember(platform, feel.haptics) {
+        object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                if (feel.haptics != HapticLevel.OFF) platform.performHapticFeedback(hapticFeedbackType)
+            }
+        }
+    }
+    CompositionLocalProvider(
+        LocalFeel provides feel,
+        LocalHaptics provides haptics,
+        LocalHapticFeedback provides gated,
+        content = content,
+    )
+}
+
+/** A switch that ticks under the finger. */
+@Composable
+fun FeelSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val haptics = LocalHaptics.current
+    Switch(
+        checked = checked,
+        onCheckedChange = { on ->
+            haptics.toggle(on)
+            onCheckedChange(on)
+        },
+        modifier = modifier,
+        enabled = enabled,
+    )
+}

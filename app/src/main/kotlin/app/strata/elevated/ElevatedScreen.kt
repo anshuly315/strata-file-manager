@@ -32,7 +32,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
+import app.strata.feel.FeelSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -108,7 +108,7 @@ fun ElevatedScreen(onBack: () -> Unit) {
                                 color = colors.textSecondary,
                             )
                         }
-                        Switch(
+                        FeelSwitch(
                             checked = state.enabled,
                             onCheckedChange = Elevated::setEnabled,
                             modifier = Modifier.padding(start = 12.dp),

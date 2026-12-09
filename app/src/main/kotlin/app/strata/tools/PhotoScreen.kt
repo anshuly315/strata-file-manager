@@ -14,6 +14,12 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import app.strata.feel.LocalFeel
+import app.strata.feel.LocalHaptics
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,6 +57,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
 import app.strata.ops.Operations
 import app.strata.vfs.Paths
 import kotlinx.coroutines.Dispatchers
@@ -117,7 +124,7 @@ private fun PhotoPager(photos: List<String>, start: Int, onBack: () -> Unit, onO
     var bars by remember { mutableStateOf(true) }
     Box(Modifier.fillMaxSize()) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { photos[it] }) { page ->
-            PhotoPage(photos[page], active = pager.settledPage == page, onTap = { bars = !bars })
+            PhotoPage(photos[page], active = pager.settledPage == page, onTap = { bars = !bars }, onClose = onBack)
         }
         AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut()) {
             Row(
@@ -146,7 +153,7 @@ private fun PhotoPager(photos: List<String>, start: Int, onBack: () -> Unit, onO
 }
 
 @Composable
-private fun PhotoPage(path: String, active: Boolean, onTap: () -> Unit) {
+private fun PhotoPage(path: String, active: Boolean, onTap: () -> Unit, onClose: () -> Unit) {
     // False until the first try has finished, so the spinner and "can't show" don't swap places.
     var tried by remember(path) { mutableStateOf(false) }
     val photo by produceState<ImageBitmap?>(null, path) {
@@ -155,6 +162,16 @@ private fun PhotoPage(path: String, active: Boolean, onTap: () -> Unit) {
     }
     var scale by remember(path) { mutableFloatStateOf(1f) }
     var offset by remember(path) { mutableStateOf(Offset.Zero) }
+    // Flick down to close: how far the picture has been pulled down, and the pull that counts.
+    val feel = LocalFeel.current
+    val haptics = LocalHaptics.current
+    var pull by remember(path) { mutableFloatStateOf(0f) }
+    val closeAt = with(LocalDensity.current) { 120.dp.toPx() }
+    val pullState = rememberDraggableState { delta ->
+        val before = pull >= closeAt
+        pull = (pull + delta).coerceAtLeast(0f)
+        if (pull >= closeAt && !before) haptics.threshold()
+    }
     // Coming back to a picture shows it whole again.
     LaunchedEffect(active) {
         if (!active) {
@@ -165,6 +182,18 @@ private fun PhotoPage(path: String, active: Boolean, onTap: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
+            .draggable(
+                state = pullState,
+                orientation = Orientation.Vertical,
+                enabled = feel.flickClose && scale <= 1f,
+                onDragStopped = { velocity ->
+                    if (pull >= closeAt || (pull > closeAt / 3f && velocity > 2000f)) {
+                        onClose()
+                    } else {
+                        animate(pull, 0f) { value, _ -> pull = value }
+                    }
+                },
+            )
             .pointerInput(path) {
                 detectTapGestures(
                     onTap = { onTap() },
@@ -200,10 +229,13 @@ private fun PhotoPage(path: String, active: Boolean, onTap: () -> Unit) {
                 contentDescription = Paths.name(path),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                    // Pulled down, the picture shrinks a little and thins out, as if being put away.
+                    val away = (pull / (closeAt * 2f)).coerceIn(0f, 1f)
+                    scaleX = scale * (1f - 0.25f * away)
+                    scaleY = scale * (1f - 0.25f * away)
                     translationX = offset.x
-                    translationY = offset.y
+                    translationY = offset.y + pull
+                    alpha = 1f - 0.5f * away
                 },
             )
             tried -> Text("This picture can't be shown here.", color = Color.White.copy(alpha = 0.8f))

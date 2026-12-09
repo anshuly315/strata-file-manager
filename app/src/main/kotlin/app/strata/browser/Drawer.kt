@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,7 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
-import androidx.compose.material3.Switch
+import app.strata.feel.FeelSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -55,6 +56,7 @@ fun BrowserDrawer(
     onOpenSkins: () -> Unit,
     onOpenElevated: () -> Unit,
     onOpenNetwork: () -> Unit,
+    onOpenFeel: () -> Unit,
     elevatedOn: Boolean,
     onUseTrash: (Boolean) -> Unit,
 ) {
@@ -116,8 +118,9 @@ fun BrowserDrawer(
                         color = colors.textSecondary,
                     )
                 }
-                Switch(checked = state.useTrash, onCheckedChange = onUseTrash)
+                FeelSwitch(checked = state.useTrash, onCheckedChange = onUseTrash)
             }
+            Item("Gestures and touch", Icons.Filled.TouchApp, false, onClick = onOpenFeel)
             Spacer(Modifier.height(24.dp))
         }
     }

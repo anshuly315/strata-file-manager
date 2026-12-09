@@ -83,6 +83,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,6 +91,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.strata.ViewMode
+import app.strata.feel.LocalFeel
+import app.strata.feel.LocalHaptics
+import app.strata.feel.SwipeAct
+import app.strata.feel.SwipeChoice
+import app.strata.feel.SwipeRow
+import app.strata.feel.dragSelect
+import app.strata.feel.pinchSteps
+import app.strata.feel.toAct
+import androidx.compose.foundation.gestures.scrollBy
 import app.strata.elevated.ElevatedMode
 import app.strata.elevated.ElevatedState
 import app.strata.elevated.RoutingFileSystem
@@ -178,17 +188,25 @@ fun PaneBody(
     elevated: ElevatedState,
     onClick: (FileEntry) -> Unit,
     onLongClick: (FileEntry) -> Unit,
+    /** The files picked by dragging over them. */
+    onSelect: (Set<String>) -> Unit,
+    onSwipe: (FileEntry, SwipeChoice) -> Unit,
+    /** Two fingers spread (+1) or closed (-1) by a step. */
+    onPinch: (Int) -> Unit,
     onSetUpElevated: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val motion = LocalMotion.current
+    val feel = LocalFeel.current
+    val haptics by rememberUpdatedState(LocalHaptics.current)
+    val pinch by rememberUpdatedState(onPinch)
     val spots = remember(tab.id) { HashMap<String, ScrollSpot>() }
     // Each folder is its own page: going deeper slides the new one in from the right, going up from the left.
     AnimatedContent(
         targetState = tab,
-        modifier = modifier,
+        modifier = modifier.pinchSteps(feel.pinchView) { step -> pinch(step) },
         contentKey = { "${it.id}\u0000${it.path}\u0000${it.search != null}" },
         transitionSpec = {
             val from = initialState
@@ -210,6 +228,10 @@ fun PaneBody(
         val scope = rememberCoroutineScope()
         var refreshing by remember { mutableStateOf(false) }
         val pull = rememberPullToRefreshState()
+        // A tap in the hand when the pull has gone far enough to refresh on letting go.
+        LaunchedEffect(pull) {
+            snapshotFlow { pull.distanceFraction >= 1f }.collect { far -> if (far && !refreshing) haptics.threshold() }
+        }
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
@@ -251,8 +273,10 @@ fun PaneBody(
                     },
                     middle,
                 )
-                viewMode == ViewMode.GRID -> FileGrid(t, shown, contentPadding, spots, onClick, onLongClick)
-                else -> FileList(t, shown, viewMode == ViewMode.COMPACT, contentPadding, spots, onClick, onLongClick)
+                viewMode == ViewMode.GRID -> FileGrid(t, shown, contentPadding, spots, onClick, onLongClick, onSelect)
+                else -> FileList(
+                    t, shown, viewMode == ViewMode.COMPACT, contentPadding, spots, onClick, onLongClick, onSelect, onSwipe,
+                )
             }
         }
     }
@@ -410,9 +434,13 @@ private fun FileList(
     spots: MutableMap<String, ScrollSpot>,
     onClick: (FileEntry) -> Unit,
     onLongClick: (FileEntry) -> Unit,
+    onSelect: (Set<String>) -> Unit,
+    onSwipe: (FileEntry, SwipeChoice) -> Unit,
 ) {
     val active = LocalSkin.current
     val motion = LocalMotion.current
+    val feel = LocalFeel.current
+    val haptics = LocalHaptics.current
     val direction = LocalLayoutDirection.current
     val cards = active.skin.layout.rowCards && !compact
     val spotKey = if (tab.search != null) "search:${tab.path}" else tab.path
@@ -423,8 +451,25 @@ private fun FileList(
     }
     val entrance = rememberEntrance(saved?.index ?: 0)
     val side = if (cards) 12.dp else 0.dp
+    val paths = remember(shown) { shown.map { it.path } }
+    val swipeShape = if (cards) RoundedCornerShape(active.skin.shape.card.dp) else RectangleShape
     LazyColumn(
         state = listState,
+        modifier = Modifier.fillMaxSize().dragSelect(
+            enabled = feel.dragSelect,
+            paths = paths,
+            selection = tab.selection,
+            topRoom = contentPadding.calculateTopPadding(),
+            bottomRoom = contentPadding.calculateBottomPadding(),
+            itemAt = { point ->
+                // Rows are measured from under the top padding, the finger from the top of the list.
+                val info = listState.layoutInfo
+                val y = point.y + info.viewportStartOffset
+                info.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }?.index
+            },
+            scrollBy = { listState.scrollBy(it) },
+            onSelect = onSelect,
+        ),
         contentPadding = PaddingValues(
             start = side + contentPadding.calculateStartPadding(direction),
             end = side + contentPadding.calculateEndPadding(direction),
@@ -436,15 +481,22 @@ private fun FileList(
         itemsIndexed(shown, key = { _, entry -> entry.path }) { index, entry ->
             val selected = entry.path in tab.selection
             val place = moving(motion).entrance(entrance, index)
+            val click = {
+                if (tab.selecting) haptics.tick() else haptics.tap()
+                onClick(entry)
+            }
+            val longClick = { onLongClick(entry) }
+            val right = rowSwipe(feel.swipeRight, tab.selecting, entry, onSwipe)
+            val left = rowSwipe(feel.swipeLeft, tab.selecting, entry, onSwipe)
             if (compact) {
-                CompactRow(entry, selected, { onClick(entry) }, { onLongClick(entry) }, place)
+                SwipeRow(right, left, place) { CompactRow(entry, selected, click, longClick) }
             } else if (active.skin.layout.dividers && !cards) {
                 Column(place) {
-                    FileRow(entry, selected, tab.search != null, { onClick(entry) }, { onLongClick(entry) })
+                    SwipeRow(right, left) { FileRow(entry, selected, tab.search != null, click, longClick) }
                     HorizontalDivider(color = active.colors.parts[Part.DIVIDER] ?: active.colors.line.copy(alpha = 0.6f))
                 }
             } else {
-                FileRow(entry, selected, tab.search != null, { onClick(entry) }, { onLongClick(entry) }, place)
+                SwipeRow(right, left, place, swipeShape) { FileRow(entry, selected, tab.search != null, click, longClick) }
             }
         }
     }
@@ -458,8 +510,11 @@ private fun FileGrid(
     spots: MutableMap<String, ScrollSpot>,
     onClick: (FileEntry) -> Unit,
     onLongClick: (FileEntry) -> Unit,
+    onSelect: (Set<String>) -> Unit,
 ) {
     val motion = LocalMotion.current
+    val feel = LocalFeel.current
+    val haptics = LocalHaptics.current
     val direction = LocalLayoutDirection.current
     val spotKey = if (tab.search != null) "grid:search:${tab.path}" else "grid:${tab.path}"
     val saved = remember { spots[spotKey] }
@@ -468,9 +523,29 @@ private fun FileGrid(
         onDispose { spots[spotKey] = ScrollSpot(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) }
     }
     val entrance = rememberEntrance(saved?.index ?: 0)
+    val paths = remember(shown) { shown.map { it.path } }
+    val startRoom = with(LocalDensity.current) { (8.dp + contentPadding.calculateStartPadding(direction)).toPx() }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(104.dp),
         state = gridState,
+        modifier = Modifier.fillMaxSize().dragSelect(
+            enabled = feel.dragSelect,
+            paths = paths,
+            selection = tab.selection,
+            topRoom = contentPadding.calculateTopPadding(),
+            bottomRoom = contentPadding.calculateBottomPadding(),
+            itemAt = { point ->
+                // Cells are measured from inside the padding, the finger from the corner of the grid.
+                val info = gridState.layoutInfo
+                val x = point.x - startRoom
+                val y = point.y + info.viewportStartOffset
+                info.visibleItemsInfo.firstOrNull {
+                    x >= it.offset.x && x < it.offset.x + it.size.width && y >= it.offset.y && y < it.offset.y + it.size.height
+                }?.index
+            },
+            scrollBy = { gridState.scrollBy(it) },
+            onSelect = onSelect,
+        ),
         contentPadding = PaddingValues(
             start = 8.dp + contentPadding.calculateStartPadding(direction),
             end = 8.dp + contentPadding.calculateEndPadding(direction),
@@ -482,12 +557,27 @@ private fun FileGrid(
     ) {
         itemsIndexed(shown, key = { _, entry -> entry.path }) { index, entry ->
             GridCell(
-                entry, entry.path in tab.selection, { onClick(entry) }, { onLongClick(entry) },
+                entry,
+                entry.path in tab.selection,
+                {
+                    if (tab.selecting) haptics.tick() else haptics.tap()
+                    onClick(entry)
+                },
+                { onLongClick(entry) },
                 moving(motion).entrance(entrance, index),
             )
         }
     }
 }
+
+/** What a swipe on a row does right now. While files are being picked, only "Select" stays. */
+@Composable
+private fun rowSwipe(
+    choice: SwipeChoice,
+    selecting: Boolean,
+    entry: FileEntry,
+    onSwipe: (FileEntry, SwipeChoice) -> Unit,
+): SwipeAct? = if (selecting && choice != SwipeChoice.SELECT) null else choice.toAct { onSwipe(entry, choice) }
 
 /** The coloured icon for a file, drawn in the skin's icon style. */
 @Composable

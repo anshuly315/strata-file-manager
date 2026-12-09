@@ -38,6 +38,9 @@ import app.strata.browser.BrowserViewModel
 import app.strata.browser.TrashScreen
 import app.strata.elevated.Elevated
 import app.strata.elevated.ElevatedScreen
+import app.strata.feel.FeelScreen
+import app.strata.feel.FeelStore
+import app.strata.feel.ProvideFeel
 import app.strata.home.FilesScreen
 import app.strata.home.FilesView
 import app.strata.home.HomeScreen
@@ -54,7 +57,7 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, ARCHIVE, EDITOR, APK, PHOTO, VIDEO }
+private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, ARCHIVE, EDITOR, APK, PHOTO, VIDEO }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,6 +67,7 @@ class MainActivity : ComponentActivity() {
         val prefs = Prefs(applicationContext)
         Elevated.init(applicationContext)
         Net.init(applicationContext)
+        FeelStore.init(applicationContext)
         setContent {
             val daySkin by store.current.collectAsStateWithLifecycle()
             val nightSkin by store.night.collectAsStateWithLifecycle()
@@ -91,6 +95,7 @@ class MainActivity : ComponentActivity() {
             }
             SkinTheme(look, tweaks.motion, tweaks.accent) {
               CompositionLocalProvider(LocalFolderColors provides folderColors) {
+               ProvideFeel {
                 // The screens opened on top of home, newest last. Back closes the newest.
                 var stack by rememberSaveable { mutableStateOf(listOf(Screen.HOME.name)) }
                 var files by rememberSaveable { mutableStateOf(FilesView.RECENT) }
@@ -145,6 +150,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenTrash = { go(Screen.TRASH) },
                                 onOpenElevated = { go(Screen.ELEVATED) },
                                 onOpenNetwork = { go(Screen.NETWORK) },
+                                onOpenFeel = { go(Screen.FEEL) },
                                 onOpenFile = ::openBuiltIn,
                             )
                             Screen.FILES -> {
@@ -167,6 +173,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenTrash = { go(Screen.TRASH) },
                                     onOpenElevated = { go(Screen.ELEVATED) },
                                     onOpenNetwork = { go(Screen.NETWORK) },
+                                    onOpenFeel = { go(Screen.FEEL) },
                                     onOpenBuiltIn = ::openBuiltIn,
                                     onEditAsText = { entry -> openTool(BuiltIn.EDITOR, entry.path) },
                                 )
@@ -199,6 +206,10 @@ class MainActivity : ComponentActivity() {
                                 onBack = { back() },
                                 onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
                             )
+                            Screen.FEEL -> {
+                                BackHandler { back() }
+                                FeelScreen(onBack = { back() })
+                            }
                             Screen.ELEVATED -> {
                                 BackHandler { back() }
                                 ElevatedScreen(onBack = { back() })
@@ -214,6 +225,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+               }
               }
             }
         }

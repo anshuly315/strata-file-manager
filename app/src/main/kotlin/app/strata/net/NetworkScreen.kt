@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -40,7 +41,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
+import app.strata.feel.FeelSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -131,7 +132,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                 )
             } else {
                 Column(
-                    Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+                    Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text("Connections", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -243,7 +244,8 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
     )
 
     Column(
-        modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+        // Lifted above the keyboard, so Test and Save can be scrolled to while typing.
+        modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -428,7 +430,7 @@ private fun Toggle(title: String, detail: String, checked: Boolean, enabled: Boo
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary)
             }
         }
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled, modifier = Modifier.padding(start = 12.dp))
+        FeelSwitch(checked = checked, onCheckedChange = onChange, enabled = enabled, modifier = Modifier.padding(start = 12.dp))
     }
 }
 
@@ -451,6 +453,20 @@ private fun ShareCard(setup: ShareSetup, onChange: (ShareSetup) -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textSecondary,
         )
+
+        if (setup.user.isEmpty()) {
+            // Said before the switches, because this is how sharing starts out.
+            val what = if (setup.folder.isEmpty()) "all of this phone's storage" else "the shared folder"
+            Text(
+                if (setup.readOnly) {
+                    "No user name is set: while sharing is on, anyone on this Wi-Fi can open and download $what. Set a user name and password below to ask for a login."
+                } else {
+                    "No user name is set: while sharing is on, anyone on this Wi-Fi can open, change and delete $what. Set a user name and password below to ask for a login."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.error,
+            )
+        }
 
         Toggle(
             "Web sharing",
@@ -513,13 +529,6 @@ private fun ShareCard(setup: ShareSetup, onChange: (ShareSetup) -> Unit) {
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.weight(1f),
-            )
-        }
-        if (setup.user.isEmpty() && !setup.readOnly) {
-            Text(
-                "Without a user name, anyone on this Wi-Fi can change and delete files while sharing is on.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.error,
             )
         }
     }
