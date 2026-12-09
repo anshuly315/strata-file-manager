@@ -22,6 +22,7 @@ rootProject.name = "strata"
 
 include(":core:vfs")
 include(":core:skin")
+include(":core:net")
 
 // Pure-Kotlin modules build anywhere; the Android app needs the Android SDK.
 // Pass -PjvmOnly=true to build and test the core modules without it.

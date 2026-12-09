@@ -1,0 +1,37 @@
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+}
+
+dependencies {
+    api(project(":core:vfs"))
+    implementation(libs.kotlinx.coroutines.core)
+    api(libs.kotlinx.serialization.json)
+    // Clients: FTP (Apache 2.0), SFTP and SMB (Apache 2.0), WebDAV over OkHttp (Apache 2.0).
+    implementation(libs.commons.net)
+    implementation(libs.sshj)
+    implementation(libs.smbj)
+    implementation(libs.okhttp)
+    // The FTP server Strata runs on the phone (Apache 2.0).
+    implementation(libs.ftpserver.core)
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    // An SFTP server to test the client against.
+    testImplementation(libs.sshd.sftp)
+    testImplementation(libs.slf4j.nop)
+}
+
+tasks.test {
+    // File names with accents need a UTF-8 locale; some build machines default to plain ASCII.
+    environment("LC_ALL", "C.UTF-8")
+    jvmArgs("-Dfile.encoding=UTF-8", "-Dsun.jnu.encoding=UTF-8")
+}
