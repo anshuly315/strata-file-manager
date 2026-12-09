@@ -1,5 +1,9 @@
 package app.strata.home
 
+import app.strata.skin.barTitle
+import app.strata.skin.skinTopBarColors
+import app.strata.browser.rowTextColors
+import app.strata.browser.selectedLook
 import android.text.format.Formatter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -141,12 +145,8 @@ fun HomeScreen(
             topBar = {
                 Column {
                     TopAppBar(
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = skinBarColor(),
-                            titleContentColor = colors.text,
-                            actionIconContentColor = colors.text,
-                        ),
-                        title = { Text("Strata") },
+                        colors = skinTopBarColors(),
+                        title = { Text(barTitle("Strata")) },
                         actions = {
                             IconButton(onClick = vm::refresh) { Icon(Icons.Filled.Refresh, contentDescription = "Scan again") }
                             IconButton(onClick = onOpenTrash) { Icon(Icons.Filled.Delete, contentDescription = "Recycle bin") }
@@ -155,7 +155,7 @@ fun HomeScreen(
                         },
                     )
                     if (state.scanning || operation != null) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = Color.Transparent)
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.progress, trackColor = Color.Transparent)
                     }
                 }
             },
@@ -353,6 +353,7 @@ internal fun HomeFileRow(
     val context = LocalContext.current
     val corner = active.skin.shape.card.dp
     val press = rememberPressFeel(rest = corner, held = corner * 0.6f, squeezeTo = 0.98f)
+    val (nameColor, detailColor) = rowTextColors(selected)
     val details = remember(entry.path, entry.size, entry.lastModified, showFolder) {
         if (showFolder) "${entry.details(context)}\n${Paths.parent(entry.path) ?: "/"}" else entry.details(context)
     }
@@ -361,7 +362,7 @@ internal fun HomeFileRow(
             .fillMaxWidth()
             .squeeze(press)
             .skinCard(press.corner)
-            .background(colors.accent.copy(alpha = if (selected) 0.18f else 0f))
+            .selectedLook(selected, RoundedCornerShape(press.corner))
             .pressable(press.interaction, onClick, onLongClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -369,11 +370,18 @@ internal fun HomeFileRow(
         KindIcon(entry, selected, 40.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(entry.name, style = MaterialTheme.typography.bodyLarge, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                entry.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = nameColor,
+                fontWeight = if (active.skin.layout.boldNames) FontWeight.SemiBold else null,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Text(
                 details,
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary,
+                color = detailColor,
                 maxLines = if (showFolder) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )

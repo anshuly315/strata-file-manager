@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import app.strata.skin.barTitle
+import app.strata.skin.skinTopBarColors
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.compose.foundation.background
@@ -69,11 +71,11 @@ fun TrashScreen(vm: BrowserViewModel, onBack: () -> Unit) {
             contentColor = LocalSkin.current.colors.text,
             topBar = {
                 TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = skinBarColor()),
+                    colors = skinTopBarColors(),
                     navigationIcon = {
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                     },
-                    title = { Text(if (chosen.isEmpty()) "Recycle bin" else "${chosen.size} selected") },
+                    title = { Text(barTitle(if (chosen.isEmpty()) "Recycle bin" else "${chosen.size} selected")) },
                     actions = {
                         if (chosen.isNotEmpty()) {
                             IconButton(onClick = { vm.restore(chosen); selected = emptySet() }) {

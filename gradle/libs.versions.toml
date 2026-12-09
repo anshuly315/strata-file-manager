@@ -14,6 +14,8 @@ libadb = "3.1.1"
 sunSecurity = "1.1"
 conscrypt = "2.5.3"
 kyantBackdrop = "2.0.1"
+commonsCompress = "1.28.0"
+xz = "1.12"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -39,6 +41,8 @@ libadb = { module = "com.github.MuntashirAkon:libadb-android", version.ref = "li
 sun-security = { module = "com.github.MuntashirAkon:sun-security-android", version.ref = "sunSecurity" }
 conscrypt = { module = "org.conscrypt:conscrypt-android", version.ref = "conscrypt" }
 kyant-backdrop = { module = "io.github.kyant0:backdrop", version.ref = "kyantBackdrop" }
+commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
+xz = { module = "org.tukaani:xz", version.ref = "xz" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

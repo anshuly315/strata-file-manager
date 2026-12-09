@@ -11,6 +11,9 @@ object BuiltInSkins {
         kindArchive = "#FFCC80", kindApp = "#80DEEA", kindCode = "#BCAAA4", kindOther = "#B0BEC5",
     )
 
+    /** The standard dark colours, for skins made from outside sources. */
+    val darkDefaults: Palette get() = darkBase
+
     val dynamic = Skin(
         id = "dynamic", name = "Dynamic", author = "Strata",
         description = "Colours from your wallpaper, standard Material 3",
@@ -227,7 +230,7 @@ object BuiltInSkins {
             folder = "#F5C063",
         ),
         shape = Shapes(card = 4, thumbnail = 2, dialog = 6, button = 4),
-        layout = Layout(rowHeight = 48, iconStyle = IconStyle.PLAIN, dividers = true),
+        layout = Layout(rowHeight = 48, iconStyle = IconStyle.PLAIN, dividers = true, selected = SelectedRow.BAR),
         motion = Motion(MotionStyle.SMOOTH, speed = 1.3f),
     )
 
@@ -255,8 +258,150 @@ object BuiltInSkins {
         layout = Layout(rowHeight = 68, iconStyle = IconStyle.PLAIN, dividers = true),
     )
 
+    // ---- Skins with a drawn scene behind the files. The drawings are Strata's own. ----
+
+    val northernLights = Skin(
+        id = "northern-lights", name = "Northern Lights", author = "Strata",
+        description = "Frosted glass under a green and violet night sky, with very round corners",
+        style = SkinStyle.GLASS,
+        dark = darkBase.copy(
+            background = "#04121A", card = "#0F2A30", bar = "#0A1F26", text = "#ECFFF8", textSecondary = "#B4D6CC",
+            line = "#2C5A55", accent = "#6CF5C2", onAccent = "#003826", accent2 = "#A79BFF", accent3 = "#62CCFF",
+            folder = "#6CF5C2",
+        ),
+        shape = Shapes(card = 30, thumbnail = 16, dialog = 36, button = 28),
+        surface = Surfaces(cardOpacity = 0.5f, barOpacity = 0.55f, blur = 26, outline = 1f),
+        backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#062B2A", "#0E6B5C", "#3B2A7A", "#0A0F2A"), dim = 0.2f, scene = Scene.STARS),
+        type = Typography(titleFont = FontChoice.MANROPE, bodyFont = FontChoice.MANROPE),
+        layout = Layout(rowCards = true, iconSet = IconSet.ROUNDED, iconShape = IconShape.SQUIRCLE, iconStyle = IconStyle.GRADIENT),
+        motion = Motion(MotionStyle.SPRINGY),
+        glass = Glass.Frosted,
+    )
+
+    val drafting = Skin(
+        id = "drafting", name = "Drafting", author = "Strata",
+        description = "A drawing board: fine grid, thin outlines, monospace and a yellow marker",
+        style = SkinStyle.FLAT,
+        light = lightBase.copy(
+            background = "#F4F8FF", card = "#FFFFFF", bar = "#E3EDFF", text = "#123A7A", textSecondary = "#3D5F96",
+            line = "#9DBAE8", accent = "#1D4E9E", onAccent = "#FFFFFF", accent2 = "#8A6500", accent3 = "#A8323D",
+            folder = "#B88A00",
+        ),
+        dark = darkBase.copy(
+            background = "#123A7A", card = "#17468F", bar = "#0F3168", text = "#EEF4FF", textSecondary = "#C5D8F7",
+            line = "#6F9BE0", accent = "#FFD84A", onAccent = "#2B2200", accent2 = "#9FE3FF", accent3 = "#FFB3B3",
+            folder = "#FFD84A", error = "#FFC2C2",
+        ),
+        shape = Shapes(card = 2, thumbnail = 2, dialog = 4, button = 2),
+        surface = Surfaces(cardOpacity = 0.82f, outline = 1f),
+        backdrop = Backdrop(scene = Scene.GRID),
+        type = Typography(titleFont = FontChoice.MONO, bodyFont = FontChoice.MONO, scale = 0.96f),
+        layout = Layout(rowHeight = 56, iconStyle = IconStyle.OUTLINED, iconSet = IconSet.OUTLINED, rowCards = true, selected = SelectedRow.OUTLINE),
+        bars = Bars(upperCase = true),
+    )
+
+    val blossom = Skin(
+        id = "blossom", name = "Blossom", author = "Strata",
+        description = "Petals over soft pink paper with a rose accent",
+        light = lightBase.copy(
+            background = "#FFF4F6", card = "#FFFFFF", bar = "#FFE6EC", text = "#3A2530", textSecondary = "#6E5560",
+            line = "#F0C9D3", accent = "#B8466D", onAccent = "#FFFFFF", accent2 = "#5F7A3C", accent3 = "#9A6426",
+            folder = "#D9799A",
+        ),
+        dark = darkBase.copy(
+            background = "#1F1418", card = "#2C1D23", bar = "#26181D", text = "#FBE9EE", textSecondary = "#D3B5BF",
+            line = "#4F343E", accent = "#F2A0BA", onAccent = "#4A1026", accent2 = "#B9CF9A", accent3 = "#E6BE8A",
+            folder = "#F2A0BA",
+        ),
+        shape = Shapes(card = 22, thumbnail = 12, dialog = 28, button = 22),
+        surface = Surfaces(cardOpacity = 0.86f, barOpacity = 0.9f),
+        backdrop = Backdrop(scene = Scene.PETALS),
+        type = Typography(titleFont = FontChoice.LORA, bodyFont = FontChoice.NUNITO_SANS),
+        layout = Layout(rowCards = true, iconSet = IconSet.ROUNDED, iconShape = IconShape.SCALLOP),
+    )
+
+    val sunsetDrive = Skin(
+        id = "sunset-drive", name = "Sunset Drive", author = "Strata",
+        description = "A striped sun over a glowing road, with pink and cyan glass",
+        style = SkinStyle.GLASS,
+        dark = darkBase.copy(
+            background = "#140A2A", card = "#2A1650", bar = "#1B0E38", text = "#FFF0FB", textSecondary = "#D9BDF0",
+            line = "#6A3AA8", accent = "#FF5FAE", onAccent = "#3B0022", accent2 = "#3DE8F5", accent3 = "#FFB347",
+            folder = "#3DE8F5",
+        ),
+        shape = Shapes(card = 12, thumbnail = 6, dialog = 18, button = 12),
+        surface = Surfaces(cardOpacity = 0.55f, barOpacity = 0.6f, blur = 16, outline = 1.5f),
+        backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#12072B", "#3A0F5E", "#7A1B6E"), dim = 0.1f, scene = Scene.SUNSET),
+        type = Typography(titleFont = FontChoice.POPPINS, bodyFont = FontChoice.JOST),
+        layout = Layout(rowCards = true, iconStyle = IconStyle.GRADIENT, iconSet = IconSet.SHARP, iconShape = IconShape.DIAMOND),
+        motion = Motion(MotionStyle.SPRINGY),
+        glass = Glass.Soft,
+        bars = Bars(upperCase = true),
+    )
+
+    val evergreen = Skin(
+        id = "evergreen", name = "Evergreen", author = "Strata",
+        description = "Snow falling past a line of firs, in deep green with a berry accent",
+        light = lightBase.copy(
+            background = "#F3F7F4", card = "#FFFFFF", bar = "#E4EEE7", text = "#17301F", textSecondary = "#476152",
+            line = "#C3D6C9", accent = "#B3263A", onAccent = "#FFFFFF", accent2 = "#1F6B45", accent3 = "#8A6500",
+            folder = "#2F7D54",
+        ),
+        dark = darkBase.copy(
+            background = "#0C1A13", card = "#15281E", bar = "#102118", text = "#EDF6F0", textSecondary = "#B5CDBE",
+            line = "#2E4A3A", accent = "#FF8E9B", onAccent = "#4A0010", accent2 = "#7FD6A4", accent3 = "#F2C766",
+            folder = "#7FD6A4",
+        ),
+        shape = Shapes(card = 14, thumbnail = 8, dialog = 20, button = 14),
+        surface = Surfaces(cardOpacity = 0.88f, barOpacity = 0.92f),
+        backdrop = Backdrop(scene = Scene.SNOW),
+        type = Typography(titleFont = FontChoice.VOLLKORN, bodyFont = FontChoice.LITERATA),
+        layout = Layout(rowCards = true, iconSet = IconSet.ROUNDED, iconShape = IconShape.SHIELD, selected = SelectedRow.BAR),
+    )
+
+    val pumpkinNight = Skin(
+        id = "pumpkin-night", name = "Pumpkin Night", author = "Strata",
+        description = "Orange and green under a moon and stars",
+        dark = darkBase.copy(
+            background = "#120B16", card = "#22152A", bar = "#190F20", text = "#FCEFE2", textSecondary = "#CDB6C4",
+            line = "#4A2F57", accent = "#FF8A1F", onAccent = "#351500", accent2 = "#8BE04A", accent3 = "#B58CFF",
+            folder = "#FF8A1F",
+        ),
+        shape = Shapes(card = 12, thumbnail = 6, dialog = 16, button = 12),
+        surface = Surfaces(cardOpacity = 0.8f, barOpacity = 0.85f, outline = 1f),
+        backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#2A1240", "#120B16"), scene = Scene.STARS),
+        type = Typography(titleFont = FontChoice.JOST, bodyFont = FontChoice.JOST, scale = 1.02f),
+        layout = Layout(rowCards = true, iconStyle = IconStyle.FILLED, iconShape = IconShape.SHIELD, badgeStrength = 1.4f),
+    )
+
+    val dotMatrix = Skin(
+        id = "dot-matrix", name = "Dot Matrix", author = "Strata",
+        description = "Black, white and one red, on a field of dots, in monospace capitals",
+        style = SkinStyle.FLAT,
+        light = lightBase.copy(
+            background = "#F2F2F0", card = "#FFFFFF", bar = "#F2F2F0", text = "#111111", textSecondary = "#555555",
+            line = "#C9C9C6", accent = "#C8141C", onAccent = "#FFFFFF", accent2 = "#111111", accent3 = "#555555",
+            folder = "#111111",
+        ),
+        dark = darkBase.copy(
+            background = "#000000", card = "#111111", bar = "#000000", text = "#F5F5F5", textSecondary = "#A8A8A8",
+            line = "#2B2B2B", accent = "#FF4B52", onAccent = "#000000", accent2 = "#F5F5F5", accent3 = "#A8A8A8",
+            folder = "#F5F5F5",
+        ),
+        shape = Shapes(card = 20, thumbnail = 20, dialog = 24, button = 24),
+        surface = Surfaces(outline = 1f, cardOpacity = 0.9f),
+        backdrop = Backdrop(scene = Scene.DOTS),
+        type = Typography(titleFont = FontChoice.MONO, bodyFont = FontChoice.MONO, scale = 0.96f),
+        layout = Layout(
+            rowCards = true, iconStyle = IconStyle.OUTLINED, iconSet = IconSet.OUTLINED, iconShape = IconShape.CIRCLE,
+            selected = SelectedRow.SOLID, oneKindColor = true,
+        ),
+        bars = Bars(upperCase = true, searchPill = true),
+    )
+
     val all: List<Skin> = listOf(
         dynamic, expressive, frost, crystal, liquid, midnight, paper, pastel, arctic, neon, terminal, classic, highContrast,
+        northernLights, drafting, blossom, sunsetDrive, evergreen, pumpkinNight, dotMatrix,
     )
 
     fun byId(id: String): Skin? = all.firstOrNull { it.id == id }

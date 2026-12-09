@@ -29,6 +29,7 @@ data class Skin(
     val motion: Motion = Motion(),
     /** How glass bars and buttons look when [style] is GLASS. */
     val glass: Glass = Glass(),
+    val bars: Bars = Bars(),
 ) {
     fun palette(systemDark: Boolean): Palette =
         (if (systemDark) dark ?: light else light ?: dark) ?: Palette()
@@ -63,6 +64,48 @@ data class Palette(
     val kindApp: String = "#00838F",
     val kindCode: String = "#4E342E",
     val kindOther: String = "#546E7A",
+    /**
+     * Colours for single parts of the screen. A part that isn't listed takes its colour from
+     * the roles above, so a skin can set as few or as many as it likes.
+     */
+    val parts: Map<Part, String> = emptyMap(),
+)
+
+/** A part of the screen that can have a colour of its own, grouped the way the editor lists them. */
+@Serializable
+enum class Part(val label: String, val group: String) {
+    BAR_TEXT("Title", "Title bar"),
+    BAR_ICONS("Buttons", "Title bar"),
+    SEARCH_TEXT("Search text", "Title bar"),
+    TAB_BAR("Background", "Tabs"),
+    TAB_TEXT("Tab names", "Tabs"),
+    TAB_SELECTED("Open tab's name", "Tabs"),
+    TAB_MARKER("Open tab's marker", "Tabs"),
+    PATH_TEXT("Folders on the way", "Path"),
+    PATH_CURRENT("Current folder", "Path"),
+    FILE_NAME("Names", "File list"),
+    FILE_DETAILS("Size and date", "File list"),
+    SELECTED_ROW("Selected row", "File list"),
+    DIVIDER("Lines between rows", "File list"),
+    DIALOG("Dialog background", "Dialogs and menus"),
+    MENU("Menu background", "Dialogs and menus"),
+    SNACKBAR("Message strip", "Dialogs and menus"),
+    SNACKBAR_TEXT("Message text", "Dialogs and menus"),
+    BUTTON("Round button", "Buttons and progress"),
+    BUTTON_CONTENT("Round button's label", "Buttons and progress"),
+    PROGRESS("Progress bar", "Buttons and progress"),
+    PROGRESS_TRACK("Progress track", "Buttons and progress"),
+}
+
+/** The title bar and the tabs under it. */
+@Serializable
+data class Bars(
+    /** Fill the title bar with the accent colour. Glass skins keep their glass. */
+    val accentTitle: Boolean = false,
+    /** Titles and tab names in capitals. */
+    val upperCase: Boolean = false,
+    /** The search field as a pill instead of a box. */
+    val searchPill: Boolean = false,
 )
 
 @Serializable
@@ -97,10 +140,26 @@ data class Backdrop(
     val image: String = "",
     /** 0..1 fade toward the background colour. */
     val dim: Float = 0f,
+    /** Blur radius in dp of the photo (Android 12+). */
+    val blur: Int = 0,
+    /** A drawing laid over the backdrop, in the skin's own colours. */
+    val scene: Scene = Scene.NONE,
 )
 
 @Serializable
 enum class BackdropKind { NONE, GRADIENT, PHOTO }
+
+/** Drawings a skin can put behind the files. All are drawn by the app in the skin's colours. */
+@Serializable
+enum class Scene(val label: String) {
+    NONE("None"),
+    GRID("Drafting grid"),
+    DOTS("Dot matrix"),
+    STARS("Night sky"),
+    SUNSET("Sunset road"),
+    PETALS("Petals"),
+    SNOW("Snow"),
+}
 
 @Serializable
 data class Typography(
@@ -143,7 +202,29 @@ data class Layout(
     val iconSet: IconSet = IconSet.FILLED,
     /** The outline of the badge behind each file icon. */
     val iconShape: IconShape = IconShape.SKIN,
+    /** How a selected row is marked. */
+    val selected: SelectedRow = SelectedRow.WASH,
+    /** Multiplier on the size of file icons. */
+    val iconScale: Float = 1f,
+    /** Multiplier on how strongly a tonal badge is coloured. */
+    val badgeStrength: Float = 1f,
+    /** Every kind of file in the accent colour instead of a colour per kind. */
+    val oneKindColor: Boolean = false,
+    /** File and folder names in bold. */
+    val boldNames: Boolean = false,
 )
+
+@Serializable
+enum class SelectedRow(val label: String) {
+    /** A light wash of the accent. */
+    WASH("Wash"),
+    /** Filled with the accent. */
+    SOLID("Filled"),
+    /** A ring in the accent. */
+    OUTLINE("Outline"),
+    /** A bar in the accent down the leading edge. */
+    BAR("Edge bar"),
+}
 
 /** The badge behind a file icon. */
 @Serializable
@@ -259,6 +340,9 @@ object SkinJson {
         listOfNotNull(skin.light, skin.dark).forEach { p ->
             allColors(p).forEach { (key, value) ->
                 requireNotNull(Colors.parse(value)) { "\"$value\" for $key isn't a colour like #RRGGBB" }
+            }
+            p.parts.forEach { (part, value) ->
+                requireNotNull(Colors.parse(value)) { "\"$value\" for ${part.name} isn't a colour like #RRGGBB" }
             }
         }
         skin.backdrop.colors.forEach { requireNotNull(Colors.parse(it)) { "\"$it\" isn't a colour like #RRGGBB" } }

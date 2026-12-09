@@ -1,0 +1,130 @@
+package app.strata.vfs
+
+import kotlinx.coroutines.test.runTest
+import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.util.zip.GZIPOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class ArchivesTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private fun sampleTree(): File {
+        val dir = tmp.newFolder("photos")
+        File(dir, "a.txt").writeText("alpha")
+        File(dir, "sub").mkdir()
+        File(dir, "sub/b.txt").writeText("bravo bravo")
+        File(dir, "empty").mkdir()
+        return dir
+    }
+
+    @Test
+    fun zipRoundTrip() = runTest {
+        val dir = sampleTree()
+        val zip = File(tmp.root, "out.zip")
+        val packed = zip.outputStream().use { Archives.zip(LocalFileSystem(), listOf(dir.path), it) }
+        assertEquals(2, packed)
+
+        val listing = Archives.list(zip)
+        assertEquals(2, listing.fileCount)
+        assertEquals(16L, listing.totalBytes)
+        assertEquals(listOf("photos"), listing.list("/").map { it.name })
+        assertEquals(setOf("a.txt", "sub", "empty"), listing.list("/photos").map { it.name }.toSet())
+        assertTrue(listing.list("/photos").first { it.name == "sub" }.isDirectory)
+
+        val target = File(tmp.root, "unpacked")
+        assertEquals(2, Archives.extract(zip, target))
+        assertEquals("bravo bravo", File(target, "photos/sub/b.txt").readText())
+        assertTrue(File(target, "photos/empty").isDirectory)
+
+        val only = File(tmp.root, "only")
+        assertEquals(1, Archives.extract(zip, only, only = setOf("/photos/sub")))
+        assertTrue(File(only, "photos/sub/b.txt").exists())
+        assertTrue(!File(only, "photos/a.txt").exists())
+
+        assertEquals("alpha", Archives.read(zip, "/photos/a.txt", 100)?.decodeToString())
+        assertEquals("al", Archives.read(zip, "/photos/a.txt", 2)?.decodeToString())
+        assertNull(Archives.read(zip, "/photos/missing", 100))
+    }
+
+    @Test
+    fun namesThatClimbOutStayInside() {
+        val zip = File(tmp.root, "evil.zip")
+        ZipOutputStream(zip.outputStream()).use {
+            it.putNextEntry(ZipEntry("../../escape.txt"))
+            it.write("x".toByteArray())
+            it.closeEntry()
+            it.putNextEntry(ZipEntry("deep\\win.txt"))
+            it.write("y".toByteArray())
+            it.closeEntry()
+        }
+        val target = File(tmp.root, "safe")
+        Archives.extract(zip, target)
+        assertTrue(File(target, "escape.txt").exists())
+        assertTrue(File(target, "deep/win.txt").exists())
+        assertTrue(!File(tmp.root.parentFile, "escape.txt").exists())
+    }
+
+    @Test
+    fun tarGzAndPlainGz() {
+        val tgz = File(tmp.root, "bundle.tar.gz")
+        TarArchiveOutputStream(GZIPOutputStream(tgz.outputStream())).use { tar ->
+            val data = "hello tar".toByteArray()
+            tar.putArchiveEntry(TarArchiveEntry("docs/readme.md").apply { size = data.size.toLong() })
+            tar.write(data)
+            tar.closeArchiveEntry()
+        }
+        val listing = Archives.list(tgz)
+        assertEquals(listOf("docs"), listing.list("/").map { it.name })
+        assertEquals(9L, listing.list("/docs").single().size)
+        val target = File(tmp.root, "tar-out")
+        assertEquals(1, Archives.extract(tgz, target))
+        assertEquals("hello tar", File(target, "docs/readme.md").readText())
+
+        val gz = File(tmp.root, "notes.txt.gz")
+        GZIPOutputStream(gz.outputStream()).use { it.write("just one".toByteArray()) }
+        assertEquals(listOf("notes.txt"), Archives.list(gz).list("/").map { it.name })
+        val single = File(tmp.root, "gz-out")
+        Archives.extract(gz, single)
+        assertEquals("just one", File(single, "notes.txt").readText())
+    }
+
+    @Test
+    fun sevenZ() {
+        val file = File(tmp.root, "pack.7z")
+        val source = File(tmp.root, "seven.txt").apply { writeText("seven zip") }
+        val second = File(tmp.root, "two.txt").apply { writeText("second") }
+        SevenZOutputFile(file).use { out ->
+            for ((f, name) in listOf(source to "dir/seven.txt", second to "two.txt")) {
+                out.putArchiveEntry(out.createArchiveEntry(f, name))
+                out.write(f.readBytes())
+                out.closeArchiveEntry()
+            }
+        }
+        val listing = Archives.list(file)
+        assertEquals(setOf("dir", "two.txt"), listing.list("/").map { it.name }.toSet())
+        val target = File(tmp.root, "7z-out")
+        assertEquals(2, Archives.extract(file, target))
+        assertEquals("seven zip", File(target, "dir/seven.txt").readText())
+        assertEquals("second", Archives.read(file, "/two.txt", 100)?.decodeToString())
+    }
+
+    @Test
+    fun formats() {
+        assertEquals(Archives.Format.TAR_GZ, Archives.format("A.TGZ"))
+        assertEquals(Archives.Format.GZ, Archives.format("log.gz"))
+        assertNull(Archives.format("movie.rar"))
+        assertEquals("backup", Archives.baseName("backup.tar.xz"))
+        assertEquals("My Files", Archives.baseName("My Files.zip"))
+    }
+}

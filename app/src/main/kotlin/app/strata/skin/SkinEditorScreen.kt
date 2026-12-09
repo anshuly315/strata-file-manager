@@ -1,5 +1,15 @@
 package app.strata.skin
 
+import app.strata.browser.rowTextColors
+import app.strata.browser.selectedLook
+import androidx.compose.ui.graphics.RectangleShape
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -77,6 +87,17 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
     var confirmClose by remember { mutableStateOf(false) }
     var json by remember { mutableStateOf(false) }
     val colors = LocalSkin.current.colors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // A picked photo is copied into the app's storage first, so the skin keeps it if the original goes.
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val kept = withContext(Dispatchers.IO) { BackdropPhotos.keep(context, uri) }
+                if (kept != null) draft = draft.copy(backdrop = draft.backdrop.copy(kind = BackdropKind.PHOTO, image = kept))
+            }
+        }
+    }
     val dirty = draft != start
     val palette = (if (editDark) draft.dark else draft.light) ?: draft.palette(editDark)
     fun setPalette(p: Palette) {
@@ -98,15 +119,11 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
             contentColor = colors.text,
             topBar = {
                 TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = skinBarColor(),
-                        titleContentColor = colors.text,
-                        navigationIconContentColor = colors.text,
-                    ),
+                    colors = skinTopBarColors(),
                     navigationIcon = { IconButton(onClick = close) { Icon(Icons.Filled.Close, contentDescription = "Close the editor") } },
-                    title = { Text("Edit skin") },
+                    title = { Text(barTitle("Edit skin")) },
                     actions = {
-                        TextButton(onClick = { onSave(draft) }, enabled = draft.name.isNotBlank()) { Text("Save") }
+                        TextButton(onClick = { onSave(draft) }, enabled = draft.name.isNotBlank(), colors = barTextButtonColors()) { Text("Save") }
                     },
                 )
             },
@@ -177,6 +194,28 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
                         }
                     }
 
+                    Section(if (editDark) "Every part (dark)" else "Every part (light)") {
+                        Text(
+                            "Give any part of the screen a colour of its own. A part left alone follows the colours above.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
+                        )
+                        val ready = remember(palette) {
+                            listOf(palette.accent, palette.onAccent, palette.text, palette.textSecondary, palette.background, palette.card, palette.bar).distinct()
+                        }
+                        for ((group, parts) in Part.entries.groupBy { it.group }) {
+                            Text(group, style = MaterialTheme.typography.labelLarge, color = colors.accent, modifier = Modifier.padding(top = 8.dp))
+                            for (part in parts) {
+                                PartRow(part.label, palette.parts[part], ready) { picked ->
+                                    setPalette(palette.copy(parts = if (picked == null) palette.parts - part else palette.parts + (part to picked)))
+                                }
+                            }
+                        }
+                        if (palette.parts.isNotEmpty()) {
+                            TextButton(onClick = { setPalette(palette.copy(parts = emptyMap())) }) { Text("Hand every part back to the skin") }
+                        }
+                    }
+
                     Section("File kind colours") {
                         val none = emptyList<String>()
                         ColourRow("Images", palette.kindImage, none) { setPalette(palette.copy(kindImage = it)) }
@@ -212,6 +251,18 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
                         }
                     }
 
+                    Section("Bars") {
+                        Switch2(
+                            "Title bar filled with the accent",
+                            if (draft.style == SkinStyle.GLASS) "Glass skins keep their glass bar, so this has no effect here." else "The title and buttons turn to the colour that reads on it.",
+                            draft.bars.accentTitle,
+                        ) { draft = draft.copy(bars = draft.bars.copy(accentTitle = it)) }
+                        Switch2("Titles and tab names in capitals", null, draft.bars.upperCase) { draft = draft.copy(bars = draft.bars.copy(upperCase = it)) }
+                        Switch2("Search field as a pill", "Off: a box with the skin's corners.", draft.bars.searchPill) {
+                            draft = draft.copy(bars = draft.bars.copy(searchPill = it))
+                        }
+                    }
+
                     Section("Shape") {
                         Slide("Card corners", draft.shape.card.toFloat(), 0f..32f, { "${it.roundToInt()}" }) {
                             draft = draft.copy(shape = draft.shape.copy(card = it.roundToInt()))
@@ -228,24 +279,86 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
                     }
 
                     Section("Backdrop") {
-                        val gradient = draft.backdrop.kind == BackdropKind.GRADIENT
-                        Chips("Behind everything", listOf(false, true), gradient, { if (it) "Gradient" else "Plain background" }) { on ->
-                            val stops = draft.backdrop.colors.takeIf { it.size >= 2 } ?: listOf(palette.accent, palette.background)
-                            draft = draft.copy(backdrop = draft.backdrop.copy(kind = if (on) BackdropKind.GRADIENT else BackdropKind.NONE, colors = stops))
+                        Chips("Behind everything", BackdropKind.entries.toList(), draft.backdrop.kind, { backdropLabel(it) }) { kind ->
+                            when (kind) {
+                                BackdropKind.NONE -> draft = draft.copy(backdrop = draft.backdrop.copy(kind = kind))
+                                BackdropKind.GRADIENT -> {
+                                    val stops = draft.backdrop.colors.takeIf { it.size >= 2 } ?: listOf(palette.accent, palette.background)
+                                    draft = draft.copy(backdrop = draft.backdrop.copy(kind = kind, colors = stops))
+                                }
+                                // A photo already chosen comes back; otherwise ask for one.
+                                BackdropKind.PHOTO -> if (draft.backdrop.image.isNotEmpty()) {
+                                    draft = draft.copy(backdrop = draft.backdrop.copy(kind = kind))
+                                } else {
+                                    photoPicker.launch("image/*")
+                                }
+                            }
                         }
-                        if (gradient) {
-                            val stops = draft.backdrop.colors
-                            ColourRow("Top", stops.first(), listOf(palette.accent, palette.accent2, palette.accent3)) {
-                                draft = draft.copy(backdrop = draft.backdrop.copy(colors = listOf(it) + stops.drop(1)))
+                        when (draft.backdrop.kind) {
+                            BackdropKind.GRADIENT -> {
+                                val stops = draft.backdrop.colors
+                                val ready = listOf(palette.accent, palette.accent2, palette.accent3, palette.background)
+                                stops.forEachIndexed { index, stop ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.weight(1f)) {
+                                            ColourRow(
+                                                when (index) {
+                                                    0 -> "Top"
+                                                    stops.lastIndex -> "Bottom"
+                                                    else -> "Middle $index"
+                                                },
+                                                stop, ready,
+                                            ) { picked ->
+                                                draft = draft.copy(backdrop = draft.backdrop.copy(colors = stops.toMutableList().also { it[index] = picked }))
+                                            }
+                                        }
+                                        if (index != 0 && index != stops.lastIndex) {
+                                            IconButton(onClick = {
+                                                draft = draft.copy(backdrop = draft.backdrop.copy(colors = stops.filterIndexed { i, _ -> i != index }))
+                                            }) { Icon(Icons.Filled.Close, contentDescription = "Remove this colour") }
+                                        }
+                                    }
+                                }
+                                if (stops.size < 5) {
+                                    TextButton(onClick = {
+                                        // The new colour goes in before the bottom one, half way between its neighbours.
+                                        val between = Colors.toHex(Colors.mix(Colors.parse(stops[stops.lastIndex - 1]) ?: 0, Colors.parse(stops.last()) ?: 0, 0.5f))
+                                        draft = draft.copy(backdrop = draft.backdrop.copy(colors = stops.dropLast(1) + between + stops.last()))
+                                    }) { Text("Add a colour") }
+                                }
                             }
-                            ColourRow("Bottom", stops.last(), listOf(palette.background, palette.accent2, palette.accent3)) {
-                                draft = draft.copy(backdrop = draft.backdrop.copy(colors = stops.dropLast(1) + it))
+                            BackdropKind.PHOTO -> {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilledTonalButton(onClick = { photoPicker.launch("image/*") }) { Text("Change photo") }
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            val pixels = withContext(Dispatchers.IO) { BackdropPhotos.pixels(draft.backdrop.image) }
+                                            if (pixels != null) {
+                                                draft = draft.copy(
+                                                    light = if (draft.light != null) PhotoPalette.from(pixels, dark = false).copy(parts = draft.light?.parts.orEmpty()) else null,
+                                                    dark = if (draft.dark != null) PhotoPalette.from(pixels, dark = true).copy(parts = draft.dark?.parts.orEmpty()) else null,
+                                                    dynamicColor = false,
+                                                )
+                                            }
+                                        }
+                                    }) { Text("Take colours from the photo") }
+                                }
+                                Slide("Blur", draft.backdrop.blur.toFloat(), 0f..40f, { if (it < 1f) "Off" else "${it.roundToInt()}" }) {
+                                    draft = draft.copy(backdrop = draft.backdrop.copy(blur = it.roundToInt()))
+                                }
+                                Text("Blur needs Android 12. The photo stays on this phone: a shared skin file doesn't carry it.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                             }
+                            BackdropKind.NONE -> Unit
+                        }
+                        if (draft.backdrop.kind != BackdropKind.NONE) {
                             Slide("Fade toward the background", draft.backdrop.dim, 0f..0.9f, { "${(it * 100).roundToInt()}%" }) {
                                 draft = draft.copy(backdrop = draft.backdrop.copy(dim = it))
                             }
-                            Text("Lower the card and bar opacity under Look to let the gradient show.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                         }
+                        Chips("Drawing on top", Scene.entries.toList(), draft.backdrop.scene, { it.label }) {
+                            draft = draft.copy(backdrop = draft.backdrop.copy(scene = it))
+                        }
+                        Text("Lower the card and bar opacity under Look to let the backdrop show.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                     }
 
                     Section("Type") {
@@ -266,6 +379,16 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
                         }
                         Switch2("Each row on its own card", null, draft.layout.rowCards) { draft = draft.copy(layout = draft.layout.copy(rowCards = it)) }
                         Switch2("Lines between rows", null, draft.layout.dividers) { draft = draft.copy(layout = draft.layout.copy(dividers = it)) }
+                        Switch2("Names in bold", null, draft.layout.boldNames) { draft = draft.copy(layout = draft.layout.copy(boldNames = it)) }
+                        Chips("Selected row", SelectedRow.entries.toList(), draft.layout.selected, { it.label }) {
+                            draft = draft.copy(layout = draft.layout.copy(selected = it))
+                        }
+                        Slide("Icon size", draft.layout.iconScale, 0.7f..1.4f, { "${(it * 100).roundToInt()}%" }) {
+                            draft = draft.copy(layout = draft.layout.copy(iconScale = (it * 20).roundToInt() / 20f))
+                        }
+                        Switch2("One colour for every file type", "All file icons take the accent colour. Folders keep theirs.", draft.layout.oneKindColor) {
+                            draft = draft.copy(layout = draft.layout.copy(oneKindColor = it))
+                        }
                         Chips("Icons", IconSet.entries.toList(), draft.layout.iconSet, { it.label }) { draft = draft.copy(layout = draft.layout.copy(iconSet = it)) }
                         if (!draft.layout.iconSet.drawn) {
                             Chips("Icon badge", IconStyle.entries.toList(), draft.layout.iconStyle, { it.label }) {
@@ -273,6 +396,11 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
                             }
                             Chips("Icon shape", IconShape.entries.toList(), draft.layout.iconShape, { it.label }) {
                                 draft = draft.copy(layout = draft.layout.copy(iconShape = it))
+                            }
+                            if (draft.layout.iconStyle == IconStyle.TONAL) {
+                                Slide("Badge colour strength", draft.layout.badgeStrength, 0.3f..3f, { "${(it * 100).roundToInt()}%" }) {
+                                    draft = draft.copy(layout = draft.layout.copy(badgeStrength = (it * 10).roundToInt() / 10f))
+                                }
                             }
                         }
                     }
@@ -326,6 +454,12 @@ private fun styleLabel(style: SkinStyle) = when (style) {
     SkinStyle.FLAT -> "Flat"
 }
 
+private fun backdropLabel(kind: BackdropKind) = when (kind) {
+    BackdropKind.NONE -> "Plain background"
+    BackdropKind.GRADIENT -> "Gradient"
+    BackdropKind.PHOTO -> "Photo"
+}
+
 private fun motionLabel(style: MotionStyle) = when (style) {
     MotionStyle.NONE -> "Still"
     MotionStyle.SMOOTH -> "Smooth"
@@ -358,27 +492,48 @@ private fun Preview(skin: Skin, dark: Boolean, modifier: Modifier = Modifier) {
     SkinTheme(shown) {
         val active = LocalSkin.current
         val colors = active.colors
-        SkinBackdrop(modifier.fillMaxWidth().height(232.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, colors.line, RoundedCornerShape(16.dp))) {
+        SkinBackdrop(modifier.fillMaxWidth().height(236.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, colors.line, RoundedCornerShape(16.dp))) {
             Column {
                 Row(
                     Modifier.fillMaxWidth().background(skinBarColor()).padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(skin.name.ifBlank { "Skin" }, style = MaterialTheme.typography.titleMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Icon(Icons.Filled.Search, contentDescription = null, tint = colors.text)
+                    Text(
+                        barTitle(skin.name.ifBlank { "Skin" }),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.barText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = colors.barIcons)
                 }
-                Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(if (active.skin.layout.rowCards) 6.dp else 0.dp)) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Internal storage  ›  ", style = MaterialTheme.typography.labelMedium, color = colors.pathText)
+                    Text("Download", style = MaterialTheme.typography.labelMedium, color = colors.pathCurrent, fontWeight = FontWeight.SemiBold)
+                }
+                Column(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(if (active.skin.layout.rowCards) 6.dp else 0.dp)) {
                     for ((index, entry) in samples.withIndex()) {
-                        val row = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                        // The last row is shown selected, so the skin's way of marking a selection can be seen.
+                        val selected = index == samples.lastIndex
+                        val shape = if (active.skin.layout.rowCards) RoundedCornerShape(active.skin.shape.card.dp) else RectangleShape
+                        val (nameColor, detailColor) = rowTextColors(selected)
+                        val row = Modifier.fillMaxWidth().heightIn(min = 40.dp)
                         Row(
-                            (if (active.skin.layout.rowCards) row.skinCard() else row).padding(horizontal = 8.dp, vertical = 4.dp),
+                            (if (active.skin.layout.rowCards) row.skinCard() else row).selectedLook(selected, shape).padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            KindIcon(entry, selected = false, box = 36.dp)
+                            KindIcon(entry, selected, 32.dp)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(entry.name, style = MaterialTheme.typography.bodyLarge, color = colors.text, maxLines = 1)
-                                Text(if (index == 0) "12 items" else "2.4 MB", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 1)
+                                Text(
+                                    entry.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = nameColor,
+                                    fontWeight = if (active.skin.layout.boldNames) FontWeight.SemiBold else null,
+                                    maxLines = 1,
+                                )
+                                Text(if (index == 0) "12 items" else "2.4 MB", style = MaterialTheme.typography.bodySmall, color = detailColor, maxLines = 1)
                             }
                             if (index == 1) {
                                 Box(
@@ -475,6 +630,35 @@ private fun ColourRow(label: String, hex: String, suggestions: List<String>, onC
     }
     if (picking) {
         ColourDialog(label, hex, suggestions, onDismiss = { picking = false }) {
+            onChange(it)
+            picking = false
+        }
+    }
+}
+
+/** One part of the screen: its own colour if it has one, with a cross to hand it back to the skin. */
+@Composable
+private fun PartRow(label: String, hex: String?, suggestions: List<String>, onChange: (String?) -> Unit) {
+    val colors = LocalSkin.current.colors
+    var picking by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { picking = true }.padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(28.dp).clip(CircleShape).background(hex?.toColor() ?: Color.Transparent).border(1.dp, colors.line, CircleShape),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        if (hex == null) {
+            Text("From the skin", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, modifier = Modifier.padding(vertical = 14.dp))
+        } else {
+            Text(hex.uppercase(), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, fontFamily = FontFamily.Monospace)
+            IconButton(onClick = { onChange(null) }) { Icon(Icons.Filled.Close, contentDescription = "Hand $label back to the skin") }
+        }
+    }
+    if (picking) {
+        ColourDialog(label, hex ?: suggestions.firstOrNull() ?: "#808080", suggestions, onDismiss = { picking = false }) {
             onChange(it)
             picking = false
         }

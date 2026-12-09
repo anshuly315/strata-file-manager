@@ -80,4 +80,96 @@ class SkinTest {
         assertTrue(BuiltInSkins.midnight.isDark(systemDark = false))
         assertTrue(!BuiltInSkins.dynamic.isDark(systemDark = false))
     }
+
+    @Test fun partsSurviveJsonAndBadOnesAreRefused() {
+        val skin = BuiltInSkins.classic.copy(
+            id = "mine",
+            light = BuiltInSkins.classic.light!!.copy(parts = mapOf(Part.BAR_TEXT to "#FFFFFF", Part.SELECTED_ROW to "#3364B5F6")),
+            bars = Bars(accentTitle = true, upperCase = true),
+            backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#000000", "#333333", "#666666"), scene = Scene.GRID, blur = 8),
+        )
+        assertEquals(skin, SkinJson.decode(SkinJson.encode(skin)))
+        try {
+            SkinJson.decode(SkinJson.encode(skin).replace("#3364B5F6", "nope"))
+            fail("accepted a bad part colour")
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+
+    @Test fun photoPaletteFindsTheStrongHues() {
+        // Mostly orange with some blue, plus grey that must be ignored.
+        val pixels = IntArray(300) { i ->
+            when {
+                i < 150 -> 0xFFE8842A.toInt()
+                i < 220 -> 0xFF2A6FE8.toInt()
+                else -> 0xFF808080.toInt()
+            }
+        }
+        val accents = PhotoPalette.accents(pixels)
+        assertEquals(2, accents.size)
+        val hsv = FloatArray(3)
+        PhotoPalette.toHsv(accents[0], hsv)
+        assertTrue("first hue ${hsv[0]}", hsv[0] in 15f..45f)
+        PhotoPalette.toHsv(accents[1], hsv)
+        assertTrue("second hue ${hsv[0]}", hsv[0] in 200f..235f)
+        for (dark in listOf(false, true)) {
+            assertTrue(ContrastCheck.issues(PhotoPalette.from(pixels, dark)).isEmpty())
+        }
+        // A photo with no colour at all still gives a usable palette.
+        assertTrue(ContrastCheck.issues(PhotoPalette.from(IntArray(50) { 0xFF777777.toInt() }, dark = true)).isEmpty())
+        assertEquals(0xFF336699.toInt(), PhotoPalette.fromHsv(210f, 2f / 3f, 0.6f))
+    }
+
+    @Test fun readsMixplorerSkins() {
+        val xml = """<?xml version="1.0" encoding="utf-8"?>
+            <properties>
+              <entry key="title">Ocean</entry>
+              <entry key="author">someone</entry>
+              <!-- <entry key="bg_page">#ff0000</entry> -->
+              <entry key="bg_page">#101820</entry>
+              <entry key="BG_BAR_MAIN">#0b3c5d</entry>
+              <entry key="text_grid_primary">#e8f1f5</entry>
+              <entry key="text_grid_secondary">#8fa8b5</entry>
+              <entry key="text_bar_main_primary">#ffffff</entry>
+              <entry key="text_bar_tab_default">#0b3c5d</entry>
+              <entry key="tint_folder">#f2a900</entry>
+              <entry key="tint_progress_bar">#33c4ff</entry>
+              <entry key="highlight_grid_item">#4033c4ff</entry>
+              <entry key="bold_grid_primary_text">true</entry>
+              <entry key="thumb_rounded_corner">50</entry>
+            </properties>"""
+        assertTrue(MixSkin.isProperties(xml))
+        val skin = MixSkin.fromProperties(xml, "fallback")
+        assertEquals("Ocean", skin.name)
+        assertEquals("mix-ocean", skin.id)
+        assertNull(skin.light)
+        val p = skin.dark!!
+        assertEquals("#101820", p.background)
+        assertEquals("#0B3C5D", p.bar)
+        assertEquals("#F2A900", p.folder)
+        assertEquals("#FFFFFF", p.parts[Part.BAR_TEXT])
+        assertEquals("#33C4FF", p.parts[Part.PROGRESS])
+        assertEquals("#4033C4FF", p.parts[Part.SELECTED_ROW])
+        // Tab names in the bar's own colour can't be read, so that entry is dropped.
+        assertNull(p.parts[Part.TAB_TEXT])
+        assertTrue(skin.layout.boldNames)
+        assertEquals(12, skin.shape.thumbnail)
+        assertTrue(ContrastCheck.issues(p).isEmpty())
+        assertEquals(skin, SkinJson.decode(SkinJson.encode(skin)))
+
+        val zipped = java.io.ByteArrayOutputStream().also { out ->
+            java.util.zip.ZipOutputStream(out).use {
+                it.putNextEntry(java.util.zip.ZipEntry("properties.xml"))
+                it.write(xml.toByteArray())
+                it.closeEntry()
+            }
+        }.toByteArray()
+        assertTrue(MixSkin.isZip(zipped))
+        assertEquals(skin, MixSkin.fromMit(zipped, "fallback"))
+        try {
+            MixSkin.fromProperties("<properties><entry key=\"title\">x</entry></properties>", "x")
+            fail("accepted a skin without a page colour")
+        } catch (_: IllegalArgumentException) {
+        }
+    }
 }

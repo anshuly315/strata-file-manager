@@ -111,7 +111,13 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val message = try {
-                val text = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                // A Strata skin is JSON. A MiXplorer skin is a .mit file (a zip) or its properties.xml: its colours are taken over.
+                val text = when {
+                    MixSkin.isZip(bytes) -> SkinJson.encode(MixSkin.fromMit(bytes, "MiXplorer skin"))
+                    MixSkin.isProperties(bytes.decodeToString()) -> SkinJson.encode(MixSkin.fromProperties(bytes.decodeToString(), "MiXplorer skin"))
+                    else -> bytes.decodeToString()
+                }
                 val skin = store.import(text)
                 store.select(skin)
                 "Added ${skin.name}"
@@ -140,14 +146,14 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = skinBarColor()),
+                    colors = skinTopBarColors(),
                     navigationIcon = {
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                     },
-                    title = { Text("Skins") },
+                    title = { Text(barTitle("Skins")) },
                     actions = {
                         IconButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
-                            Icon(Icons.Filled.FileDownload, contentDescription = "Import skin file")
+                            Icon(Icons.Filled.FileDownload, contentDescription = "Import a skin file (Strata or MiXplorer)")
                         }
                         IconButton(onClick = { exporter.launch("${current.id}.strataskin.json") }) {
                             Icon(Icons.Filled.FileUpload, contentDescription = "Export current skin")

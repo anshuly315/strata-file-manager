@@ -1,5 +1,7 @@
 package app.strata.elevated
 
+import app.strata.skin.barTitle
+import app.strata.skin.skinTopBarColors
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -78,11 +80,11 @@ fun ElevatedScreen(onBack: () -> Unit) {
             contentColor = colors.text,
             topBar = {
                 TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = skinBarColor()),
+                    colors = skinTopBarColors(),
                     navigationIcon = {
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                     },
-                    title = { Text("Elevated access") },
+                    title = { Text(barTitle("Elevated access")) },
                     actions = {
                         IconButton(onClick = {
                             Elevated.recheck()
@@ -120,7 +122,7 @@ fun ElevatedScreen(onBack: () -> Unit) {
                         fontWeight = FontWeight.Medium,
                     )
                     if (state.connecting) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp), color = LocalSkin.current.colors.progress, trackColor = LocalSkin.current.colors.progressTrack)
                     }
                     state.note?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.error, modifier = Modifier.padding(top = 8.dp))
@@ -281,7 +283,7 @@ private fun WirelessCard(elevated: ElevatedState, wireless: WirelessState) {
                     TextButton(onClick = { WirelessAdb.cancelPairing() }, modifier = Modifier.padding(start = 8.dp)) { Text("Cancel") }
                 }
             }
-            wireless.stage == AdbStage.STARTING -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+            wireless.stage == AdbStage.STARTING -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp), color = LocalSkin.current.colors.progress, trackColor = LocalSkin.current.colors.progressTrack)
             wireless.paired -> {
                 if (wireless.askPort) {
                     OutlinedTextField(

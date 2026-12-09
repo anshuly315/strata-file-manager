@@ -13,6 +13,9 @@ kotlin {
 
 dependencies {
     implementation(libs.kotlinx.coroutines.core)
+    // Reading zip, 7z and tar archives (Apache 2.0); xz is the decoder 7z and .xz need (public domain).
+    implementation(libs.commons.compress)
+    implementation(libs.xz)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }

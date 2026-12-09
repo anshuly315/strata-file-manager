@@ -8,7 +8,15 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Image
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TopAppBarColors
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -57,7 +65,26 @@ data class SkinColors(
     val kindCode: Color,
     val kindOther: Color,
     val isDark: Boolean,
-)
+    /** Colours of single parts of the screen: the skin's own where it gives them, worked out otherwise. */
+    val parts: Map<Part, Color> = emptyMap(),
+) {
+    /** Title text on the title bar. */
+    val barText: Color get() = parts[Part.BAR_TEXT] ?: text
+    val barIcons: Color get() = parts[Part.BAR_ICONS] ?: barText
+    /** Quieter text on the title bar, such as tabs that aren't open. */
+    val barMuted: Color get() = parts[Part.TAB_TEXT] ?: textSecondary
+    /** What stands out on the title bar: the open tab's marker, buttons made of text, progress. */
+    val barAccent: Color get() = parts[Part.TAB_MARKER] ?: accent
+    val tabSelected: Color get() = parts[Part.TAB_SELECTED] ?: barText
+    val searchText: Color get() = parts[Part.SEARCH_TEXT] ?: barText
+    val pathText: Color get() = parts[Part.PATH_TEXT] ?: textSecondary
+    val pathCurrent: Color get() = parts[Part.PATH_CURRENT] ?: accent
+    val fileName: Color get() = parts[Part.FILE_NAME] ?: text
+    val fileDetails: Color get() = parts[Part.FILE_DETAILS] ?: textSecondary
+    val divider: Color get() = parts[Part.DIVIDER] ?: line
+    val progress: Color get() = parts[Part.PROGRESS] ?: accent
+    val progressTrack: Color get() = parts[Part.PROGRESS_TRACK] ?: line.copy(alpha = 0.5f)
+}
 
 data class ActiveSkin(val skin: Skin, val colors: SkinColors)
 
@@ -89,20 +116,57 @@ private fun SkinColors.withDynamic(scheme: ColorScheme): SkinColors = copy(
     accent3 = scheme.tertiary, folder = scheme.primary, error = scheme.error,
 )
 
+/**
+ * Fills in the colour of every [Part]: the skin's own colour where it has one, otherwise one worked
+ * out from the main colours so that it can be read where it sits. Also turns the bar into the
+ * accent colour when the skin asks for that.
+ */
+private fun SkinColors.withParts(given: Map<Part, String>, bars: Bars, glass: Boolean): SkinColors {
+    val accentBar = bars.accentTitle && !glass
+    val barFill = if (accentBar) accent else bar
+    fun readable(preferred: Color, on: Color, least: Double = 3.0): Color =
+        if (glass || Colors.contrast(preferred.toArgbInt(), on.toArgbInt()) >= least) preferred else Color(Colors.onColor(on.toArgbInt()))
+    val own = given.mapValues { it.value.toColor() }
+    val barText = own[Part.BAR_TEXT] ?: if (accentBar) onAccent else readable(text, barFill)
+    val tabBar = own[Part.TAB_BAR]
+    // What tab names sit on: the tab strip's own colour if it has one and is solid, else the bar.
+    val tabGround = tabBar?.takeIf { it.alpha > 0.6f } ?: barFill
+    val tabSelected = own[Part.TAB_SELECTED] ?: if (tabBar == null) barText else readable(barText, tabGround)
+    val all = HashMap<Part, Color>(own)
+    all[Part.BAR_TEXT] = barText
+    all[Part.BAR_ICONS] = own[Part.BAR_ICONS] ?: barText
+    all[Part.SEARCH_TEXT] = own[Part.SEARCH_TEXT] ?: barText
+    all[Part.TAB_SELECTED] = tabSelected
+    all[Part.TAB_TEXT] = own[Part.TAB_TEXT]
+        ?: if (accentBar || tabBar != null || barText != text) tabSelected.copy(alpha = 0.72f) else textSecondary
+    all[Part.TAB_MARKER] = own[Part.TAB_MARKER] ?: if (accentBar) onAccent else readable(accent, tabGround, 2.0)
+    val button = own[Part.BUTTON]
+    if (button != null && Part.BUTTON_CONTENT !in own) all[Part.BUTTON_CONTENT] = Color(Colors.onColor(button.toArgbInt()))
+    val strip = own[Part.SNACKBAR]
+    if (strip != null && Part.SNACKBAR_TEXT !in own) all[Part.SNACKBAR_TEXT] = Color(Colors.onColor(strip.toArgbInt()))
+    return copy(bar = barFill, parts = all)
+}
+
 private fun SkinColors.toScheme(): ColorScheme {
     val container = Color(Colors.mix(card.toArgbInt(), accent.toArgbInt(), 0.22f))
     val base = if (isDark) darkColorScheme() else lightColorScheme()
+    val strip = parts[Part.SNACKBAR] ?: text
     return base.copy(
         primary = accent, onPrimary = onAccent,
-        primaryContainer = container, onPrimaryContainer = text,
+        primaryContainer = parts[Part.BUTTON] ?: container, onPrimaryContainer = parts[Part.BUTTON_CONTENT] ?: text,
         secondary = accent2, onSecondary = if (isDark) Color.Black else Color.White,
         secondaryContainer = container, onSecondaryContainer = text,
         tertiary = accent3, onTertiary = if (isDark) Color.Black else Color.White,
         background = background, onBackground = text,
         surface = background, onSurface = text,
         surfaceVariant = card, onSurfaceVariant = textSecondary,
-        surfaceContainerLowest = background, surfaceContainerLow = card, surfaceContainer = card,
-        surfaceContainerHigh = card, surfaceContainerHighest = card,
+        surfaceContainerLowest = background, surfaceContainerLow = card,
+        // Menus are drawn on surfaceContainer and dialogs on surfaceContainerHigh.
+        surfaceContainer = parts[Part.MENU] ?: card,
+        surfaceContainerHigh = parts[Part.DIALOG] ?: card, surfaceContainerHighest = card,
+        // The message strip at the bottom of the screen.
+        inverseSurface = strip, inverseOnSurface = parts[Part.SNACKBAR_TEXT] ?: background,
+        inversePrimary = Color(Colors.ensureContrast(accent.toArgbInt(), strip.toArgbInt(), 3.0)),
         surfaceTint = accent,
         outline = line, outlineVariant = line,
         error = error, onError = if (isDark) Color.Black else Color.White,
@@ -192,7 +256,11 @@ fun SkinTheme(
         }
         if (accent != null) base.withAccent(accent) else base
     }
-    val colors = target.morphing(motion)
+    val morphed = target.morphing(motion)
+    val given = skin.palette(systemDark).parts
+    val colors = remember(morphed, given, skin.bars, skin.style) {
+        morphed.withParts(given, skin.bars, glass = skin.style == SkinStyle.GLASS)
+    }
     val scheme = remember(colors) { colors.toScheme() }
     val shapes = remember(skin.shape) {
         M3Shapes(
@@ -209,18 +277,32 @@ fun SkinTheme(
     }
 }
 
-/** The page background: flat colour, or the skin's gradient faded toward it. */
+/** The page background: flat colour, the skin's gradient or photo faded toward it, then its drawn scene. */
 @Composable
 fun SkinBackdrop(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val active = LocalSkin.current
     val backdrop = active.skin.backdrop
     Box(modifier.fillMaxSize().background(active.colors.background)) {
+        var covered = false
         if (backdrop.kind == BackdropKind.GRADIENT && backdrop.colors.size >= 2) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(backdrop.colors.map { it.toColor() })))
-            if (backdrop.dim > 0f) {
-                Box(Modifier.fillMaxSize().background(active.colors.background.copy(alpha = backdrop.dim)))
+            covered = true
+        } else if (backdrop.kind == BackdropKind.PHOTO && backdrop.image.isNotEmpty()) {
+            val photo = rememberBackdropPhoto(backdrop.image)
+            if (photo != null) {
+                Image(
+                    bitmap = photo,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().then(if (backdrop.blur > 0) Modifier.blur(backdrop.blur.dp) else Modifier),
+                )
+                covered = true
             }
         }
+        if (covered && backdrop.dim > 0f) {
+            Box(Modifier.fillMaxSize().background(active.colors.background.copy(alpha = backdrop.dim)))
+        }
+        if (backdrop.scene != Scene.NONE) SceneLayer(backdrop.scene, active.colors, Modifier.fillMaxSize())
         // Text and icons drawn straight on the backdrop take the skin's text colour.
         CompositionLocalProvider(LocalContentColor provides active.colors.text, content = content)
     }
@@ -242,3 +324,26 @@ fun skinBarColor(): Color {
     val active = LocalSkin.current
     return active.colors.bar.copy(alpha = active.skin.surface.barOpacity)
 }
+
+/** Title bar colours from the skin. [transparent] is for a bar that sits on a surface of its own. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun skinTopBarColors(transparent: Boolean = false): TopAppBarColors {
+    val colors = LocalSkin.current.colors
+    val fill = if (transparent) Color.Transparent else skinBarColor()
+    return TopAppBarDefaults.topAppBarColors(
+        containerColor = fill,
+        scrolledContainerColor = fill,
+        navigationIconContentColor = colors.barIcons,
+        titleContentColor = colors.barText,
+        actionIconContentColor = colors.barIcons,
+    )
+}
+
+/** A title as the skin wants it on bars: in capitals if it says so. */
+@Composable
+fun barTitle(text: String): String = if (LocalSkin.current.skin.bars.upperCase) text.uppercase() else text
+
+/** Colours for a button made of text that sits on the title bar. */
+@Composable
+fun barTextButtonColors(): ButtonColors = ButtonDefaults.textButtonColors(contentColor = LocalSkin.current.colors.barAccent)

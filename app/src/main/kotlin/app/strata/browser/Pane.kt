@@ -67,6 +67,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import app.strata.skin.SelectedRow
+import app.strata.skin.Part
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -264,7 +270,7 @@ private fun Breadcrumbs(path: String, root: String, onOpen: (String) -> Unit) {
             Text(
                 text = if (i == 0 && target == Paths.normalize(root)) "Internal storage" else label,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (last) colors.accent else colors.textSecondary,
+                color = if (last) colors.pathCurrent else colors.pathText,
                 fontWeight = if (last) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -272,7 +278,7 @@ private fun Breadcrumbs(path: String, root: String, onOpen: (String) -> Unit) {
                     .padding(horizontal = 6.dp, vertical = 6.dp),
             )
             if (!last) {
-                Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = colors.pathText, modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -426,7 +432,7 @@ private fun FileList(
             } else if (active.skin.layout.dividers && !cards) {
                 Column(place) {
                     FileRow(entry, selected, tab.search != null, { onClick(entry) }, { onLongClick(entry) })
-                    HorizontalDivider(color = active.colors.line.copy(alpha = 0.6f))
+                    HorizontalDivider(color = active.colors.parts[Part.DIVIDER] ?: active.colors.line.copy(alpha = 0.6f))
                 }
             } else {
                 FileRow(entry, selected, tab.search != null, { onClick(entry) }, { onLongClick(entry) }, place)
@@ -476,16 +482,20 @@ private fun FileGrid(
 
 /** The coloured icon for a file, drawn in the skin's icon style. */
 @Composable
-internal fun KindIcon(entry: FileEntry, selected: Boolean, box: Dp) {
+internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
     val active = LocalSkin.current
     val colors = active.colors
     val style = active.skin.layout.iconStyle
+    // The skin can make every file icon a little larger or smaller.
+    val box = base * active.skin.layout.iconScale.coerceIn(0.7f, 1.4f)
     val motion = LocalMotion.current
     val kind = remember(entry.path, entry.isDirectory) { entry.kind() }
     val set = active.skin.layout.iconSet
     val tint = if (kind == FileKind.FOLDER) {
         // The person's colour for this folder or for all folders, else the icon set's or the skin's.
         LocalFolderColors.current.colorFor(entry.path) ?: if (set.drawn) set.folderColor() else colors.folder
+    } else if (active.skin.layout.oneKindColor) {
+        colors.accent
     } else {
         kind.color(colors)
     }
@@ -495,7 +505,7 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, box: Dp) {
     val fill by animateColorAsState(
         when {
             selected -> colors.accent
-            style == IconStyle.TONAL -> tint.copy(alpha = 0.16f)
+            style == IconStyle.TONAL -> tint.copy(alpha = (0.16f * active.skin.layout.badgeStrength).coerceIn(0.04f, 0.6f))
             style == IconStyle.FILLED -> tint
             else -> colors.accent.copy(alpha = 0f)
         },
@@ -580,16 +590,14 @@ private fun FileRow(
     val context = LocalContext.current
     val corner = active.skin.shape.card.dp
     val press = rememberPressFeel(rest = corner, held = corner * 0.6f, squeezeTo = if (layout.rowCards) 0.97f else 0.985f)
-    val fill by animateColorAsState(
-        colors.accent.copy(alpha = if (selected) 0.18f else 0f), motion.effect(160), label = "row fill",
-    )
+    val (nameColor, detailColor) = rowTextColors(selected)
     val details = remember(entry.path, entry.size, entry.lastModified, showFolder) {
         if (showFolder) Paths.parent(entry.path) ?: "/" else entry.details(context)
     }
     val base = modifier.fillMaxWidth().squeeze(press)
     Row(
         (if (layout.rowCards) base.skinCard(press.corner) else base)
-            .background(fill)
+            .selectedLook(selected, if (layout.rowCards) RoundedCornerShape(press.corner) else RectangleShape)
             .combinedClickable(
                 interactionSource = press.interaction,
                 indication = LocalIndication.current,
@@ -603,8 +611,15 @@ private fun FileRow(
         KindIcon(entry, selected, (layout.rowHeight - 24).coerceIn(28, 48).dp)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(entry.name, style = MaterialTheme.typography.bodyLarge, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(details, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                entry.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = nameColor,
+                fontWeight = if (layout.boldNames) FontWeight.SemiBold else null,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(details, style = MaterialTheme.typography.bodySmall, color = detailColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -621,13 +636,11 @@ private fun CompactRow(
     val colors = LocalSkin.current.colors
     val motion = LocalMotion.current
     val context = LocalContext.current
-    val fill by animateColorAsState(
-        colors.accent.copy(alpha = if (selected) 0.18f else 0f), motion.effect(160), label = "row fill",
-    )
+    val (nameColor, detailColor) = rowTextColors(selected)
     Row(
         modifier
             .fillMaxWidth()
-            .background(fill)
+            .selectedLook(selected)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .height(40.dp)
             .padding(horizontal = 16.dp),
@@ -639,7 +652,8 @@ private fun CompactRow(
             entry.name,
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
-            color = colors.text,
+            color = nameColor,
+            fontWeight = if (LocalSkin.current.skin.layout.boldNames) FontWeight.SemiBold else null,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -648,7 +662,7 @@ private fun CompactRow(
             Text(
                 remember(entry.size) { Formatter.formatShortFileSize(context, entry.size) },
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary,
+                color = detailColor,
             )
         }
     }
@@ -668,15 +682,13 @@ private fun GridCell(
     val motion = LocalMotion.current
     val corner = active.skin.shape.card.coerceAtMost(20).dp
     val press = rememberPressFeel(rest = corner, held = corner * 0.6f)
-    val fill by animateColorAsState(
-        colors.accent.copy(alpha = if (selected) 0.18f else 0f), motion.effect(160), label = "cell fill",
-    )
+    val (nameColor, detailColor) = rowTextColors(selected)
     Column(
         modifier
             .fillMaxWidth()
             .squeeze(press)
             .clip(RoundedCornerShape(press.corner))
-            .background(fill)
+            .selectedLook(selected, RoundedCornerShape(press.corner))
             .combinedClickable(
                 interactionSource = press.interaction,
                 indication = LocalIndication.current,
@@ -691,11 +703,40 @@ private fun GridCell(
         Text(
             entry.name,
             style = MaterialTheme.typography.bodySmall,
-            color = colors.text,
+            color = nameColor,
+            fontWeight = if (active.skin.layout.boldNames) FontWeight.SemiBold else null,
             maxLines = 2,
             minLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
     }
+}
+
+/** How the skin marks a selected row or cell, eased in and out. */
+@Composable
+internal fun Modifier.selectedLook(selected: Boolean, shape: Shape = RectangleShape): Modifier {
+    val active = LocalSkin.current
+    val amount by animateFloatAsState(if (selected) 1f else 0f, LocalMotion.current.effect<Float>(160), label = "selected")
+    if (amount <= 0f) return this
+    val own = active.colors.parts[Part.SELECTED_ROW]
+    val tint = own ?: active.colors.accent
+    return when (active.skin.layout.selected) {
+        SelectedRow.WASH -> (own ?: tint.copy(alpha = 0.18f)).let { wash -> background(wash.copy(alpha = wash.alpha * amount), shape) }
+        SelectedRow.SOLID -> background(tint.copy(alpha = tint.alpha * amount), shape)
+        SelectedRow.OUTLINE -> border(2.dp, tint.copy(alpha = tint.alpha * amount), shape)
+        SelectedRow.BAR -> background(tint.copy(alpha = 0.1f * amount), shape).drawBehind {
+            drawRect(tint.copy(alpha = amount), size = Size(4.dp.toPx(), size.height))
+        }
+    }
+}
+
+/** The colours of a row's name and details. On a filled selection both turn to the colour that reads on it. */
+@Composable
+internal fun rowTextColors(selected: Boolean): Pair<Color, Color> {
+    val active = LocalSkin.current
+    val colors = active.colors
+    if (!(selected && active.skin.layout.selected == SelectedRow.SOLID)) return colors.fileName to colors.fileDetails
+    val on = colors.parts[Part.SELECTED_ROW]?.let { Color(Colors.onColor(it.toArgb())) } ?: colors.onAccent
+    return on to on.copy(alpha = 0.8f)
 }

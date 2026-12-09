@@ -1,0 +1,295 @@
+package app.strata.vfs
+
+import org.apache.commons.compress.archivers.sevenz.SevenZFile
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.archivers.zip.ZipFile
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.zip.GZIPInputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class ArchiveException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** What an archive holds, as folder listings. Paths start at "/" for the top of the archive. */
+class ArchiveListing(
+    val children: Map<String, List<FileEntry>>,
+    val fileCount: Int,
+    val totalBytes: Long,
+) {
+    fun list(path: String): List<FileEntry> = children[Paths.normalize(path)].orEmpty()
+}
+
+/** Reads zip, 7z and tar archives, and files packed with gzip, bzip2 or xz. Writes zip. */
+object Archives {
+    enum class Format { ZIP, SEVEN_Z, TAR, TAR_GZ, TAR_BZ2, TAR_XZ, GZ, BZ2, XZ }
+
+    /** The archive format a file name stands for, or null if Strata can't open it. */
+    fun format(name: String): Format? {
+        val n = name.lowercase()
+        return when {
+            n.endsWith(".tar.gz") || n.endsWith(".tgz") -> Format.TAR_GZ
+            n.endsWith(".tar.bz2") || n.endsWith(".tbz2") -> Format.TAR_BZ2
+            n.endsWith(".tar.xz") || n.endsWith(".txz") -> Format.TAR_XZ
+            n.endsWith(".zip") || n.endsWith(".jar") || n.endsWith(".apks") || n.endsWith(".xapk") || n.endsWith(".apkm") -> Format.ZIP
+            n.endsWith(".7z") -> Format.SEVEN_Z
+            n.endsWith(".tar") -> Format.TAR
+            n.endsWith(".gz") -> Format.GZ
+            n.endsWith(".bz2") -> Format.BZ2
+            n.endsWith(".xz") -> Format.XZ
+            else -> null
+        }
+    }
+
+    fun canOpen(name: String): Boolean = format(name) != null
+
+    /** The archive's name without its archive extension, used for the folder it unpacks into. */
+    fun baseName(name: String): String {
+        val n = name.lowercase()
+        val ending = listOf(".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".tbz2", ".txz", ".zip", ".jar", ".apks", ".xapk", ".apkm", ".7z", ".tar", ".gz", ".bz2", ".xz")
+            .firstOrNull { n.endsWith(it) } ?: return name
+        return name.dropLast(ending.length).ifEmpty { name }
+    }
+
+    /** One thing in an archive while it is being read. [open] is only valid until the next item. */
+    private class Item(
+        val path: String,
+        val isDirectory: Boolean,
+        val size: Long,
+        val time: Long,
+        /** True when [open] gives a stream of its own that the reader should close. */
+        val ownStream: Boolean = false,
+        val open: () -> InputStream,
+    )
+
+    fun list(file: File, isCancelled: () -> Boolean = { false }): ArchiveListing {
+        val files = LinkedHashMap<String, FileEntry>()
+        walk(file, isCancelled) { item ->
+            files[item.path] = FileEntry(
+                path = item.path,
+                name = Paths.name(item.path),
+                isDirectory = item.isDirectory,
+                size = if (item.isDirectory) 0 else item.size.coerceAtLeast(0),
+                lastModified = item.time,
+            )
+        }
+        // Archives often leave out the folders their files sit in, so add the missing ones.
+        for (path in files.keys.toList()) {
+            var parent = Paths.parent(path)
+            while (parent != null && parent != "/" && parent !in files) {
+                files[parent] = FileEntry(parent, Paths.name(parent), isDirectory = true, size = 0, lastModified = 0)
+                parent = Paths.parent(parent)
+            }
+        }
+        val children = files.values.groupBy { Paths.parent(it.path) ?: "/" }
+        val plain = files.values.filter { !it.isDirectory }
+        return ArchiveListing(children, plain.size, plain.sumOf { it.size })
+    }
+
+    /**
+     * Unpacks [file] into [target], which is created if needed. With [only], unpacks just those
+     * paths and what lies inside them. Returns the number of files written.
+     */
+    fun extract(
+        file: File,
+        target: File,
+        only: Set<String>? = null,
+        /** The unpacked size, when known from [list], for the progress bar. */
+        totalBytes: Long = 0,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (Progress) -> Unit = {},
+    ): Int {
+        val wanted = only?.map { Paths.normalize(it) }
+        val total = totalBytes
+        var done = 0
+        var bytes = 0L
+        target.mkdirs()
+        if (!target.isDirectory) throw ArchiveException("Couldn't create ${target.name}")
+        val root = target.canonicalFile
+        val buffer = ByteArray(64 * 1024)
+        walk(file, isCancelled) { item ->
+            if (wanted != null && wanted.none { Paths.isInside(item.path, it) }) return@walk
+            // Paths are normalised, so nothing can land outside the target folder; check anyway.
+            val out = File(root, item.path.removePrefix("/"))
+            if (!out.canonicalPath.startsWith(root.path)) throw ArchiveException("${item.path} points outside the archive")
+            if (item.isDirectory) {
+                out.mkdirs()
+            } else {
+                out.parentFile?.mkdirs()
+                onProgress(Progress(done, 0, bytes, total, Paths.name(item.path)))
+                val input = item.open()
+                try {
+                    out.outputStream().use { output ->
+                        while (true) {
+                            if (isCancelled()) throw ArchiveException("Cancelled")
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            output.write(buffer, 0, n)
+                            bytes += n
+                        }
+                    }
+                } finally {
+                    if (item.ownStream) input.close()
+                }
+                done++
+            }
+            if (item.time > 0) out.setLastModified(item.time)
+        }
+        return done
+    }
+
+    /** Reads one file out of the archive, up to [limit] bytes, or null if it isn't there. */
+    fun read(file: File, path: String, limit: Int): ByteArray? {
+        val wanted = Paths.normalize(path)
+        var result: ByteArray? = null
+        walk(file, stop = { result != null }) { item ->
+            if (item.path == wanted && !item.isDirectory) {
+                val input = item.open()
+                try {
+                    val bytes = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(16 * 1024)
+                    while (bytes.size() < limit) {
+                        val n = input.read(buffer, 0, minOf(buffer.size, limit - bytes.size()))
+                        if (n < 0) break
+                        bytes.write(buffer, 0, n)
+                    }
+                    result = bytes.toByteArray()
+                } finally {
+                    if (item.ownStream) input.close()
+                }
+            }
+        }
+        return result
+    }
+
+    private fun walk(file: File, isCancelled: () -> Boolean = { false }, stop: () -> Boolean = { false }, visit: (Item) -> Unit) {
+        val format = format(file.name) ?: throw ArchiveException("Strata can't open ${file.name}")
+        try {
+            when (format) {
+                Format.ZIP -> ZipFile.builder().setFile(file).get().use { zip ->
+                    for (entry in zip.entries) {
+                        if (isCancelled()) throw ArchiveException("Cancelled")
+                        if (stop()) break
+                        if (entry.isUnixSymlink) continue
+                        visit(
+                            Item(clean(entry.name), entry.isDirectory, entry.size, entry.time.coerceAtLeast(0), ownStream = true) {
+                                if (entry.generalPurposeBit.usesEncryption()) {
+                                    throw ArchiveException("${file.name} is protected by a password, which Strata can't open yet")
+                                }
+                                zip.getInputStream(entry)
+                            },
+                        )
+                    }
+                }
+                Format.SEVEN_Z -> SevenZFile.builder().setFile(file).get().use { archive ->
+                    // Reads the entry the archive is standing on, which is the fast way through a 7z.
+                    val current = object : InputStream() {
+                        override fun read(): Int = archive.read()
+                        override fun read(b: ByteArray, off: Int, len: Int): Int = archive.read(b, off, len)
+                    }
+                    while (true) {
+                        if (isCancelled()) throw ArchiveException("Cancelled")
+                        if (stop()) break
+                        val entry = archive.nextEntry ?: break
+                        if (entry.name.isNullOrEmpty()) continue
+                        val time = if (entry.hasLastModifiedDate) entry.lastModifiedDate.time else 0L
+                        visit(Item(clean(entry.name), entry.isDirectory, entry.size, time) { current })
+                    }
+                }
+                Format.TAR, Format.TAR_GZ, Format.TAR_BZ2, Format.TAR_XZ -> {
+                    val raw = BufferedInputStream(file.inputStream(), 64 * 1024)
+                    val unpacked = when (format) {
+                        Format.TAR_GZ -> GZIPInputStream(raw, 64 * 1024)
+                        Format.TAR_BZ2 -> BZip2CompressorInputStream(raw, true)
+                        Format.TAR_XZ -> XZCompressorInputStream(raw, true)
+                        else -> raw
+                    }
+                    TarArchiveInputStream(unpacked).use { tar ->
+                        while (true) {
+                            if (isCancelled()) throw ArchiveException("Cancelled")
+                            if (stop()) break
+                            val entry = tar.nextEntry ?: break
+                            if (entry.isSymbolicLink || entry.isLink || !(entry.isDirectory || entry.isFile)) continue
+                            visit(Item(clean(entry.name), entry.isDirectory, entry.size, entry.lastModifiedDate?.time ?: 0L) { tar })
+                        }
+                    }
+                }
+                Format.GZ, Format.BZ2, Format.XZ -> {
+                    val raw = BufferedInputStream(file.inputStream(), 64 * 1024)
+                    val unpacked = when (format) {
+                        Format.GZ -> GZIPInputStream(raw, 64 * 1024)
+                        Format.BZ2 -> BZip2CompressorInputStream(raw, true)
+                        else -> XZCompressorInputStream(raw, true)
+                    }
+                    // One packed file: its size isn't known until it has been unpacked.
+                    unpacked.use { visit(Item("/" + baseName(file.name), false, -1, file.lastModified()) { unpacked }) }
+                }
+            }
+        } catch (e: ArchiveException) {
+            throw e
+        } catch (e: Exception) {
+            val text = e.message.orEmpty()
+            throw ArchiveException(
+                when {
+                    "password" in text.lowercase() || "encrypt" in text.lowercase() ->
+                        "${file.name} is protected by a password, which Strata can't open yet"
+                    else -> "Couldn't read ${file.name}: ${text.ifEmpty { e.javaClass.simpleName }}"
+                },
+                e,
+            )
+        }
+    }
+
+    /** Entry names use either slash and may try to climb out with ".."; normalising removes both. */
+    private fun clean(name: String): String = Paths.normalize(name.replace('\\', '/'))
+
+    /**
+     * Packs [sources] (files or folders in [fs]) into a zip written to [out].
+     * Returns the number of files packed.
+     */
+    suspend fun zip(
+        fs: FileSystem,
+        sources: List<String>,
+        out: OutputStream,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (Progress) -> Unit = {},
+    ): Int {
+        var done = 0
+        var bytes = 0L
+        val buffer = ByteArray(64 * 1024)
+        ZipOutputStream(out.buffered(64 * 1024)).use { zip ->
+            suspend fun add(entry: FileEntry, name: String) {
+                if (isCancelled()) throw ArchiveException("Cancelled")
+                if (entry.isSymlink) return
+                if (entry.isDirectory) {
+                    zip.putNextEntry(ZipEntry("$name/").apply { if (entry.lastModified > 0) time = entry.lastModified })
+                    zip.closeEntry()
+                    for (child in fs.list(entry.path).sortedBy { it.name }) add(child, "$name/${child.name}")
+                } else {
+                    onProgress(Progress(done, 0, bytes, 0, entry.name))
+                    zip.putNextEntry(ZipEntry(name).apply { if (entry.lastModified > 0) time = entry.lastModified })
+                    fs.openInput(entry.path).use { input ->
+                        while (true) {
+                            if (isCancelled()) throw ArchiveException("Cancelled")
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            zip.write(buffer, 0, n)
+                            bytes += n
+                        }
+                    }
+                    zip.closeEntry()
+                    done++
+                }
+            }
+            for (source in sources) {
+                val entry = fs.stat(source) ?: throw ArchiveException("${Paths.name(source)} isn't there any more")
+                add(entry, entry.name)
+            }
+        }
+        return done
+    }
+}

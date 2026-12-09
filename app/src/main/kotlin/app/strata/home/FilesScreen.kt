@@ -1,5 +1,7 @@
 package app.strata.home
 
+import app.strata.skin.barTitle
+import app.strata.skin.skinTopBarColors
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -145,12 +147,7 @@ fun FilesScreen(view: FilesView, vm: HomeViewModel, onBack: () -> Unit, onShowIn
             topBar = {
                 Column {
                     TopAppBar(
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = skinBarColor(),
-                            titleContentColor = colors.text,
-                            navigationIconContentColor = colors.text,
-                            actionIconContentColor = colors.text,
-                        ),
+                        colors = skinTopBarColors(),
                         navigationIcon = {
                             if (selection.isEmpty()) {
                                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
@@ -158,7 +155,7 @@ fun FilesScreen(view: FilesView, vm: HomeViewModel, onBack: () -> Unit, onShowIn
                                 IconButton(onClick = { selection = emptySet() }) { Icon(Icons.Filled.Close, contentDescription = "Clear selection") }
                             }
                         },
-                        title = { AnimatedText(if (selection.isEmpty()) view.title else "${chosen.size} selected") },
+                        title = { AnimatedText(barTitle(if (selection.isEmpty()) view.title else "${chosen.size} selected")) },
                         actions = {
                             if (!cleanup && view != FilesView.RECENT) {
                                 IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort") }
@@ -174,7 +171,7 @@ fun FilesScreen(view: FilesView, vm: HomeViewModel, onBack: () -> Unit, onShowIn
                         },
                     )
                     if (state.scanning || operation != null) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = Color.Transparent)
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.progress, trackColor = Color.Transparent)
                     }
                 }
             },
@@ -316,7 +313,7 @@ private fun DuplicatesCard(state: HomeState, onFind: () -> Unit, onCancel: () ->
             modifier = Modifier.padding(top = 4.dp),
         )
         if (state.findingDuplicates) {
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), color = colors.accent)
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), color = colors.progress, trackColor = colors.progressTrack)
             TextButton(onClick = onCancel, modifier = Modifier.padding(top = 4.dp)) { Text("Stop") }
         } else {
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {

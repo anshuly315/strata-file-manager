@@ -1,5 +1,11 @@
 package app.strata.browser
 
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.shape.CircleShape
+import app.strata.skin.barTextButtonColors
+import app.strata.skin.barTitle
+import app.strata.skin.skinTopBarColors
+import app.strata.skin.Part
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -220,7 +226,7 @@ fun BrowserScreen(
                         GlassOrSurface(
                             shape = RectangleShape,
                             color = skinBarColor(),
-                            contentColor = LocalSkin.current.colors.text,
+                            contentColor = LocalSkin.current.colors.barText,
                             overText = true,
                         ) {
                             Column {
@@ -472,7 +478,7 @@ private fun MainBar(
     val motion = LocalMotion.current
     val inSearchField = searching && tab.search == null
     TopAppBar(
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+        colors = skinTopBarColors(transparent = true),
         navigationIcon = { IconButton(onClick = onMenu) { Icon(Icons.Filled.Menu, contentDescription = "Menu") } },
         title = {
             // The title gives way to the search field, which takes the keyboard as it arrives.
@@ -487,10 +493,23 @@ private fun MainBar(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { onSearchDeep() }),
+                        // The skin picks the field's shape, and its colours follow the bar it sits on.
+                        shape = if (LocalSkin.current.skin.bars.searchPill) CircleShape else OutlinedTextFieldDefaults.shape,
+                        colors = LocalSkin.current.colors.let { c ->
+                            OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = c.searchText,
+                                unfocusedTextColor = c.searchText,
+                                cursorColor = c.barAccent,
+                                focusedBorderColor = c.barAccent,
+                                unfocusedBorderColor = c.barMuted.copy(alpha = 0.6f),
+                                focusedPlaceholderColor = c.barMuted,
+                                unfocusedPlaceholderColor = c.barMuted,
+                            )
+                        },
                         modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     )
                 } else {
-                    AnimatedText(tabTitle(tab, state.root), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    AnimatedText(barTitle(tabTitle(tab, state.root)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         },
@@ -582,9 +601,9 @@ private fun SelectionBar(
 ) {
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+        colors = skinTopBarColors(transparent = true),
         navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Clear selection") } },
-        title = { AnimatedText("$count selected", maxLines = 1) },
+        title = { AnimatedText(barTitle("$count selected"), maxLines = 1) },
         actions = {
             IconButton(onClick = onCopy) { Icon(Icons.Filled.ContentCopy, contentDescription = "Copy") }
             IconButton(onClick = onCut) { Icon(Icons.Filled.ContentCut, contentDescription = "Move") }
@@ -630,14 +649,14 @@ private fun TabStrip(state: BrowserState, companionId: Long?, onFocus: (Long) ->
     val pill = rememberTabPillState()
     val selected = state.tabs.indexOfFirst { it.id == state.activeId }.coerceAtLeast(0)
     LaunchedEffect(state.tabs.size) { pill.keep(state.tabs.size) }
-    Box(Modifier.fillMaxWidth().clipToBounds().tabPillOrigin(pill)) {
+    Box(Modifier.fillMaxWidth().background(colors.parts[Part.TAB_BAR] ?: Color.Transparent).clipToBounds().tabPillOrigin(pill)) {
         if (sliding) {
             SlidingTabPill(
                 state = pill,
                 selected = selected,
                 backdrop = if (glassActive()) GlassHost.backdrop else null,
                 shape = shape,
-                color = colors.accent.copy(alpha = 0.2f),
+                color = colors.barAccent.copy(alpha = 0.2f),
                 restBlur = skin.skin.glass.blur,
             )
         }
@@ -650,17 +669,17 @@ private fun TabStrip(state: BrowserState, companionId: Long?, onFocus: (Long) ->
                     val active = t.id == state.activeId
                     val second = t.id == companionId
                     val edge by animateColorAsState(
-                        if (active || second) colors.accent else colors.line, motion.effect(), label = "tab edge",
+                        if (active || second) colors.barAccent else colors.barMuted.copy(alpha = 0.35f), motion.effect(), label = "tab edge",
                     )
                     val label by animateColorAsState(
-                        if (active) colors.text else colors.textSecondary, motion.effect(), label = "tab label",
+                        if (active) colors.tabSelected else colors.barMuted, motion.effect(), label = "tab label",
                     )
                     Row(
                         Modifier
                             .padding(end = 6.dp)
                             .tabPillSlot(pill, index)
                             .clip(shape)
-                            .background(if (active && !sliding) colors.accent.copy(alpha = 0.2f) else Color.Transparent)
+                            .background(if (active && !sliding) colors.barAccent.copy(alpha = 0.2f) else Color.Transparent)
                             .border(1.dp, edge, shape)
                             .clickable { onFocus(t.id) }
                             .padding(start = 12.dp, end = if (state.tabs.size > 1) 2.dp else 12.dp)
@@ -668,7 +687,7 @@ private fun TabStrip(state: BrowserState, companionId: Long?, onFocus: (Long) ->
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            tabTitle(t, state.root),
+                            barTitle(tabTitle(t, state.root)),
                             style = MaterialTheme.typography.labelLarge,
                             color = label,
                             maxLines = 1,
@@ -679,7 +698,7 @@ private fun TabStrip(state: BrowserState, companionId: Long?, onFocus: (Long) ->
                             Icon(
                                 Icons.Filled.Close,
                                 contentDescription = "Close tab",
-                                tint = colors.textSecondary,
+                                tint = colors.barMuted,
                                 modifier = Modifier.padding(start = 2.dp).clip(RoundedCornerShape(50)).clickable { onClose(t.id) }.padding(6.dp).size(16.dp),
                             )
                         }
@@ -734,6 +753,10 @@ private fun NewFolderButton(onClick: () -> Unit) {
 @Composable
 private fun OperationStrip(op: RunningOperation, waiting: Int, onCancel: () -> Unit) {
     val p = op.progress
+    val skinColors = LocalSkin.current.colors
+    // The strip sits on the title bar, so its bar takes the bar's standout colour unless the skin names one.
+    val barProgress = skinColors.parts[Part.PROGRESS] ?: skinColors.barAccent
+    val barTrack = skinColors.parts[Part.PROGRESS_TRACK] ?: skinColors.barMuted.copy(alpha = 0.25f)
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -747,20 +770,20 @@ private fun OperationStrip(op: RunningOperation, waiting: Int, onCancel: () -> U
                     Text(
                         "${p.filesDone} of ${p.filesTotal}  ·  ${p.currentName}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = LocalSkin.current.colors.textSecondary,
+                        color = LocalSkin.current.colors.barMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            TextButton(onClick = onCancel) { Text("Cancel") }
+            TextButton(onClick = onCancel, colors = barTextButtonColors()) { Text("Cancel") }
         }
         if (p == null || p.bytesTotal <= 0) {
-            LinearProgressIndicator(Modifier.fillMaxWidth().padding(end = 12.dp))
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(end = 12.dp), color = barProgress, trackColor = barTrack)
         } else {
             // The bar glides between updates instead of jumping.
             val shown by animateFloatAsState(p.fraction, LocalMotion.current.effect(300), label = "progress")
-            LinearProgressIndicator(progress = { shown }, modifier = Modifier.fillMaxWidth().padding(end = 12.dp))
+            LinearProgressIndicator(progress = { shown }, modifier = Modifier.fillMaxWidth().padding(end = 12.dp), color = barProgress, trackColor = barTrack)
         }
     }
 }
@@ -770,7 +793,7 @@ private fun PasteBar(clip: Clipboard, onPaste: () -> Unit, onCancel: () -> Unit)
     GlassOrSurface(
         shape = RectangleShape,
         color = skinBarColor(),
-        contentColor = LocalSkin.current.colors.text,
+        contentColor = LocalSkin.current.colors.barText,
         overText = true,
     ) {
         PasteBarRow(clip, onPaste, onCancel)
@@ -789,8 +812,8 @@ private fun PasteBarRow(clip: Clipboard, onPaste: () -> Unit, onCancel: () -> Un
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyLarge,
         )
-        TextButton(onClick = onCancel) { Text("Cancel") }
-        TextButton(onClick = onPaste) {
+        TextButton(onClick = onCancel, colors = barTextButtonColors()) { Text("Cancel") }
+        TextButton(onClick = onPaste, colors = barTextButtonColors()) {
             Icon(Icons.Filled.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("Paste")
