@@ -37,11 +37,14 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.sharp.Folder
 import androidx.compose.material.icons.twotone.Folder
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -113,6 +116,12 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
             val message = try {
                 val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
                 // A Strata skin is JSON. A MiXplorer skin is a .mit file (a zip) or its properties.xml: its colours are taken over.
+                if (SkinPack.isPack(bytes)) {
+                    val added = store.importPack(bytes)
+                    store.select(added.last())
+                    scope.launch { snackbar.showSnackbar(if (added.size == 1) "Added ${added[0].name}" else "Added ${added.size} skins") }
+                    return@rememberLauncherForActivityResult
+                }
                 val text = when {
                     MixSkin.isZip(bytes) -> SkinJson.encode(MixSkin.fromMit(bytes, "MiXplorer skin"))
                     MixSkin.isProperties(bytes.decodeToString()) -> SkinJson.encode(MixSkin.fromProperties(bytes.decodeToString(), "MiXplorer skin"))
@@ -138,6 +147,43 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
             scope.launch { snackbar.showSnackbar(message) }
         }
     }
+    // What the pack exporter writes once a place is picked: this skin with its photo, or all of the person's skins.
+    var packing by remember { mutableStateOf<List<Skin>>(emptyList()) }
+    val packExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val skins = packing
+        packing = emptyList()
+        if (uri != null && skins.isNotEmpty()) {
+            val message = try {
+                context.contentResolver.openOutputStream(uri)!!.use { it.write(store.pack(skins)) }
+                if (skins.size == 1) "Saved ${skins[0].name}" else "Saved ${skins.size} skins"
+            } catch (e: Exception) {
+                e.message ?: "Couldn't save the skins"
+            }
+            scope.launch { snackbar.showSnackbar(message) }
+        }
+    }
+    var exportMenu by remember { mutableStateOf(false) }
+    fun fileName(skin: Skin) = skin.name.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifEmpty { "skin" }
+    fun share(skin: Skin) {
+        val message = try {
+            val dir = java.io.File(context.cacheDir, "shared").apply { mkdirs() }
+            val file = if (store.hasPhoto(skin)) {
+                java.io.File(dir, "${fileName(skin)}.strataskin").apply { writeBytes(store.pack(listOf(skin))) }
+            } else {
+                java.io.File(dir, "${fileName(skin)}.strataskin.json").apply { writeText(SkinJson.encode(skin)) }
+            }
+            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                .setType(if (file.name.endsWith(".json")) "application/json" else "application/octet-stream")
+                .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startActivity(android.content.Intent.createChooser(send, "Share ${skin.name}"))
+            null
+        } catch (e: Exception) {
+            e.message ?: "Couldn't share the skin"
+        }
+        message?.let { scope.launch { snackbar.showSnackbar(it) } }
+    }
 
     SkinBackdrop {
         Scaffold(
@@ -155,8 +201,35 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                         IconButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
                             Icon(Icons.Filled.FileDownload, contentDescription = "Import a skin file (Strata or MiXplorer)")
                         }
-                        IconButton(onClick = { exporter.launch("${current.id}.strataskin.json") }) {
-                            Icon(Icons.Filled.FileUpload, contentDescription = "Export current skin")
+                        IconButton(onClick = { share(current) }) {
+                            Icon(Icons.Filled.Share, contentDescription = "Share the current skin")
+                        }
+                        IconButton(onClick = { exportMenu = true }) {
+                            Icon(Icons.Filled.FileUpload, contentDescription = "Export skins")
+                            DropdownMenu(expanded = exportMenu, onDismissRequest = { exportMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Export ${current.name}") },
+                                    onClick = {
+                                        exportMenu = false
+                                        // A skin with a photo needs the pack format to take the photo along.
+                                        if (store.hasPhoto(current)) {
+                                            packing = listOf(current)
+                                            packExporter.launch("${fileName(current)}.strataskin")
+                                        } else {
+                                            exporter.launch("${fileName(current)}.strataskin.json")
+                                        }
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Export all my skins") },
+                                    enabled = userSkins.isNotEmpty(),
+                                    onClick = {
+                                        exportMenu = false
+                                        packing = userSkins
+                                        packExporter.launch("My Strata skins.strataskin")
+                                    },
+                                )
+                            }
                         }
                     },
                 )

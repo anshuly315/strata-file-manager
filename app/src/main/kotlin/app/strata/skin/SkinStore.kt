@@ -9,6 +9,7 @@ import java.io.File
 
 /** Remembers the chosen skin and keeps imported skins as JSON files in app storage. */
 class SkinStore(context: Context) {
+    private val app = context.applicationContext
     private val prefs = context.getSharedPreferences("skins", Context.MODE_PRIVATE)
     private val dir = File(context.filesDir, "skins").apply { mkdirs() }
 
@@ -82,6 +83,40 @@ class SkinStore(context: Context) {
         _userSkins.value = loadUserSkins()
         return skin
     }
+
+    /** Adds every skin in a skin pack, keeping the photos they bring in app storage. Returns them as stored. */
+    fun importPack(bytes: ByteArray): List<Skin> {
+        val backdrops = File(app.filesDir, "backdrops").apply { mkdirs() }
+        return SkinPack.unpack(bytes).mapIndexed { i, item ->
+            var skin = item.skin
+            item.photo?.let { photo ->
+                val file = File(backdrops, "photo-${System.currentTimeMillis()}-$i")
+                file.writeBytes(photo)
+                skin = skin.copy(backdrop = skin.backdrop.copy(image = file.path))
+            }
+            import(SkinJson.encode(skin))
+        }
+    }
+
+    /** True if the skin shows a photo, which a plain JSON file can't carry. */
+    fun hasPhoto(skin: Skin): Boolean = skin.backdrop.kind == BackdropKind.PHOTO && skin.backdrop.image.isNotEmpty()
+
+    /** The skins as one pack file, each with its backdrop photo. */
+    fun pack(skins: List<Skin>): ByteArray = SkinPack.pack(
+        skins.map { skin ->
+            val photo = if (!hasPhoto(skin)) null else try {
+                val image = skin.backdrop.image
+                if (image.startsWith("content:")) {
+                    app.contentResolver.openInputStream(android.net.Uri.parse(image))!!.use { it.readBytes() }
+                } else {
+                    File(image).readBytes()
+                }
+            } catch (_: Exception) {
+                null
+            }
+            SkinPack.Item(skin, photo)
+        },
+    )
 
     /**
      * Keeps an edited skin. A built-in skin is never changed: its edit is kept as a new skin

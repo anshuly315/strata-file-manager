@@ -60,6 +60,14 @@ android {
     }
 }
 
+// The wireless debugging library brings an older build of Bouncy Castle and the network clients a newer one.
+// They hold the same classes, so only the newer one may be packed.
+configurations.configureEach {
+    exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
+    exclude(group = "org.bouncycastle", module = "bcpkix-jdk15to18")
+    exclude(group = "org.bouncycastle", module = "bcutil-jdk15to18")
+}
+
 dependencies {
     implementation(project(":core:vfs"))
     implementation(project(":core:skin"))
