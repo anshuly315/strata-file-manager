@@ -6,7 +6,8 @@ licence; the licence texts and author lists are in `licenses/`. Strata itself is
 | Pack in Strata | Source | Licence |
 |---|---|---|
 | Big Sur | WhiteSur icon theme by Vince Liuice, https://github.com/vinceliuice/WhiteSur-icon-theme | GPL-3.0 |
-| Eleven | Fluent icon theme by Vince Liuice, https://github.com/vinceliuice/Fluent-icon-theme (folders and files) | GPL-3.0 |
+| Eleven | Fluent Emoji (3D), Copyright (c) Microsoft Corporation, https://github.com/microsoft/fluentui-emoji (folders, bin, storage; badges on special folders) | MIT |
+| Eleven | Fluent icon theme by Vince Liuice, https://github.com/vinceliuice/Fluent-icon-theme (file types) | GPL-3.0 |
 | Eleven | Fluent UI System Icons, Copyright (c) 2020 Microsoft Corporation, https://github.com/microsoft/fluentui-system-icons (buttons) | MIT |
 | Yaru | Yaru by the Ubuntu community, https://github.com/ubuntu/yaru | CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/ |
 | Papirus | Papirus icon theme by the Papirus Development Team, https://github.com/PapirusDevelopmentTeam/papirus-icon-theme | GPL-3.0 |
@@ -15,5 +16,5 @@ licence; the licence texts and author lists are in `licenses/`. Strata itself is
 
 Changes made for Strata: icons were picked by role, rendered at 144 px (96 px for buttons) and saved as
 WebP; button icons were turned into single-colour masks so the skin can tint them; the Material Icon
-Theme plain folder was recoloured blue without its badge, and Material Symbols used for storage were
-filled blue. The Yaru pictures are a derivative of Yaru and are shared under CC BY-SA 4.0.
+Theme plain folder was recoloured blue without its badge, Material Symbols used for storage were filled
+blue, and Eleven's special folders are the 3D folder with a smaller 3D emoji laid on its corner. The Yaru pictures are a derivative of Yaru and are shared under CC BY-SA 4.0.
