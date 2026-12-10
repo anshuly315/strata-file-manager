@@ -28,7 +28,20 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** One storage volume: the phone's own storage, an SD card or a USB drive. */
-data class Volume(val label: String, val path: String, val total: Long, val free: Long, val removable: Boolean) {
+data class Volume(
+    val label: String,
+    val path: String,
+    val total: Long,
+    val free: Long,
+    val removable: Boolean,
+    /** Android's id for the volume (e.g. "1A2B-3C4D"), for removable ones. */
+    val uuid: String? = null,
+    /**
+     * True when Android doesn't let apps read the drive by its path (common for USB drives): it then opens
+     * through Android's folder chooser, which gives Strata access to it.
+     */
+    val needsPicker: Boolean = false,
+) {
     val used: Long get() = (total - free).coerceAtLeast(0)
 }
 
@@ -57,7 +70,29 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private var scanJob: Job? = null
     private var duplicateJob: Job? = null
 
+    /** Drives and cards coming and going: the list of volumes is read again. */
+    private val mounts = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: android.content.Intent) {
+            stale = true
+            viewModelScope.launch {
+                // Android finishes mounting a moment after it says so.
+                kotlinx.coroutines.delay(800)
+                val volumes = withContext(Dispatchers.IO) { readVolumes() }
+                _state.update { it.copy(volumes = volumes) }
+            }
+        }
+    }
+
     init {
+        val filter = android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_MEDIA_MOUNTED)
+            addAction(android.content.Intent.ACTION_MEDIA_UNMOUNTED)
+            addAction(android.content.Intent.ACTION_MEDIA_EJECT)
+            addAction(android.content.Intent.ACTION_MEDIA_REMOVED)
+            addAction(android.content.Intent.ACTION_MEDIA_BAD_REMOVAL)
+            addDataScheme("file")
+        }
+        androidx.core.content.ContextCompat.registerReceiver(app, mounts, filter, androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
         viewModelScope.launch {
             // Any copy, move or delete can change the numbers.
             Operations.finished.collect {
@@ -87,7 +122,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             val volumes = withContext(Dispatchers.IO) { readVolumes() }
             _state.update { it.copy(volumes = volumes) }
             val scan = withContext(Dispatchers.IO) {
-                val roots = volumes.map { File(it.path) }
+                val roots = volumes.filter { !it.needsPicker }.map { File(it.path) }
                 StorageScanner.scan(
                     roots = roots,
                     // Other apps' private folders can't be read without elevated access.
@@ -146,18 +181,51 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    override fun onCleared() {
+        runCatching { getApplication<Application>().unregisterReceiver(mounts) }
+        super.onCleared()
+    }
+
     private fun readVolumes(): List<Volume> {
         val app = getApplication<Application>()
         val volumes = ArrayList<Volume>()
         volumes += volume("Internal storage", root, removable = false) ?: Volume("Internal storage", root.absolutePath, 0, 0, false)
-        // Each extra volume shows up as an app folder on it: .../Android/data/<package>/files.
+        val seen = HashSet<String>().apply { add(root.absolutePath) }
+        // Every card and drive Android has mounted, USB drives included.
+        val manager = app.getSystemService(android.os.storage.StorageManager::class.java)
+        manager?.storageVolumes?.forEach { v ->
+            if (v.isPrimary) return@forEach
+            val state = v.state
+            if (state != Environment.MEDIA_MOUNTED && state != Environment.MEDIA_MOUNTED_READ_ONLY) return@forEach
+            val dir = volumeDir(v)
+            val label = runCatching { v.getDescription(app) }.getOrNull()?.takeIf { it.isNotBlank() } ?: if (volumes.size == 1) "SD card" else "Storage ${volumes.size}"
+            val readable = dir != null && dir.canRead() && dir.list() != null
+            if (dir != null && !seen.add(dir.absolutePath)) return@forEach
+            val found = if (readable) volume(label, dir!!, removable = true)?.copy(uuid = v.uuid) else null
+            volumes += found ?: Volume(label, dir?.absolutePath ?: "usb:${v.uuid ?: volumes.size}", 0, 0, true, uuid = v.uuid, needsPicker = true)
+        }
+        // Older ways of finding a card, for phones whose storage list leaves it out.
         app.getExternalFilesDirs(null).drop(1).filterNotNull().forEach { dir ->
             val path = dir.absolutePath.substringBefore("/Android/", "")
-            if (path.isNotEmpty() && path != root.absolutePath) {
+            if (path.isNotEmpty() && seen.add(path)) {
                 volume(if (volumes.size == 1) "SD card" else "Storage ${volumes.size}", File(path), removable = true)?.let { volumes += it }
             }
         }
         return volumes
+    }
+
+    /** Where a volume is mounted, or null when Android doesn't say. */
+    private fun volumeDir(v: android.os.storage.StorageVolume): File? {
+        if (android.os.Build.VERSION.SDK_INT >= 30) return v.directory
+        return runCatching { v.javaClass.getMethod("getPathFile").invoke(v) as? File }.getOrNull()
+            ?: v.uuid?.let { File("/storage/$it") }?.takeIf { it.exists() }
+    }
+
+    /** The chooser that opens straight at a drive Strata can't read by path, or null if the drive has gone. */
+    fun pickerFor(volume: Volume): android.content.Intent? {
+        val manager = getApplication<Application>().getSystemService(android.os.storage.StorageManager::class.java) ?: return null
+        val v = manager.storageVolumes.firstOrNull { it.uuid != null && it.uuid == volume.uuid } ?: return null
+        return if (android.os.Build.VERSION.SDK_INT >= 29) v.createOpenDocumentTreeIntent() else null
     }
 
     private fun volume(label: String, dir: File, removable: Boolean): Volume? = try {

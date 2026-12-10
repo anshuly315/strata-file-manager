@@ -64,7 +64,8 @@ class SharedFolderFileSystem(context: Context, config: NetConfig) : RemoteFileSy
         isDirectory = r.mime == Document.MIME_TYPE_DIR,
         size = if (r.mime == Document.MIME_TYPE_DIR) 0 else r.size,
         lastModified = r.time,
-        isHidden = r.name.startsWith("."),
+        // A drive or folder added on purpose shows everything in it, names starting with a dot too.
+        isHidden = false,
     )
 
     /** The document id at [path], or null if nothing is there. */
@@ -230,6 +231,14 @@ class SharedFolderFileSystem(context: Context, config: NetConfig) : RemoteFileSy
                 host = tree.toString(),
                 label = listOfNotNull(app, folder?.takeIf { it != name }).joinToString(" · ").ifEmpty { "A folder from another app" },
             )
+        }
+
+        /** A saved connection that already reaches the top of the drive with Android's id [uuid], if any. */
+        fun forDrive(connections: List<NetConfig>, uuid: String): NetConfig? = connections.firstOrNull { c ->
+            c.kind == NetKind.DOCUMENTS && runCatching {
+                val tree = Uri.parse(c.host)
+                tree.authority == "com.android.externalstorage.documents" && DocumentsContract.getTreeDocumentId(tree) == "$uuid:"
+            }.getOrDefault(false)
         }
 
         /** Gives back the right to a removed connection's folder. */

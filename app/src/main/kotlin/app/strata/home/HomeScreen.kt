@@ -155,6 +155,44 @@ fun HomeScreen(
     val operation by Operations.running.collectAsStateWithLifecycle()
     val colors = LocalSkin.current.colors
     val context = LocalContext.current
+    // A USB drive Android won't let apps read by path opens through its chooser, at the top of the drive. The
+    // drive is then kept as a connection, so the next time it opens straight away.
+    var pickingDrive by remember { mutableStateOf<Volume?>(null) }
+    val drivePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val tree = result.data?.data
+        val volume = pickingDrive
+        pickingDrive = null
+        if (tree != null && volume != null) {
+            try {
+                app.strata.net.Net.init(context)
+                val store = app.strata.net.Net.store
+                val config = app.strata.net.SharedFolderFileSystem.connect(context, tree, store.connections.map { it.name }.toSet())
+                    .let { it.copy(name = volume.label.replace('/', ' ').takeIf { n -> store.connections.none { c -> c.name == n } } ?: it.name, label = volume.label) }
+                store.save(config)
+                onOpenFolder(app.strata.net.Net.folderOf(config))
+            } catch (e: Exception) {
+                android.widget.Toast.makeText(context, "Couldn't open ${volume.label}: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    fun openDrive(volume: Volume) {
+        app.strata.net.Net.init(context)
+        val known = volume.uuid?.let { app.strata.net.SharedFolderFileSystem.forDrive(app.strata.net.Net.store.connections, it) }
+        if (known != null) {
+            onOpenFolder(app.strata.net.Net.folderOf(known))
+            return
+        }
+        val intent = vm.pickerFor(volume)
+        if (intent == null) {
+            android.widget.Toast.makeText(context, "${volume.label} isn't connected any more", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        pickingDrive = volume
+        android.widget.Toast.makeText(context, "Tap \"Use this folder\" to let Strata into the whole drive", android.widget.Toast.LENGTH_LONG).show()
+        runCatching { drivePicker.launch(intent) }.onFailure { pickingDrive = null }
+    }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val entrance = rememberEntrance()
@@ -219,7 +257,13 @@ fun HomeScreen(
                         volume = volume,
                         // The split by kind covers every volume together, so only show it when there is one.
                         scan = scan.takeIf { state.volumes.size == 1 },
-                        onClick = { onOpenFolder(volume.path) },
+                        onClick = {
+                            if (!volume.needsPicker) {
+                                onOpenFolder(volume.path)
+                            } else {
+                                openDrive(volume)
+                            }
+                        },
                         modifier = Modifier.entrance(entrance, index),
                     )
                 }
@@ -435,18 +479,18 @@ private fun VolumeCard(volume: Volume, scan: StorageScan?, onClick: () -> Unit, 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(volume.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Text(
-                "${Formatter.formatShortFileSize(context, volume.free)} free",
+                if (volume.needsPicker) "Tap to open" else "${Formatter.formatShortFileSize(context, volume.free)} free",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
             )
         }
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
             Text(
-                Formatter.formatShortFileSize(context, (volume.used * grow).toLong()),
+                if (volume.needsPicker) "Plugged in" else Formatter.formatShortFileSize(context, (volume.used * grow).toLong()),
                 style = MaterialTheme.typography.headlineMedium,
                 color = colors.text,
             )
-            Text(
+            if (!volume.needsPicker) Text(
                 "  used of ${Formatter.formatShortFileSize(context, volume.total)}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
