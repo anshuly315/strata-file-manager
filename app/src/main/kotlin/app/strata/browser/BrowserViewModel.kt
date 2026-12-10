@@ -52,6 +52,9 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import app.strata.vfs.FolderSync
+import app.strata.vfs.SyncMode
+import app.strata.vfs.SyncPlan
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -682,7 +685,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
      * Compares the two panes by name and size, and selects in each what the other one lacks or holds
      * in a different size. Folders are compared by name only. Returns null without a second pane.
      */
-    private val folderSync = app.strata.vfs.FolderSync()
+    private val folderSync = FolderSync()
 
     /** The two folders a sync works on: the open pane's and the other pane's. Null without two folder panes. */
     fun syncPair(): Pair<String, String>? {
@@ -695,7 +698,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Works out what syncing the two panes' folders would do, without changing anything. */
-    fun planSync(mode: app.strata.vfs.SyncMode, done: (app.strata.vfs.SyncPlan?, String?) -> Unit) {
+    fun planSync(mode: SyncMode, done: (SyncPlan?, String?) -> Unit) {
         val (here, there) = syncPair() ?: return done(null, "Open two different folders side by side to sync them")
         viewModelScope.launch {
             try {
@@ -709,7 +712,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun runSync(plan: app.strata.vfs.SyncPlan) {
+    fun runSync(plan: SyncPlan) {
         if (plan.isEmpty) return showMessage("The folders already match")
         Operations.enqueue(getApplication(), "Syncing folders") {
             val result = withContext(Dispatchers.IO) { folderSync.run(plan, report) }
