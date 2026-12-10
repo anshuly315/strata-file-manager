@@ -103,6 +103,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
     var pickProblem by remember { mutableStateOf<String?>(null) }
     val driveScope = rememberCoroutineScope()
     var signingIn by remember { mutableStateOf(false) }
+    var oneDriveSteps by remember { mutableStateOf(false) }
     // Signed in: learn the account's address from Drive itself, then save the connection and open it.
     fun driveReady(token: String?) {
         if (token == null) {
@@ -277,6 +278,14 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                             }
                         }
                     }
+                    // Without its own sign-in, OneDrive comes in through the OneDrive app's folders in Android's chooser.
+                    if (!Clouds.ready(NetKind.ONEDRIVE)) {
+                        OutlinedButton(onClick = { oneDriveSteps = true }) {
+                            Icon(iconFor(NetKind.ONEDRIVE), contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Add OneDrive")
+                        }
+                    }
                     // Cloud apps (OneDrive, Nextcloud...), USB drives and SD cards share folders through Android's chooser.
                     OutlinedButton(onClick = { pickFolder.launch(null) }) {
                         Icon(Icons.Filled.FolderShared, contentDescription = null)
@@ -284,7 +293,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                         Text("Add a folder from another app or USB drive")
                     }
                     Text(
-                        "Works with apps that share their folders with Android, such as OneDrive, Nextcloud or a USB drive. Google Drive doesn't share whole folders this way.",
+                        "Works with apps that share their folders with Android, such as Nextcloud or a USB drive. Google Drive doesn't share whole folders this way.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
                     )
@@ -294,6 +303,44 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                 }
             }
         }
+    }
+
+    if (oneDriveSteps) {
+        val installed = remember { OneDriveApp.installed(context) }
+        MovingDialog(
+            onDismissRequest = { oneDriveSteps = false },
+            title = { Text("Add OneDrive") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Strata opens OneDrive through the OneDrive app, which shares your files with Android.")
+                    Text(if (installed) "1. The OneDrive app is installed. Open it once and sign in, if you haven't yet." else "1. Install the OneDrive app from the Play Store and sign in to it.")
+                    Text("2. Tap Pick OneDrive folder below.")
+                    Text("3. In the chooser, open the menu (☰) and pick OneDrive. Open the folder you want, or stay at the top for all of it.")
+                    Text("4. Tap Use this folder, then Allow. OneDrive then shows here like any other connection.")
+                    Text(
+                        "If OneDrive is missing or greyed out in the chooser, this version of the OneDrive app doesn't share whole folders. Then OneDrive needs Strata's own OneDrive sign-in, which isn't set up yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                    Text(
+                        "Files are fetched by the OneDrive app as you open them, so the first look at a big folder can be slow.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                }
+            },
+            confirmButton = {
+                if (installed) {
+                    TextButton(onClick = {
+                        oneDriveSteps = false
+                        pickFolder.launch(null)
+                    }) { Text("Pick OneDrive folder") }
+                } else {
+                    TextButton(onClick = { OneDriveApp.openStore(context) }) { Text("Get the OneDrive app") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { oneDriveSteps = false }) { Text("Close") } },
+        )
     }
 
     pickProblem?.let { text ->
@@ -321,6 +368,20 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
             },
             dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
         )
+    }
+}
+
+/** The OneDrive app, through which Strata reaches OneDrive. */
+private object OneDriveApp {
+    const val PACKAGE = "com.microsoft.skydrive"
+
+    fun installed(context: android.content.Context): Boolean =
+        runCatching { context.packageManager.getPackageInfo(PACKAGE, 0) }.isSuccess
+
+    fun openStore(context: android.content.Context) {
+        val market = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$PACKAGE"))
+        val web = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=$PACKAGE"))
+        runCatching { context.startActivity(market) }.onFailure { runCatching { context.startActivity(web) } }
     }
 }
 

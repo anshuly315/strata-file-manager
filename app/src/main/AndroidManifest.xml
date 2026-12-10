@@ -31,6 +31,8 @@
     <!-- Lets the app see whether Shizuku is installed, to guide the setup. -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- To tell whether the OneDrive app is there, for the OneDrive steps on the Network screen. -->
+        <package android:name="com.microsoft.skydrive" />
     </queries>
 
     <application
