@@ -64,6 +64,9 @@ class OAuthApp(
         return Attempt(verifier, state, redirect, url)
     }
 
+    /** Trades the code the browser brought back for tokens. */
+    fun exchange(attempt: Attempt, code: String): Tokens = exchange(TokenKeeper.defaultHttp, attempt, code)
+
     fun exchange(http: OkHttpClient, attempt: Attempt, code: String): Tokens = post(
         http,
         FormBody.Builder()
@@ -128,13 +131,16 @@ class OAuthApp(
  * Keeps a current access token for one saved sign-in, fetching a new one with the refresh token when it runs
  * out. Some services hand out a new refresh token each time; [onNewRefresh] hears of it so it can be saved.
  */
-class TokenKeeper(
+class TokenKeeper internal constructor(
     private val app: OAuthApp,
     @Volatile private var refreshToken: String,
-    private val onNewRefresh: (String) -> Unit = {},
-    private val http: OkHttpClient = defaultHttp,
-    private val clock: () -> Long = System::currentTimeMillis,
+    private val onNewRefresh: (String) -> Unit,
+    private val http: OkHttpClient,
+    private val clock: () -> Long,
 ) {
+    constructor(app: OAuthApp, refreshToken: String, onNewRefresh: (String) -> Unit = {}) :
+        this(app, refreshToken, onNewRefresh, defaultHttp, System::currentTimeMillis)
+
     private var access: String? = null
     private var until = 0L
 
@@ -165,7 +171,7 @@ class TokenKeeper(
         if (access == old) access = null
     }
 
-    companion object {
+    internal companion object {
         val defaultHttp: OkHttpClient by lazy {
             OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
         }

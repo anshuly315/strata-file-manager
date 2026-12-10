@@ -90,7 +90,7 @@ object Clouds {
                 }
             }
             return withContext(Dispatchers.IO) {
-                val tokens = app.exchange(TokenKeeper.defaultHttp, attempt, code)
+                val tokens = app.exchange(attempt, code)
                 val refresh = tokens.refresh ?: throw FileSystemException("${kind.label} didn't let Strata stay signed in")
                 val probe = NetConfig(id = UUID.randomUUID().toString(), name = kind.label, kind = kind, host = "", password = refresh)
                 val fs = when (kind) {
