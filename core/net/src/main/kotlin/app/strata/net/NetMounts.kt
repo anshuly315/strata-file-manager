@@ -49,6 +49,8 @@ class NetMounts(
         return p.removePrefix("$prefix/").substringBefore('/')
     }
 
+    private fun NetConfig.unedited(): NetConfig = copy(hostKey = "", password = if (kind.signsIn) "" else password)
+
     private class Target(val fs: RemoteFileSystem, val root: String, val inner: String)
 
     private fun target(path: String): Target {
@@ -59,8 +61,9 @@ class NetMounts(
         val inner = p.removePrefix(root).ifEmpty { "/" }
         val fs = synchronized(live) {
             val have = live[config.id]
-            // The remembered server key changes by itself after the first sign-in; that is not an edit.
-            if (have != null && have.config.copy(hostKey = "") == config.copy(hostKey = "")) {
+            // The remembered server key changes by itself after the first sign-in, and a cloud service may hand out
+            // a new refresh token now and then; neither is an edit.
+            if (have != null && have.config.unedited() == config.unedited()) {
                 have.fs
             } else {
                 runCatching { have?.fs?.close() }
@@ -159,6 +162,6 @@ object Remotes {
         NetKind.SMB -> SmbFileSystem(config)
         NetKind.WEBDAV -> WebDavFileSystem(config)
         // Only Android can open these; the app passes its own opener to NetMounts.
-        NetKind.DOCUMENTS, NetKind.GDRIVE -> throw app.strata.vfs.FileSystemException("${config.name} can only be opened on the phone")
+        NetKind.DOCUMENTS, NetKind.GDRIVE, NetKind.DROPBOX, NetKind.ONEDRIVE -> throw app.strata.vfs.FileSystemException("${config.name} can only be opened on the phone")
     }
 }

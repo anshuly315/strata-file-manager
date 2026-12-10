@@ -36,6 +36,11 @@ class NetStore(context: Context) {
         data.copy(connections = data.connections.map { if (it.id == id) it.copy(hostKey = key) else it })
     }
 
+    /** A cloud service replaced a sign-in's refresh token. */
+    fun setSecret(id: String, secret: String) = update { data ->
+        data.copy(connections = data.connections.map { if (it.id == id) it.copy(password = secret) else it })
+    }
+
     fun setShare(setup: ShareSetup) = update { it.copy(share = setup) }
 
     @Synchronized

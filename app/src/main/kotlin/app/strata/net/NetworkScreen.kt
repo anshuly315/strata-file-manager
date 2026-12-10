@@ -2,6 +2,9 @@ package app.strata.net
 
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.material.icons.filled.AddToDrive
+import androidx.compose.material.icons.filled.CloudCircle
+import androidx.compose.material.icons.filled.CloudQueue
+import kotlinx.coroutines.Job
 import com.google.android.gms.auth.api.identity.Identity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -162,6 +165,25 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
         }
     }
     var removing by remember { mutableStateOf<NetConfig?>(null) }
+    // Dropbox and OneDrive: their own sign-in page opens in the browser, which comes back to Strata when done.
+    var cloudSignIn by remember { mutableStateOf<Pair<NetKind, Job>?>(null) }
+    fun addCloud(kind: NetKind) {
+        cloudSignIn?.second?.cancel()
+        val job = driveScope.launch {
+            try {
+                val config = Clouds.signIn(context, kind, data.connections.map { it.name }.toSet())
+                store.save(config)
+                onOpenFolder(Net.folderOf(config))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                pickProblem = e.message ?: "Couldn't sign in to ${kind.label}"
+            } finally {
+                if (cloudSignIn?.first == kind) cloudSignIn = null
+            }
+        }
+        cloudSignIn = kind to job
+    }
 
     BackHandler { if (editing != null) editing = null else onBack() }
 
@@ -241,6 +263,20 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                             Text(if (signingIn) "Signing in to Google Drive…" else "Add Google Drive")
                         }
                     }
+                    for (kind in listOf(NetKind.DROPBOX, NetKind.ONEDRIVE)) {
+                        if (!Clouds.ready(kind)) continue
+                        val waiting = cloudSignIn?.first == kind
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedButton(onClick = { addCloud(kind) }, enabled = !waiting) {
+                                Icon(iconFor(kind), contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (waiting) "Waiting for ${kind.label} in the browser…" else "Add ${kind.label}")
+                            }
+                            if (waiting) {
+                                TextButton(onClick = { cloudSignIn?.second?.cancel(); cloudSignIn = null }) { Text("Cancel") }
+                            }
+                        }
+                    }
                     // Cloud apps (OneDrive, Nextcloud...), USB drives and SD cards share folders through Android's chooser.
                     OutlinedButton(onClick = { pickFolder.launch(null) }) {
                         Icon(Icons.Filled.FolderShared, contentDescription = null)
@@ -263,7 +299,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
     pickProblem?.let { text ->
         MovingDialog(
             onDismissRequest = { pickProblem = null },
-            title = { Text("Couldn't add the folder") },
+            title = { Text("Couldn't add it") },
             text = { Text(text) },
             confirmButton = { TextButton(onClick = { pickProblem = null }) { Text("OK") } },
         )
@@ -278,6 +314,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                 TextButton(onClick = {
                     store.remove(config.id)
                     Net.mounts.forget(config.id)
+                    Clouds.forget(config.id)
                     SharedFolderFileSystem.disconnect(context, config)
                     removing = null
                 }) { Text("Remove") }
@@ -294,6 +331,8 @@ private fun iconFor(kind: NetKind): ImageVector = when (kind) {
     NetKind.WEBDAV -> Icons.Filled.Cloud
     NetKind.DOCUMENTS -> Icons.Filled.FolderShared
     NetKind.GDRIVE -> Icons.Filled.AddToDrive
+    NetKind.DROPBOX -> Icons.Filled.CloudQueue
+    NetKind.ONEDRIVE -> Icons.Filled.CloudCircle
 }
 
 @Composable

@@ -1,0 +1,121 @@
+package app.strata.net
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import app.strata.vfs.FileSystemException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import java.util.UUID
+import kotlin.concurrent.thread
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/**
+ * Dropbox and OneDrive: signing in on the service's own page in the browser, and keeping each saved sign-in's
+ * tokens fresh. Each service only lets Strata in once its owner has registered it there; the ids below are those
+ * registrations. They are not secrets: apps without a server sign in with PKCE instead.
+ */
+object Clouds {
+    /** The app key of "Strata File Manager" in Dropbox's App Console. Empty until it is registered. */
+    const val DROPBOX_KEY = ""
+
+    /** The application (client) id of Strata in Microsoft Entra. Empty until it is registered. */
+    const val ONEDRIVE_CLIENT = ""
+
+    fun ready(kind: NetKind): Boolean = when (kind) {
+        NetKind.DROPBOX -> DROPBOX_KEY.isNotEmpty()
+        NetKind.ONEDRIVE -> ONEDRIVE_CLIENT.isNotEmpty()
+        else -> false
+    }
+
+    fun app(kind: NetKind): OAuthApp = when (kind) {
+        NetKind.DROPBOX -> dropboxApp(DROPBOX_KEY)
+        NetKind.ONEDRIVE -> oneDriveApp(ONEDRIVE_CLIENT)
+        else -> error("$kind isn't signed in through the browser")
+    }
+
+    private val keepers = HashMap<String, TokenKeeper>()
+
+    /** The token keeper for a saved connection; a refresh token the service replaces is saved straight away. */
+    fun keeper(config: NetConfig, store: () -> NetStore?): TokenKeeper = synchronized(keepers) {
+        keepers.getOrPut(config.id) {
+            TokenKeeper(app(config.kind), config.password, onNewRefresh = { store()?.setSecret(config.id, it) })
+        }
+    }
+
+    fun forget(configId: String) {
+        synchronized(keepers) { keepers.remove(configId) }
+    }
+
+    fun open(config: NetConfig, store: () -> NetStore?): RemoteFileSystem {
+        val keeper = keeper(config, store)
+        return when (config.kind) {
+            NetKind.DROPBOX -> DropboxFileSystem(config, token = keeper::get, onRejected = keeper::rejected)
+            NetKind.ONEDRIVE -> OneDriveFileSystem(config, token = keeper::get, onRejected = keeper::rejected)
+            else -> error("${config.kind} isn't a browser sign-in")
+        }
+    }
+
+    /**
+     * Signs in to [kind] in the browser and returns the new connection, not yet saved. Waits up to ten minutes
+     * for the browser to come back; cancelling the coroutine stops the wait.
+     */
+    suspend fun signIn(context: Context, kind: NetKind, taken: Set<String>): NetConfig {
+        if (!ready(kind)) throw FileSystemException("${kind.label} isn't set up in this build of Strata yet")
+        val app = app(kind)
+        val receiver = withContext(Dispatchers.IO) { LoopbackReceiver() }
+        try {
+            val attempt = app.begin(receiver.redirect)
+            withContext(Dispatchers.Main) {
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(attempt.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: ActivityNotFoundException) {
+                    throw FileSystemException("There's no browser on this phone to sign in with")
+                }
+            }
+            val code = suspendCancellableCoroutine { waiting ->
+                val worker = thread(name = "sign-in-wait", isDaemon = true) {
+                    try {
+                        waiting.resume(receiver.await(attempt, kind.label))
+                    } catch (e: Exception) {
+                        if (waiting.isActive) waiting.resumeWithException(e)
+                    }
+                }
+                waiting.invokeOnCancellation {
+                    receiver.close()
+                    worker.interrupt()
+                }
+            }
+            return withContext(Dispatchers.IO) {
+                val tokens = app.exchange(TokenKeeper.defaultHttp, attempt, code)
+                val refresh = tokens.refresh ?: throw FileSystemException("${kind.label} didn't let Strata stay signed in")
+                val probe = NetConfig(id = UUID.randomUUID().toString(), name = kind.label, kind = kind, host = "", password = refresh)
+                val fs = when (kind) {
+                    NetKind.DROPBOX -> DropboxFileSystem(probe, token = { tokens.access })
+                    else -> OneDriveFileSystem(probe, token = { tokens.access })
+                }
+                val account = try {
+                    when (fs) {
+                        is DropboxFileSystem -> fs.account()
+                        is OneDriveFileSystem -> fs.account()
+                        else -> ""
+                    }
+                } finally {
+                    fs.close()
+                }
+                var name = kind.label
+                var n = 2
+                while (name in taken) name = "${kind.label} (${n++})"
+                val config = probe.copy(name = name, user = account)
+                // The first access token is good for an hour; no need to refresh at once.
+                keeper(config) { null }.seed(tokens.access, tokens.expiresInSeconds)
+                config
+            }
+        } finally {
+            receiver.close()
+        }
+    }
+}
