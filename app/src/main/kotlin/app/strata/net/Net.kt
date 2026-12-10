@@ -22,6 +22,8 @@ object Net {
             val context = app
             if (config.kind == NetKind.DOCUMENTS && context != null) {
                 SharedFolderFileSystem(context, config)
+            } else if (config.kind == NetKind.GDRIVE && context != null) {
+                DriveFileSystem(config, token = { GoogleDrive.token(context) }, onRejected = { GoogleDrive.rejected(context, it) })
             } else {
                 Remotes.open(config) { c, key -> saved?.setHostKey(c.id, key) }
             }

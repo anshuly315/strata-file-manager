@@ -13,10 +13,12 @@ enum class NetKind(val label: String, val defaultPort: Int, val securePort: Int)
      * own folder chooser. [NetConfig.host] holds the folder's content address; there is no server or port.
      */
     DOCUMENTS("From another app", 0, 0),
+    /** Google Drive through Google's own sign-in on the phone. [NetConfig.user] holds the account's address. */
+    GDRIVE("Google Drive", 443, 443),
     ;
 
-    /** Kinds that are typed into the connection form, as opposed to picked in Android's chooser. */
-    val typed: Boolean get() = this != DOCUMENTS
+    /** Kinds that are typed into the connection form, as opposed to picked in Android's chooser or signed in to. */
+    val typed: Boolean get() = this != DOCUMENTS && this != GDRIVE
 }
 
 /** One saved connection. Its [name] is also the folder it appears as under the network root. */
@@ -54,12 +56,14 @@ data class NetConfig(
     val address: String
         get() {
             if (kind == NetKind.DOCUMENTS) return label.ifEmpty { "A folder from another app" }
+            if (kind == NetKind.GDRIVE) return if (user.isEmpty()) "Google Drive" else "Google Drive · $user"
             val scheme = when (kind) {
                 NetKind.FTP -> if (secure) "ftps" else "ftp"
                 NetKind.SFTP -> "sftp"
                 NetKind.SMB -> "smb"
                 NetKind.WEBDAV -> if (secure) "https" else "http"
                 NetKind.DOCUMENTS -> "content"
+                NetKind.GDRIVE -> "https"
             }
             val who = if (user.isEmpty()) "" else "$user@"
             val where = when (kind) {
@@ -73,7 +77,8 @@ data class NetConfig(
     fun problem(): String? = when {
         name.isBlank() -> "Give the connection a name"
         name.contains('/') || name == "." || name == ".." -> "The name can't contain /"
-        host.isBlank() -> if (kind == NetKind.DOCUMENTS) "Pick the folder again" else "Enter the server's address"
+        host.isBlank() && kind == NetKind.DOCUMENTS -> "Pick the folder again"
+        host.isBlank() && kind != NetKind.GDRIVE -> "Enter the server's address"
         port !in 0..65535 -> "The port must be between 1 and 65535"
         kind == NetKind.SMB && share.isBlank() -> "Enter the shared folder's name"
         else -> null

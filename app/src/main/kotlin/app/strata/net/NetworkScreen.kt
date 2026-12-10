@@ -1,5 +1,8 @@
 package app.strata.net
 
+import androidx.activity.result.IntentSenderRequest
+import androidx.compose.material.icons.filled.AddToDrive
+import com.google.android.gms.auth.api.identity.Identity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.filled.FolderShared
@@ -95,6 +98,58 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
     val colors = LocalSkin.current.colors
     var editing by remember { mutableStateOf<NetConfig?>(null) }
     var pickProblem by remember { mutableStateOf<String?>(null) }
+    val driveScope = rememberCoroutineScope()
+    var signingIn by remember { mutableStateOf(false) }
+    // Signed in: learn the account's address from Drive itself, then save the connection and open it.
+    fun driveReady(token: String?) {
+        if (token == null) {
+            signingIn = false
+            pickProblem = "Google didn't give Strata access to Drive"
+            return
+        }
+        GoogleDrive.remember(token)
+        driveScope.launch {
+            try {
+                val probe = NetConfig(id = "probe", name = "Google Drive", kind = NetKind.GDRIVE, host = "")
+                val email = DriveFileSystem(probe, token = { token }).let { fs -> try { fs.account() } finally { fs.close() } }
+                val taken = data.connections.map { it.name }.toSet()
+                var name = "Google Drive"
+                var n = 2
+                while (name in taken) name = "Google Drive (${n++})"
+                val config = NetConfig(id = UUID.randomUUID().toString(), name = name, kind = NetKind.GDRIVE, host = "", user = email)
+                store.save(config)
+                onOpenFolder(Net.folderOf(config))
+            } catch (e: Exception) {
+                pickProblem = e.message ?: "Couldn't reach Google Drive"
+            } finally {
+                signingIn = false
+            }
+        }
+    }
+    val driveConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { outcome ->
+        try {
+            driveReady(Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(outcome.data).accessToken)
+        } catch (e: Exception) {
+            signingIn = false
+            pickProblem = GoogleDrive.explain(e)
+        }
+    }
+    fun addDrive() {
+        signingIn = true
+        Identity.getAuthorizationClient(context).authorize(GoogleDrive.request())
+            .addOnSuccessListener { result ->
+                val ask = result.pendingIntent
+                if (result.hasResolution() && ask != null) {
+                    driveConsent.launch(IntentSenderRequest.Builder(ask.intentSender).build())
+                } else {
+                    driveReady(result.accessToken)
+                }
+            }
+            .addOnFailureListener { e ->
+                signingIn = false
+                pickProblem = GoogleDrive.explain(e)
+            }
+    }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null) {
             try {
@@ -179,6 +234,13 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                         Spacer(Modifier.width(8.dp))
                         Text("Add connection")
                     }
+                    if (data.connections.none { it.kind == NetKind.GDRIVE }) {
+                        OutlinedButton(onClick = { addDrive() }, enabled = !signingIn) {
+                            Icon(Icons.Filled.AddToDrive, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (signingIn) "Signing in to Google Drive…" else "Add Google Drive")
+                        }
+                    }
                     // Cloud apps (OneDrive, Nextcloud...), USB drives and SD cards share folders through Android's chooser.
                     OutlinedButton(onClick = { pickFolder.launch(null) }) {
                         Icon(Icons.Filled.FolderShared, contentDescription = null)
@@ -231,6 +293,7 @@ private fun iconFor(kind: NetKind): ImageVector = when (kind) {
     NetKind.SMB -> Icons.Filled.Computer
     NetKind.WEBDAV -> Icons.Filled.Cloud
     NetKind.DOCUMENTS -> Icons.Filled.FolderShared
+    NetKind.GDRIVE -> Icons.Filled.AddToDrive
 }
 
 @Composable
