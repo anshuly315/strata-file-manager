@@ -19,8 +19,8 @@ import kotlin.coroutines.resumeWithException
  * registrations. They are not secrets: apps without a server sign in with PKCE instead.
  */
 object Clouds {
-    /** The app key of "Strata File Manager" in Dropbox's App Console. Empty until it is registered. */
-    const val DROPBOX_KEY = ""
+    /** The app key of "Strata File Manager" in Dropbox's App Console (redirect http://localhost:53682/, files and account scopes). */
+    const val DROPBOX_KEY = "f1jcqih2kujdiqe"
 
     /** The application (client) id of Strata in Microsoft Entra. Empty until it is registered. */
     const val ONEDRIVE_CLIENT = ""
