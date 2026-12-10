@@ -73,6 +73,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -119,6 +120,8 @@ fun EditorScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) 
     var saved by remember(path) { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var wrap by rememberSaveable { mutableStateOf(false) }
+    var codeColours by rememberSaveable { mutableStateOf(true) }
+    val codeKind = remember(path) { CodeKind.of(path) }
     var fontSize by rememberSaveable { mutableIntStateOf(14) }
     var menu by remember { mutableStateOf(false) }
     var finding by remember { mutableStateOf(false) }
@@ -293,6 +296,12 @@ fun EditorScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) 
                                 DropdownMenuItem(text = { Text("Find and replace") }, onClick = { menu = false; finding = true; replacing = true })
                                 DropdownMenuItem(text = { Text("Go to line") }, onClick = { menu = false; goToLine = true })
                                 DropdownMenuItem(text = { Text(if (wrap) "Don't wrap long lines" else "Wrap long lines") }, onClick = { menu = false; wrap = !wrap })
+                                if (codeKind != CodeKind.NONE) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (codeColours) "Plain text, no colours" else "Colour the code") },
+                                        onClick = { menu = false; codeColours = !codeColours },
+                                    )
+                                }
                                 HorizontalDivider()
                                 DropdownMenuItem(text = { Text("Larger text") }, enabled = fontSize < 28, onClick = { fontSize += 2 })
                                 DropdownMenuItem(text = { Text("Smaller text") }, enabled = fontSize > 8, onClick = { fontSize -= 2 })
@@ -338,6 +347,10 @@ fun EditorScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) 
                             color = colors.text,
                         )
                         val vertical = rememberScrollState()
+                        val darkPage = colors.background.luminance() < 0.5f
+                        val colouring = remember(codeKind, codeColours, darkPage) {
+                            if (codeColours && codeKind != CodeKind.NONE) CodeColouring(codeKind, if (darkPage) CodePalette.dark else CodePalette.light) else null
+                        }
                         if (wrap) {
                             BasicTextField(
                                 state = field,
@@ -346,6 +359,7 @@ fun EditorScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) 
                                 cursorBrush = SolidColor(colors.accent),
                                 lineLimits = TextFieldLineLimits.MultiLine(),
                                 scrollState = vertical,
+                                outputTransformation = colouring,
                             )
                         } else {
                             Row(Modifier.fillMaxSize()) {
@@ -370,6 +384,7 @@ fun EditorScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) 
                                             cursorBrush = SolidColor(colors.accent),
                                             lineLimits = TextFieldLineLimits.MultiLine(),
                                             scrollState = vertical,
+                                            outputTransformation = colouring,
                                         )
                                     }
                                 }

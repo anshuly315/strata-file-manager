@@ -217,6 +217,7 @@ fun BrowserScreen(
     var askLock by remember { mutableStateOf(false) }
     var askOpenLocked by remember { mutableStateOf(false) }
     var askSplit by remember { mutableStateOf<FileEntry?>(null) }
+    var askSync by remember { mutableStateOf(false) }
     var askShred by remember { mutableStateOf(false) }
     var askOpenAs by remember { mutableStateOf<FileEntry?>(null) }
     var askResize by remember { mutableStateOf(0) }
@@ -499,6 +500,7 @@ fun BrowserScreen(
                                             onPinFolder = { vm.showMessage(pinFolder(context, tab.path)) },
                                             onCopyPath = { vm.showMessage(copyText(context, "Path", tab.path)) },
                                             onCompare = if (companion != null) ({ vm.selectDifferences()?.let(vm::showMessage) }) else null,
+                                            onSync = if (companion != null) ({ askSync = true }) else null,
                                             onPasteText = {
                                                 val text = clipboardText(context)
                                                 if (text.isNullOrEmpty()) vm.showMessage("There is no text on the clipboard") else vm.createTextFile(text)
@@ -807,6 +809,22 @@ fun BrowserScreen(
             vm.openLockedSelection(password)
         }
     }
+    if (askSync) {
+        val pair = vm.syncPair()
+        if (pair == null) {
+            askSync = false
+            vm.showMessage("Open two different folders side by side to sync them")
+        } else {
+            SyncDialog(
+                here = pair.first,
+                there = pair.second,
+                plan = vm::planSync,
+                onStart = { plan -> askSync = false; vm.runSync(plan) },
+                onDismiss = { askSync = false },
+            )
+        }
+    }
+
     askSplit?.let { file ->
         SplitDialog(file.name, file.size, onDismiss = { askSplit = null }) { partBytes ->
             askSplit = null
@@ -888,6 +906,7 @@ private fun MainBar(
     onPasteText: () -> Unit = {},
     /** Null without a second pane. */
     onCompare: (() -> Unit)? = null,
+    onSync: (() -> Unit)? = null,
 ) {
     val tab = state.active
     var sortMenu by remember { mutableStateOf(false) }
@@ -1002,6 +1021,9 @@ private fun MainBar(
                     }
                     if (onCompare != null) {
                         DropdownMenuItem(text = { Text("Compare with the other pane") }, onClick = { moreMenu = false; onCompare() })
+                    }
+                    if (onSync != null) {
+                        DropdownMenuItem(text = { Text("Sync with the other pane") }, onClick = { moreMenu = false; onSync() })
                     }
                 }
                 DropdownMenuItem(text = { Text("Refresh") }, onClick = { moreMenu = false; onRefresh() })

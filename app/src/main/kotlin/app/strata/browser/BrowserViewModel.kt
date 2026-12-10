@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -681,6 +682,48 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
      * Compares the two panes by name and size, and selects in each what the other one lacks or holds
      * in a different size. Folders are compared by name only. Returns null without a second pane.
      */
+    private val folderSync = app.strata.vfs.FolderSync()
+
+    /** The two folders a sync works on: the open pane's and the other pane's. Null without two folder panes. */
+    fun syncPair(): Pair<String, String>? {
+        val s = _state.value
+        val mine = s.active
+        val other = s.tabs.firstOrNull { it.id == s.companionId && it.id != mine.id } ?: return null
+        if (mine.search != null || other.search != null) return null
+        if (Paths.isInside(mine.path, other.path) || Paths.isInside(other.path, mine.path)) return null
+        return mine.path to other.path
+    }
+
+    /** Works out what syncing the two panes' folders would do, without changing anything. */
+    fun planSync(mode: app.strata.vfs.SyncMode, done: (app.strata.vfs.SyncPlan?, String?) -> Unit) {
+        val (here, there) = syncPair() ?: return done(null, "Open two different folders side by side to sync them")
+        viewModelScope.launch {
+            try {
+                val plan = withContext(Dispatchers.IO) { folderSync.plan(fs, here, fs, there, mode) }
+                done(plan, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                done(null, "Couldn't compare the folders: ${e.message}")
+            }
+        }
+    }
+
+    fun runSync(plan: app.strata.vfs.SyncPlan) {
+        if (plan.isEmpty) return showMessage("The folders already match")
+        Operations.enqueue(getApplication(), "Syncing folders") {
+            val result = withContext(Dispatchers.IO) { folderSync.run(plan, report) }
+            buildString {
+                append("Synced: ")
+                append(listOfNotNull(
+                    plan.copies.takeIf { it > 0 }?.let { "$it copied" },
+                    plan.deletes.takeIf { it > 0 }?.let { "$it deleted" },
+                ).joinToString(", ").ifEmpty { "folders made" })
+                if (result.failed.isNotEmpty()) append(". ${result.failed.size} failed: ${result.failed.first().second}")
+            }
+        }
+    }
+
     fun selectDifferences(): String? {
         val s = _state.value
         val mine = s.active

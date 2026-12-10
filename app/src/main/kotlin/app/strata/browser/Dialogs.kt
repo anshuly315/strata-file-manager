@@ -450,3 +450,81 @@ fun DropDialog(count: Int, folder: String, onDismiss: () -> Unit, onConfirm: (mo
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+
+/**
+ * Sync the open folder with the other pane's: pick how, see what would happen, then start. Counts are worked out
+ * afresh each time the choice changes.
+ */
+@Composable
+fun SyncDialog(
+    here: String,
+    there: String,
+    plan: (app.strata.vfs.SyncMode, (app.strata.vfs.SyncPlan?, String?) -> Unit) -> Unit,
+    onStart: (app.strata.vfs.SyncPlan) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var mode by remember { mutableStateOf(app.strata.vfs.SyncMode.ONE_WAY) }
+    var result by remember { mutableStateOf<app.strata.vfs.SyncPlan?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var working by remember { mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(mode) {
+        working = true
+        result = null
+        problem = null
+        plan(mode) { p, e ->
+            result = p
+            problem = e
+            working = false
+        }
+    }
+    MovingDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Sync folders") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("From ${app.strata.vfs.Paths.name(here).ifEmpty { here }} to ${app.strata.vfs.Paths.name(there).ifEmpty { there }}", style = MaterialTheme.typography.bodyMedium)
+                for (m in app.strata.vfs.SyncMode.entries) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { mode = m }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        androidx.compose.material3.RadioButton(selected = mode == m, onClick = { mode = m })
+                        Column(Modifier.padding(top = 10.dp)) {
+                            Text(m.label, style = MaterialTheme.typography.bodyLarge)
+                            Text(m.detail, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                val p = result
+                when {
+                    working -> Text("Comparing…", style = MaterialTheme.typography.bodyMedium)
+                    problem != null -> Text(problem!!, color = MaterialTheme.colorScheme.error)
+                    p == null || p.isEmpty -> Text("Nothing to do: the folders already match.", style = MaterialTheme.typography.bodyMedium)
+                    else -> {
+                        Text(
+                            buildString {
+                                append("${p.copies} file${if (p.copies == 1) "" else "s"} to copy")
+                                if (p.bytes > 0) append(" (${android.text.format.Formatter.formatShortFileSize(context, p.bytes)})")
+                                if (p.deletes > 0) append(", ${p.deletes} to delete")
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (p.deletes > 0) {
+                            Text("Deleting is for good: it doesn't go to the recycle bin.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (p.clashes.isNotEmpty()) {
+                            Text("${p.clashes.size} left alone: a file on one side has the name of a folder on the other.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            val p = result
+            TextButton(enabled = !working && p != null && !p.isEmpty, onClick = { p?.let(onStart) }) { Text("Sync") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
