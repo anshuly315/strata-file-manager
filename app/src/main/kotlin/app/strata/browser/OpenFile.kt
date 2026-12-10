@@ -16,14 +16,15 @@ import java.io.File
  * Opens a file in whichever installed app handles its type. Returns an error message, or null.
  * [asType] offers it as that kind of file instead, whatever its ending says.
  */
-fun openWithOtherApp(context: Context, entry: FileEntry, asType: String? = null): String? {
-    val mime = asType ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(entry.extension) ?: "*/*"
+fun openWithOtherApp(context: Context, entry: FileEntry, asType: String? = null, choose: Boolean = false): String? {
+    val mime = asType ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(entry.extension.lowercase()) ?: "*/*"
     return try {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", File(entry.path))
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, mime)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(Intent.createChooser(intent, entry.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // "Open as" picks a type for this once, so its choice isn't kept for the ending.
+        OpenWith.open(context, intent, if (asType == null) entry.extension else "", entry.name, choose = choose || asType != null)
         null
     } catch (_: ActivityNotFoundException) {
         "No app can open ${entry.name}"

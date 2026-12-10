@@ -8,6 +8,15 @@ import app.strata.motion.PressFeel
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.draganddrop.DragAndDropEvent
@@ -424,7 +433,7 @@ fun BrowserScreen(
                                         val picked = tab.shown.filter { it.path in tab.selection }
                                         val oneFile = picked.singleOrNull()?.takeIf { !it.isDirectory }
                                         SelectionBar(
-                                            onOpenWith = oneFile?.let { file -> { vm.clearSelection(); vm.openFile(file) } },
+                                            onOpenWith = oneFile?.let { file -> { vm.clearSelection(); vm.openFile(file, choose = true) } },
                                             onEditText = oneFile?.let { file -> { vm.clearSelection(); onEditAsText(file) } },
                                             onExtract = oneFile?.takeIf { Archives.canOpen(it.name) }?.let { file -> { vm.extract(file) } },
                                             // A tap on an app package shows its details; this looks inside it instead.
@@ -512,6 +521,7 @@ fun BrowserScreen(
                                     onNew = { vm.newTab() },
                                     onDuplicate = { id -> state.tabs.firstOrNull { it.id == id }?.let { vm.newTab(it.path) } },
                                     onCloseOthers = vm::closeOtherTabs,
+                                    onMove = { id, by -> haptics.tick(); vm.moveTab(id, by) },
                                 )
                                 // Folds open when a copy or move starts, and keeps its last words while it folds shut.
                                 val lastOperation = remember { arrayOfNulls<RunningOperation>(1) }
@@ -552,6 +562,17 @@ fun BrowserScreen(
                         }
                     },
                 ) { padding ->
+                    // Two panes share the width as the divider between them was last dragged.
+                    var split by rememberSaveable { mutableFloatStateOf(0.5f) }
+                    var rowWidth by remember { mutableIntStateOf(1) }
+                    fun share(i: Int, count: Int): Float = if (count < 2) 1f else if (i == 0) split else 1f - split
+                    val divider: @Composable () -> Unit = {
+                        SplitDivider(
+                            onDrag = { dx -> split = (split + dx / rowWidth.coerceAtLeast(1)).coerceIn(0.25f, 0.75f) },
+                            onSwap = { haptics.tick(); vm.swapPanes() },
+                            onReset = { split = 0.5f },
+                        )
+                    }
                     val panes = if (companion == null) {
                         listOf(tab)
                     } else {
@@ -608,26 +629,24 @@ fun BrowserScreen(
                         val top = padding.calculateTopPadding()
                         val capsule = RoundedCornerShape(LocalSkin.current.skin.shape.card.coerceIn(8, 22).dp)
                         Box(Modifier.fillMaxSize()) {
-                            Row(Modifier.fillMaxSize().glassSource()) {
+                            Row(Modifier.fillMaxSize().glassSource().onSizeChanged { rowWidth = it.width }) {
                                 panes.forEachIndexed { i, t ->
-                                    if (i > 0) {
-                                        Box(Modifier.fillMaxHeight().width(1.dp).background(LocalSkin.current.colors.line))
-                                    }
+                                    if (i > 0) divider()
                                     body(
                                         t,
-                                        Modifier.weight(1f).fillMaxHeight(),
+                                        Modifier.weight(share(i, panes.size)).fillMaxHeight(),
                                         PaddingValues(top = top + headerHeight, bottom = padding.calculateBottomPadding()),
                                     )
                                 }
                             }
                             Row(Modifier.fillMaxWidth().padding(top = top).onSizeChanged { headerPx = it.height }) {
                                 panes.forEachIndexed { i, t ->
-                                    if (i > 0) Spacer(Modifier.width(1.dp))
+                                    if (i > 0) Spacer(Modifier.width(SPLIT_HANDLE))
                                     GlassOrSurface(
                                         shape = capsule,
                                         color = skinBarColor(),
                                         contentColor = LocalSkin.current.colors.text,
-                                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 6.dp),
+                                        modifier = Modifier.weight(share(i, panes.size)).padding(horizontal = 8.dp, vertical = 6.dp),
                                         overText = true,
                                     ) {
                                         header(t, Modifier.clip(capsule))
@@ -636,12 +655,10 @@ fun BrowserScreen(
                             }
                         }
                     } else {
-                        Row(Modifier.fillMaxSize().padding(padding)) {
+                        Row(Modifier.fillMaxSize().padding(padding).onSizeChanged { rowWidth = it.width }) {
                             panes.forEachIndexed { i, t ->
-                                if (i > 0) {
-                                    Box(Modifier.fillMaxHeight().width(1.dp).background(LocalSkin.current.colors.line))
-                                }
-                                Column(Modifier.weight(1f).fillMaxHeight()) {
+                                if (i > 0) divider()
+                                Column(Modifier.weight(share(i, panes.size)).fillMaxHeight()) {
                                     header(t, Modifier)
                                     body(t, Modifier.fillMaxSize(), PaddingValues(0.dp))
                                 }
@@ -1157,9 +1174,14 @@ private fun TabStrip(
     onNew: () -> Unit,
     onDuplicate: (Long) -> Unit,
     onCloseOthers: (Long) -> Unit,
+    onMove: (Long, Int) -> Unit = { _, _ -> },
 ) {
     val haptics = LocalHaptics.current
     val carry = LocalCarry.current
+    // Hold a tab and slide it to move it along the strip; let go without sliding for its menu.
+    var draggingId by remember { mutableStateOf<Long?>(null) }
+    var dragX by remember { mutableFloatStateOf(0f) }
+    val widths = remember { HashMap<Long, Int>() }
     var menuFor by remember { mutableStateOf<Long?>(null) }
     val skin = LocalSkin.current
     val colors = skin.colors
@@ -1200,7 +1222,18 @@ private fun TabStrip(
                     val aimed by remember(t.id) {
                         derivedStateOf { carry.spot.let { it is DropSpot.Folder && it.tabId == null && it.path == t.path } }
                     }
-                    Box {
+                    val dragged = draggingId == t.id
+                    val latestIndex by rememberUpdatedState(index)
+                    val tabCount by rememberUpdatedState(state.tabs.size)
+                    Box(
+                        Modifier
+                            .zIndex(if (dragged) 1f else 0f)
+                            .graphicsLayer {
+                                translationX = if (dragged) dragX else 0f
+                                if (dragged) { scaleX = 1.05f; scaleY = 1.05f }
+                            }
+                            .onSizeChanged { widths[t.id] = it.width },
+                    ) {
                     Row(
                         Modifier
                             .padding(end = 6.dp)
@@ -1216,10 +1249,40 @@ private fun TabStrip(
                             .border(1.dp, edge, shape)
                             // Carried files let go on a tab land in that tab's folder.
                             .dropZone { if (t.search == null) DropSpot.Folder(t.path, title) else null }
-                            .combinedClickable(
-                                onClick = { onFocus(t.id) },
-                                onLongClick = { haptics.longPress(); menuFor = t.id },
-                            )
+                            .pointerInput(t.id) {
+                                var moved = 0f
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        haptics.longPress()
+                                        draggingId = t.id
+                                        dragX = 0f
+                                        moved = 0f
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragX += amount.x
+                                        moved += kotlin.math.abs(amount.x)
+                                        val step = (widths[t.id] ?: size.width).toFloat() * 0.6f
+                                        if (dragX > step && latestIndex < tabCount - 1) {
+                                            onMove(t.id, 1)
+                                            dragX -= (widths[t.id] ?: size.width).toFloat()
+                                        } else if (dragX < -step && latestIndex > 0) {
+                                            onMove(t.id, -1)
+                                            dragX += (widths[t.id] ?: size.width).toFloat()
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        draggingId = null
+                                        dragX = 0f
+                                        if (moved < 12f) menuFor = t.id
+                                    },
+                                    onDragCancel = {
+                                        draggingId = null
+                                        dragX = 0f
+                                    },
+                                )
+                            }
+                            .clickable { onFocus(t.id) }
                             .padding(start = 12.dp, end = if (state.tabs.size > 1) 2.dp else 12.dp)
                             .widthIn(max = 180.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1252,6 +1315,51 @@ private fun TabStrip(
             }
             IconButton(onClick = onNew) { Icon(Icons.Filled.Add, contentDescription = "New tab") }
         }
+    }
+}
+
+private val SPLIT_HANDLE = 14.dp
+
+/**
+ * The line between two panes, with room around it for a finger: drag it to give one pane more width,
+ * double-tap it to swap the panes, hold it to share the width evenly again.
+ */
+@Composable
+private fun SplitDivider(onDrag: (Float) -> Unit, onSwap: () -> Unit, onReset: () -> Unit) {
+    val colors = LocalSkin.current.colors
+    val haptics = LocalHaptics.current
+    var held by remember { mutableStateOf(false) }
+    val latestDrag by rememberUpdatedState(onDrag)
+    Box(
+        Modifier
+            .fillMaxHeight()
+            .width(SPLIT_HANDLE)
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { held = true; haptics.tick() },
+                    onDragEnd = { held = false },
+                    onDragCancel = { held = false },
+                ) { change, dx ->
+                    change.consume()
+                    latestDrag(dx)
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onDoubleTap = { onSwap() },
+                    onLongPress = { haptics.longPress(); onReset() },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.fillMaxHeight().width(1.dp).background(colors.line))
+        Box(
+            Modifier
+                .width(if (held) 6.dp else 4.dp)
+                .height(36.dp)
+                .clip(RoundedCornerShape(50))
+                .background(if (held) colors.barAccent else colors.barMuted.copy(alpha = 0.5f)),
+        )
     }
 }
 

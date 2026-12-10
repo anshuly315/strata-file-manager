@@ -212,6 +212,24 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     /** Sends a tab's list back to its top, as after a tap on the open tab or a double tap on the path. */
     fun scrollToTop(tabId: Long) = updateTab(tabId) { it.copy(toTop = it.toTop + 1) }
 
+    /** Moves a tab [by] places along the strip (negative is left). */
+    fun moveTab(tabId: Long, by: Int) {
+        _state.update { s ->
+            val i = s.tabs.indexOfFirst { it.id == tabId }
+            val j = (i + by).coerceIn(0, s.tabs.lastIndex)
+            if (i < 0 || i == j) s else s.copy(tabs = s.tabs.toMutableList().apply { add(j, removeAt(i)) })
+        }
+    }
+
+    /** Swaps the two panes on a wide screen: the panes follow the tabs' order, so the two tabs change places. */
+    fun swapPanes() {
+        _state.update { s ->
+            val a = s.tabs.indexOfFirst { it.id == s.activeId }
+            val b = s.tabs.indexOfFirst { it.id == s.companionId }
+            if (a < 0 || b < 0 || a == b) s else s.copy(tabs = s.tabs.toMutableList().apply { val t = this[a]; this[a] = this[b]; this[b] = t })
+        }
+    }
+
     /** Closes every tab but [tabId]. */
     fun closeOtherTabs(tabId: Long) {
         val others = _state.value.tabs.filter { it.id != tabId }.map { it.id }
@@ -698,10 +716,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Opens a file in another app. Files behind the helper or on the network are copied to a private cache first. */
     /** Hands a file to another app. [asType] offers it as that kind of file, whatever its ending says. */
-    fun openFile(entry: FileEntry, asType: String? = null) {
+    fun openFile(entry: FileEntry, asType: String? = null, choose: Boolean = false) {
         val app = getApplication<Application>()
         if (!fs.needsCopyToOpen(entry.path)) {
-            openWithOtherApp(app, entry, asType)?.let(::showMessage)
+            openWithOtherApp(app, entry, asType, choose)?.let(::showMessage)
             return
         }
         if (entry.size > MAX_OPEN_COPY) {
@@ -720,7 +738,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                         fs.openInput(entry.path).use { input -> target.outputStream().use { input.copyTo(it) } }
                     }
                 }
-                openWithOtherApp(app, entry.copy(path = copy.path), asType)
+                openWithOtherApp(app, entry.copy(path = copy.path), asType, choose)
             } catch (e: Exception) {
                 "Couldn't open ${entry.name}: ${e.message}"
             }

@@ -58,6 +58,13 @@
 
         <!-- Invisible, in its own process: lets a Shizuku that started later notice Strata. -->
         <activity
+            android:name=".browser.OpenWithActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
             android:name=".elevated.ShizukuNudgeActivity"
             android:excludeFromRecents="true"
             android:exported="false"
