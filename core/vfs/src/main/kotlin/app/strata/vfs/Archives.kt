@@ -35,7 +35,7 @@ class ArchiveListing(
  * and zips can be written protected with AES-256.
  */
 object Archives {
-    enum class Format { ZIP, SEVEN_Z, TAR, TAR_GZ, TAR_BZ2, TAR_XZ, GZ, BZ2, XZ }
+    enum class Format { ZIP, SEVEN_Z, TAR, TAR_GZ, TAR_BZ2, TAR_XZ, GZ, BZ2, XZ, RAR }
 
     /** The kinds of archive Strata can make. Only zip can be protected with a password. */
     enum class PackFormat(val ending: String) {
@@ -55,6 +55,7 @@ object Archives {
             n.endsWith(".zip") || n.endsWith(".jar") || n.endsWith(".apk") || n.endsWith(".apks") || n.endsWith(".xapk") ||
                 n.endsWith(".apkm") -> Format.ZIP
             n.endsWith(".7z") -> Format.SEVEN_Z
+            n.endsWith(".rar") -> Format.RAR
             n.endsWith(".tar") -> Format.TAR
             n.endsWith(".gz") -> Format.GZ
             n.endsWith(".bz2") -> Format.BZ2
@@ -68,7 +69,7 @@ object Archives {
     /** The archive's name without its archive extension, used for the folder it unpacks into. */
     fun baseName(name: String): String {
         val n = name.lowercase()
-        val ending = listOf(".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".tbz2", ".txz", ".zip", ".jar", ".apk", ".apks", ".xapk", ".apkm", ".7z", ".tar", ".gz", ".bz2", ".xz")
+        val ending = listOf(".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".tbz2", ".txz", ".zip", ".jar", ".apk", ".apks", ".xapk", ".apkm", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz")
             .firstOrNull { n.endsWith(it) } ?: return name
         return name.dropLast(ending.length).ifEmpty { name }
     }
@@ -89,7 +90,13 @@ object Archives {
     fun list(file: File, isCancelled: () -> Boolean = { false }, password: String? = null): ArchiveListing {
         val files = LinkedHashMap<String, FileEntry>()
         var locked = false
-        walk(file, isCancelled, password = password) { item ->
+        val rarNames = if (format(file.name) == Format.RAR) Rar.list(file, password) else null
+        if (rarNames != null) {
+            for (item in rarNames) {
+                if (item.locked) locked = true
+                files[item.path] = FileEntry(item.path, Paths.name(item.path), item.isDirectory, if (item.isDirectory) 0 else item.size, item.time)
+            }
+        } else walk(file, isCancelled, password = password) { item ->
             if (item.locked) locked = true
             files[item.path] = FileEntry(
                 path = item.path,
@@ -133,6 +140,8 @@ object Archives {
         target.mkdirs()
         if (!target.isDirectory) throw ArchiveException("Couldn't create ${target.name}")
         val root = target.canonicalFile
+        // A whole RAR goes straight into the target folder: no copy in between.
+        if (format(file.name) == Format.RAR && wanted == null) return Rar.extract(file, root, password, null)
         val buffer = ByteArray(64 * 1024)
         walk(file, isCancelled, password = password) { item ->
             if (wanted != null && wanted.none { Paths.isInside(item.path, it) }) return@walk
@@ -263,6 +272,31 @@ object Archives {
                             if (entry.isSymbolicLink || entry.isLink || !(entry.isDirectory || entry.isFile)) continue
                             visit(Item(clean(entry.name), entry.isDirectory, entry.size, entry.lastModifiedDate?.time ?: 0L) { tar })
                         }
+                    }
+                }
+                Format.RAR -> {
+                    // RAR is read by unpacking into a scratch folder first, as its library only unpacks to folders.
+                    val scratch = java.nio.file.Files.createTempDirectory("strata-rar").toFile()
+                    try {
+                        Rar.extract(file, scratch, secret, null)
+                        val base = scratch.canonicalFile
+                        val pending = ArrayDeque<File>().apply { add(base) }
+                        while (pending.isNotEmpty()) {
+                            val dir = pending.removeFirst()
+                            for (child in dir.listFiles().orEmpty().sortedBy { it.name }) {
+                                if (isCancelled()) throw ArchiveException("Cancelled")
+                                if (stop()) return
+                                val path = "/" + child.canonicalPath.removePrefix(base.path).trimStart('/')
+                                if (child.isDirectory) {
+                                    visit(Item(path, true, 0, child.lastModified()) { InputStream.nullInputStream() })
+                                    pending.add(child)
+                                } else {
+                                    visit(Item(path, false, child.length(), child.lastModified(), ownStream = true) { child.inputStream() })
+                                }
+                            }
+                        }
+                    } finally {
+                        scratch.deleteRecursively()
                     }
                 }
                 Format.GZ, Format.BZ2, Format.XZ -> {
@@ -482,5 +516,90 @@ object Archives {
             zip.close()
         }
         return done
+    }
+}
+
+/** RAR 4 and RAR 5 through unrar5j (Apache 2.0, a Java implementation of its own, not derived from RARLAB's code). */
+private object Rar {
+    class Named(val path: String, val isDirectory: Boolean, val size: Long, val time: Long, val locked: Boolean)
+
+    /** Names, sizes and times from the archive's headers, without unpacking. Null when the names are locked too. */
+    fun list(file: File, password: String?): List<Named>? {
+        val out = ArrayList<Named>()
+        when (be.stef.rar.Unrar5j.detectFormat(file.path)) {
+            be.stef.rar.Unrar5j.FORMAT_RAR5 -> {
+                val reader = be.stef.rar5.Rar5Reader(password)
+                if (!reader.read(file)) {
+                    if (reader.hasEncryptedHeaders()) throw PasswordNeededException(file.name)
+                    throw ArchiveException("Couldn't read ${file.name}: it may be damaged")
+                }
+                if (reader.hasEncryptedHeaders()) {
+                    if (password.isNullOrEmpty()) throw PasswordNeededException(file.name)
+                    // Locked names are read by unpacking, which the caller does when given no list.
+                    return null
+                }
+                for (b in reader.fileBlocks) {
+                    val name = b.fileName ?: continue
+                    val time = if (b.hasUnixTime()) b.unixMTime * 1000 else 0L
+                    out += Named(clean(name), b.isDirectory, b.unpackedSize, time, b.isEncrypted)
+                }
+            }
+            be.stef.rar.Unrar5j.FORMAT_RAR4 -> {
+                val parser = be.stef.rar4.Rar4HeaderParser()
+                if (!parser.parse(file, password)) {
+                    if (parser.hasEncryptedHeaders()) throw PasswordNeededException(file.name)
+                    throw ArchiveException("Couldn't read ${file.name}: it may be damaged")
+                }
+                if (parser.hasEncryptedHeaders()) {
+                    if (password.isNullOrEmpty()) throw PasswordNeededException(file.name)
+                    return null
+                }
+                for (b in parser.fileBlocks) {
+                    if (b.isContinuedFromPrev) continue
+                    val name = b.fileName ?: continue
+                    out += Named(clean(name), b.isDirectory, b.unpackedSize, dosTime(b.fileTime), b.isEncrypted)
+                }
+            }
+            else -> throw ArchiveException("${file.name} isn't a RAR archive")
+        }
+        return out
+    }
+
+    /** Unpacks [file] into [target]; with [only], just that one file. Returns how many files came out. */
+    fun extract(file: File, target: File, password: String?, only: String?): Int {
+        val locked = runCatching { be.stef.rar.Unrar5j.isEncrypted(file.path) }.getOrDefault(false)
+        val anyLocked = locked || runCatching { list(file, password)?.any { it.locked } == true }.getOrDefault(false)
+        if (anyLocked && password.isNullOrEmpty()) throw PasswordNeededException(file.name)
+        target.mkdirs()
+        val filesBefore = target.walkTopDown().count { it.isFile }
+        val result = quietly { be.stef.rar.Unrar5j.extract(file.path, target.path, password?.ifEmpty { null }, only) }
+        if (result.passwordStatus == 2) throw WrongPasswordException()
+        if (result.errorCount > 0 || (result.successCount == 0 && result.totalFiles > 0)) {
+            val why = result.errors.firstOrNull()?.errorMessage.orEmpty()
+            if (anyLocked && result.successCount == 0) throw WrongPasswordException()
+            throw ArchiveException("Couldn't unpack ${file.name}${if (why.isNotEmpty()) ": $why" else ""}")
+        }
+        // The library counts folders too; this counts the files that came out.
+        return target.walkTopDown().count { it.isFile } - filesBefore
+    }
+
+    /** The library reports to the console; that output is dropped. */
+    private fun <T> quietly(block: () -> T): T = synchronized(this) {
+        be.stef.rar5.Rar5Extractor.showProgress = false
+        be.stef.rar4.Rar4Extractor.showProgress = false
+        block()
+    }
+
+    private fun clean(name: String): String = Paths.normalize("/" + name.replace('\\', '/'))
+
+    /** MS-DOS date and time, as RAR 4 stores them, in epoch milliseconds (local time). */
+    private fun dosTime(dos: Long): Long {
+        if (dos == 0L) return 0L
+        val d = (dos shr 16).toInt()
+        val t = (dos and 0xFFFF).toInt()
+        return runCatching {
+            java.time.LocalDateTime.of((d shr 9) + 1980, (d shr 5) and 15, d and 31, t shr 11, (t shr 5) and 63, (t and 31) * 2)
+                .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        }.getOrDefault(0L)
     }
 }

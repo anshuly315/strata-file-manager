@@ -143,7 +143,8 @@ class ArchivesTest {
     fun formats() {
         assertEquals(Archives.Format.TAR_GZ, Archives.format("A.TGZ"))
         assertEquals(Archives.Format.GZ, Archives.format("log.gz"))
-        assertNull(Archives.format("movie.rar"))
+        assertEquals(Archives.Format.RAR, Archives.format("movie.rar"))
+        assertNull(Archives.format("movie.mkv"))
         assertEquals("backup", Archives.baseName("backup.tar.xz"))
         assertEquals("My Files", Archives.baseName("My Files.zip"))
     }
