@@ -104,6 +104,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
     val driveScope = rememberCoroutineScope()
     var signingIn by remember { mutableStateOf(false) }
     var oneDriveSteps by remember { mutableStateOf(false) }
+    var findingComputers by remember { mutableStateOf(false) }
     // Signed in: learn the account's address from Drive itself, then save the connection and open it.
     fun driveReady(token: String?) {
         if (token == null) {
@@ -257,6 +258,11 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                         Spacer(Modifier.width(8.dp))
                         Text("Add connection")
                     }
+                    OutlinedButton(onClick = { findingComputers = true }) {
+                        Icon(Icons.Filled.Computer, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Find computers on this Wi-Fi")
+                    }
                     if (data.connections.none { it.kind == NetKind.GDRIVE }) {
                         OutlinedButton(onClick = { addDrive() }, enabled = !signingIn) {
                             Icon(Icons.Filled.AddToDrive, contentDescription = null)
@@ -303,6 +309,17 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                 }
             }
         }
+    }
+
+    if (findingComputers) {
+        // The picked shared folder opens in the connection form, to check and save.
+        FindComputersDialog(
+            onDismiss = { findingComputers = false },
+            onPick = { config ->
+                findingComputers = false
+                editing = config
+            },
+        )
     }
 
     if (oneDriveSteps) {
@@ -616,7 +633,7 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
 }
 
 @Composable
-private fun Field(
+internal fun Field(
     label: String,
     value: String,
     placeholder: String = "",

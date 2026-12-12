@@ -20,6 +20,10 @@ dependencies {
     implementation(libs.commons.net)
     implementation(libs.sshj)
     implementation(libs.smbj)
+    // Lists the folders a Windows computer shares, over SMB's own RPC (BSD 3-clause).
+    implementation(libs.dcerpc) {
+        exclude(group = "org.bouncycastle")
+    }
     // The full set of ciphers SSH and SMB need; Android only ships part of it (MIT-style licence).
     implementation(libs.bcprov)
     // Its companion jars at the matching release: older ones repeat classes that have since moved.
