@@ -23,6 +23,10 @@ data class StorageScan(
     val oldDownloads: List<FileEntry> = emptyList(),
     /** Groups of files that share a size, and so might be copies of each other. */
     val sameSize: List<List<FileEntry>> = emptyList(),
+    /** Folders with nothing in them, Android's own standard folders left out. */
+    val emptyFolders: List<FileEntry> = emptyList(),
+    /** Empty files and unfinished downloads or temporary files left behind. */
+    val leftovers: List<FileEntry> = emptyList(),
 ) {
     fun total(category: Category): CategoryTotal = totals[category] ?: CategoryTotal()
 }
@@ -34,6 +38,19 @@ object StorageScanner {
     const val MIN_DUPLICATE_BYTES = 100L * 1024
     private const val DAY_MS = 24L * 60 * 60 * 1000
     private const val SAMPLE_BYTES = 16 * 1024
+
+    /** Folders Android and apps expect at the top of storage, kept even when empty. */
+    private val standardFolders = setOf(
+        "alarms", "android", "audiobooks", "dcim", "documents", "download", "movies", "music", "notifications",
+        "pictures", "podcasts", "recordings", "ringtones",
+    )
+
+    /** Endings of files a download or an app left half-done. */
+    private val leftoverEndings = setOf("tmp", "temp", "crdownload", "part", "partial", "download", "opdownload")
+
+    /** True for a file nothing needs: empty, or an unfinished download or temporary file. */
+    fun isLeftover(entry: FileEntry): Boolean =
+        entry.size == 0L || entry.extension in leftoverEndings || entry.name.endsWith("~") || entry.name.equals("Thumbs.db", ignoreCase = true)
 
     /**
      * Walks [roots] and sorts what it finds. Folders in [skip] (absolute paths) are not entered,
@@ -56,6 +73,9 @@ object StorageScanner {
         val largest = PriorityQueue<FileEntry>(compareBy { it.size })
         val old = ArrayList<FileEntry>()
         val bySize = HashMap<Long, MutableList<FileEntry>>()
+        val empty = ArrayList<FileEntry>()
+        val leftover = ArrayList<FileEntry>()
+        val rootPaths = roots.map { it.absolutePath }.toSet()
         val downloadPaths = downloads.map { it.absolutePath.trimEnd('/') + "/" }
         val oldBefore = now - oldAfterDays * DAY_MS
 
@@ -65,6 +85,12 @@ object StorageScanner {
             if (isCancelled()) break
             val dir = pending.removeLast()
             val children = dir.listFiles() ?: continue
+            if (children.isEmpty() && dir.absolutePath !in rootPaths) {
+                val atTop = dir.parentFile?.absolutePath in rootPaths
+                if (!(atTop && dir.name.lowercase() in standardFolders)) {
+                    empty += FileEntry(dir.absolutePath, dir.name, true, 0, dir.lastModified())
+                }
+            }
             for (child in children) {
                 val name = child.name
                 if (name.startsWith(".")) continue
@@ -87,6 +113,7 @@ object StorageScanner {
                 largest.add(entry)
                 if (largest.size > LARGEST_COUNT) largest.poll()
                 if (entry.lastModified in 1 until oldBefore && downloadPaths.any { entry.path.startsWith(it) }) old.add(entry)
+                if (isLeftover(entry)) leftover += entry
                 if (entry.size >= MIN_DUPLICATE_BYTES) bySize.getOrPut(entry.size) { ArrayList(1) }.add(entry)
             }
         }
@@ -99,6 +126,8 @@ object StorageScanner {
             largest = largest.sortedByDescending { it.size },
             oldDownloads = old.sortedBy { it.lastModified },
             sameSize = bySize.values.filter { it.size > 1 }.sortedByDescending { it.first().size },
+            emptyFolders = empty.sortedBy { it.path.lowercase() },
+            leftovers = leftover.sortedByDescending { it.size },
         )
     }
 

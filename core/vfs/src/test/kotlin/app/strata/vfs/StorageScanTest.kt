@@ -83,4 +83,20 @@ class StorageScanTest {
         assertEquals(listOf("one.bin", "one-copy.bin"), copies.first().map { it.name })
         assertTrue(progress == 1f)
     }
+
+    @Test
+    fun findsEmptyFoldersAndLeftovers() {
+        val root = temp.root
+        File(root, "Download").mkdirs()
+        File(root, "Old trip/day 1").mkdirs()
+        File(root, "Kept").mkdirs()
+        file("Kept/a.txt", bytes(10, 1))
+        file("Kept/empty.txt", ByteArray(0))
+        file("Download/film.mp4.crdownload", bytes(500, 2))
+        file("Download/song.mp3", bytes(500, 3))
+        val scan = StorageScanner.scan(listOf(root))
+        // "Download" is Android's own and stays; "Old trip" isn't empty, only "day 1" inside it is.
+        assertEquals(listOf("day 1"), scan.emptyFolders.map { it.name })
+        assertEquals(setOf("empty.txt", "film.mp4.crdownload"), scan.leftovers.map { it.name }.toSet())
+    }
 }

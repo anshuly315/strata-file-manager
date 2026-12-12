@@ -115,6 +115,8 @@ fun FilesScreen(
                     "apks", "Installation files", "APK files are usually not needed once the app is installed",
                     scan.byCategory[Category.APPS].orEmpty().sortedByDescending { it.size },
                 ),
+                Section("leftovers", "Leftovers", "Empty files, unfinished downloads and temporary files", scan.leftovers),
+                Section("empty", "Empty folders", "Folders with nothing in them", scan.emptyFolders),
             ).filter { it.files.isNotEmpty() } + state.duplicates.orEmpty().mapIndexed { i, copies ->
                 Section(
                     "copies$i",
