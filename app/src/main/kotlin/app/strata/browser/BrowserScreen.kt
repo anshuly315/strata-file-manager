@@ -202,6 +202,8 @@ fun BrowserScreen(
     onAnalyze: (String) -> Unit = {},
     /** Opens nearby sharing to send these paths to a LocalSend device. */
     onSendNearby: (List<String>) -> Unit = {},
+    /** Opens the vault to move these paths in. With none, just opens it. */
+    onOpenVault: (List<String>) -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val elevated by Elevated.state.collectAsStateWithLifecycle()
@@ -400,6 +402,7 @@ fun BrowserScreen(
                 onShowTag = { colour -> scope.launch { drawer.close() }; searching = false; vm.showTag(colour) },
                 onSaveWorkspace = { scope.launch { drawer.close() }; nameDialog = NameDialog.WORKSPACE },
                 onAnalyze = { scope.launch { drawer.close() }; onAnalyze(state.root) },
+                onOpenVault = { scope.launch { drawer.close() }; onOpenVault(emptyList()) },
                 elevatedOn = elevated.connected,
                 onUseTrash = vm::setUseTrash,
             )
@@ -447,6 +450,7 @@ fun BrowserScreen(
                                             onBatchRename = if (picked.size >= 2) ({ batchRename = true }) else null,
                                             onShare = if (picked.any { !it.isDirectory }) vm::shareSelection else null,
                                             onNearby = if (picked.isNotEmpty()) ({ vm.clearSelection(); onSendNearby(picked.map { it.path }) }) else null,
+                                            onVault = if (picked.any { !it.isDirectory }) ({ vm.clearSelection(); onOpenVault(picked.filter { !it.isDirectory }.map { it.path }) }) else null,
                                             onProperties = { if (picked.isNotEmpty()) properties = picked },
                                             onInvert = { haptics.tick(); vm.invertSelection() },
                                             onOpenAs = oneFile?.let { file -> { askOpenAs = file } },
@@ -1075,6 +1079,8 @@ private fun SelectionBar(
     onShare: (() -> Unit)?,
     /** Null when nothing is selected. */
     onNearby: (() -> Unit)? = null,
+    /** Null when no file is selected. */
+    onVault: (() -> Unit)? = null,
     onProperties: () -> Unit,
     onInvert: () -> Unit = {},
     onSelectByName: () -> Unit = {},
@@ -1159,6 +1165,9 @@ private fun SelectionBar(
                 }
                 if (onLock != null) {
                     DropdownMenuItem(text = { Text("Lock with a password") }, onClick = { menu = false; onLock() })
+                }
+                if (onVault != null) {
+                    DropdownMenuItem(text = { Text("Move to vault") }, onClick = { menu = false; onVault() })
                 }
                 if (onResize != null) {
                     DropdownMenuItem(text = { Text("Make smaller copies") }, onClick = { menu = false; onResize() })

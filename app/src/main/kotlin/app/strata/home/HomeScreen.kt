@@ -35,6 +35,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -148,6 +150,8 @@ fun HomeScreen(
     onOpenFeel: () -> Unit,
     onOpenApps: () -> Unit = {},
     onOpenAnalyzer: () -> Unit = {},
+    onOpenVault: () -> Unit = {},
+    onOpenNearby: () -> Unit = {},
     /** Opens a file in one of Strata's own screens. False if it belongs to another app. */
     onOpenFile: (FileEntry) -> Boolean,
 ) {
@@ -328,6 +332,20 @@ fun HomeScreen(
                                 icon = Icons.Filled.DonutLarge,
                                 tint = colors.accent,
                                 onClick = onOpenAnalyzer,
+                            ),
+                            Tile(
+                                label = "Vault",
+                                note = "Files locked with a password",
+                                icon = Icons.Filled.Lock,
+                                tint = colors.accent2,
+                                onClick = onOpenVault,
+                            ),
+                            Tile(
+                                label = "Nearby sharing",
+                                note = "Send to phones and PCs",
+                                icon = Icons.Filled.Share,
+                                tint = colors.accent3,
+                                onClick = onOpenNearby,
                             ),
                         )
                         for (pair in tiles.chunked(2)) {

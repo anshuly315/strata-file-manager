@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Star
@@ -88,6 +89,7 @@ fun BrowserDrawer(
     onMoveBookmark: (from: Int, to: Int) -> Unit = { _, _ -> },
     onShowTag: (colour: Int) -> Unit = {},
     onAnalyze: () -> Unit = {},
+    onOpenVault: () -> Unit = {},
     elevatedOn: Boolean,
     onUseTrash: (Boolean) -> Unit,
 ) {
@@ -131,6 +133,7 @@ fun BrowserDrawer(
             Item(if (state.favourites.isEmpty()) "Favourites" else "Favourites (${state.favourites.size})", Icons.Filled.Star, false, onClick = onShowFavourites)
             Item("Installed apps", Icons.Filled.Apps, false, onClick = onOpenApps)
             Item("Storage analyser", Icons.Filled.DonutLarge, false, onClick = onAnalyze)
+            Item("Vault", Icons.Filled.Lock, false, role = IconRole.LOCK, onClick = onOpenVault)
 
             if (state.bookmarks.isNotEmpty()) {
                 Section("Bookmarks")

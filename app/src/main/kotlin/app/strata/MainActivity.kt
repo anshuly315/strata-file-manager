@@ -54,6 +54,7 @@ import app.strata.motion.LocalMotion
 import app.strata.net.Net
 import app.strata.net.NetworkScreen
 import app.strata.net.NearbyScreen
+import app.strata.vault.VaultScreen
 import app.strata.motion.screenSwitch
 import app.strata.motion.BackSwipe
 import app.strata.motion.followsBackSwipe
@@ -72,7 +73,7 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, NEARBY }
+private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, NEARBY, VAULT }
 
 class MainActivity : ComponentActivity() {
     /** The folder a home-screen shortcut asked for, until the screen has opened it. */
@@ -134,6 +135,8 @@ class MainActivity : ComponentActivity() {
                 var analyzePath by rememberSaveable { mutableStateOf("") }
                 // What the browser picked to send to a nearby device; empty when nearby sharing was opened to receive.
                 var nearbyPaths by rememberSaveable { mutableStateOf(listOf<String>()) }
+                // Files picked in the browser to move into the vault.
+                var vaultPaths by rememberSaveable { mutableStateOf(listOf<String>()) }
                 var forward by remember { mutableStateOf(true) }
                 fun go(screen: Screen) {
                     forward = true
@@ -207,6 +210,8 @@ class MainActivity : ComponentActivity() {
                                 onOpenFeel = { go(Screen.FEEL) },
                                 onOpenApps = { go(Screen.APPS) },
                                 onOpenAnalyzer = { analyze(storage) },
+                                onOpenVault = { vaultPaths = emptyList(); go(Screen.VAULT) },
+                                onOpenNearby = { nearbyPaths = emptyList(); go(Screen.NEARBY) },
                                 onOpenFile = ::openBuiltIn,
                             )
                             Screen.FILES -> {
@@ -237,6 +242,7 @@ class MainActivity : ComponentActivity() {
                                     onPlayVideo = { entry -> openTool(BuiltIn.VIDEO, entry.path) },
                                     onAnalyze = { path -> analyze(path) },
                                     onSendNearby = { paths -> nearbyPaths = paths; go(Screen.NEARBY) },
+                                    onOpenVault = { paths -> vaultPaths = paths; go(Screen.VAULT) },
                                 )
                             }
                             // The archive browser and the editor handle Back themselves: a folder up, or unsaved changes.
@@ -277,6 +283,16 @@ class MainActivity : ComponentActivity() {
                                 onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
                                 onOpenNearby = { nearbyPaths = emptyList(); go(Screen.NEARBY) },
                             )
+                            Screen.VAULT -> {
+                                BackSwipe { back() }
+                                VaultScreen(
+                                    toAdd = vaultPaths,
+                                    onAdded = { vaultPaths = emptyList(); vm.refresh() },
+                                    onBack = { back() },
+                                    onOpenFile = { entry -> if (!openBuiltIn(entry)) vm.openPathElsewhere(entry.path) },
+                                    onShowFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                )
+                            }
                             Screen.NEARBY -> {
                                 BackSwipe { back() }
                                 NearbyScreen(
