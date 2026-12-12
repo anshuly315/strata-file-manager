@@ -53,6 +53,7 @@ import app.strata.home.HomeViewModel
 import app.strata.motion.LocalMotion
 import app.strata.net.Net
 import app.strata.net.NetworkScreen
+import app.strata.net.NearbyScreen
 import app.strata.motion.screenSwitch
 import app.strata.motion.BackSwipe
 import app.strata.motion.followsBackSwipe
@@ -71,7 +72,7 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO }
+private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, NEARBY }
 
 class MainActivity : ComponentActivity() {
     /** The folder a home-screen shortcut asked for, until the screen has opened it. */
@@ -131,6 +132,8 @@ class MainActivity : ComponentActivity() {
                 var archivePath by rememberSaveable { mutableStateOf("") }
                 var apkPath by rememberSaveable { mutableStateOf("") }
                 var analyzePath by rememberSaveable { mutableStateOf("") }
+                // What the browser picked to send to a nearby device; empty when nearby sharing was opened to receive.
+                var nearbyPaths by rememberSaveable { mutableStateOf(listOf<String>()) }
                 var forward by remember { mutableStateOf(true) }
                 fun go(screen: Screen) {
                     forward = true
@@ -233,6 +236,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenApps = { go(Screen.APPS) },
                                     onPlayVideo = { entry -> openTool(BuiltIn.VIDEO, entry.path) },
                                     onAnalyze = { path -> analyze(path) },
+                                    onSendNearby = { paths -> nearbyPaths = paths; go(Screen.NEARBY) },
                                 )
                             }
                             // The archive browser and the editor handle Back themselves: a folder up, or unsaved changes.
@@ -271,7 +275,17 @@ class MainActivity : ComponentActivity() {
                             Screen.NETWORK -> NetworkScreen(
                                 onBack = { back() },
                                 onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                onOpenNearby = { nearbyPaths = emptyList(); go(Screen.NEARBY) },
                             )
+                            Screen.NEARBY -> {
+                                BackSwipe { back() }
+                                NearbyScreen(
+                                    toSend = nearbyPaths,
+                                    onBack = { back() },
+                                    onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                    onSent = { nearbyPaths = emptyList() },
+                                )
+                            }
                             Screen.APPS -> {
                                 // The screen's own Back clears a selection first.
                                 BackSwipe { back() }

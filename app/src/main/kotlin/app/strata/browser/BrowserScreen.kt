@@ -200,6 +200,8 @@ fun BrowserScreen(
     onPlayVideo: (FileEntry) -> Unit = {},
     /** Opens the storage analyser on a folder. */
     onAnalyze: (String) -> Unit = {},
+    /** Opens nearby sharing to send these paths to a LocalSend device. */
+    onSendNearby: (List<String>) -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val elevated by Elevated.state.collectAsStateWithLifecycle()
@@ -444,6 +446,7 @@ fun BrowserScreen(
                                             onCompress = { nameDialog = NameDialog.COMPRESS },
                                             onBatchRename = if (picked.size >= 2) ({ batchRename = true }) else null,
                                             onShare = if (picked.any { !it.isDirectory }) vm::shareSelection else null,
+                                            onNearby = if (picked.isNotEmpty()) ({ vm.clearSelection(); onSendNearby(picked.map { it.path }) }) else null,
                                             onProperties = { if (picked.isNotEmpty()) properties = picked },
                                             onInvert = { haptics.tick(); vm.invertSelection() },
                                             onOpenAs = oneFile?.let { file -> { askOpenAs = file } },
@@ -1070,6 +1073,8 @@ private fun SelectionBar(
     onCompress: () -> Unit,
     onBatchRename: (() -> Unit)?,
     onShare: (() -> Unit)?,
+    /** Null when nothing is selected. */
+    onNearby: (() -> Unit)? = null,
     onProperties: () -> Unit,
     onInvert: () -> Unit = {},
     onSelectByName: () -> Unit = {},
@@ -1135,6 +1140,9 @@ private fun SelectionBar(
                 }
                 if (onShare != null) {
                     DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; onShare() })
+                }
+                if (onNearby != null) {
+                    DropdownMenuItem(text = { Text("Send to a nearby device") }, onClick = { menu = false; onNearby() })
                 }
                 if (onEditText != null) {
                     DropdownMenuItem(text = { Text("Edit as text") }, onClick = { menu = false; onEditText() })

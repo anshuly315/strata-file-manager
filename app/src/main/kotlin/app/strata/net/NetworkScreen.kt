@@ -91,7 +91,7 @@ import java.util.UUID
 /** Saved network connections, and the switches that share this phone's files with other devices. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
+fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit, onOpenNearby: () -> Unit = {}) {
     val context = LocalContext.current
     val store = remember {
         Net.init(context)
@@ -303,6 +303,18 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
                     )
+                    Spacer(Modifier.height(8.dp))
+                    Text("Nearby sharing", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Send files to phones and computers on the same Wi-Fi, and take files from them, with the free LocalSend app on the other side.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                    FilledTonalButton(onClick = onOpenNearby) {
+                        Icon(Icons.Filled.Computer, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Open nearby sharing")
+                    }
                     Spacer(Modifier.height(8.dp))
                     ShareCard(data.share, onChange = store::setShare)
                     Spacer(Modifier.height(24.dp))
