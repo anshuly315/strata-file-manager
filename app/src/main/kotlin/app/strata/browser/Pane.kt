@@ -440,7 +440,9 @@ private fun SearchHeader(tab: TabState, search: DeepSearch, onChange: (Int, Int,
                     if (search.title != null) {
                         "${search.title}: ${if (n == 1) "1 item" else "$n items"}${if (search.running) "…" else ""}"
                     } else {
-                        "${if (n == 1) "1 result" else "$n results"}${if (search.running) "…" else ""} ${if (search.inside) "with" else "for"} \"${search.text}\"${if (search.inside) " inside" else ""}"
+                        val count = "${if (n == 1) "1 result" else "$n results"}${if (search.running) "…" else ""}"
+                        if (search.understood.isNotEmpty()) "$count · ${search.understood.joinToString(" · ")}"
+                        else "$count ${if (search.inside) "with" else "for"} \"${search.text}\"${if (search.inside) " inside" else ""}"
                     },
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.accent,

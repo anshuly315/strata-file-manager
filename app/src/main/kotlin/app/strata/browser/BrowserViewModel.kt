@@ -34,6 +34,7 @@ import app.strata.vfs.Paths
 import app.strata.net.Net
 import app.strata.vfs.Progress
 import app.strata.vfs.SearchQuery
+import app.strata.vfs.PlainSearch
 import app.strata.vfs.Trash
 import app.strata.vfs.TrashItem
 import app.strata.vfs.arrange
@@ -73,6 +74,8 @@ data class DeepSearch(
     val title: String? = null,
     val results: List<FileEntry> = emptyList(),
     val running: Boolean = true,
+    /** What was understood of a search in everyday words, e.g. ["Videos", "Last week"]; empty for a plain name search. */
+    val understood: List<String> = emptyList(),
 )
 
 val SIZE_FILTERS: List<Pair<String, Long?>> = listOf(
@@ -564,12 +567,20 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         val tabId = s.activeId
         val tab = s.active
         searchJobs.remove(tabId)?.cancel()
-        updateTab(tabId) { it.copy(search = DeepSearch(text, size, age, inside), selection = emptySet()) }
-        val query = SearchQuery(
+        val chipSize = SIZE_FILTERS[size].second
+        val chipAge = AGE_FILTERS[age].second?.let { System.currentTimeMillis() - it * 86_400_000L }
+        // Words such as "big videos from last week" are read for kinds, sizes, times and folders.
+        val plain = if (inside) null else PlainSearch.parse(text)?.takeIf { it.understood }
+        updateTab(tabId) {
+            it.copy(search = DeepSearch(text, size, age, inside, understood = plain?.let { p -> p.labels + p.words.map { "\"$it\"" } }.orEmpty()), selection = emptySet())
+        }
+        val query = plain?.toQuery(s.options.showHidden)?.let { q ->
+            q.copy(minSize = chipSize ?: q.minSize, modifiedAfter = chipAge ?: q.modifiedAfter)
+        } ?: SearchQuery(
             name = if (inside) "" else text,
             contains = if (inside) text else "",
-            minSize = SIZE_FILTERS[size].second,
-            modifiedAfter = AGE_FILTERS[age].second?.let { System.currentTimeMillis() - it * 86_400_000L },
+            minSize = chipSize,
+            modifiedAfter = chipAge,
             includeHidden = s.options.showHidden,
         )
         searchJobs[tabId] = viewModelScope.launch {

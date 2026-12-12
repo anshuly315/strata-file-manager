@@ -16,6 +16,15 @@ data class SearchQuery(
     val foldersToo: Boolean = true,
     /** Text that must appear inside the file, case ignored. Only text files up to [CONTENT_LIMIT] are read. */
     val contains: String = "",
+    /** Words the name must all hold, case ignored, in any order. */
+    val words: List<String> = emptyList(),
+    /** Only files with one of these endings (lowercase, no dot); null means any. */
+    val extensions: Set<String>? = null,
+    val foldersOnly: Boolean = false,
+    /** Only items modified before this time, epoch milliseconds. */
+    val modifiedBefore: Long? = null,
+    /** Only items somewhere inside a folder with this name, case ignored. */
+    val inFolderNamed: String? = null,
 ) {
     private val pattern: Regex? = name.trim().takeIf { it.contains('*') || it.contains('?') }?.let { glob ->
         val body = glob.map {
@@ -33,11 +42,18 @@ data class SearchQuery(
         !entry.isDirectory && entry.size in 1..CONTENT_LIMIT && (entry.extension in contentTypes || entry.extension.isEmpty())
 
     fun matches(entry: FileEntry): Boolean {
-        if (entry.isDirectory && (!foldersToo || contains.isNotEmpty())) return false
+        if (entry.isDirectory && (!foldersToo || contains.isNotEmpty()) && !foldersOnly) return false
+        if (foldersOnly && !entry.isDirectory) return false
         val text = name.trim()
         if (text.isNotEmpty()) {
             val ok = pattern?.matches(entry.name) ?: entry.name.contains(text, ignoreCase = true)
             if (!ok) return false
+        }
+        if (words.any { !entry.name.contains(it, ignoreCase = true) }) return false
+        if (extensions != null && (entry.isDirectory || entry.extension !in extensions)) return false
+        if (inFolderNamed != null) {
+            val parent = entry.path.substringBeforeLast('/', "")
+            if (parent.split('/').none { it.equals(inFolderNamed, ignoreCase = true) }) return false
         }
         if (!entry.isDirectory) {
             if (minSize != null && entry.size < minSize) return false
@@ -46,6 +62,7 @@ data class SearchQuery(
             return false
         }
         if (modifiedAfter != null && entry.lastModified < modifiedAfter) return false
+        if (modifiedBefore != null && entry.lastModified >= modifiedBefore) return false
         return true
     }
 
