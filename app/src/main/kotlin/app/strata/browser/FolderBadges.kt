@@ -14,6 +14,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Android
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Screenshot
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.Icons
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -116,19 +131,69 @@ object FolderBadges {
     }
 }
 
+/** A colour and a symbol for a folder, by what it is for. */
+class FolderType(val argb: Long, val icon: ImageVector) {
+    val color: Color get() = Color(argb)
+}
+
 /**
- * The marks for the folder [entry], drawn over its icon of size [box]. [glyph] is false where the
- * folder shows a picture of its own, which a symbol would cover.
+ * Folders coloured by what they are for, as Windows, macOS and Ubuntu colour and stamp theirs:
+ * Downloads green with an arrow, Pictures blue, Music orange, Videos purple and so on. Known by
+ * name first; any other folder takes the colour of what it mostly holds.
+ */
+object FolderTypes {
+    private val BLUE = 0xFF4F9DF5
+    private val GREEN = 0xFF3DBE7A
+    private val ORANGE = 0xFFF08A4B
+    private val PURPLE = 0xFF9B7BE8
+    private val SLATE = 0xFF6F8FD8
+    private val RED = 0xFFE8695E
+    private val TEAL = 0xFF2FB5A8
+    private val BROWN = 0xFFB08A63
+
+    private val byName: Map<String, FolderType> = buildMap {
+        fun put(type: FolderType, vararg names: String) = names.forEach { put(it, type) }
+        put(FolderType(GREEN, Icons.Filled.Download), "download", "downloads")
+        put(FolderType(BLUE, Icons.Filled.Image), "pictures", "photos", "images", "wallpapers")
+        put(FolderType(BLUE, Icons.Filled.PhotoCamera), "dcim", "camera")
+        put(FolderType(BLUE, Icons.Filled.Screenshot), "screenshots", "screenshot")
+        put(FolderType(ORANGE, Icons.Filled.MusicNote), "music", "audio", "songs", "podcasts", "audiobooks")
+        put(FolderType(PURPLE, Icons.Filled.Movie), "movies", "videos", "video", "films")
+        put(FolderType(SLATE, Icons.Filled.Description), "documents", "my documents", "docs")
+        put(FolderType(RED, Icons.Filled.Mic), "recordings", "recorder", "sounds", "voice recorder")
+        put(FolderType(TEAL, Icons.Filled.Notifications), "ringtones", "alarms", "notifications")
+        put(FolderType(0xFF3DDC84, Icons.Filled.Android), "android")
+        put(FolderType(BROWN, Icons.AutoMirrored.Filled.MenuBook), "books", "ebooks")
+        put(FolderType(0xFF5C7CFA, Icons.Filled.Bluetooth), "bluetooth")
+        put(FolderType(SLATE, Icons.Filled.Backup), "backup", "backups")
+    }
+
+    private fun byKind(kind: FileKind, set: IconSet): FolderType? = when (kind) {
+        FileKind.IMAGE -> BLUE
+        FileKind.VIDEO -> PURPLE
+        FileKind.AUDIO -> ORANGE
+        FileKind.DOCUMENT -> SLATE
+        FileKind.APP -> 0xFF3DDC84
+        FileKind.ARCHIVE -> BROWN
+        else -> null
+    }?.let { FolderType(it, kind.icon(set)) }
+
+    /** The type of the folder [name] that mostly holds [mostly], or null for a plain folder. */
+    fun of(name: String, mostly: FileKind?, set: IconSet): FolderType? =
+        byName[name.lowercase()] ?: mostly?.let { byKind(it, set) }
+}
+
+/**
+ * The marks for the folder: [symbol] on its front and the icon of the app it belongs to in its
+ * corner, drawn over its icon of size [box] and colour [tint].
  */
 @Composable
-internal fun BoxScope.FolderMarks(entry: FileEntry, box: Dp, tint: Color, set: IconSet, glyph: Boolean) {
-    if (!ViewTuning.folderBadges || box < 30.dp) return
+internal fun BoxScope.FolderMarks(facts: FolderFacts, box: Dp, tint: Color, symbol: ImageVector?) {
+    if (box < 30.dp) return
     val context = LocalContext.current
-    val facts by produceState(FolderFacts(), entry.path, entry.lastModified) { value = FolderBadges.of(context, entry) }
-    val mostly = facts.mostly
-    if (glyph && mostly != null) {
+    if (symbol != null) {
         Icon(
-            mostly.icon(set),
+            symbol,
             contentDescription = null,
             tint = lerp(tint, Color.Black, 0.42f),
             modifier = Modifier.align(Alignment.Center).offset(y = box * 0.07f).size(box * 0.3f),
@@ -145,9 +210,7 @@ internal fun BoxScope.FolderMarks(entry: FileEntry, box: Dp, tint: Color, set: I
                     .align(Alignment.BottomEnd)
                     .offset(x = box * 0.06f, y = box * 0.04f)
                     .size(box * 0.42f)
-                    .clip(RoundedCornerShape(28))
-                    .background(Color.Black.copy(alpha = 0.15f), CircleShape)
-                    .padding(0.5.dp),
+                    .clip(RoundedCornerShape(28)),
             )
         }
     }

@@ -849,16 +849,25 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
     val dot by produceState(NO_DOT, entry.path, entry.lastModified) {
         value = withContext(Dispatchers.IO) { runCatching { FolderDots.read(entry.path, entry.lastModified) }.getOrDefault(NO_DOT) }
     }
-    val tint = LocalFolderColors.current.colorFor(entry.path) ?: active.colors.folder
+    val facts by produceState(FolderFacts(), entry.path, entry.lastModified) { value = FolderBadges.of(context, entry) }
+    // Folders coloured and stamped by what they are for, as on Windows, macOS and Ubuntu. A colour the
+    // person gave the folder comes first, and icon packs keep their own folder pictures.
+    // The colour given to this one folder. The colour for all folders is only the base for plain ones.
+    val chosen = LocalFolderColors.current.byPath[entry.path]
+    val type = if (ViewTuning.folderTypes && !set.drawn) FolderTypes.of(entry.name, facts.mostly, set) else null
+    val tint = chosen ?: type?.color ?: LocalFolderColors.current.all ?: active.colors.folder
+    val plain = !own && !set.drawn && dot.icon == null && dot.cover == null
     Box(contentAlignment = Alignment.Center) {
-        KindIconCore(entry, selected, base)
-        if (!selected) FolderMarks(entry, box, tint, set, glyph = !own && !set.drawn && dot.icon == null && dot.cover == null)
+        KindIconCore(entry, selected, base, folderTint = if (chosen == null) type?.color else null)
+        if (!selected && ViewTuning.folderBadges) {
+            FolderMarks(facts, box, tint, symbol = if (plain) type?.icon ?: facts.mostly?.icon(set) else null)
+        }
     }
 }
 
 /** The coloured icon for a file, drawn in the skin's icon style. */
 @Composable
-private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp) {
+private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTint: Color? = null) {
     val active = LocalSkin.current
     val colors = active.colors
     // The skin can make every file icon a little larger or smaller.
@@ -871,7 +880,8 @@ private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp) {
     val style = if (bare) IconStyle.PLAIN else active.skin.layout.iconStyle
     val tint = if (kind == FileKind.FOLDER) {
         // The person's colour for this folder or for all folders, else the icon set's or the skin's.
-        LocalFolderColors.current.colorFor(entry.path) ?: if (set.drawn) IconPacks.folderColor(set.pack!!) else colors.folder
+        LocalFolderColors.current.byPath[entry.path] ?: (if (set.drawn) null else folderTint)
+            ?: LocalFolderColors.current.all ?: if (set.drawn) IconPacks.folderColor(set.pack!!) else colors.folder
     } else if (active.skin.layout.oneKindColor) {
         colors.accent
     } else {

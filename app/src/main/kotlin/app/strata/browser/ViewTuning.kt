@@ -42,6 +42,9 @@ object ViewTuning {
     /** App icons and content symbols on folders (see FolderBadges). */
     var folderBadges by androidx.compose.runtime.mutableStateOf(true)
         private set
+    /** Folders coloured by what they are for (see FolderTypes). */
+    var folderTypes by androidx.compose.runtime.mutableStateOf(true)
+        private set
     private var loaded = false
 
     fun load(context: Context) {
@@ -52,6 +55,7 @@ object ViewTuning {
         spacing = p.getInt("spacing", 1).coerceIn(0, 2)
         nameLines = p.getInt("lines", 2).coerceIn(1, 3)
         folderBadges = p.getBoolean("badges", true)
+        folderTypes = p.getBoolean("types", true)
     }
 
     fun set(context: Context, text: Float = textScale, space: Int = spacing, lines: Int = nameLines) {
@@ -65,6 +69,11 @@ object ViewTuning {
     fun setFolderBadges(context: Context, on: Boolean) {
         folderBadges = on
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("badges", on).apply()
+    }
+
+    fun setFolderTypes(context: Context, on: Boolean) {
+        folderTypes = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("types", on).apply()
     }
 
     /** The gap between grid tiles. */
@@ -110,6 +119,11 @@ fun ViewOptionsDialog(onResize: (Int) -> Unit, onDismiss: () -> Unit) {
                     for (n in 1..3) {
                         FilterChip(selected = ViewTuning.nameLines == n, onClick = { ViewTuning.set(context, lines = n) }, label = { Text("$n") })
                     }
+                }
+                Label("Folder colours")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = ViewTuning.folderTypes, onClick = { ViewTuning.setFolderTypes(context, true) }, label = { Text("By type") })
+                    FilterChip(selected = !ViewTuning.folderTypes, onClick = { ViewTuning.setFolderTypes(context, false) }, label = { Text("One colour") })
                 }
                 Label("Marks on folders")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
