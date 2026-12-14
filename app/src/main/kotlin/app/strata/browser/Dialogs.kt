@@ -1,5 +1,12 @@
 package app.strata.browser
 
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,36 +63,46 @@ fun NameInputDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
-    var text by remember { mutableStateOf(initial) }
+    // The name is picked up to its extension, so typing replaces "report" and keeps ".pdf".
+    var field by remember {
+        val dot = initial.lastIndexOf('.')
+        val end = if (label == "Name" && dot > 0) dot else initial.length
+        mutableStateOf(TextFieldValue(initial, TextRange(0, end)))
+    }
+    val text = field.text
     var problem by remember { mutableStateOf<String?>(null) }
     var shakes by remember { mutableIntStateOf(0) }
+    // The keyboard comes up with the dialog, ready to type.
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val submit: () -> Unit = {
+        val found = validate(text)
+        if (found == null) {
+            onConfirm(text)
+        } else {
+            problem = found
+            shakes++
+        }
+    }
+    val ready = text.isNotBlank() && (allowInitial || text != initial)
     MovingDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             OutlinedTextField(
-                value = text,
-                onValueChange = { text = it; problem = null },
+                value = field,
+                onValueChange = { field = it; problem = null },
                 singleLine = true,
                 label = { Text(label) },
                 isError = problem != null,
                 supportingText = problem?.let { message -> { Text(message) } },
-                modifier = Modifier.shake(shakes),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (ready) submit() }),
+                modifier = Modifier.shake(shakes).focusRequester(focus),
             )
         },
         confirmButton = {
-            TextButton(
-                onClick = {
-                    val found = validate(text)
-                    if (found == null) {
-                        onConfirm(text)
-                    } else {
-                        problem = found
-                        shakes++
-                    }
-                },
-                enabled = text.isNotBlank() && (allowInitial || text != initial),
-            ) { Text(confirm) }
+            TextButton(onClick = submit, enabled = ready) { Text(confirm) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
