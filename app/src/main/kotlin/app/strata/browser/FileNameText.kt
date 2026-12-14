@@ -69,9 +69,21 @@ internal fun FileNameText(
     val measurer = rememberTextMeasurer(cacheSize = 32)
     BoxWithConstraints(modifier) {
         val width = constraints.maxWidth
-        val shown = remember(name, width, style, fontWeight, maxLines) {
-            if (width == Constraints.Infinity || width <= 0) return@remember breakableName(name)
+        // A word wider than the whole line ("Documents" in a narrow grid cell) would be split inside
+        // the word ("Document / s"). The text is made a little smaller first, down to 78%, so it fits whole.
+        val sized = remember(name, width, style, fontWeight) {
+            if (width == Constraints.Infinity || width <= 0) return@remember style
             val look = style.copy(fontWeight = fontWeight ?: style.fontWeight)
+            val widest = breakableName(name).split(' ', SOFT_BREAK).filter { it.isNotEmpty() }
+                .maxOfOrNull { measurer.measure(it, look, maxLines = 1).size.width } ?: 0
+            if (widest <= width) style else {
+                val step = listOf(0.92f, 0.85f, 0.78f).firstOrNull { widest * it <= width } ?: 0.78f
+                style.copy(fontSize = style.fontSize * step, lineHeight = style.lineHeight * step)
+            }
+        }
+        val shown = remember(name, width, sized, fontWeight, maxLines) {
+            if (width == Constraints.Infinity || width <= 0) return@remember breakableName(name)
+            val look = sized.copy(fontWeight = fontWeight ?: sized.fontWeight)
             fun fits(text: String) = !measurer.measure(
                 text, look, maxLines = maxLines, constraints = Constraints(maxWidth = width),
             ).hasVisualOverflow
@@ -100,7 +112,7 @@ internal fun FileNameText(
         }
         Text(
             shown,
-            style = style,
+            style = sized,
             color = color,
             fontWeight = fontWeight,
             maxLines = maxLines,

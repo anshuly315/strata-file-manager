@@ -80,6 +80,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -827,6 +830,8 @@ private fun rowSwipe(
     onSwipe: (FileEntry, SwipeChoice) -> Unit,
 ): SwipeAct? = if (selecting && choice != SwipeChoice.SELECT) null else choice.toAct { onSwipe(entry, choice) }
 
+private val NO_DOT = FolderDot()
+
 /** The coloured icon for a file, drawn in the skin's icon style. */
 @Composable
 internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
@@ -878,11 +883,25 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
     val context = LocalContext.current
     val looks = FolderLooks.version
     val isFolder = kind == FileKind.FOLDER
-    val cover = remember(entry.path, isFolder, looks) { if (isFolder) FolderLooks.cover(context, entry.path) else null }
+    val ownCover = remember(entry.path, isFolder, looks) { if (isFolder) FolderLooks.cover(context, entry.path) else null }
     val symbol = remember(entry.path, isFolder, looks) { if (isFolder) FolderLooks.role(context, entry.path) else null }
-    // A plain folder with photos, videos or PDFs inside shows a few of them peeking out, as in Windows.
-    // Packs keep their own folder pictures, and picking a folder shows the tick instead.
-    if (isFolder && cover == null && symbol == null && !set.drawn && tick < 0.01f && FolderWithPreview(entry, tint, box, 1f)) return
+    // What the folder's own .strata file and pictures say about it (see FolderDots).
+    val dot by produceState(if (isFolder) null else NO_DOT, entry.path, entry.lastModified, isFolder) {
+        if (isFolder) value = withContext(Dispatchers.IO) { runCatching { FolderDots.read(entry.path, entry.lastModified) }.getOrDefault(NO_DOT) }
+    }
+    val dotCoverEntry = remember(dot?.cover) { dot?.cover?.let { FileEntry(it.path, it.name, false, it.length(), it.lastModified()) } }
+    val dotCover = dotCoverEntry?.let { rememberThumbnail(it, box) }
+    // A picture named folder.jpg or cover.jpg (or one named in .strata) sits inside the folder, as in Windows.
+    if (isFolder && ownCover == null && symbol == null && !set.drawn && tick < 0.01f && dotCover != null) {
+        FolderWithPictures(listOf(dotCover), tint, box)
+        return
+    }
+    val cover = ownCover ?: dotCover
+    // A plain folder with photos, videos or PDFs inside shows a few of them peeking out, as in Windows,
+    // unless the person or the folder's .strata file turned that off. Packs keep their own folder
+    // pictures, and picking a folder shows the tick instead.
+    val previewOn = remember(dot, looks) { dot?.let { FolderDots.previewOn(context, entry.path, it) } ?: false }
+    if (isFolder && previewOn && cover == null && symbol == null && !set.drawn && tick < 0.01f && FolderWithPreview(entry, tint, box, 1f)) return
     val thumb = rememberThumbnail(entry, box)
     val thumbnail = cover ?: thumb
     if (thumbnail != null) {

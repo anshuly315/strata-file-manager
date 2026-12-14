@@ -110,10 +110,17 @@ private fun rememberFolderPictures(entry: FileEntry, px: Int): List<ImageBitmap>
  */
 @Composable
 internal fun FolderWithPreview(entry: FileEntry, tint: Color, box: Dp, fade: Float): Boolean {
-    if (!FolderPreviews.supports(entry) || box < 52.dp) return false
+    if (!FolderPreviews.supports(entry) || box < 32.dp) return false
     val px = with(LocalDensity.current) { (box * 0.62f).roundToPx() }
     val pictures = rememberFolderPictures(entry, px)
     if (pictures.isEmpty()) return false
+    FolderWithPictures(pictures, tint, box, fade)
+    return true
+}
+
+/** A folder drawn in [tint] with [pictures] (one or two, newest last) sticking out of it. */
+@Composable
+internal fun FolderWithPictures(pictures: List<ImageBitmap>, tint: Color, box: Dp, fade: Float = 1f) {
     val back = lerp(tint, Color.Black, 0.22f)
     val front = tint
     val shine = lerp(tint, Color.White, 0.25f)
@@ -136,7 +143,8 @@ internal fun FolderWithPreview(entry: FileEntry, tint: Color, box: Dp, fade: Flo
             drawRoundRect(back.copy(alpha = fade), Offset(w * 0.09f, top), Size(w * 0.82f, h * 0.68f), CornerRadius(r, r))
         }
         // What is inside, tilted like papers dropped in. The newest is in front.
-        val paper = box * 0.5f
+        val one = pictures.size == 1
+        val paper = box * (if (one) 0.62f else 0.5f)
         pictures.take(2).reversed().forEachIndexed { i, picture ->
             val last = i == pictures.take(2).lastIndex
             Image(
@@ -146,8 +154,8 @@ internal fun FolderWithPreview(entry: FileEntry, tint: Color, box: Dp, fade: Flo
                 alpha = fade,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .offset(x = if (last) box * 0.06f else -box * 0.1f, y = -box * 0.17f)
-                    .rotate(if (last) 6f else -8f)
+                    .offset(x = if (one) 0.dp else if (last) box * 0.06f else -box * 0.1f, y = -box * (if (one) 0.12f else 0.17f))
+                    .rotate(if (one) 0f else if (last) 6f else -8f)
                     .size(paper, paper * 0.78f)
                     .shadow(2.dp, RoundedCornerShape(4.dp))
                     .clip(RoundedCornerShape(4.dp))
@@ -168,5 +176,4 @@ internal fun FolderWithPreview(entry: FileEntry, tint: Color, box: Dp, fade: Flo
             )
         }
     }
-    return true
 }

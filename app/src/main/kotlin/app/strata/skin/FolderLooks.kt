@@ -86,6 +86,9 @@ object FolderLooks {
     var version by mutableIntStateOf(0)
         private set
 
+    /** Tells icons on screen to read the looks again, after a change kept somewhere else. */
+    fun touch() { version++ }
+
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun coversDir(context: Context) = File(context.filesDir, "covers").apply { mkdirs() }
     private fun coverFile(context: Context, path: String) = File(coversDir(context), "${path.hashCode().toUInt()}.webp")
@@ -169,6 +172,17 @@ fun FolderLookPicker(paths: List<String>, onDone: () -> Unit) {
                         val picture = rememberPackIcon(set, role)
                         if (picture != null) Image(picture, null, Modifier.size(20.dp)) else Icon(vector, null, Modifier.size(18.dp))
                     },
+                )
+            }
+        }
+        Text("Show what is inside", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+        val preview = remember(version, paths) { paths.map { app.strata.browser.PreviewChoice.of(context, it) }.distinct().singleOrNull() }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((label, value) in listOf("As usual" to null, "Show" to true, "Hide" to false)) {
+                FilterChip(
+                    selected = preview == value,
+                    onClick = { app.strata.browser.PreviewChoice.set(context, paths, value); onDone() },
+                    label = { Text(label) },
                 )
             }
         }

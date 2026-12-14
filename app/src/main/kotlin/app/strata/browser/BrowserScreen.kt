@@ -1021,6 +1021,12 @@ private fun MainBar(
                 CheckItem("Show hidden files", options.showHidden) {
                     onOptions(options.copy(showHidden = !options.showHidden)); sortMenu = false
                 }
+                // Folders that show what is inside them. Single folders can differ: Folder look, or a .strata file.
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val previews = remember(app.strata.skin.FolderLooks.version) { PreviewChoice.everywhere(ctx) }
+                CheckItem("Folder previews", previews) {
+                    PreviewChoice.setEverywhere(ctx, !previews); sortMenu = false
+                }
                 if (tab.search == null) {
                     HorizontalDivider()
                     // Ticked: view, sort key and direction chosen here stay with this folder.

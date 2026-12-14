@@ -121,6 +121,8 @@ data class BrowserState(
     val listSize: Int = 0,
     /** Folders that keep a sort order and view of their own, by path. */
     val folderLooks: Map<String, FolderLook> = emptyMap(),
+    /** Looks that folders ask for in their own .strata file; the person's own choice comes first. */
+    val dotLooks: Map<String, FolderLook> = emptyMap(),
     val clipboard: Clipboard? = null,
     val workspaces: List<Workspace> = emptyList(),
     /** Files and folders marked as favourites, by path, oldest first. */
@@ -138,7 +140,8 @@ data class BrowserState(
     fun canGoUp(tab: TabState): Boolean = Paths.normalize(tab.path) != "/"
 
     /** The folder's own look, if it was given one. Search results always use the general choice. */
-    fun lookOf(tab: TabState): FolderLook? = if (tab.search != null) null else folderLooks[Paths.normalize(tab.path)]
+    fun lookOf(tab: TabState): FolderLook? =
+        if (tab.search != null) null else Paths.normalize(tab.path).let { folderLooks[it] ?: dotLooks[it] }
     fun optionsFor(tab: TabState): ListOptions =
         lookOf(tab)?.let { options.copy(sortKey = it.sortKey, descending = it.descending) } ?: options
     fun viewFor(tab: TabState): ViewMode = lookOf(tab)?.viewMode ?: viewMode
@@ -491,6 +494,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val list = fs.list(path)
                 raw[tabId] = list
+                readDotLook(path)
                 val s = _state.value
                 updateTab(tabId) {
                     if (it.path == path) it.copy(loading = false, entries = list.arrange(s.optionsFor(it).copy(filter = it.filter))) else it
@@ -499,6 +503,21 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 raw[tabId] = emptyList()
                 updateTab(tabId) { if (it.path == path) it.copy(loading = false, entries = emptyList(), error = e.message) else it }
             }
+        }
+    }
+
+    /** Takes the view and sort that the folder's .strata file asks for, if it has one. */
+    private suspend fun readDotLook(path: String) {
+        val key = Paths.normalize(path)
+        val dot = withContext(Dispatchers.IO) { runCatching { FolderDots.read(path) }.getOrNull() }
+        val s = _state.value
+        val look = if (dot == null || (dot.view == null && dot.sortKey == null)) null else FolderLook(
+            sortKey = dot.sortKey ?: s.options.sortKey,
+            descending = dot.descending ?: s.options.descending,
+            viewMode = dot.view ?: s.viewMode,
+        )
+        if (s.dotLooks[key] != look) {
+            _state.update { it.copy(dotLooks = if (look == null) it.dotLooks - key else it.dotLooks + (key to look)) }
         }
     }
 
