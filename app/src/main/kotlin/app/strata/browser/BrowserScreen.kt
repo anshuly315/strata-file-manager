@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.automirrored.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.Tab
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.foundation.verticalScroll
 import app.strata.skin.FolderLookPicker
 import androidx.compose.foundation.interaction.PressInteraction
@@ -1038,35 +1039,36 @@ private fun MainBar(
                 }
             }
             IconButton(onClick = { moreMenu = true }) { PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More") }
+            // What the menu can do here. The person can hide items and change their order (Edit menu), as in MiXplorer.
+            val marked = Paths.normalize(tab.path) in state.bookmarks
+            val menuEntries = buildList {
+                add(MenuEntry("newTab", "New tab", Icons.Outlined.Tab, 0, onNewTab))
+                add(MenuEntry("newFile", "New file", Icons.AutoMirrored.Outlined.NoteAdd, 0, onNewFile))
+                if (tab.search == null) add(MenuEntry("pasteText", "New file from clipboard", Icons.Outlined.ContentPaste, 0, onPasteText))
+                add(MenuEntry("goTo", "Go to folder", Icons.Outlined.FolderOpen, 1, onGoTo))
+                add(MenuEntry("bookmark", if (marked) "Remove bookmark" else "Bookmark this folder", if (marked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, 1, onToggleBookmark))
+                if (tab.search == null) {
+                    add(MenuEntry("copyPath", "Copy this folder's path", Icons.Outlined.ContentCopy, 1, onCopyPath))
+                    add(MenuEntry("pin", "Add to home screen", Icons.Outlined.AddToHomeScreen, 1, onPinFolder))
+                    if (onAnalyze != null) add(MenuEntry("analyse", "What takes up space here", Icons.Outlined.DonutLarge, 2, onAnalyze))
+                    if (onCompare != null) add(MenuEntry("compare", "Compare with the other pane", Icons.Outlined.Compare, 2, onCompare))
+                    if (onSync != null) add(MenuEntry("sync", "Sync with the other pane", Icons.Outlined.Sync, 2, onSync))
+                }
+                add(MenuEntry("refresh", "Refresh", Icons.Outlined.Refresh, 3, onRefresh))
+            }
+            val menuContext = androidx.compose.ui.platform.LocalContext.current
+            var editMenu by remember { mutableStateOf(false) }
+            if (editMenu) MenuEditDialog("browser", menuEntries, onDismiss = { editMenu = false })
             DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                // Grouped as Samsung's My Files and MiXplorer do: make something, this folder, tools, refresh.
-                MenuItem("New tab", Icons.Outlined.Tab) { moreMenu = false; onNewTab() }
-                MenuItem("New file", Icons.AutoMirrored.Outlined.NoteAdd) { moreMenu = false; onNewFile() }
-                if (tab.search == null) {
-                    MenuItem("New file from clipboard", Icons.Outlined.ContentPaste) { moreMenu = false; onPasteText() }
+                val arranged = MenuLayout.arrange(menuContext, "browser", menuEntries)
+                // In its own order the menu is grouped by dividers; a rearranged one is a plain list.
+                val grouped = !MenuLayout.isChanged(menuContext, "browser")
+                arranged.forEachIndexed { index, entry ->
+                    if (grouped && index > 0 && arranged[index - 1].group != entry.group) HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    MenuItem(entry.label, entry.icon) { moreMenu = false; entry.onClick() }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                MenuItem("Go to folder", Icons.Outlined.FolderOpen) { moreMenu = false; onGoTo() }
-                val marked = Paths.normalize(tab.path) in state.bookmarks
-                MenuItem(if (marked) "Remove bookmark" else "Bookmark this folder", if (marked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder) {
-                    moreMenu = false; onToggleBookmark()
-                }
-                if (tab.search == null) {
-                    MenuItem("Copy this folder's path", Icons.Outlined.ContentCopy) { moreMenu = false; onCopyPath() }
-                    MenuItem("Add to home screen", Icons.Outlined.AddToHomeScreen) { moreMenu = false; onPinFolder() }
-                    if (onAnalyze != null || onCompare != null || onSync != null) HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    if (onAnalyze != null) {
-                        MenuItem("What takes up space here", Icons.Outlined.DonutLarge) { moreMenu = false; onAnalyze() }
-                    }
-                    if (onCompare != null) {
-                        MenuItem("Compare with the other pane", Icons.Outlined.Compare) { moreMenu = false; onCompare() }
-                    }
-                    if (onSync != null) {
-                        MenuItem("Sync with the other pane", Icons.Outlined.Sync) { moreMenu = false; onSync() }
-                    }
-                }
-                HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                MenuItem("Refresh", Icons.Outlined.Refresh) { moreMenu = false; onRefresh() }
+                MenuItem("Edit menu…", Icons.Outlined.Tune) { moreMenu = false; editMenu = true }
             }
         },
     )
