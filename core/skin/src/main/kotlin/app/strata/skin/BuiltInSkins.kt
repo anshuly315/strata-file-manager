@@ -31,15 +31,25 @@ object BuiltInSkins {
             background = "#F5F6F8", card = "#FFFFFF", bar = "#F5F6F8", text = "#15181C", textSecondary = "#5B626C",
             line = "#E1E4E9", accent = "#2F6FEB", onAccent = "#FFFFFF", accent2 = "#7A55D6", accent3 = "#0F8C7E",
             folder = "#F2B53A",
+            // Saturated, so the white symbol on each type's tile reads clearly.
+            kindImage = "#2FAE66", kindVideo = "#E8554D", kindAudio = "#9B63E6", kindDocument = "#3B86F2",
+            kindArchive = "#E8982E", kindApp = "#12A9B8", kindCode = "#7D6E63", kindOther = "#6F7E8E",
         ),
         dark = darkBase.copy(
             background = "#111316", card = "#1B1E23", bar = "#111316", text = "#ECEEF1", textSecondary = "#A2A8B2",
             line = "#2A2E35", accent = "#7AB4FF", onAccent = "#00214A", accent2 = "#C1A8FF", accent3 = "#6FD8C8",
             folder = "#F5C04A",
+            // Saturated, so the white symbol on each type's tile reads clearly.
+            kindImage = "#2FAE66", kindVideo = "#E8554D", kindAudio = "#9B63E6", kindDocument = "#3B86F2",
+            kindArchive = "#E8982E", kindApp = "#12A9B8", kindCode = "#7D6E63", kindOther = "#6F7E8E",
         ),
         shape = Shapes(card = 22, thumbnail = 12, dialog = 28, button = 22),
         type = Typography(titleFont = FontChoice.GOOGLE_SANS, bodyFont = FontChoice.GOOGLE_SANS),
-        layout = Layout(rowHeight = 64, iconStyle = IconStyle.PLAIN, iconSet = IconSet.ROUNDED, rowJoined = true),
+        // Files as solid, softly rounded tiles in their type's colour with a white symbol; folders stay folders.
+        layout = Layout(
+            rowHeight = 64, iconStyle = IconStyle.FILLED, iconSet = IconSet.ROUNDED, iconShape = IconShape.SQUIRCLE,
+            bareFolders = true, rowJoined = true,
+        ),
     )
 
     val expressive = Skin(

@@ -102,6 +102,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -1015,7 +1016,8 @@ private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTi
             contentDescription = null,
             tint = when {
                 ticked -> colors.onAccent
-                solid -> Color(Colors.onColor(tint.toArgb()))
+                // White on a solid tile, as long as the tile is dark enough to carry it.
+                solid -> if (tint.luminance() < 0.6f) Color.White else Color(Colors.onColor(tint.toArgb()))
                 else -> tint
             },
             modifier = Modifier

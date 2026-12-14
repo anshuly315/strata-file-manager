@@ -490,8 +490,16 @@ private fun TileBadge(tile: Tile, modifier: Modifier = Modifier) {
             .padding(horizontal = 4.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(54.dp).clip(CircleShape).background(tile.tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-            TileIcon(tile, 28.dp)
+        // With a skin of solid icons, a solid rounded tile in the kind's colour with a white symbol.
+        val solid = LocalSkin.current.skin.layout.iconStyle == app.strata.skin.IconStyle.FILLED && !LocalSkin.current.skin.layout.iconSet.drawn
+        if (solid) {
+            Box(Modifier.size(54.dp).clip(RoundedCornerShape(18.dp)).background(tile.tint), contentAlignment = Alignment.Center) {
+                Icon(tile.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+            }
+        } else {
+            Box(Modifier.size(54.dp).clip(CircleShape).background(tile.tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                TileIcon(tile, 28.dp)
+            }
         }
         Spacer(Modifier.height(8.dp))
         Text(tile.label, style = MaterialTheme.typography.bodyMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
