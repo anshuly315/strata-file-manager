@@ -20,6 +20,28 @@ object BuiltInSkins {
         light = lightBase, dark = darkBase, dynamicColor = true,
     )
 
+    /**
+     * Calm and solid: no backdrop picture or gradient, soft cards a shade off the background, warm
+     * yellow folders and a clear blue accent. Made after the quiet look of file managers like Refile.
+     */
+    val slate = Skin(
+        id = "slate", name = "Slate", author = "Strata",
+        description = "Solid and calm: soft cards, yellow folders, no gradient",
+        light = lightBase.copy(
+            background = "#F5F6F8", card = "#FFFFFF", bar = "#F5F6F8", text = "#15181C", textSecondary = "#5B626C",
+            line = "#E1E4E9", accent = "#2F6FEB", onAccent = "#FFFFFF", accent2 = "#7A55D6", accent3 = "#0F8C7E",
+            folder = "#F2B53A",
+        ),
+        dark = darkBase.copy(
+            background = "#111316", card = "#1B1E23", bar = "#111316", text = "#ECEEF1", textSecondary = "#A2A8B2",
+            line = "#2A2E35", accent = "#7AB4FF", onAccent = "#00214A", accent2 = "#C1A8FF", accent3 = "#6FD8C8",
+            folder = "#F5C04A",
+        ),
+        shape = Shapes(card = 22, thumbnail = 12, dialog = 28, button = 22),
+        type = Typography(titleFont = FontChoice.GOOGLE_SANS, bodyFont = FontChoice.GOOGLE_SANS),
+        layout = Layout(rowHeight = 64, iconStyle = IconStyle.PLAIN, iconSet = IconSet.ROUNDED, rowJoined = true),
+    )
+
     val expressive = Skin(
         id = "expressive", name = "Expressive", author = "Strata",
         description = "Bolder colour, very round cards and springy motion",
@@ -400,9 +422,12 @@ object BuiltInSkins {
     )
 
     val all: List<Skin> = listOf(
-        dynamic, expressive, frost, crystal, liquid, midnight, paper, pastel, arctic, neon, terminal, classic, highContrast,
+        slate, dynamic, expressive, frost, crystal, liquid, midnight, paper, pastel, arctic, neon, terminal, classic, highContrast,
         northernLights, drafting, blossom, sunsetDrive, evergreen, pumpkinNight, dotMatrix,
     )
 
     fun byId(id: String): Skin? = all.firstOrNull { it.id == id }
+
+    /** The skin a new install starts with. */
+    val default: Skin get() = slate
 }

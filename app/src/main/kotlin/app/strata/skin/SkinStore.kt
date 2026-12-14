@@ -16,7 +16,7 @@ class SkinStore(context: Context) {
     private val _userSkins = MutableStateFlow(loadUserSkins())
     val userSkins: StateFlow<List<Skin>> = _userSkins.asStateFlow()
 
-    private val _current = MutableStateFlow(find(prefs.getString(KEY, null)) ?: BuiltInSkins.dynamic)
+    private val _current = MutableStateFlow(find(prefs.getString(KEY, null)) ?: BuiltInSkins.default)
     val current: StateFlow<Skin> = _current.asStateFlow()
 
     private val _night = MutableStateFlow(find(prefs.getString(NIGHT, null)))
@@ -153,7 +153,7 @@ class SkinStore(context: Context) {
     fun delete(skin: Skin) {
         File(dir, safeName(skin.id) + ".json").delete()
         _userSkins.value = loadUserSkins()
-        if (_current.value.id == skin.id) select(BuiltInSkins.dynamic)
+        if (_current.value.id == skin.id) select(BuiltInSkins.default)
         if (_night.value?.id == skin.id) setNight(null)
     }
 
