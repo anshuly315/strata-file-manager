@@ -39,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Tab
@@ -157,6 +158,9 @@ fun BrowserDrawer(
             Item("Installed apps", Icons.Filled.Apps, false, chip = Chip.APPS, onClick = onOpenApps)
             Item("Storage analyser", Icons.Filled.DonutLarge, false, chip = Chip.ANALYSER, onClick = onAnalyze)
             Item("Skins", Icons.Filled.Palette, false, chip = Chip.SKINS, onClick = onOpenSkins)
+            var aiNames by remember { mutableStateOf(false) }
+            Item("AI names", Icons.Filled.AutoAwesome, false, chip = Chip.AI, onClick = { aiNames = true })
+            if (aiNames) app.strata.ai.AiNamingDialog(onDismiss = { aiNames = false })
             Item(if (elevatedOn) "Elevated access (on)" else "Elevated access", Icons.Filled.Security, false, role = IconRole.LOCK, chip = Chip.ELEVATED, onClick = onOpenElevated)
 
             if (state.bookmarks.isNotEmpty()) {
@@ -285,7 +289,7 @@ private enum class Chip(val argb: Long) {
     HOME(0xFF5B9BF0), STORAGE(0xFF3FB6A8), DOWNLOADS(0xFF3DBE7A), CAMERA(0xFFEC6A8C), PICTURES(0xFF8BC34A),
     DOCUMENTS(0xFF4F8EF7), MUSIC(0xFFB27BE8), MOVIES(0xFFEF6B5B), DEVICE(0xFF8A9BAE), NETWORK(0xFF29B6D8),
     FAVOURITES(0xFFF2B33D), TRASH(0xFFE57368), VAULT(0xFF7C83F2), APPS(0xFF3DDC84), ANALYSER(0xFF26C6B0),
-    SKINS(0xFFF07AB8), ELEVATED(0xFFF0954A);
+    SKINS(0xFFF07AB8), ELEVATED(0xFFF0954A), AI(0xFF9B7BF2);
 
     val color get() = androidx.compose.ui.graphics.Color(argb)
 }

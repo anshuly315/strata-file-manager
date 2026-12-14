@@ -715,7 +715,7 @@ fun BrowserScreen(
             if (path == null) {
                 nameDialog = null
             } else {
-                NameInputDialog("Rename", Paths.name(path), "Rename", validate = ::nameProblem, onDismiss = { nameDialog = null }) {
+                NameInputDialog("Rename", Paths.name(path), "Rename", validate = ::nameProblem, renaming = path, onDismiss = { nameDialog = null }) {
                     vm.rename(path, it); nameDialog = null
                 }
             }

@@ -60,6 +60,8 @@ fun NameInputDialog(
     allowInitial: Boolean = false,
     /** Returns what is wrong with the text, or null if it is fine. A problem shakes the field. */
     validate: (String) -> String? = { null },
+    /** The file being renamed, for suggested names under the field. */
+    renaming: String? = null,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
@@ -89,6 +91,7 @@ fun NameInputDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
+            Column {
             OutlinedTextField(
                 value = field,
                 // A long name wraps onto more lines and grows the box, as in Samsung's My Files, so all of it
@@ -110,6 +113,16 @@ fun NameInputDialog(
                 keyboardActions = KeyboardActions(onDone = { if (ready) submit() }),
                 modifier = Modifier.shake(shakes).focusRequester(focus),
             )
+            // Names offered for a long or untidy name, as in Samsung's My Files. A tap puts one in the field
+            // with the part before the extension picked, so it can still be changed.
+            if (renaming != null) {
+                app.strata.ai.NameSuggestions(renaming) { picked ->
+                    val dot = picked.lastIndexOf('.')
+                    field = TextFieldValue(picked, TextRange(0, if (dot > 0) dot else picked.length))
+                    problem = null
+                }
+            }
+            }
         },
         confirmButton = {
             TextButton(onClick = submit, enabled = ready) { Text(confirm) }
