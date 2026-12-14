@@ -1,5 +1,18 @@
 package app.strata.browser
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Compare
+import androidx.compose.material.icons.outlined.DonutLarge
+import androidx.compose.material.icons.outlined.AddToHomeScreen
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.automirrored.outlined.NoteAdd
+import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.foundation.verticalScroll
 import app.strata.skin.FolderLookPicker
 import androidx.compose.foundation.interaction.PressInteraction
@@ -1018,30 +1031,34 @@ private fun MainBar(
             }
             IconButton(onClick = { moreMenu = true }) { PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More") }
             DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                DropdownMenuItem(text = { Text("New tab") }, onClick = { moreMenu = false; onNewTab() })
-                DropdownMenuItem(text = { Text("New file") }, onClick = { moreMenu = false; onNewFile() })
+                // Grouped as Samsung's My Files and MiXplorer do: make something, this folder, tools, refresh.
+                MenuItem("New tab", Icons.Outlined.Tab) { moreMenu = false; onNewTab() }
+                MenuItem("New file", Icons.AutoMirrored.Outlined.NoteAdd) { moreMenu = false; onNewFile() }
                 if (tab.search == null) {
-                    DropdownMenuItem(text = { Text("New file from clipboard") }, onClick = { moreMenu = false; onPasteText() })
+                    MenuItem("New file from clipboard", Icons.Outlined.ContentPaste) { moreMenu = false; onPasteText() }
                 }
-                DropdownMenuItem(text = { Text("Go to folder") }, onClick = { moreMenu = false; onGoTo() })
-                DropdownMenuItem(
-                    text = { Text(if (Paths.normalize(tab.path) in state.bookmarks) "Remove bookmark" else "Bookmark this folder") },
-                    onClick = { moreMenu = false; onToggleBookmark() },
-                )
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                MenuItem("Go to folder", Icons.Outlined.FolderOpen) { moreMenu = false; onGoTo() }
+                val marked = Paths.normalize(tab.path) in state.bookmarks
+                MenuItem(if (marked) "Remove bookmark" else "Bookmark this folder", if (marked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder) {
+                    moreMenu = false; onToggleBookmark()
+                }
                 if (tab.search == null) {
-                    DropdownMenuItem(text = { Text("Copy this folder's path") }, onClick = { moreMenu = false; onCopyPath() })
-                    DropdownMenuItem(text = { Text("Add to home screen") }, onClick = { moreMenu = false; onPinFolder() })
+                    MenuItem("Copy this folder's path", Icons.Outlined.ContentCopy) { moreMenu = false; onCopyPath() }
+                    MenuItem("Add to home screen", Icons.Outlined.AddToHomeScreen) { moreMenu = false; onPinFolder() }
+                    if (onAnalyze != null || onCompare != null || onSync != null) HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     if (onAnalyze != null) {
-                        DropdownMenuItem(text = { Text("What takes up space here") }, onClick = { moreMenu = false; onAnalyze() })
+                        MenuItem("What takes up space here", Icons.Outlined.DonutLarge) { moreMenu = false; onAnalyze() }
                     }
                     if (onCompare != null) {
-                        DropdownMenuItem(text = { Text("Compare with the other pane") }, onClick = { moreMenu = false; onCompare() })
+                        MenuItem("Compare with the other pane", Icons.Outlined.Compare) { moreMenu = false; onCompare() }
                     }
                     if (onSync != null) {
-                        DropdownMenuItem(text = { Text("Sync with the other pane") }, onClick = { moreMenu = false; onSync() })
+                        MenuItem("Sync with the other pane", Icons.Outlined.Sync) { moreMenu = false; onSync() }
                     }
                 }
-                DropdownMenuItem(text = { Text("Refresh") }, onClick = { moreMenu = false; onRefresh() })
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                MenuItem("Refresh", Icons.Outlined.Refresh) { moreMenu = false; onRefresh() }
             }
         },
     )
@@ -1052,6 +1069,16 @@ private fun tabTitle(tab: TabState, root: String): String = when {
     Paths.normalize(tab.path) == Paths.normalize(root) -> "Internal storage"
     Paths.normalize(tab.path) == "/" -> "Device"
     else -> Paths.name(tab.path)
+}
+
+/** A menu row with its icon in front, in the colour of the text beside it. */
+@Composable
+private fun MenuItem(label: String, icon: ImageVector, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(label) },
+        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+        onClick = onClick,
+    )
 }
 
 @Composable
