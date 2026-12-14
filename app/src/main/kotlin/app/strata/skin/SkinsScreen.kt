@@ -62,6 +62,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -639,42 +640,19 @@ private fun SkinTile(
             .border(edge.coerceAtLeast(0.5.dp), border, outer)
             .clickable(interactionSource = press.interaction, indication = LocalIndication.current, onClick = onClick),
     ) {
-        Box(Modifier.fillMaxWidth().height(132.dp).background(p.background.toColor())) {
-            if (skin.backdrop.kind == BackdropKind.GRADIENT && skin.backdrop.colors.size >= 2) {
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(skin.backdrop.colors.map { it.toColor() })))
-                Box(Modifier.matchParentSize().background(p.background.toColor().copy(alpha = skin.backdrop.dim)))
-            }
-            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    Modifier.fillMaxWidth().height(18.dp)
-                        .clip(RoundedCornerShape((skin.shape.button / 3).dp))
-                        .background(p.bar.toColor().copy(alpha = skin.surface.barOpacity)),
-                )
-                val rowShape = RoundedCornerShape((skin.shape.card / 2).dp)
-                for (tint in listOf(p.folder, p.kindImage, p.accent2)) {
-                    Row(
-                        Modifier.fillMaxWidth().height(24.dp).clip(rowShape)
-                            .background(p.card.toColor().copy(alpha = skin.surface.cardOpacity))
-                            .then(
-                                if (skin.surface.outline > 0f) Modifier.border(1.dp, p.line.toColor(), rowShape) else Modifier,
-                            )
-                            .padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier.size(12.dp)
-                                .clip(RoundedCornerShape((skin.shape.thumbnail / 2).dp))
-                                .background(tint.toColor()),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Box(Modifier.width(64.dp).height(5.dp).clip(CircleShape).background(p.text.toColor()))
-                    }
+        // A small picture of the real screen in the skin's colours. A skin with both a light and a dark
+        // side shows them next to each other, so neither is a surprise when the phone changes mode.
+        Box(Modifier.fillMaxWidth().height(152.dp)) {
+            val light = skin.light
+            val dark = skin.dark
+            Row(Modifier.matchParentSize()) {
+                if (light != null && dark != null) {
+                    MiniScreen(skin, light, Modifier.weight(1f).fillMaxHeight(), fab = false)
+                    MiniScreen(skin, dark, Modifier.weight(1f).fillMaxHeight(), fab = true)
+                } else {
+                    MiniScreen(skin, p, Modifier.weight(1f).fillMaxHeight(), fab = true)
                 }
             }
-            Box(
-                Modifier.align(Alignment.BottomEnd).padding(10.dp).size(22.dp)
-                    .clip(RoundedCornerShape((skin.shape.button / 2).dp)).background(p.accent.toColor()),
-            )
             if (selected) {
                 Icon(
                     Icons.Filled.CheckCircle,
@@ -700,7 +678,7 @@ private fun SkinTile(
                     skin.description,
                     style = MaterialTheme.typography.bodySmall,
                     color = LocalSkin.current.colors.textSecondary,
-                    maxLines = 2,
+                    maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -708,6 +686,64 @@ private fun SkinTile(
             if (onDelete != null) {
                 IconButton(onClick = onDelete) { PackIcon(IconRole.DELETE, Icons.Filled.Delete, contentDescription = "Delete ${skin.name}") }
             }
+        }
+    }
+}
+
+/** One side of a skin's small picture: a bar, a row of folders, two file rows and the round button, in [p]'s colours. */
+@Composable
+private fun MiniScreen(skin: Skin, p: Palette, modifier: Modifier = Modifier, fab: Boolean) {
+    Box(modifier.background(p.background.toColor())) {
+        if (skin.backdrop.kind == BackdropKind.GRADIENT && skin.backdrop.colors.size >= 2) {
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(skin.backdrop.colors.map { it.toColor() })))
+            Box(Modifier.matchParentSize().background(p.background.toColor().copy(alpha = skin.backdrop.dim)))
+        }
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // The top bar: the menu and a title.
+            Row(
+                Modifier.fillMaxWidth().height(16.dp)
+                    .clip(RoundedCornerShape((skin.shape.button / 3).dp))
+                    .background(p.bar.toColor().copy(alpha = if (skin.style == SkinStyle.GLASS) skin.surface.barOpacity else 1f))
+                    .padding(horizontal = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(p.text.toColor()))
+                Spacer(Modifier.width(5.dp))
+                Box(Modifier.width(28.dp).height(4.dp).clip(CircleShape).background(p.text.toColor()))
+            }
+            // Folders, in the skin's folder colour.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                repeat(3) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Filled.Folder, contentDescription = null, tint = p.folder.toColor(), modifier = Modifier.size(22.dp))
+                        Box(Modifier.width(16.dp).height(3.dp).clip(CircleShape).background(p.textSecondary.toColor()))
+                    }
+                }
+            }
+            // File rows on the skin's cards, with its corner and outline.
+            val rowShape = RoundedCornerShape((skin.shape.card / 2.5f).dp)
+            for (tint in listOf(p.kindImage, p.kindDocument)) {
+                Row(
+                    Modifier.fillMaxWidth().height(24.dp).clip(rowShape)
+                        .background(p.card.toColor().copy(alpha = skin.surface.cardOpacity))
+                        .then(if (skin.surface.outline > 0f) Modifier.border(1.dp, p.line.toColor(), rowShape) else Modifier)
+                        .padding(horizontal = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(12.dp).clip(RoundedCornerShape((skin.shape.thumbnail / 2).dp)).background(tint.toColor()))
+                    Spacer(Modifier.width(5.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Box(Modifier.width(34.dp).height(4.dp).clip(CircleShape).background(p.text.toColor()))
+                        Box(Modifier.width(20.dp).height(3.dp).clip(CircleShape).background(p.textSecondary.toColor()))
+                    }
+                }
+            }
+        }
+        if (fab) {
+            Box(
+                Modifier.align(Alignment.BottomEnd).padding(8.dp).size(20.dp)
+                    .clip(RoundedCornerShape((skin.shape.button / 2).dp)).background(p.accent.toColor()),
+            )
         }
     }
 }
