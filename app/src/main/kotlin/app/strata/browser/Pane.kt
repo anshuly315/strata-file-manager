@@ -880,6 +880,9 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
     val isFolder = kind == FileKind.FOLDER
     val cover = remember(entry.path, isFolder, looks) { if (isFolder) FolderLooks.cover(context, entry.path) else null }
     val symbol = remember(entry.path, isFolder, looks) { if (isFolder) FolderLooks.role(context, entry.path) else null }
+    // A plain folder with photos, videos or PDFs inside shows a few of them peeking out, as in Windows.
+    // Packs keep their own folder pictures, and picking a folder shows the tick instead.
+    if (isFolder && cover == null && symbol == null && !set.drawn && tick < 0.01f && FolderWithPreview(entry, tint, box, 1f)) return
     val thumb = rememberThumbnail(entry, box)
     val thumbnail = cover ?: thumb
     if (thumbnail != null) {
