@@ -6,7 +6,9 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
+import android.graphics.pdf.PdfRenderer
 import android.media.ThumbnailUtils
+import android.os.ParcelFileDescriptor
 import android.os.Build
 import android.util.LruCache
 import android.util.Size
@@ -33,7 +35,7 @@ import java.io.File
 import java.util.Collections
 
 /**
- * Small pictures of photos, videos and apps for the file list. Made off the main thread, a few
+ * Small pictures of photos, videos, apps and the first page of PDFs for the file list. Made off the main thread, a few
  * at a time, and kept in memory while there is room. Only for files stored on the phone itself.
  */
 object Thumbnails {
@@ -46,7 +48,7 @@ object Thumbnails {
     fun supports(entry: FileEntry): Boolean {
         if (entry.isDirectory || entry.size <= 0) return false
         val type = entry.extension
-        if (type !in Tools.photoTypes && type !in Tools.videoTypes && type != "apk") return false
+        if (type !in Tools.photoTypes && type !in Tools.videoTypes && type != "apk" && type != "pdf") return false
         return !Operations.fs.needsCopyToOpen(entry.path)
     }
 
@@ -69,6 +71,7 @@ object Thumbnails {
                 val made = try {
                     when (entry.extension) {
                         "apk" -> appIcon(context, entry.path, px)
+                        "pdf" -> pdfPage(entry.path, px)
                         in Tools.videoTypes -> videoFrame(entry.path, px)
                         else -> picture(entry.path, px)
                     }
@@ -116,6 +119,23 @@ object Thumbnails {
             }
         } finally {
             runCatching { retriever.release() }
+        }
+    }
+
+    /** The first page of a PDF, on white like paper, as wide as the tile. Locked PDFs keep the plain icon. */
+    private fun pdfPage(path: String, px: Int): Bitmap? {
+        ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+            PdfRenderer(fd).use { renderer ->
+                if (renderer.pageCount < 1) return null
+                renderer.openPage(0).use { page ->
+                    val width = px
+                    val height = (px.toFloat() * page.height / page.width.coerceAtLeast(1)).toInt().coerceIn(px / 2, px * 2)
+                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(android.graphics.Color.WHITE)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    return bitmap
+                }
+            }
         }
     }
 

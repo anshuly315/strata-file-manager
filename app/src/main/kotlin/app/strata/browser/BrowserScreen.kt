@@ -522,6 +522,13 @@ fun BrowserScreen(
                                         )
                                     }
                                 }
+                                // With one tab there is nothing to switch between, so the strip folds away and
+                                // the files get the room, as in Samsung's My Files. "New tab" in the menu brings it back.
+                                AnimatedVisibility(
+                                    visible = state.tabs.size > 1,
+                                    enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
+                                    exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
+                                ) {
                                 TabStrip(
                                     state, companion?.id,
                                     // A tap on the open tab takes its list back to the top.
@@ -532,6 +539,7 @@ fun BrowserScreen(
                                     onCloseOthers = vm::closeOtherTabs,
                                     onMove = { id, by -> haptics.tick(); vm.moveTab(id, by) },
                                 )
+                                }
                                 // Folds open when a copy or move starts, and keeps its last words while it folds shut.
                                 val lastOperation = remember { arrayOfNulls<RunningOperation>(1) }
                                 operation?.let { lastOperation[0] = it }
