@@ -154,3 +154,23 @@ fun FileEntry.details(context: Context): String {
     )
     return if (isDirectory) date else "${Formatter.formatShortFileSize(context, size)}  ·  $date"
 }
+
+/*
+ * The colour a few common types are known by, as in Samsung's My Files and in office apps: PDFs
+ * red, Word blue, Excel green, PowerPoint orange, e-books purple. Other types keep their kind's colour.
+ */
+fun extensionColor(extension: String): androidx.compose.ui.graphics.Color? = when (extension) {
+    "pdf" -> androidx.compose.ui.graphics.Color(0xFFE5534B)
+    "doc", "docx", "odt", "rtf" -> androidx.compose.ui.graphics.Color(0xFF3F7EE8)
+    "xls", "xlsx", "ods", "csv" -> androidx.compose.ui.graphics.Color(0xFF2FA866)
+    "ppt", "pptx", "odp", "key" -> androidx.compose.ui.graphics.Color(0xFFE8833A)
+    "epub", "mobi", "azw", "azw3", "fb2", "djvu" -> androidx.compose.ui.graphics.Color(0xFF9B6BDF)
+    "txt", "md", "log", "yaml", "yml", "json", "xml", "ini" -> androidx.compose.ui.graphics.Color(0xFF8A9BAE)
+    "apk", "xapk", "apks", "apkm" -> androidx.compose.ui.graphics.Color(0xFF3DDC84)
+    "zip", "rar", "7z", "tar", "gz", "xz", "bz2", "zst" -> androidx.compose.ui.graphics.Color(0xFFE0A93B)
+    else -> null
+}
+
+/** The type written on a file's icon: its extension, if it is short enough to read at a glance. */
+fun FileEntry.typeLabel(): String? =
+    extension.takeIf { it.isNotEmpty() && it.length <= 4 && it.all(Char::isLetterOrDigit) }?.uppercase()

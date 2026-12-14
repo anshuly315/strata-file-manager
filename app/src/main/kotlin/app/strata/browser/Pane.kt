@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import androidx.compose.ui.unit.sp
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import androidx.compose.foundation.Image
@@ -845,7 +846,7 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
     } else if (active.skin.layout.oneKindColor) {
         colors.accent
     } else {
-        kind.color(colors)
+        extensionColor(entry.extension) ?: kind.color(colors)
     }
     // 0 = the file's icon, 1 = the tick. Halfway the icon has shrunk away and the tick starts to grow.
     val tick by animateFloatAsState(if (selected) 1f else 0f, motion.spatial(), label = "tick")
@@ -966,6 +967,29 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
                     scaleY = pop
                 },
         )
+        // The type, written on a tag across the foot of the icon, so a PDF, an EPUB and a TXT are told
+        // apart without reading the name, as Samsung's My Files and MiXplorer do.
+        val label = remember(entry.path, kind) { if (kind == FileKind.FOLDER || kind == FileKind.IMAGE || kind == FileKind.VIDEO) null else entry.typeLabel() }
+        if (label != null && box >= 28.dp) {
+            val density = LocalDensity.current
+            val size = with(density) { (box * 0.2f).toSp() }.value.coerceIn(7f, 12f).sp
+            Text(
+                label,
+                color = Color(Colors.onColor(tint.toArgb())),
+                fontSize = size,
+                lineHeight = size,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = box * 0.1f)
+                    .graphicsLayer { alpha = 1f - tick }
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(tint)
+                    .padding(horizontal = 3.dp, vertical = 1.dp),
+            )
+        }
     }
 }
 
