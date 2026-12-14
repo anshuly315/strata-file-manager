@@ -137,7 +137,7 @@ internal fun Category.kind(): FileKind = when (this) {
     Category.ARCHIVES -> FileKind.ARCHIVE
 }
 
-private const val RECENT_ON_HOME = 8
+private const val RECENT_ON_HOME = 14
 
 /** The start screen: how full the storage is, files by kind, cleanup and the latest files. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -222,10 +222,11 @@ fun HomeScreen(
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 Column {
-                    LargeTopAppBar(
+                    // A plain bar: the tall one left a third of the first screen empty.
+                    androidx.compose.material3.TopAppBar(
                         colors = skinTopBarColors(),
                         scrollBehavior = collapse,
-                        title = { Text(barTitle("Strata")) },
+                        title = { Text(barTitle("Strata"), fontWeight = FontWeight.SemiBold) },
                         actions = {
                             IconButton(onClick = onOpenNetwork) { Icon(Icons.Filled.Router, contentDescription = "Network") }
                             IconButton(onClick = onOpenTrash) { PackIcon(IconRole.DELETE, Icons.Filled.Delete, contentDescription = "Recycle bin") }
@@ -274,6 +275,49 @@ fun HomeScreen(
                         modifier = Modifier.entrance(entrance, index),
                     )
                 }
+                // The newest files as a strip of pictures to swipe through, as in Samsung's My Files.
+                if (recent.isNotEmpty()) {
+                    item(key = "recent") {
+                        Column(Modifier.fillMaxWidth().entrance(entrance, 1).skinCard().padding(top = 6.dp, bottom = 12.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Recent files", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { onOpenFiles(FilesView.RECENT) }) { Text("Show all") }
+                            }
+                            androidx.compose.foundation.lazy.LazyRow(
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                items(recent.size, key = { recent[it].path }) { i ->
+                                    val file = recent[i]
+                                    val press = rememberPressFeel(rest = 16.dp, held = 10.dp, squeezeTo = 0.93f)
+                                    Column(
+                                        Modifier
+                                            .width(88.dp)
+                                            .squeeze(press)
+                                            .clip(RoundedCornerShape(press.corner))
+                                            .clickable(interactionSource = press.interaction, indication = LocalIndication.current) {
+                                                if (!onOpenFile(file)) {
+                                                    openWithOtherApp(context, file)?.let { problem -> scope.launch { snackbar.showSnackbar(problem) } }
+                                                }
+                                            }
+                                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        app.strata.browser.KindIcon(file, selected = false, base = 64.dp)
+                                        Spacer(Modifier.height(6.dp))
+                                        app.strata.browser.FileNameText(
+                                            file.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.text,
+                                            maxLines = 2,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 item(key = "categories") {
                     Column(Modifier.entrance(entrance, 2), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         val kinds = Category.entries.map { category ->
@@ -317,35 +361,35 @@ fun HomeScreen(
                             ),
                             Tile(
                                 label = "Clean up",
-                                note = "Large, old and duplicate files",
+                                note = "Free up space",
                                 icon = Icons.Filled.CleaningServices,
                                 tint = colors.accent2,
                                 onClick = { onOpenFiles(FilesView.CLEANUP) },
                             ),
                             Tile(
                                 label = "Installed apps",
-                                note = "Back up, open, remove",
+                                note = "Back up, remove",
                                 icon = Icons.Filled.Apps,
                                 tint = colors.accent3,
                                 onClick = onOpenApps,
                             ),
                             Tile(
-                                label = "Storage analyser",
-                                note = "Where the space went",
+                                label = "Analyser",
+                                note = "Space by folder",
                                 icon = Icons.Filled.DonutLarge,
                                 tint = colors.accent,
                                 onClick = onOpenAnalyzer,
                             ),
                             Tile(
                                 label = "Vault",
-                                note = "Files locked with a password",
+                                note = "Locked files",
                                 icon = Icons.Filled.Lock,
                                 tint = colors.accent2,
                                 onClick = onOpenVault,
                             ),
                             Tile(
-                                label = "Nearby sharing",
-                                note = "Send to phones and PCs",
+                                label = "Nearby share",
+                                note = "Phones and PCs",
                                 icon = Icons.Filled.Share,
                                 tint = colors.accent3,
                                 onClick = onOpenNearby,
@@ -369,36 +413,6 @@ fun HomeScreen(
                                         colors = AssistChipDefaults.assistChipColors(labelColor = colors.text, leadingIconContentColor = colors.accent),
                                     )
                                 }
-                            }
-                        }
-                    }
-                }
-                if (recent.isNotEmpty()) {
-                    item(key = "recent-title") {
-                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "Recent files",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(onClick = { onOpenFiles(FilesView.RECENT) }) { Text("Show all") }
-                        }
-                    }
-                    // One joined list, so the screen isn't a stack of boxes.
-                    item(key = "recent") {
-                        Column(Modifier.fillMaxWidth().entrance(entrance, 4), verticalArrangement = Arrangement.spacedBy(Joined.Gap)) {
-                            recent.forEachIndexed { index, file ->
-                                HomeFileRow(
-                                    entry = file,
-                                    selected = false,
-                                    join = Joined.shape(index, recent.size, LocalSkin.current.skin.shape.card),
-                                    onClick = {
-                                        if (!onOpenFile(file)) {
-                                            openWithOtherApp(context, file)?.let { problem -> scope.launch { snackbar.showSnackbar(problem) } }
-                                        }
-                                    },
-                                )
                             }
                         }
                     }
