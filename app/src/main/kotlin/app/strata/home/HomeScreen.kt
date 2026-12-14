@@ -1,5 +1,8 @@
 package app.strata.home
 
+import java.text.NumberFormat
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.Image
 import app.strata.skin.rememberPackIcon
@@ -280,7 +283,7 @@ fun HomeScreen(
                                 note = when {
                                     total == null -> "Counting…"
                                     total.count == 0 -> "None"
-                                    else -> "${total.count} · ${Formatter.formatShortFileSize(context, total.bytes)}"
+                                    else -> "${NumberFormat.getIntegerInstance().format(total.count)} · ${Formatter.formatShortFileSize(context, total.bytes)}"
                                 },
                                 icon = category.kind().icon(LocalSkin.current.skin.layout.iconSet),
                                 tint = category.kind().color(colors),
@@ -446,7 +449,15 @@ private fun TileCard(tile: Tile, modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(tile.label, style = MaterialTheme.typography.bodyLarge, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Shrinks a step at a time to fit rather than cutting the title off ("Storage ana…").
+            Text(
+                tile.label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.text,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = MaterialTheme.typography.bodyLarge.fontSize),
+            )
             Text(tile.note, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

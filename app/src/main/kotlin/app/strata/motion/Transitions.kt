@@ -15,6 +15,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.TransformOrigin
 
 /*
  * The switch between whole screens and between folders. From Lede (https://github.com/anshuly315/Lede,
@@ -82,3 +83,31 @@ private fun enter(duration: Int, offset: (Int) -> Int): EnterTransition =
 private fun exit(duration: Int, offset: (Int) -> Int): ExitTransition =
     slideOutHorizontally(tween(duration, easing = Emphasized), offset) +
         fadeOut(tween(duration / 2, delayMillis = duration / 2, easing = LinearEasing))
+
+/*
+ * Into a folder and back out, Strata's own: the opened folder's files grow out of the spot that was
+ * tapped while the folder they were in swells a little and fades behind them, the way a phone opens
+ * an app from its icon. Going back plays it the other way, shrinking into the same spot. The same
+ * overlap as above keeps one of the two on screen the whole time, so there is no flash.
+ */
+
+private const val ZOOM_DURATION = 340
+private const val ZOOM_SMALL = 0.82f
+private const val ZOOM_LARGE = 1.07f
+
+/** [origin] is where the folder was, as a fraction of the pane; [forward] goes in, else back out. */
+fun zoomSwitch(motion: SkinMotion, forward: Boolean, origin: TransformOrigin): ContentTransform {
+    if (!motion.enabled) return Still
+    val duration = motion.millis(ZOOM_DURATION)
+    val grow = tween<Float>(duration, easing = Emphasized)
+    val appear = fadeIn(tween(duration / 2, easing = LinearEasing))
+    val leave = fadeOut(tween(duration / 2, delayMillis = duration / 3, easing = LinearEasing))
+    return if (forward) {
+        (scaleIn(grow, initialScale = ZOOM_SMALL, transformOrigin = origin) + appear) togetherWith
+            (scaleOut(grow, targetScale = ZOOM_LARGE, transformOrigin = origin) + leave)
+    } else {
+        // Going out, the folder being left shrinks into its spot on top of the one coming back.
+        (scaleIn(grow, initialScale = ZOOM_LARGE, transformOrigin = origin) + fadeIn(tween(duration / 3, easing = LinearEasing))) togetherWith
+            (scaleOut(grow, targetScale = ZOOM_SMALL, transformOrigin = origin) + fadeOut(tween(duration * 2 / 3, easing = LinearEasing)))
+    }.apply { targetContentZIndex = if (forward) 1f else -1f }
+}

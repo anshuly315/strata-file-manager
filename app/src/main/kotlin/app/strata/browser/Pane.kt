@@ -135,6 +135,10 @@ import app.strata.motion.fadeSwitch
 import app.strata.motion.popIn
 import app.strata.motion.rememberEntrance
 import app.strata.motion.rememberPressFeel
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import app.strata.motion.zoomSwitch
 import app.strata.motion.screenSwitch
 import app.strata.motion.squeeze
 import app.strata.skin.Colors
@@ -267,7 +271,10 @@ fun PaneBody(
         (1f + (stretch - 1f) * 0.22f).coerceIn(0.94f, 1.06f), motion.press(), label = "pinch swell",
     )
     val spots = remember(tab.id) { HashMap<String, ScrollSpot>() }
-    // Each folder is its own page: going deeper slides the new one in from the right, going up from the left.
+    // Where the last finger went down in the pane, and where each opened folder was, for the zoom.
+    val lastTap = remember { floatArrayOf(0.5f, 0.4f) }
+    val origins = remember(tab.id) { HashMap<String, TransformOrigin>() }
+    // Each folder is its own page: a tapped folder zooms open from where it was, other jumps slide.
     AnimatedContent(
         targetState = tab,
         modifier = modifier
@@ -277,6 +284,18 @@ fun PaneBody(
                 target = appTarget,
             )
             .then(if (appHover) Modifier.border(2.dp, LocalSkin.current.colors.accent, RoundedCornerShape(16.dp)) else Modifier)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type == PointerEventType.Press && size.width > 0 && size.height > 0) {
+                            val at = event.changes.first().position
+                            lastTap[0] = (at.x / size.width).coerceIn(0f, 1f)
+                            lastTap[1] = (at.y / size.height).coerceIn(0f, 1f)
+                        }
+                    }
+                }
+            }
             .pinchSteps(feel.pinchView, onStretch = { stretch = it }) { step -> pinch(step) }
             .graphicsLayer {
                 scaleX = swell
@@ -288,6 +307,15 @@ fun PaneBody(
             val to = targetState
             when {
                 from.id != to.id || (from.search != null) != (to.search != null) -> fadeSwitch(motion)
+                // One folder deeper by a tap: it opens out of the spot that was tapped.
+                from.path != to.path && Paths.parent(to.path) == from.path -> {
+                    val origin = TransformOrigin(lastTap[0], lastTap[1])
+                    origins[to.path] = origin
+                    zoomSwitch(motion, forward = true, origin = origin)
+                }
+                // One folder back out of a folder that was opened that way: it closes into the same spot.
+                from.path != to.path && Paths.parent(from.path) == to.path && origins[from.path] != null ->
+                    zoomSwitch(motion, forward = false, origin = origins.getValue(from.path))
                 from.path != to.path && Paths.isInside(to.path, from.path) -> screenSwitch(motion, forward = true)
                 from.path != to.path && Paths.isInside(from.path, to.path) -> screenSwitch(motion, forward = false)
                 else -> fadeSwitch(motion)
@@ -991,13 +1019,12 @@ private fun FileRow(
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+                FileNameText(
                     entry.name,
                     style = if (scale >= 1.4f) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
                     color = nameColor,
                     fontWeight = if (layout.boldNames) FontWeight.SemiBold else null,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 TagDots(entry.path)
@@ -1043,14 +1070,13 @@ private fun CompactRow(
     ) {
         KindIcon(entry, selected, 24.dp)
         Spacer(Modifier.width(12.dp))
-        Text(
+        FileNameText(
             entry.name,
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
             color = nameColor,
             fontWeight = if (LocalSkin.current.skin.layout.boldNames) FontWeight.SemiBold else null,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
         TagDots(entry.path, 6.dp)
         if (!entry.isDirectory) {
@@ -1101,15 +1127,15 @@ private fun GridCell(
             Box(Modifier.align(Alignment.BottomEnd)) { TagDots(entry.path, 7.dp) }
         }
         Spacer(Modifier.height(6.dp))
-        Text(
+        FileNameText(
             entry.name,
             style = if (tile >= 132) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
             color = nameColor,
             fontWeight = if (active.skin.layout.boldNames) FontWeight.SemiBold else null,
             maxLines = 2,
             minLines = 2,
-            overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
