@@ -1143,21 +1143,20 @@ private fun GridCell(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(horizontal = 6.dp, vertical = 10.dp),
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box {
-            KindIcon(entry, selected, (tile * 0.54f).dp)
+            KindIcon(entry, selected, (tile * 0.6f).dp)
             Box(Modifier.align(Alignment.BottomEnd)) { TagDots(entry.path, 7.dp) }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         FileNameText(
             entry.name,
             style = if (tile >= 132) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
             color = nameColor,
             fontWeight = if (active.skin.layout.boldNames) FontWeight.SemiBold else null,
             maxLines = 2,
-            minLines = 2,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
