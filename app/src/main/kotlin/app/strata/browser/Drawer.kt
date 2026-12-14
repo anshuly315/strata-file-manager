@@ -71,6 +71,7 @@ import androidx.compose.material3.NavigationDrawerItemDefaults
 import app.strata.feel.FeelSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -129,25 +130,18 @@ fun BrowserDrawer(
             Section("Places", first = true)
             Item("Home", Icons.Filled.Home, false, role = IconRole.HOME, chip = Chip.HOME, onClick = onOpenHome)
             Item("Internal storage", Icons.Filled.PhoneAndroid, current == Paths.normalize(state.root), role = IconRole.INTERNAL, chip = Chip.STORAGE) { onOpen(state.root) }
-            for ((label, path, icon) in places) {
-                val role = when (label) {
-                    "Downloads" -> IconRole.FOLDER_DOWNLOAD
-                    "Camera" -> IconRole.FOLDER_CAMERA
-                    "Pictures" -> IconRole.FOLDER_PICTURES
-                    "Documents" -> IconRole.FOLDER_DOCUMENTS
-                    "Music" -> IconRole.FOLDER_MUSIC
-                    else -> IconRole.FOLDER_VIDEOS
+            // The usual folders as a grid of tiles, as Samsung's My Files and Refile show them: six rows in two.
+            PlaceTiles(places.map { (label, path, icon) ->
+                val (role, chip) = when (label) {
+                    "Downloads" -> IconRole.FOLDER_DOWNLOAD to Chip.DOWNLOADS
+                    "Camera" -> IconRole.FOLDER_CAMERA to Chip.CAMERA
+                    "Pictures" -> IconRole.FOLDER_PICTURES to Chip.PICTURES
+                    "Documents" -> IconRole.FOLDER_DOCUMENTS to Chip.DOCUMENTS
+                    "Music" -> IconRole.FOLDER_MUSIC to Chip.MUSIC
+                    else -> IconRole.FOLDER_VIDEOS to Chip.MOVIES
                 }
-                val chip = when (label) {
-                    "Downloads" -> Chip.DOWNLOADS
-                    "Camera" -> Chip.CAMERA
-                    "Pictures" -> Chip.PICTURES
-                    "Documents" -> Chip.DOCUMENTS
-                    "Music" -> Chip.MUSIC
-                    else -> Chip.MOVIES
-                }
-                Item(label, icon, current == path, role = role, chip = chip) { onOpen(path) }
-            }
+                Place(label, icon, role, chip, current == path) { onOpen(path) }
+            })
             Item("Device (/)", Icons.Filled.Storage, current == "/", role = IconRole.ROOT, chip = Chip.DEVICE) { onOpen("/") }
             Item("Network", Icons.Filled.Router, current == "/net" || current.startsWith("/net/"), role = IconRole.SERVER, chip = Chip.NETWORK, onClick = onOpenNetwork)
             Section("Collections")
@@ -187,9 +181,11 @@ fun BrowserDrawer(
                 ) { onOpenWorkspace(workspace.name) }
             }
             Item(if (state.tabs.size == 1) "Save this tab as a workspace" else "Save these ${state.tabs.size} tabs as a workspace", Icons.Filled.Add, false, onClick = onSaveWorkspace)
-            if (state.recents.isNotEmpty()) {
+            // Folders that were deleted or moved since are left out.
+            val recents = remember(state.recents) { state.recents.filter { it.startsWith("/net") || File(it).isDirectory }.take(6) }
+            if (recents.isNotEmpty()) {
                 Section("Recent folders")
-                for (path in state.recents) {
+                for (path in recents) {
                     Item(Paths.name(path).ifEmpty { "/" }, Icons.Filled.History, false, role = IconRole.FOLDER_RECENT) { onOpen(path) }
                 }
             }
@@ -369,5 +365,52 @@ private fun Item(
             IconButton(onClick = onRemove) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Remove $label") }
         }),
         colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = androidx.compose.ui.graphics.Color.Transparent),
+        modifier = Modifier.height(50.dp),
     )
+}
+
+private class Place(
+    val label: String,
+    val icon: ImageVector,
+    val role: IconRole,
+    val chip: Chip,
+    val selected: Boolean,
+    val onClick: () -> Unit,
+)
+
+/** Places as tiles, three to a row: the icon on its coloured square over the name. */
+@Composable
+private fun PlaceTiles(places: List<Place>) {
+    val colors = LocalSkin.current.colors
+    val pack = LocalSkin.current.skin.layout.iconSet.drawn
+    Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (row in places.chunked(3)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (place in row) {
+                    val shape = RoundedCornerShape(16.dp)
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(shape)
+                            .background(if (place.selected) place.chip.color.copy(alpha = 0.22f) else colors.text.copy(alpha = 0.05f))
+                            .clickable(onClick = place.onClick)
+                            .padding(vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (pack) {
+                            PackIcon(place.role, place.icon, contentDescription = null, Modifier.size(28.dp))
+                        } else {
+                            Box(
+                                Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(place.chip.color.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(place.icon, contentDescription = null, tint = place.chip.color, modifier = Modifier.size(21.dp)) }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(place.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
 }
