@@ -1,0 +1,114 @@
+package app.strata.browser
+
+import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.strata.motion.MovingDialog
+
+/**
+ * How lists and grids are set out, beyond the icon size that pinching changes: the size of the
+ * names, the room between items and how many lines a name may take in the grid. The same choices
+ * macOS Finder gives under View Options (icon size, grid spacing, text size) and MiXplorer under
+ * its view settings.
+ */
+object ViewTuning {
+    private const val PREFS = "viewtuning"
+    val TEXT_SCALES = listOf("Small" to 0.88f, "Normal" to 1f, "Large" to 1.14f, "Larger" to 1.3f)
+    val SPACINGS = listOf("Tight", "Normal", "Roomy")
+
+    var textScale by mutableFloatStateOf(1f)
+        private set
+    var spacing by mutableIntStateOf(1)
+        private set
+    var nameLines by mutableIntStateOf(2)
+        private set
+    private var loaded = false
+
+    fun load(context: Context) {
+        if (loaded) return
+        loaded = true
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        textScale = p.getFloat("text", 1f)
+        spacing = p.getInt("spacing", 1).coerceIn(0, 2)
+        nameLines = p.getInt("lines", 2).coerceIn(1, 3)
+    }
+
+    fun set(context: Context, text: Float = textScale, space: Int = spacing, lines: Int = nameLines) {
+        textScale = text
+        spacing = space
+        nameLines = lines
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putFloat("text", text).putInt("spacing", space).putInt("lines", lines).apply()
+    }
+
+    /** The gap between grid tiles. */
+    val gridGap: Dp get() = listOf(0.dp, 4.dp, 14.dp)[spacing]
+    /** The room above and below what is in a grid tile. */
+    val gridPad: Dp get() = listOf(3.dp, 6.dp, 10.dp)[spacing]
+    /** The room above and below what is in a list row. */
+    val rowPad: Dp get() = listOf(2.dp, 6.dp, 12.dp)[spacing]
+    /** Rows can be lower than the skin's height when set tight, and are taller when roomy. */
+    val rowHeightScale: Float get() = listOf(0.82f, 1f, 1.15f)[spacing]
+}
+
+/** The choices of [ViewTuning]. They apply as they are tapped, so the list behind shows the result. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun ViewOptionsDialog(onResize: (Int) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    MovingDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("View options") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Label("Icon size")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = false, onClick = { onResize(-1) }, label = { Text("Smaller") })
+                    FilterChip(selected = false, onClick = { onResize(1) }, label = { Text("Bigger") })
+                }
+                Text("Or pinch with two fingers in any folder.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Label("Text size")
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for ((label, scale) in ViewTuning.TEXT_SCALES) {
+                        FilterChip(selected = ViewTuning.textScale == scale, onClick = { ViewTuning.set(context, text = scale) }, label = { Text(label, maxLines = 1) })
+                    }
+                }
+                Label("Spacing")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ViewTuning.SPACINGS.forEachIndexed { i, label ->
+                        FilterChip(selected = ViewTuning.spacing == i, onClick = { ViewTuning.set(context, space = i) }, label = { Text(label) })
+                    }
+                }
+                Label("Lines for a name in the grid")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (n in 1..3) {
+                        FilterChip(selected = ViewTuning.nameLines == n, onClick = { ViewTuning.set(context, lines = n) }, label = { Text("$n") })
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+        dismissButton = { TextButton(onClick = { ViewTuning.set(context, 1f, 1, 2) }) { Text("Reset") } },
+    )
+}
+
+@Composable
+private fun Label(text: String) {
+    Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+}

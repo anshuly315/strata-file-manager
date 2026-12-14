@@ -67,17 +67,21 @@ internal fun FileNameText(
     minLines: Int = 1,
 ) {
     val measurer = rememberTextMeasurer(cacheSize = 32)
+    // The text size chosen in View options applies to every file name.
+    val scale = ViewTuning.textScale
+    @Suppress("NAME_SHADOWING")
+    val style = remember(style, scale) { if (scale == 1f) style else style.copy(fontSize = style.fontSize * scale, lineHeight = style.lineHeight * scale) }
     BoxWithConstraints(modifier) {
         val width = constraints.maxWidth
         // A word wider than the whole line ("Documents" in a narrow grid cell) would be split inside
-        // the word ("Document / s"). The text is made a little smaller first, down to 78%, so it fits whole.
+        // the word ("Document / s"). The text is made a little smaller first, down to 72%, so it fits whole.
         val sized = remember(name, width, style, fontWeight) {
             if (width == Constraints.Infinity || width <= 0) return@remember style
             val look = style.copy(fontWeight = fontWeight ?: style.fontWeight)
             val widest = breakableName(name).split(' ', SOFT_BREAK).filter { it.isNotEmpty() }
                 .maxOfOrNull { measurer.measure(it, look, maxLines = 1).size.width } ?: 0
             if (widest <= width) style else {
-                val step = listOf(0.92f, 0.85f, 0.78f).firstOrNull { widest * it <= width } ?: 0.78f
+                val step = listOf(0.92f, 0.85f, 0.78f, 0.72f).firstOrNull { widest * it <= width } ?: 0.72f
                 style.copy(fontSize = style.fontSize * step, lineHeight = style.lineHeight * step)
             }
         }

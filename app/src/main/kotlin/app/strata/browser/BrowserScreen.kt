@@ -994,6 +994,8 @@ private fun MainBar(
                     PackIcon(IconRole.SORT, Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort and view")
                 }
             }
+            var viewOptions by remember { mutableStateOf(false) }
+            if (viewOptions) ViewOptionsDialog(onResize = onResize, onDismiss = { viewOptions = false })
             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                 val options = state.optionsFor(tab)
                 val view = state.viewFor(tab)
@@ -1001,8 +1003,8 @@ private fun MainBar(
                     CheckItem(label, view == mode) { onViewMode(mode); sortMenu = false }
                 }
                 // The same as pinching with two fingers. The menu stays open, so each can be tapped more than once.
-                DropdownMenuItem(text = { Text("Bigger") }, onClick = { onResize(1) })
-                DropdownMenuItem(text = { Text("Smaller") }, onClick = { onResize(-1) })
+                // Icon size (the same as pinching), text size, spacing and name lines, as in Finder's View Options.
+                DropdownMenuItem(text = { Text("View options…") }, onClick = { sortMenu = false; viewOptions = true })
                 HorizontalDivider()
                 for ((key, label) in listOf(
                     SortKey.NAME to "By name", SortKey.SIZE to "By size", SortKey.DATE to "By date", SortKey.TYPE to "By type",

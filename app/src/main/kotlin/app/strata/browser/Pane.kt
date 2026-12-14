@@ -747,8 +747,8 @@ private fun FileGrid(
             top = 4.dp + contentPadding.calculateTopPadding(),
             bottom = 96.dp + contentPadding.calculateBottomPadding(),
         ),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(ViewTuning.gridGap),
+        verticalArrangement = Arrangement.spacedBy(ViewTuning.gridGap),
     ) {
         itemsIndexed(shown, key = { _, entry -> entry.path }) { index, entry ->
             GridCell(
@@ -1057,8 +1057,8 @@ private fun FileRow(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .heightIn(min = layout.rowHeight.dp * scale)
-            .padding(horizontal = if (layout.rowCards || join != null) 16.dp else 12.dp, vertical = 6.dp),
+            .heightIn(min = layout.rowHeight.dp * scale * ViewTuning.rowHeightScale)
+            .padding(horizontal = if (layout.rowCards || join != null) 16.dp else 12.dp, vertical = ViewTuning.rowPad),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         KindIcon(entry, selected, (layout.rowHeight - 24).coerceIn(28, 48).dp * scale)
@@ -1165,7 +1165,7 @@ private fun GridCell(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .padding(horizontal = 6.dp, vertical = ViewTuning.gridPad),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box {
@@ -1178,7 +1178,7 @@ private fun GridCell(
             style = if (tile >= 132) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
             color = nameColor,
             fontWeight = if (active.skin.layout.boldNames) FontWeight.SemiBold else null,
-            maxLines = 2,
+            maxLines = ViewTuning.nameLines,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )

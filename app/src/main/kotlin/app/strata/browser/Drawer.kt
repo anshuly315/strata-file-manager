@@ -71,6 +71,7 @@ import androidx.compose.material3.NavigationDrawerItemDefaults
 import app.strata.feel.FeelSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -127,7 +128,7 @@ fun BrowserDrawer(
                 modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 12.dp),
             )
             StorageStrip(state.root) { onOpen(state.root) }
-            Section("Places", first = true)
+            Section("Places", first = true) {
             Item("Home", Icons.Filled.Home, false, role = IconRole.HOME, chip = Chip.HOME, onClick = onOpenHome)
             Item("Internal storage", Icons.Filled.PhoneAndroid, current == Paths.normalize(state.root), role = IconRole.INTERNAL, chip = Chip.STORAGE) { onOpen(state.root) }
             // The usual folders as a grid of tiles, as Samsung's My Files and Refile show them: six rows in two.
@@ -144,11 +145,13 @@ fun BrowserDrawer(
             })
             Item("Device (/)", Icons.Filled.Storage, current == "/", role = IconRole.ROOT, chip = Chip.DEVICE) { onOpen("/") }
             Item("Network", Icons.Filled.Router, current == "/net" || current.startsWith("/net/"), role = IconRole.SERVER, chip = Chip.NETWORK, onClick = onOpenNetwork)
-            Section("Collections")
+            }
+            Section("Collections") {
             Item(if (state.favourites.isEmpty()) "Favourites" else "Favourites (${state.favourites.size})", Icons.Filled.Star, false, chip = Chip.FAVOURITES, onClick = onShowFavourites)
             Item("Recycle bin", Icons.Filled.Delete, false, role = IconRole.TRASH, chip = Chip.TRASH, onClick = onOpenTrash)
             Item("Vault", Icons.Filled.Lock, false, role = IconRole.LOCK, chip = Chip.VAULT, onClick = onOpenVault)
-            Section("Tools")
+            }
+            Section("Tools") {
             Item("Installed apps", Icons.Filled.Apps, false, chip = Chip.APPS, onClick = onOpenApps)
             Item("Storage analyser", Icons.Filled.DonutLarge, false, chip = Chip.ANALYSER, onClick = onAnalyze)
             Item("Skins", Icons.Filled.Palette, false, chip = Chip.SKINS, onClick = onOpenSkins)
@@ -156,24 +159,27 @@ fun BrowserDrawer(
             Item("AI names", Icons.Filled.AutoAwesome, false, chip = Chip.AI, onClick = { aiNames = true })
             if (aiNames) app.strata.ai.AiNamingDialog(onDismiss = { aiNames = false })
             Item(if (elevatedOn) "Elevated access (on)" else "Elevated access", Icons.Filled.Security, false, role = IconRole.LOCK, chip = Chip.ELEVATED, onClick = onOpenElevated)
+            }
 
             if (state.bookmarks.isNotEmpty()) {
-                Section("Bookmarks")
+                Section("Bookmarks") {
                 ReorderableBookmarks(state.bookmarks, onMoveBookmark) { path ->
                     Item(Paths.name(path).ifEmpty { "/" }, Icons.Filled.Bookmark, current == path, role = IconRole.FOLDER_FAVORITES, chip = Chip.FAVOURITES, onRemove = { onToggleBookmark(path) }) {
                         onOpen(path)
                     }
                 }
+                }
             }
             // Only the tag colours in use, with how many items carry each.
             val tagCounts = TAG_COLOURS.indices.associateWith { i -> state.tags.values.count { it and (1 shl i) != 0 } }.filterValues { it > 0 }
             if (tagCounts.isNotEmpty()) {
-                Section("Tags")
+                Section("Tags") {
                 for ((i, n) in tagCounts) {
                     Item("${TAG_COLOURS[i].first} ($n)", Icons.AutoMirrored.Filled.Label, false, tint = TAG_COLOURS[i].second) { onShowTag(i) }
                 }
+                }
             }
-            Section("Workspaces")
+            Section("Workspaces") {
             for (workspace in state.workspaces) {
                 Item(
                     "${workspace.name} (${workspace.paths.size})", Icons.Filled.Tab, false,
@@ -181,16 +187,18 @@ fun BrowserDrawer(
                 ) { onOpenWorkspace(workspace.name) }
             }
             Item(if (state.tabs.size == 1) "Save this tab as a workspace" else "Save these ${state.tabs.size} tabs as a workspace", Icons.Filled.Add, false, onClick = onSaveWorkspace)
+            }
             // Folders that were deleted or moved since are left out.
             val recents = remember(state.recents) { state.recents.filter { it.startsWith("/net") || File(it).isDirectory }.take(6) }
             if (recents.isNotEmpty()) {
-                Section("Recent folders")
+                Section("Recent folders") {
                 for (path in recents) {
                     Item(Paths.name(path).ifEmpty { "/" }, Icons.Filled.History, false, role = IconRole.FOLDER_RECENT) { onOpen(path) }
                 }
+                }
             }
 
-            Section("Settings")
+            Section("Settings") {
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -206,6 +214,7 @@ fun BrowserDrawer(
                 FeelSwitch(checked = state.useTrash, onCheckedChange = onUseTrash)
             }
             Item("Gestures and touch", Icons.Filled.TouchApp, false, role = IconRole.SETTINGS, chip = Chip.DEVICE, onClick = onOpenFeel)
+            }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -267,17 +276,54 @@ private fun ReorderableBookmarks(paths: List<String>, onMove: (Int, Int) -> Unit
 }
 
 /** A heading over a group of the drawer's rows. The first group has no line above it. */
+/** Which drawer sections are folded shut, kept between launches. */
+private object Folded {
+    private val shut = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    private var loaded = false
+    fun load(context: android.content.Context) {
+        if (loaded) return
+        loaded = true
+        context.getSharedPreferences("drawer", android.content.Context.MODE_PRIVATE).getStringSet("shut", emptySet()).orEmpty().forEach { shut[it] = true }
+    }
+    fun isShut(title: String) = shut[title] == true
+    fun toggle(context: android.content.Context, title: String) {
+        if (isShut(title)) shut.remove(title) else shut[title] = true
+        context.getSharedPreferences("drawer", android.content.Context.MODE_PRIVATE).edit().putStringSet("shut", shut.keys.toSet()).apply()
+    }
+}
+
+/** A section of the drawer under its title. A tap on the title folds the section away or opens it again. */
 @Composable
-private fun Section(title: String, first: Boolean = false) {
-    if (!first) HorizontalDivider(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp), color = LocalSkin.current.colors.line)
-    Text(
-        title.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.2.sp,
-        color = LocalSkin.current.colors.textSecondary,
-        modifier = Modifier.padding(start = 16.dp, top = if (first) 8.dp else 4.dp, bottom = 4.dp),
-    )
+private fun Section(title: String, first: Boolean = false, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    remember { Folded.load(context) }
+    val shut = Folded.isShut(title)
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (shut) -90f else 0f, label = "fold")
+    if (!first) HorizontalDivider(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp), color = LocalSkin.current.colors.line)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = if (shut) "Open $title" else "Fold $title") { Folded.toggle(context, title) }
+            .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title.uppercase(),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.2.sp,
+            color = LocalSkin.current.colors.textSecondary,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            Icons.Filled.ExpandMore,
+            contentDescription = null,
+            tint = LocalSkin.current.colors.textSecondary,
+            modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = turn },
+        )
+    }
+    androidx.compose.animation.AnimatedVisibility(visible = !shut) { Column { content() } }
 }
 
 /** The colour each place and tool is known by in the drawer, as on Home's tiles. */
