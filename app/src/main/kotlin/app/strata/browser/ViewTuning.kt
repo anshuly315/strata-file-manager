@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +39,9 @@ object ViewTuning {
         private set
     var nameLines by mutableIntStateOf(2)
         private set
+    /** App icons and content symbols on folders (see FolderBadges). */
+    var folderBadges by androidx.compose.runtime.mutableStateOf(true)
+        private set
     private var loaded = false
 
     fun load(context: Context) {
@@ -47,6 +51,7 @@ object ViewTuning {
         textScale = p.getFloat("text", 1f)
         spacing = p.getInt("spacing", 1).coerceIn(0, 2)
         nameLines = p.getInt("lines", 2).coerceIn(1, 3)
+        folderBadges = p.getBoolean("badges", true)
     }
 
     fun set(context: Context, text: Float = textScale, space: Int = spacing, lines: Int = nameLines) {
@@ -55,6 +60,11 @@ object ViewTuning {
         nameLines = lines
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putFloat("text", text).putInt("spacing", space).putInt("lines", lines).apply()
+    }
+
+    fun setFolderBadges(context: Context, on: Boolean) {
+        folderBadges = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("badges", on).apply()
     }
 
     /** The gap between grid tiles. */
@@ -76,7 +86,7 @@ fun ViewOptionsDialog(onResize: (Int) -> Unit, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text("View options") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Label("Icon size")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = false, onClick = { onResize(-1) }, label = { Text("Smaller") })
@@ -100,6 +110,11 @@ fun ViewOptionsDialog(onResize: (Int) -> Unit, onDismiss: () -> Unit) {
                     for (n in 1..3) {
                         FilterChip(selected = ViewTuning.nameLines == n, onClick = { ViewTuning.set(context, lines = n) }, label = { Text("$n") })
                     }
+                }
+                Label("Marks on folders")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = ViewTuning.folderBadges, onClick = { ViewTuning.setFolderBadges(context, true) }, label = { Text("App and content") })
+                    FilterChip(selected = !ViewTuning.folderBadges, onClick = { ViewTuning.setFolderBadges(context, false) }, label = { Text("None") })
                 }
             }
         },

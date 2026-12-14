@@ -15,17 +15,21 @@ import java.io.File
  * ```
  * # Strata folder settings
  * preview = off          # on / off: show what is inside on the folder's icon
- * cover   = art.jpg      # a picture in the folder to use as its icon
+ * icon    = logo.png     # a picture in the folder that becomes the folder's icon
+ * cover   = art.jpg      # a picture in the folder shown inside the folder
  * view    = grid         # list / compact / grid
  * sort    = date desc    # name / size / date / type, then asc or desc
  * ```
  *
  * Without a `cover` line, a picture named folder.jpg, cover.jpg or albumart.jpg (also .png, .webp
- * and with a dot in front) is used as the folder's icon, as music players and Windows do.
+ * and with a dot in front) is shown inside the folder, as music players and Windows do, and one
+ * named icon.png or .icon.png (also .webp, .jpg) becomes the folder's icon, as in MiXplorer.
  */
 data class FolderDot(
     val preview: Boolean? = null,
     val cover: File? = null,
+    /** A picture that replaces the folder's icon altogether, as MiXplorer's icon files do. */
+    val icon: File? = null,
     val view: ViewMode? = null,
     val sortKey: SortKey? = null,
     val descending: Boolean? = null,
@@ -37,6 +41,11 @@ object FolderDots {
     const val FILE = ".strata"
     private val COVER_NAMES = listOf("folder", "cover", "albumart", "front").flatMap { base ->
         listOf("jpg", "jpeg", "png", "webp").flatMap { ext -> listOf("$base.$ext", ".$base.$ext") }
+    }
+
+    /** A picture with one of these names in a folder becomes the folder's icon. */
+    private val ICON_NAMES = listOf("icon", "folder-icon", "foldericon").flatMap { base ->
+        listOf("png", "webp", "jpg", "jpeg").flatMap { ext -> listOf(".$base.$ext", "$base.$ext") }
     }
 
     private val cache = LruCache<String, FolderDot>(512)
@@ -62,6 +71,8 @@ object FolderDots {
         }
         val cover = values["cover"]?.let { name -> File(path, name).takeIf { it.isFile && it.parentFile?.canonicalPath == File(path).canonicalPath } }
             ?: COVER_NAMES.asSequence().map { File(path, it) }.firstOrNull { it.isFile }
+        val icon = values["icon"]?.let { name -> File(path, name).takeIf { it.isFile && it.parentFile?.canonicalPath == File(path).canonicalPath } }
+            ?: ICON_NAMES.asSequence().map { File(path, it) }.firstOrNull { it.isFile }
         val view = when (values["view"]?.lowercase()) {
             "list" -> ViewMode.LIST
             "compact", "details" -> ViewMode.COMPACT
@@ -81,7 +92,7 @@ object FolderDots {
             "asc", "ascending", "up" -> false
             else -> null
         }
-        return FolderDot(preview, cover, view, sortKey, descending).also { cache.put(key, it) }
+        return FolderDot(preview, cover, icon, view, sortKey, descending).also { cache.put(key, it) }
     }
 
     /** Whether previews of what is inside are on for the folder at [path], by the user's choice, then its dot file. */

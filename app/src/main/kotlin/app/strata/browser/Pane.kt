@@ -832,9 +832,33 @@ private fun rowSwipe(
 
 private val NO_DOT = FolderDot()
 
-/** The coloured icon for a file, drawn in the skin's icon style. */
+/** The icon for a file or folder. A folder also carries its marks: its app's icon and what it mostly holds. */
 @Composable
 internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
+    if (!entry.isDirectory) {
+        KindIconCore(entry, selected, base)
+        return
+    }
+    val active = LocalSkin.current
+    val context = LocalContext.current
+    val box = base * active.skin.layout.iconScale.coerceIn(0.7f, 1.4f)
+    val set = active.skin.layout.iconSet
+    val looks = FolderLooks.version
+    // No symbol over a folder that shows a picture or symbol of its own.
+    val own = remember(entry.path, looks) { FolderLooks.cover(context, entry.path) != null || FolderLooks.role(context, entry.path) != null }
+    val dot by produceState(NO_DOT, entry.path, entry.lastModified) {
+        value = withContext(Dispatchers.IO) { runCatching { FolderDots.read(entry.path, entry.lastModified) }.getOrDefault(NO_DOT) }
+    }
+    val tint = LocalFolderColors.current.colorFor(entry.path) ?: active.colors.folder
+    Box(contentAlignment = Alignment.Center) {
+        KindIconCore(entry, selected, base)
+        if (!selected) FolderMarks(entry, box, tint, set, glyph = !own && !set.drawn && dot.icon == null && dot.cover == null)
+    }
+}
+
+/** The coloured icon for a file, drawn in the skin's icon style. */
+@Composable
+private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp) {
     val active = LocalSkin.current
     val colors = active.colors
     // The skin can make every file icon a little larger or smaller.
@@ -889,14 +913,17 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
     val dot by produceState(if (isFolder) null else NO_DOT, entry.path, entry.lastModified, isFolder) {
         if (isFolder) value = withContext(Dispatchers.IO) { runCatching { FolderDots.read(entry.path, entry.lastModified) }.getOrDefault(NO_DOT) }
     }
+    // A picture named icon.png (or named in .strata) becomes the folder's icon, as MiXplorer's icon files do.
+    val dotIconEntry = remember(dot?.icon) { dot?.icon?.let { FileEntry(it.path, it.name, false, it.length(), it.lastModified()) } }
+    val dotIcon = dotIconEntry?.let { rememberThumbnail(it, box) }
     val dotCoverEntry = remember(dot?.cover) { dot?.cover?.let { FileEntry(it.path, it.name, false, it.length(), it.lastModified()) } }
     val dotCover = dotCoverEntry?.let { rememberThumbnail(it, box) }
     // A picture named folder.jpg or cover.jpg (or one named in .strata) sits inside the folder, as in Windows.
-    if (isFolder && ownCover == null && symbol == null && !set.drawn && tick < 0.01f && dotCover != null) {
+    if (isFolder && ownCover == null && dotIcon == null && symbol == null && !set.drawn && tick < 0.01f && dotCover != null) {
         FolderWithPictures(listOf(dotCover), tint, box)
         return
     }
-    val cover = ownCover ?: dotCover
+    val cover = ownCover ?: dotIcon ?: dotCover
     // A plain folder with photos, videos or PDFs inside shows a few of them peeking out, as in Windows,
     // unless the person or the folder's .strata file turned that off. Packs keep their own folder
     // pictures, and picking a folder shows the tick instead.
