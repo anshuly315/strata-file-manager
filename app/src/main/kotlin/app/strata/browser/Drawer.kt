@@ -1,5 +1,16 @@
 package app.strata.browser
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import android.text.format.Formatter
+import android.os.StatFs
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.getValue
@@ -110,10 +121,13 @@ fun BrowserDrawer(
             Text(
                 "Strata",
                 style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 12.dp),
             )
-            Item("Home", Icons.Filled.Home, false, role = IconRole.HOME, onClick = onOpenHome)
-            Item("Internal storage", Icons.Filled.PhoneAndroid, current == Paths.normalize(state.root), role = IconRole.INTERNAL) { onOpen(state.root) }
+            StorageStrip(state.root) { onOpen(state.root) }
+            Section("Places", first = true)
+            Item("Home", Icons.Filled.Home, false, role = IconRole.HOME, chip = Chip.HOME, onClick = onOpenHome)
+            Item("Internal storage", Icons.Filled.PhoneAndroid, current == Paths.normalize(state.root), role = IconRole.INTERNAL, chip = Chip.STORAGE) { onOpen(state.root) }
             for ((label, path, icon) in places) {
                 val role = when (label) {
                     "Downloads" -> IconRole.FOLDER_DOWNLOAD
@@ -123,22 +137,32 @@ fun BrowserDrawer(
                     "Music" -> IconRole.FOLDER_MUSIC
                     else -> IconRole.FOLDER_VIDEOS
                 }
-                Item(label, icon, current == path, role = role) { onOpen(path) }
+                val chip = when (label) {
+                    "Downloads" -> Chip.DOWNLOADS
+                    "Camera" -> Chip.CAMERA
+                    "Pictures" -> Chip.PICTURES
+                    "Documents" -> Chip.DOCUMENTS
+                    "Music" -> Chip.MUSIC
+                    else -> Chip.MOVIES
+                }
+                Item(label, icon, current == path, role = role, chip = chip) { onOpen(path) }
             }
-            Item("Device (/)", Icons.Filled.Storage, current == "/", role = IconRole.ROOT) { onOpen("/") }
-            Item("Network", Icons.Filled.Router, current == "/net" || current.startsWith("/net/"), role = IconRole.SERVER, onClick = onOpenNetwork)
-            Item("Recycle bin", Icons.Filled.Delete, false, role = IconRole.TRASH, onClick = onOpenTrash)
-            Item("Skins", Icons.Filled.Palette, false, onClick = onOpenSkins)
-            Item(if (elevatedOn) "Elevated access (on)" else "Elevated access", Icons.Filled.Security, false, role = IconRole.LOCK, onClick = onOpenElevated)
-            Item(if (state.favourites.isEmpty()) "Favourites" else "Favourites (${state.favourites.size})", Icons.Filled.Star, false, onClick = onShowFavourites)
-            Item("Installed apps", Icons.Filled.Apps, false, onClick = onOpenApps)
-            Item("Storage analyser", Icons.Filled.DonutLarge, false, onClick = onAnalyze)
-            Item("Vault", Icons.Filled.Lock, false, role = IconRole.LOCK, onClick = onOpenVault)
+            Item("Device (/)", Icons.Filled.Storage, current == "/", role = IconRole.ROOT, chip = Chip.DEVICE) { onOpen("/") }
+            Item("Network", Icons.Filled.Router, current == "/net" || current.startsWith("/net/"), role = IconRole.SERVER, chip = Chip.NETWORK, onClick = onOpenNetwork)
+            Section("Collections")
+            Item(if (state.favourites.isEmpty()) "Favourites" else "Favourites (${state.favourites.size})", Icons.Filled.Star, false, chip = Chip.FAVOURITES, onClick = onShowFavourites)
+            Item("Recycle bin", Icons.Filled.Delete, false, role = IconRole.TRASH, chip = Chip.TRASH, onClick = onOpenTrash)
+            Item("Vault", Icons.Filled.Lock, false, role = IconRole.LOCK, chip = Chip.VAULT, onClick = onOpenVault)
+            Section("Tools")
+            Item("Installed apps", Icons.Filled.Apps, false, chip = Chip.APPS, onClick = onOpenApps)
+            Item("Storage analyser", Icons.Filled.DonutLarge, false, chip = Chip.ANALYSER, onClick = onAnalyze)
+            Item("Skins", Icons.Filled.Palette, false, chip = Chip.SKINS, onClick = onOpenSkins)
+            Item(if (elevatedOn) "Elevated access (on)" else "Elevated access", Icons.Filled.Security, false, role = IconRole.LOCK, chip = Chip.ELEVATED, onClick = onOpenElevated)
 
             if (state.bookmarks.isNotEmpty()) {
                 Section("Bookmarks")
                 ReorderableBookmarks(state.bookmarks, onMoveBookmark) { path ->
-                    Item(Paths.name(path).ifEmpty { "/" }, Icons.Filled.Bookmark, current == path, role = IconRole.FOLDER_FAVORITES, onRemove = { onToggleBookmark(path) }) {
+                    Item(Paths.name(path).ifEmpty { "/" }, Icons.Filled.Bookmark, current == path, role = IconRole.FOLDER_FAVORITES, chip = Chip.FAVOURITES, onRemove = { onToggleBookmark(path) }) {
                         onOpen(path)
                     }
                 }
@@ -181,7 +205,7 @@ fun BrowserDrawer(
                 }
                 FeelSwitch(checked = state.useTrash, onCheckedChange = onUseTrash)
             }
-            Item("Gestures and touch", Icons.Filled.TouchApp, false, role = IconRole.SETTINGS, onClick = onOpenFeel)
+            Item("Gestures and touch", Icons.Filled.TouchApp, false, role = IconRole.SETTINGS, chip = Chip.DEVICE, onClick = onOpenFeel)
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -242,15 +266,68 @@ private fun ReorderableBookmarks(paths: List<String>, onMove: (Int, Int) -> Unit
     }
 }
 
+/** A heading over a group of the drawer's rows. The first group has no line above it. */
 @Composable
-private fun Section(title: String) {
-    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = LocalSkin.current.colors.line)
+private fun Section(title: String, first: Boolean = false) {
+    if (!first) HorizontalDivider(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp), color = LocalSkin.current.colors.line)
     Text(
-        title,
-        style = MaterialTheme.typography.labelLarge,
+        title.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.2.sp,
         color = LocalSkin.current.colors.textSecondary,
-        modifier = Modifier.padding(start = 16.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = 16.dp, top = if (first) 8.dp else 4.dp, bottom = 4.dp),
     )
+}
+
+/** The colour each place and tool is known by in the drawer, as on Home's tiles. */
+private enum class Chip(val argb: Long) {
+    HOME(0xFF5B9BF0), STORAGE(0xFF3FB6A8), DOWNLOADS(0xFF3DBE7A), CAMERA(0xFFEC6A8C), PICTURES(0xFF8BC34A),
+    DOCUMENTS(0xFF4F8EF7), MUSIC(0xFFB27BE8), MOVIES(0xFFEF6B5B), DEVICE(0xFF8A9BAE), NETWORK(0xFF29B6D8),
+    FAVOURITES(0xFFF2B33D), TRASH(0xFFE57368), VAULT(0xFF7C83F2), APPS(0xFF3DDC84), ANALYSER(0xFF26C6B0),
+    SKINS(0xFFF07AB8), ELEVATED(0xFFF0954A);
+
+    val color get() = androidx.compose.ui.graphics.Color(argb)
+}
+
+/** How full the phone's storage is, at the top of the drawer. A tap opens it. */
+@Composable
+private fun StorageStrip(root: String, onClick: () -> Unit) {
+    val colors = LocalSkin.current.colors
+    val context = LocalContext.current
+    val (used, total) = remember(root) {
+        runCatching { StatFs(root).let { (it.totalBytes - it.availableBytes) to it.totalBytes } }.getOrDefault(0L to 0L)
+    }
+    if (total <= 0L) return
+    val share = (used.toFloat() / total).coerceIn(0f, 1f)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.text.copy(alpha = 0.06f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Internal storage", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(
+                "${Formatter.formatShortFileSize(context, total - used)} free",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(colors.text.copy(alpha = 0.12f))) {
+            Box(Modifier.fillMaxWidth(share).fillMaxHeight().clip(CircleShape).background(if (share > 0.9f) Chip.TRASH.color else colors.accent))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "${Formatter.formatShortFileSize(context, used)} of ${Formatter.formatShortFileSize(context, total)} used",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary,
+        )
+    }
 }
 
 @Composable
@@ -263,13 +340,21 @@ private fun Item(
     onRemove: (() -> Unit)? = null,
     /** A colour for [icon], such as a tag's. */
     tint: androidx.compose.ui.graphics.Color? = null,
+    /** Draws the icon in its colour on a soft square of the same colour, unless the skin uses an icon pack. */
+    chip: Chip? = null,
     onClick: () -> Unit,
 ) {
+    val pack = LocalSkin.current.skin.layout.iconSet.drawn
     NavigationDrawerItem(
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         icon = {
+            // Every row's icon sits on the same soft square, so all the labels line up. A tag keeps its own colour.
+            val square = tint ?: chip?.color ?: Chip.DEVICE.color
             when {
-                tint != null -> Icon(icon, contentDescription = null, tint = tint)
+                !(pack && role != null) -> Box(
+                    Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(square.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(icon, contentDescription = null, tint = square, modifier = Modifier.size(19.dp)) }
                 role != null -> PackIcon(role, icon, contentDescription = null, Modifier.size(24.dp))
                 else -> Icon(icon, contentDescription = null)
             }
