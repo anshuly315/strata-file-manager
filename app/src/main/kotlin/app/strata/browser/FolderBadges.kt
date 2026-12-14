@@ -14,6 +14,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -189,28 +191,36 @@ object FolderTypes {
  */
 @Composable
 internal fun BoxScope.FolderMarks(facts: FolderFacts, box: Dp, tint: Color, symbol: ImageVector?) {
-    if (box < 30.dp) return
+    if (box < 24.dp) return
     val context = LocalContext.current
     if (symbol != null) {
-        Icon(
-            symbol,
-            contentDescription = null,
-            tint = lerp(tint, Color.Black, 0.42f),
-            modifier = Modifier.align(Alignment.Center).offset(y = box * 0.07f).size(box * 0.3f),
-        )
+        // A large symbol pressed into the folder's front, as phone file managers mark their special
+        // folders: white on a strong colour, a deeper shade of the folder on a pale one.
+        val light = tint.luminance() > 0.62f
+        val ink = if (light) lerp(tint, Color.Black, 0.5f) else Color.White
+        val size = box * 0.42f
+        val drop = Modifier.offset(y = box * 0.075f)
+        if (!light) {
+            Icon(
+                symbol, contentDescription = null, tint = Color.Black.copy(alpha = 0.18f),
+                modifier = Modifier.align(Alignment.Center).then(drop).offset(y = box * 0.012f).size(size),
+            )
+        }
+        Icon(symbol, contentDescription = null, tint = ink, modifier = Modifier.align(Alignment.Center).then(drop).size(size))
     }
     val pkg = facts.appPackage
     if (pkg != null) {
         val picture by produceState<ImageBitmap?>(null, pkg) { value = FolderBadges.icon(context, pkg) }
         picture?.let {
+            // The app's own icon in the corner, kept inside the folder's square so it is never cut off.
             Image(
                 it,
                 contentDescription = null,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .offset(x = box * 0.06f, y = box * 0.04f)
-                    .size(box * 0.42f)
-                    .clip(RoundedCornerShape(28)),
+                    .size(box * 0.46f)
+                    .shadow(2.dp, RoundedCornerShape(30), clip = false)
+                    .clip(RoundedCornerShape(30)),
             )
         }
     }

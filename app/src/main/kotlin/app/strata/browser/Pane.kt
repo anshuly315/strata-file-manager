@@ -925,7 +925,10 @@ private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTi
         if (isFolder) value = withContext(Dispatchers.IO) { runCatching { FolderDots.read(entry.path, entry.lastModified) }.getOrDefault(NO_DOT) }
     }
     // A picture named icon.png (or named in .strata) becomes the folder's icon, as MiXplorer's icon files do.
-    val dotIconEntry = remember(dot?.icon) { dot?.icon?.let { FileEntry(it.path, it.name, false, it.length(), it.lastModified()) } }
+    // MiXplorer's .foldericon has no extension, so it is named as a picture for the loader.
+    val dotIconEntry = remember(dot?.icon) {
+        dot?.icon?.let { FileEntry(it.path, if ('.' in it.name.drop(1)) it.name else it.name + ".png", false, it.length(), it.lastModified()) }
+    }
     val dotIcon = dotIconEntry?.let { rememberThumbnail(it, box) }
     val dotCoverEntry = remember(dot?.cover) { dot?.cover?.let { FileEntry(it.path, it.name, false, it.length(), it.lastModified()) } }
     val dotCover = dotCoverEntry?.let { rememberThumbnail(it, box) }

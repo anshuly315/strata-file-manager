@@ -304,6 +304,49 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                         onPick = store::setNight,
                     )
                 }
+                item(key = "\u0000mix", span = { GridItemSpan(maxLineSpan) }) {
+                    // MiXplorer themes (.mit) already on the phone, taken over in one go.
+                    var finding by remember { mutableStateOf(false) }
+                    Row(Modifier.fillMaxWidth().skinCard().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("MiXplorer themes", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Finds the .mit theme files on this phone and adds their colours as skins.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LocalSkin.current.colors.textSecondary,
+                            )
+                        }
+                        FilledTonalButton(
+                            enabled = !finding,
+                            onClick = {
+                                finding = true
+                                scope.launch {
+                                    val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MixThemes.find() }
+                                    // Themes taken over before are read again, so they pick up a better reading.
+                                    val have = store.userSkins.value.map { it.id }.toSet()
+                                    var added = 0
+                                    var refreshed = 0
+                                    for (file in found) {
+                                        try {
+                                            val skin = MixSkin.fromMit(file.readBytes(), file.nameWithoutExtension)
+                                            if (skin.id in have) refreshed++ else added++
+                                            store.import(SkinJson.encode(skin))
+                                        } catch (_: Exception) { }
+                                    }
+                                    finding = false
+                                    snackbar.showSnackbar(
+                                        when {
+                                            found.isEmpty() -> "No MiXplorer themes found"
+                                            added == 0 -> "Read $refreshed MiXplorer themes again; none were new"
+                                            else -> "Added $added MiXplorer theme" + (if (added == 1) "" else "s") + ". They're under Your skins."
+                                        },
+                                    )
+                                }
+                            },
+                            modifier = Modifier.padding(start = 12.dp),
+                        ) { Text(if (finding) "Looking…" else "Find") }
+                    }
+                }
                 item(key = "\u0000search", span = { GridItemSpan(maxLineSpan) }) {
                     OutlinedTextField(
                         value = query,
@@ -745,5 +788,27 @@ private fun MiniScreen(skin: Skin, p: Palette, modifier: Modifier = Modifier, fa
                     .clip(RoundedCornerShape((skin.shape.button / 2).dp)).background(p.accent.toColor()),
             )
         }
+    }
+}
+
+/** Where MiXplorer themes usually sit, and the search through them. */
+private object MixThemes {
+    private val roots = listOf("MIX", "MiXplorer", "Download", "Documents", "Themes").map {
+        java.io.File(android.os.Environment.getExternalStorageDirectory(), it)
+    }
+
+    /** The .mit files under the usual folders, a few levels deep, at most 200. */
+    fun find(): List<java.io.File> {
+        val out = ArrayList<java.io.File>()
+        fun walk(dir: java.io.File, depth: Int) {
+            if (out.size >= 200) return
+            val children = dir.listFiles() ?: return
+            for (f in children) {
+                if (f.isDirectory) { if (depth < 4 && !f.name.startsWith('.')) walk(f, depth + 1) }
+                else if (f.name.endsWith(".mit", ignoreCase = true) && f.length() < 20_000_000) out += f
+            }
+        }
+        roots.filter { it.isDirectory }.forEach { walk(it, 0) }
+        return out.distinctBy { it.canonicalPath }
     }
 }

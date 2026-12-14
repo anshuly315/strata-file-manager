@@ -46,7 +46,7 @@ object FolderDots {
     /** A picture with one of these names in a folder becomes the folder's icon. */
     private val ICON_NAMES = listOf("icon", "folder-icon", "foldericon").flatMap { base ->
         listOf("png", "webp", "jpg", "jpeg").flatMap { ext -> listOf(".$base.$ext", "$base.$ext") }
-    }
+    } + listOf(".foldericon", "foldericon") // MiXplorer's own name: a picture with no extension.
 
     private val cache = LruCache<String, FolderDot>(512)
 
@@ -67,7 +67,8 @@ object FolderDots {
         val preview = when (values["preview"]?.lowercase()) {
             "on", "yes", "true", "1" -> true
             "off", "no", "false", "0" -> false
-            else -> null
+            // MiXplorer's empty .nopreview file turns the folder's pictures off.
+            else -> if (File(path, ".nopreview").exists()) false else null
         }
         val cover = values["cover"]?.let { name -> File(path, name).takeIf { it.isFile && it.parentFile?.canonicalPath == File(path).canonicalPath } }
             ?: COVER_NAMES.asSequence().map { File(path, it) }.firstOrNull { it.isFile }

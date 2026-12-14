@@ -58,7 +58,14 @@ object MixSkin {
         )
         val base = if (isDark) BuiltInSkins.darkDefaults else Palette()
         val popup = colour("tint_popup_bg")
-        val card = colour("tint_grid_item")?.takeIf { it ushr 24 > 200 } ?: Colors.mix(page, text, 0.06f)
+        // MiXplorer tints its item frames with tint_grid_item. Close to the page it is a fine card; a
+        // loud one (bright blue on black) becomes a faint wash of that colour, not a solid block.
+        val itemTint = colour("tint_grid_item")?.takeIf { it ushr 24 > 200 }
+        val card = when {
+            itemTint == null -> Colors.mix(page, text, 0.06f)
+            Colors.contrast(itemTint, page) <= 1.6 -> itemTint
+            else -> Colors.mix(page, itemTint, if (isDark) 0.16f else 0.1f)
+        }
 
         val parts = LinkedHashMap<Part, String>()
         /** Keeps a text colour only if it can be read on what it sits on. */
