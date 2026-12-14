@@ -91,8 +91,18 @@ fun NameInputDialog(
         text = {
             OutlinedTextField(
                 value = field,
-                onValueChange = { field = it; problem = null },
-                singleLine = true,
+                // A long name wraps onto more lines and grows the box, as in Samsung's My Files, so all of it
+                // can be read and edited. A name has no line breaks, so Enter is taken as Done.
+                onValueChange = { typed ->
+                    if (typed.text.contains('\n')) {
+                        if (ready) submit()
+                    } else {
+                        field = typed
+                        problem = null
+                    }
+                },
+                singleLine = false,
+                maxLines = 6,
                 label = { Text(label) },
                 isError = problem != null,
                 supportingText = problem?.let { message -> { Text(message) } },
