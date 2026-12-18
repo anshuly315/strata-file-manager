@@ -857,7 +857,7 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
     val chosen = LocalFolderColors.current.byPath[entry.path]
     val type = if (ViewTuning.folderTypes && !set.drawn) FolderTypes.of(entry.name, facts.mostly, set) else null
     val tint = chosen ?: type?.color ?: LocalFolderColors.current.all ?: active.colors.folder
-    val plain = !own && !set.drawn && dot.icon == null && dot.cover == null
+    val plain = !own && !set.drawn && FolderDots.shownIcon(dot) == null && dot.cover == null
     Box(contentAlignment = Alignment.Center) {
         KindIconCore(entry, selected, base, folderTint = if (chosen == null) type?.color else null)
         if (!selected && ViewTuning.folderBadges) {
@@ -926,8 +926,9 @@ private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTi
     }
     // A picture named icon.png (or named in .strata) becomes the folder's icon, as MiXplorer's icon files do.
     // MiXplorer's .foldericon has no extension, so it is named as a picture for the loader.
-    val dotIconEntry = remember(dot?.icon) {
-        dot?.icon?.let { FileEntry(it.path, if ('.' in it.name.drop(1)) it.name else it.name + ".png", false, it.length(), it.lastModified()) }
+    val shownIcon = FolderDots.shownIcon(dot)
+    val dotIconEntry = remember(shownIcon) {
+        shownIcon?.let { FileEntry(it.path, if ('.' in it.name.drop(1)) it.name else it.name + ".png", false, it.length(), it.lastModified()) }
     }
     val dotIcon = dotIconEntry?.let { rememberThumbnail(it, box) }
     val dotCoverEntry = remember(dot?.cover) { dot?.cover?.let { FileEntry(it.path, it.name, false, it.length(), it.lastModified()) } }

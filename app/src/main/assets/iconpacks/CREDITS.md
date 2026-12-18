@@ -19,3 +19,8 @@ Changes made for Strata: icons were picked by role, rendered at 144 px (96 px fo
 WebP; button icons were turned into single-colour masks so the skin can tint them; the Material Icon
 Theme plain folder was recoloured blue without its badge, Material Symbols used for storage were filled
 blue, and Eleven's special folders are the 3D folder with a smaller 3D emoji laid on its corner. The Yaru pictures are a derivative of Yaru and are shared under CC BY-SA 4.0.
+
+## Home tiles
+
+The pictures on Home's tiles (`assets/home/`) are Fluent Emoji (3D), Copyright (c) Microsoft Corporation,
+https://github.com/microsoft/fluentui-emoji, MIT (`licenses/fluentui-emoji-MIT.txt`), scaled to 192 px WebP.

@@ -86,6 +86,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -347,6 +348,7 @@ fun HomeScreen(
                                     Category.APPS -> IconRole.APK
                                     Category.ARCHIVES -> IconRole.ARCHIVE
                                 },
+                                picture = category.name.lowercase(),
                             )
                         }
                         // The kinds of file sit together on one card as round badges, rather than as a box each.
@@ -361,6 +363,7 @@ fun HomeScreen(
                         val tiles = listOf(
                             Tile(
                                 label = "Downloads",
+                                picture = "downloads",
                                 note = "Open the folder",
                                 icon = Icons.Filled.Download,
                                 tint = colors.accent,
@@ -368,6 +371,7 @@ fun HomeScreen(
                             ),
                             Tile(
                                 label = "Clean up",
+                                picture = "cleanup",
                                 note = "Free up space",
                                 icon = Icons.Filled.CleaningServices,
                                 tint = colors.accent2,
@@ -375,6 +379,7 @@ fun HomeScreen(
                             ),
                             Tile(
                                 label = "Installed apps",
+                                picture = "installed",
                                 note = "Back up, remove",
                                 icon = Icons.Filled.Apps,
                                 tint = colors.accent3,
@@ -382,6 +387,7 @@ fun HomeScreen(
                             ),
                             Tile(
                                 label = "Analyser",
+                                picture = "analyser",
                                 note = "Space by folder",
                                 icon = Icons.Filled.DonutLarge,
                                 tint = colors.accent,
@@ -389,6 +395,7 @@ fun HomeScreen(
                             ),
                             Tile(
                                 label = "Vault",
+                                picture = "vault",
                                 note = "Locked files",
                                 icon = Icons.Filled.Lock,
                                 tint = colors.accent2,
@@ -396,6 +403,7 @@ fun HomeScreen(
                             ),
                             Tile(
                                 label = "Nearby share",
+                                picture = "nearby",
                                 note = "Phones and PCs",
                                 icon = Icons.Filled.Share,
                                 tint = colors.accent3,
@@ -437,12 +445,35 @@ private class Tile(
     val onClick: () -> Unit,
     /** The icon pack picture shown instead of [icon] when the skin uses a pack. */
     val role: IconRole? = null,
+    /** The tile's own full-colour picture (assets/home/<name>.webp), shown when no pack picture is. */
+    val picture: String? = null,
 )
+
+/** The full-colour pictures on Home's tiles (Fluent Emoji 3D, MIT), loaded once each. */
+private object HomePictures {
+    private val cache = HashMap<String, androidx.compose.ui.graphics.ImageBitmap?>()
+
+    fun load(context: android.content.Context, name: String): androidx.compose.ui.graphics.ImageBitmap? = synchronized(cache) {
+        cache.getOrPut(name) {
+            runCatching {
+                context.assets.open("home/$name.webp").use { android.graphics.BitmapFactory.decodeStream(it) }?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+}
+
+/** The tile's picture: the skin's pack picture, else the tile's own. Null when it has neither. */
+@Composable
+private fun tilePicture(tile: Tile): androidx.compose.ui.graphics.ImageBitmap? {
+    val context = LocalContext.current
+    val pack = tile.role?.let { rememberPackIcon(LocalSkin.current.skin.layout.iconSet, it) }
+    return pack ?: tile.picture?.let { name -> remember(name) { HomePictures.load(context, name) } }
+}
 
 /** The tile's icon: the skin's pack picture when it has one, else the symbol in the tile's colour. */
 @Composable
 private fun TileIcon(tile: Tile, size: Dp) {
-    val picture = tile.role?.let { rememberPackIcon(LocalSkin.current.skin.layout.iconSet, it) }
+    val picture = tilePicture(tile)
     if (picture != null) {
         Image(picture, contentDescription = null, modifier = Modifier.size(size * 1.3f))
     } else {
@@ -465,8 +496,14 @@ private fun TileCard(tile: Tile, modifier: Modifier = Modifier) {
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(tile.tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-            TileIcon(tile, 22.dp)
+        val picture = tilePicture(tile)
+        if (picture != null) {
+            // A full-colour picture stands on its own, larger and with no tinted circle behind it.
+            Image(picture, contentDescription = null, modifier = Modifier.size(40.dp))
+        } else {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(tile.tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                TileIcon(tile, 22.dp)
+            }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -499,7 +536,10 @@ private fun TileBadge(tile: Tile, modifier: Modifier = Modifier) {
     ) {
         // With a skin of solid icons, a solid rounded tile in the kind's colour with a white symbol.
         val solid = LocalSkin.current.skin.layout.iconStyle == app.strata.skin.IconStyle.FILLED && !LocalSkin.current.skin.layout.iconSet.drawn
-        if (solid) {
+        val picture = tilePicture(tile)
+        if (picture != null) {
+            Image(picture, contentDescription = null, modifier = Modifier.size(54.dp))
+        } else if (solid) {
             Box(Modifier.size(54.dp).clip(RoundedCornerShape(18.dp)).background(tile.tint), contentAlignment = Alignment.Center) {
                 Icon(tile.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
             }

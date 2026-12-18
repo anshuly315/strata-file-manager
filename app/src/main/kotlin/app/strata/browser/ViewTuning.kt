@@ -45,6 +45,12 @@ object ViewTuning {
     /** Folders coloured by what they are for (see FolderTypes). */
     var folderTypes by androidx.compose.runtime.mutableStateOf(true)
         private set
+    /**
+     * Icon pictures left in folders by other apps (MiXplorer's .foldericon, icon.png). Off by default, so
+     * every folder is drawn by the same icon pack.
+     */
+    var folderIconFiles by androidx.compose.runtime.mutableStateOf(false)
+        private set
     private var loaded = false
 
     fun load(context: Context) {
@@ -56,6 +62,12 @@ object ViewTuning {
         nameLines = p.getInt("lines", 2).coerceIn(1, 3)
         folderBadges = p.getBoolean("badges", true)
         folderTypes = p.getBoolean("types", true)
+        folderIconFiles = p.getBoolean("iconfiles", false)
+    }
+
+    fun setFolderIconFiles(context: Context, on: Boolean) {
+        folderIconFiles = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("iconfiles", on).apply()
     }
 
     fun set(context: Context, text: Float = textScale, space: Int = spacing, lines: Int = nameLines) {
@@ -130,6 +142,16 @@ fun ViewOptionsDialog(onResize: (Int) -> Unit, onDismiss: () -> Unit) {
                     FilterChip(selected = ViewTuning.folderBadges, onClick = { ViewTuning.setFolderBadges(context, true) }, label = { Text("App and content") })
                     FilterChip(selected = !ViewTuning.folderBadges, onClick = { ViewTuning.setFolderBadges(context, false) }, label = { Text("None") })
                 }
+                Label("Folder icons")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = !ViewTuning.folderIconFiles, onClick = { ViewTuning.setFolderIconFiles(context, false) }, label = { Text("All alike") })
+                    FilterChip(selected = ViewTuning.folderIconFiles, onClick = { ViewTuning.setFolderIconFiles(context, true) }, label = { Text("Pictures in folders") })
+                }
+                Text(
+                    "Pictures in folders: some apps leave an icon picture in a folder (MiXplorer's .foldericon, icon.png). Those show instead of the icon pack.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },

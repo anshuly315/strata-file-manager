@@ -33,6 +33,8 @@ data class FolderDot(
     val view: ViewMode? = null,
     val sortKey: SortKey? = null,
     val descending: Boolean? = null,
+    /** True when [icon] was only found by its name (MiXplorer's .foldericon, icon.png), not named in .strata. */
+    val iconFound: Boolean = false,
 ) {
     val isEmpty: Boolean get() = this == FolderDot()
 }
@@ -49,6 +51,9 @@ object FolderDots {
     } + listOf(".foldericon", "foldericon") // MiXplorer's own name: a picture with no extension.
 
     private val cache = LruCache<String, FolderDot>(512)
+
+    /** The folder's own icon picture, if it should show: one found only by its name shows when the person turned that on. */
+    fun shownIcon(dot: FolderDot?): File? = dot?.icon?.takeIf { !dot.iconFound || ViewTuning.folderIconFiles }
 
     fun supports(path: String): Boolean = !RoutingFileSystem.needsHelper(path) && !RoutingFileSystem.isRemote(path)
 
@@ -72,8 +77,8 @@ object FolderDots {
         }
         val cover = values["cover"]?.let { name -> File(path, name).takeIf { it.isFile && it.parentFile?.canonicalPath == File(path).canonicalPath } }
             ?: COVER_NAMES.asSequence().map { File(path, it) }.firstOrNull { it.isFile }
-        val icon = values["icon"]?.let { name -> File(path, name).takeIf { it.isFile && it.parentFile?.canonicalPath == File(path).canonicalPath } }
-            ?: ICON_NAMES.asSequence().map { File(path, it) }.firstOrNull { it.isFile }
+        val named = values["icon"]?.let { name -> File(path, name).takeIf { it.isFile && it.parentFile?.canonicalPath == File(path).canonicalPath } }
+        val icon = named ?: ICON_NAMES.asSequence().map { File(path, it) }.firstOrNull { it.isFile }
         val view = when (values["view"]?.lowercase()) {
             "list" -> ViewMode.LIST
             "compact", "details" -> ViewMode.COMPACT
@@ -93,7 +98,7 @@ object FolderDots {
             "asc", "ascending", "up" -> false
             else -> null
         }
-        return FolderDot(preview, cover, icon, view, sortKey, descending).also { cache.put(key, it) }
+        return FolderDot(preview, cover, icon, view, sortKey, descending, iconFound = named == null && icon != null).also { cache.put(key, it) }
     }
 
     /** Whether previews of what is inside are on for the folder at [path], by the user's choice, then its dot file. */
