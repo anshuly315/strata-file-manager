@@ -35,10 +35,20 @@ data class PartOrder(val order: List<String> = emptyList(), val hidden: Set<Stri
     /** [all] in this order, without the hidden ones. */
     fun <T> arrange(all: List<T>, id: (T) -> String): List<T> = sorted(all, id).filter { id(it) !in hidden }
 
-    /** [all] in this order, hidden ones included. */
+    /**
+     * [all] in this order, hidden ones included. A part this order has never seen (one added in a newer
+     * version) goes right after the part it follows by default, rather than to the very end.
+     */
     fun <T> sorted(all: List<T>, id: (T) -> String): List<T> {
         val place = order.withIndex().associate { it.value to it.index }
-        return all.withIndex().sortedBy { (i, item) -> place[id(item)] ?: (order.size + i) }.map { it.value }
+        val out = all.filter { id(it) in place }.sortedBy { place.getValue(id(it)) }.toMutableList()
+        all.forEachIndexed { i, item ->
+            if (id(item) !in place) {
+                val before = all.getOrNull(i - 1)?.let(id)
+                out.add(if (before == null) 0 else out.indexOfFirst { id(it) == before } + 1, item)
+            }
+        }
+        return out
     }
 
     fun moved(all: List<String>, id: String, by: Int): PartOrder {
@@ -59,6 +69,7 @@ object HomeArrange {
         HomePart("storage", "Storage"),
         HomePart("recent", "Recent files"),
         HomePart("categories", "Categories"),
+        HomePart("sources", "From apps"),
         HomePart("shortcuts", "Shortcuts"),
         HomePart("bookmarks", "Bookmarks"),
     )

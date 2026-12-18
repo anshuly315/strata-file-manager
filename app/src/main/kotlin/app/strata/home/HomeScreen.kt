@@ -101,6 +101,18 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.draw.shadow
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Screenshot
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.runtime.produceState
+import androidx.core.graphics.drawable.toBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import app.strata.vfs.AppSource
+import app.strata.vfs.AppSources
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -286,6 +298,13 @@ fun HomeScreen(
         ) { padding ->
             val scan = state.scan
             val recent = remember(scan) { scan?.recent.orEmpty().take(RECENT_ON_HOME) }
+            // Looked up off the main thread; the folders are few, so this is quick.
+            val storage = state.volumes.firstOrNull { !it.needsPicker }?.path
+            val sources by produceState(emptyList<AppSource>(), storage) {
+                value = if (storage == null) emptyList() else withContext(Dispatchers.IO) {
+                    AppSources.find(storage) { java.io.File(it).isDirectory }
+                }
+            }
             LazyColumn(
                 Modifier.fillMaxSize().padding(padding),
                 contentPadding = PaddingValues(16.dp),
@@ -408,6 +427,30 @@ fun HomeScreen(
                     }
                 }
                 }
+                // Where chat, camera and sharing apps keep their media, one tap away.
+                parts["sources"] = {
+                if (sources.isNotEmpty()) {
+                    item(key = "sources") {
+                        Column(Modifier.fillMaxWidth().entrance(entrance, 3).skinCard().padding(top = 12.dp, bottom = 10.dp)) {
+                            Text(
+                                "From apps",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
+                            )
+                            // Four to a row and as many rows as it takes, so every one is in view without scrolling.
+                            for (row in sources.chunked(4)) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+                                    for (source in row) {
+                                        SourceItem(source, colors.text, Modifier.weight(1f)) { onOpenFolder(source.path) }
+                                    }
+                                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                    }
+                }
+                }
                 parts["shortcuts"] = {
                 item(key = "shortcuts") {
                     Column(Modifier.entrance(entrance, 3), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -478,10 +521,27 @@ fun HomeScreen(
                 }
                 // Folders bookmarked in the browser, one tap away.
                 parts["bookmarks"] = {
-                if (pinned.isNotEmpty()) {
                 item(key = "bookmarks") {
-                        run {
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxWidth().entrance(entrance, 4).skinCard().padding(vertical = 12.dp)) {
+                        Text(
+                            "Bookmarks",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                        if (pinned.isEmpty()) {
+                            // Said once, here, so the section is not a mystery while it is empty.
+                            Text(
+                                "Folders you bookmark show here. Open a folder, then More, then Bookmark this folder.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
+                            )
+                        } else {
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 for (path in pinned) {
                                     AssistChip(
                                         onClick = { onOpenFolder(path) },
@@ -505,6 +565,75 @@ fun HomeScreen(
             categories = Category.entries.map { HomePart(it.name, it.label) },
             shortcuts = SHORTCUTS.map { HomePart(it, it) },
             onDismiss = { arranging = false },
+        )
+    }
+}
+
+/**
+ * An app's icon as a picture that fills its square edge to edge, so Home can cut every one to the same
+ * rounded shape. Android hands out icons already cut to the phone maker's shape (square on some phones,
+ * round on others); a layered icon is drawn from its layers instead. The flag says whether it fills the square.
+ */
+private fun appIconFor(context: android.content.Context, packageName: String, px: Int): Pair<androidx.compose.ui.graphics.ImageBitmap, Boolean>? =
+    runCatching {
+        val drawable = context.packageManager.getApplicationIcon(packageName)
+        val back = (drawable as? android.graphics.drawable.AdaptiveIconDrawable)?.background
+        val front = (drawable as? android.graphics.drawable.AdaptiveIconDrawable)?.foreground
+        if (back != null && front != null) {
+            val bitmap = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bitmap)
+            // The layers are half as big again as the part that shows, a quarter over on every side.
+            val over = px / 4
+            for (layer in listOf(back, front)) {
+                layer.setBounds(-over, -over, px + over, px + over)
+                layer.draw(canvas)
+            }
+            bitmap.asImageBitmap() to true
+        } else {
+            drawable.toBitmap(px, px).asImageBitmap() to false
+        }
+    }.getOrNull()
+
+/** One app's media folder on Home: the app's own icon, or a badge for the camera, screenshots and the like. */
+@Composable
+private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val icon = remember(source.packageName) { source.packageName?.let { appIconFor(context, it, 168) } }
+    val press = rememberPressFeel(rest = 16.dp, held = 10.dp, squeezeTo = 0.93f)
+    val size = 52.dp
+    Column(
+        modifier
+            .squeeze(press)
+            .clip(RoundedCornerShape(press.corner))
+            .clickable(interactionSource = press.interaction, indication = LocalIndication.current, onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (icon != null) {
+            // The same rounded shape and soft shadow as the badges beside it.
+            val shape = with(app.strata.skin.IconShape.SQUIRCLE) { toShape(size * 0.3f) }
+            Image(
+                icon.first,
+                contentDescription = null,
+                modifier = if (icon.second) Modifier.size(size).shadow(size * 0.07f, shape).clip(shape) else Modifier.size(size),
+            )
+        } else {
+            val (symbol, top, bottom) = when (source.label) {
+                "Camera" -> Triple(Icons.Rounded.PhotoCamera, Color(0xFF4FB6FF), Color(0xFF1F7AEC))
+                "Screenshots" -> Triple(Icons.Rounded.Screenshot, Color(0xFFA98BF5), Color(0xFF6C47D9))
+                "Screen recordings" -> Triple(Icons.Rounded.Videocam, Color(0xFFFF8A5C), Color(0xFFF2512A))
+                "Bluetooth" -> Triple(Icons.Rounded.Bluetooth, Color(0xFF5C9DFF), Color(0xFF2A5BE0))
+                else -> Triple(Icons.Rounded.Folder, Color(0xFFFFC53D), Color(0xFFF68B0B))
+            }
+            VividBadge(Tile(source.label, "", symbol, top, {}, vivid = top to bottom, symbol = symbol), size)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            source.label,
+            style = MaterialTheme.typography.labelMedium,
+            color = textColor,
+            maxLines = 2,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
     }
 }

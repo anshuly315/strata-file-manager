@@ -38,6 +38,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -152,8 +163,23 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
     val node = remember(state.tree, state.inside) { state.tree?.find(state.inside) ?: state.tree }
     val storage = remember { android.os.Environment.getExternalStorageDirectory().absolutePath }
     fun title(path: String): String = if (path == storage) "Internal storage" else Paths.name(path).ifEmpty { "Device" }
-    // The biggest few items get a colour each, repeated on the bar at the top and on their rows.
-    val tones = listOf(colors.accent, colors.accent2, colors.accent3, colors.folder, colors.error)
+    // The biggest few items get a colour each, repeated on the ring at the top and on their rows.
+    val tones = SLICES
+    val restTone = colors.textSecondary.copy(alpha = 0.45f)
+    val space = remember(state.tree) {
+        runCatching { android.os.StatFs(storage).let { it.availableBytes to it.totalBytes } }.getOrNull()
+    }
+    // The way down from the measured folder to the one shown, for stepping back up in one tap.
+    val crumbs = remember(state.root, node?.path) {
+        val out = ArrayList<String>()
+        var at: String? = node?.path
+        while (at != null && out.size < 40) {
+            out.add(at)
+            if (at == state.root || at == "/") break
+            at = Paths.parent(at)
+        }
+        out.reversed()
+    }
 
     ToolScaffold(
         title = if (node != null) title(node.path) else "Storage analyser",
@@ -171,8 +197,20 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
         },
     ) { padding ->
         if (node == null) {
-            Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.progress, trackColor = colors.progressTrack)
+            Column(
+                Modifier.fillMaxSize().padding(padding).padding(32.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CircularProgressIndicator(
+                    Modifier.size(64.dp),
+                    color = colors.progress,
+                    trackColor = colors.progressTrack,
+                    strokeWidth = 6.dp,
+                )
+                Spacer(Modifier.height(20.dp))
+                Text("Adding up folder sizes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
                 Text(
                     if (state.at.isEmpty()) "Starting…" else state.at.removePrefix(storage).ifEmpty { "/" },
                     style = MaterialTheme.typography.bodySmall,
@@ -182,7 +220,34 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                 )
             }
         } else {
-            AnimatedContent(targetState = node, transitionSpec = { fadeSwitch(motion) }, label = "folder", modifier = Modifier.padding(padding)) { shown ->
+            Column(Modifier.padding(padding)) {
+            if (crumbs.size > 1) {
+                val scroll = rememberScrollState()
+                LaunchedEffect(crumbs) { scroll.animateScrollTo(Int.MAX_VALUE) }
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = 16.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    crumbs.forEachIndexed { index, path ->
+                        val last = index == crumbs.lastIndex
+                        if (index > 0) {
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+                        }
+                        Text(
+                            title(path),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (last) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (last) colors.text else colors.textSecondary,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .then(if (last) Modifier else Modifier.clickable { haptics.tap(); vm.open(path) })
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+            AnimatedContent(targetState = node, transitionSpec = { fadeSwitch(motion) }, label = "folder") { shown ->
                 val children = shown.children
                 LazyColumn(
                     Modifier.fillMaxSize(),
@@ -190,22 +255,55 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                     verticalArrangement = Arrangement.spacedBy(Joined.Gap),
                 ) {
                     item(key = "\u0000bar") {
+                        // The folder as a ring: a slice for each of its biggest items, and one for all the rest.
+                        val top = children.take(tones.size).filter { it.bytes > 0 }
+                        val rest = (shown.bytes - top.sumOf { it.bytes }).coerceAtLeast(0)
+                        val whole = shown.bytes.coerceAtLeast(1).toFloat()
+                        val grow = remember(shown.path) { Animatable(0f) }
+                        LaunchedEffect(shown.path) { grow.animateTo(1f, motion.effect(620)) }
                         Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).skinCard().padding(16.dp)) {
-                            AnimatedText(Formatter.formatShortFileSize(context, shown.bytes), style = MaterialTheme.typography.headlineMedium)
-                            Text(
-                                "${count(shown.files)} in ${if (shown.path == storage) "internal storage" else shown.path.removePrefix("$storage/")}",
-                                style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Row(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(50)).background(colors.progressTrack)) {
-                                children.take(tones.size).forEachIndexed { index, child ->
-                                    val share = if (shown.bytes > 0) child.bytes.toFloat() / shown.bytes else 0f
-                                    if (share > 0.004f) Box(Modifier.weight(share).fillMaxHeight().background(tones[index]))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(136.dp), contentAlignment = Alignment.Center) {
+                                    ShareRing(
+                                        shares = top.map { it.bytes / whole } + rest / whole,
+                                        tones = tones.take(top.size) + restTone,
+                                        track = colors.progressTrack,
+                                        grow = grow.value,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        AnimatedText(
+                                            Formatter.formatShortFileSize(context, shown.bytes),
+                                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        )
+                                        Text(count(shown.files), style = MaterialTheme.typography.labelSmall, color = colors.textSecondary, maxLines = 1)
+                                    }
                                 }
-                                val rest = children.drop(tones.size).sumOf { it.bytes }
-                                val share = if (shown.bytes > 0) rest.toFloat() / shown.bytes else 0f
-                                if (share > 0.004f) Box(Modifier.weight(share).fillMaxHeight().background(colors.textSecondary.copy(alpha = 0.45f)))
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    top.forEachIndexed { index, child ->
+                                        RingKey(
+                                            tone = tones[index],
+                                            name = child.name,
+                                            share = percent(child.bytes / whole),
+                                            onClick = if (child.isDirectory && !child.isRest) ({ haptics.tap(); vm.open(child.path) }) else null,
+                                        )
+                                    }
+                                    if (rest / whole > 0.004f) RingKey(restTone, "Everything else", percent(rest / whole), null)
+                                }
                             }
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                if (shown.path == storage && space != null) {
+                                    // What is used but not counted here is apps and the system, which no file manager can read.
+                                    val hidden = space.second - space.first - shown.bytes
+                                    "${Formatter.formatShortFileSize(context, space.first)} free of ${Formatter.formatShortFileSize(context, space.second)}." +
+                                        if (hidden > 1_000_000_000L) " Apps and the system use another ${Formatter.formatShortFileSize(context, hidden)}, which can't be looked into." else ""
+                                } else {
+                                    if (shown.path == storage) "Internal storage" else shown.path.removePrefix("$storage/")
+                                },
+                                style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.StartEllipsis,
+                            )
                         }
                     }
                     if (children.isEmpty()) {
@@ -216,6 +314,7 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                         val share = if (shown.bytes > 0) child.bytes.toFloat() / shown.bytes else 0f
                         val grown by animateFloatAsState(share, motion.effect(420), label = "share")
                         val tone = tones.getOrNull(index) ?: colors.textSecondary.copy(alpha = 0.6f)
+                        val toned = index < tones.size
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -249,7 +348,7 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                                     )
                                 }
                                 Box(
-                                    Modifier.padding(top = 6.dp, bottom = 4.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(colors.progressTrack),
+                                    Modifier.padding(top = 6.dp, bottom = 4.dp).fillMaxWidth().height(if (toned) 8.dp else 6.dp).clip(RoundedCornerShape(50)).background(colors.progressTrack),
                                 ) {
                                     Box(Modifier.fillMaxWidth(grown.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(50)).background(tone))
                                 }
@@ -265,7 +364,50 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                     }
                 }
             }
+            }
         }
+    }
+}
+
+/** The chart's own colours: vivid and far apart, the same in every skin, so one slice is easy to tell from the next. */
+private val SLICES = listOf(Color(0xFF4F8DFF), Color(0xFF2CC5B5), Color(0xFFFFB83D), Color(0xFFFF6FA5), Color(0xFF9B7BF2))
+
+/** A ring cut into slices, starting at the top and going clockwise. [grow] from 0 to 1 draws it in. */
+@Composable
+private fun ShareRing(shares: List<Float>, tones: List<Color>, track: Color, grow: Float, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val stroke = size.minDimension * 0.14f
+        val corner = Offset(stroke / 2, stroke / 2)
+        val arc = Size(size.width - stroke, size.height - stroke)
+        drawArc(track, 0f, 360f, useCenter = false, topLeft = corner, size = arc, style = Stroke(stroke))
+        // A sliver of space between slices, unless there is only one.
+        val gap = if (shares.count { it > 0.004f } > 1) 2.6f else 0f
+        var start = -90f
+        shares.forEachIndexed { index, share ->
+            val sweep = 360f * share * grow
+            if (sweep - gap > 0.5f) {
+                drawArc(tones[index], start + gap / 2, sweep - gap, useCenter = false, topLeft = corner, size = arc, style = Stroke(stroke, cap = StrokeCap.Butt))
+            }
+            start += sweep
+        }
+    }
+}
+
+/** One line of the ring's key: the slice's colour, what it is, and its share. A folder's line opens it. */
+@Composable
+private fun RingKey(tone: Color, name: String, share: String, onClick: (() -> Unit)?) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(tone))
+        Spacer(Modifier.width(8.dp))
+        Text(name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(share, style = MaterialTheme.typography.labelMedium, color = LocalSkin.current.colors.textSecondary, modifier = Modifier.padding(start = 6.dp))
     }
 }
 

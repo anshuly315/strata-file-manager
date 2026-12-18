@@ -10,6 +10,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,6 +32,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -70,9 +75,12 @@ import app.strata.skin.skinCard
 import app.strata.vfs.Category
 import app.strata.vfs.FileEntry
 import app.strata.vfs.Paths
+import app.strata.vfs.TypeGroups
 import kotlinx.coroutines.launch
 
-private enum class FileSort(val label: String) { NEWEST("Newest first"), LARGEST("Largest first"), NAME("Name") }
+private enum class FileSort(val label: String) {
+    NEWEST("Newest first"), OLDEST("Oldest first"), LARGEST("Largest first"), SMALLEST("Smallest first"), NAME("Name"), TYPE("Type")
+}
 
 /** One titled run of files in the list. */
 private class Section(val id: String, val title: String?, val note: String?, val files: List<FileEntry>)
@@ -102,9 +110,17 @@ fun FilesScreen(
     var sortMenu by remember { mutableStateOf(false) }
     var selection by remember { mutableStateOf(emptySet<String>()) }
     var confirm by remember { mutableStateOf(false) }
+    // The kind picked within the category (PDF, Word… or ZIP, RAR…); null shows them all.
+    var type by rememberSaveable { mutableStateOf<String?>(null) }
 
     val scan = state.scan
-    val sections = remember(view, scan, state.duplicates, sort) {
+    val types = remember(view, scan) {
+        val category = view.category
+        if (category == null || scan == null) emptyList() else TypeGroups.groups(category, scan.byCategory[category].orEmpty())
+    }
+    // A kind that has gone (its last file deleted) falls back to all.
+    val shownType = type?.takeIf { picked -> types.any { it.label == picked } }
+    val sections = remember(view, scan, state.duplicates, sort, shownType, types) {
         if (scan == null) {
             emptyList<Section>()
         } else if (cleanup) {
@@ -126,11 +142,16 @@ fun FilesScreen(
                 )
             }
         } else {
-            val files = view.category?.let { scan.byCategory[it].orEmpty() } ?: scan.recent
+            val category = view.category
+            val everything = category?.let { scan.byCategory[it].orEmpty() } ?: scan.recent
+            val files = if (category != null && shownType != null) TypeGroups.filter(category, everything, types, shownType) else everything
             val sorted = when (sort) {
                 FileSort.NEWEST -> files
+                FileSort.OLDEST -> files.sortedBy { it.lastModified }
                 FileSort.LARGEST -> files.sortedByDescending { it.size }
+                FileSort.SMALLEST -> files.sortedBy { it.size }
                 FileSort.NAME -> files.sortedBy { it.name.lowercase() }
+                FileSort.TYPE -> files.sortedWith(compareBy({ it.extension.lowercase() }, { it.name.lowercase() }))
             }
             listOf(Section("all", null, null, sorted))
         }
@@ -184,6 +205,35 @@ fun FilesScreen(
                     )
                     if (state.scanning || operation != null) {
                         LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.progress, trackColor = Color.Transparent)
+                    }
+                    // The kinds inside the category, to narrow a long list: All, PDF, Word… each with its count.
+                    if (types.size > 1 && selection.isEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val chipColors = FilterChipDefaults.filterChipColors(
+                                labelColor = colors.textSecondary,
+                                selectedContainerColor = colors.accent.copy(alpha = 0.22f),
+                                selectedLabelColor = colors.text,
+                            )
+                            FilterChip(
+                                selected = shownType == null,
+                                onClick = { type = null },
+                                label = { Text("All  ${types.sumOf { it.count }}") },
+                                shape = RoundedCornerShape(50),
+                                colors = chipColors,
+                            )
+                            for (group in types) {
+                                FilterChip(
+                                    selected = shownType == group.label,
+                                    onClick = { type = if (shownType == group.label) null else group.label },
+                                    label = { Text("${group.label}  ${group.count}") },
+                                    shape = RoundedCornerShape(50),
+                                    colors = chipColors,
+                                )
+                            }
+                        }
                     }
                 }
             },
