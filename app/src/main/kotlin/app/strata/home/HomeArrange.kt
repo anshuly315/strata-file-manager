@@ -1,0 +1,143 @@
+package app.strata.home
+
+import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.strata.motion.MovingDialog
+
+/** One thing on Home that can be moved or hidden: a section, a category or a shortcut. */
+class HomePart(val id: String, val label: String)
+
+/** An order for some parts and which of them are hidden. Parts it has never seen go at the end, shown. */
+data class PartOrder(val order: List<String> = emptyList(), val hidden: Set<String> = emptySet()) {
+    /** [all] in this order, without the hidden ones. */
+    fun <T> arrange(all: List<T>, id: (T) -> String): List<T> = sorted(all, id).filter { id(it) !in hidden }
+
+    /** [all] in this order, hidden ones included. */
+    fun <T> sorted(all: List<T>, id: (T) -> String): List<T> {
+        val place = order.withIndex().associate { it.value to it.index }
+        return all.withIndex().sortedBy { (i, item) -> place[id(item)] ?: (order.size + i) }.map { it.value }
+    }
+
+    fun moved(all: List<String>, id: String, by: Int): PartOrder {
+        val now = sorted(all) { it }.toMutableList()
+        val from = now.indexOf(id)
+        val to = from + by
+        if (from < 0 || to !in now.indices) return this
+        now.add(to, now.removeAt(from))
+        return copy(order = now)
+    }
+
+    fun shown(id: String, show: Boolean): PartOrder = copy(hidden = if (show) hidden - id else hidden + id)
+}
+
+/** How Home is arranged: its sections, the categories and the shortcuts. Kept between launches. */
+object HomeArrange {
+    val SECTIONS = listOf(
+        HomePart("storage", "Storage"),
+        HomePart("recent", "Recent files"),
+        HomePart("categories", "Categories"),
+        HomePart("shortcuts", "Shortcuts"),
+        HomePart("bookmarks", "Bookmarks"),
+    )
+
+    var sections by mutableStateOf(PartOrder())
+        private set
+    var categories by mutableStateOf(PartOrder())
+        private set
+    var shortcuts by mutableStateOf(PartOrder())
+        private set
+    private var loaded = false
+
+    private fun prefs(context: Context) = context.getSharedPreferences("home", Context.MODE_PRIVATE)
+
+    fun load(context: Context) {
+        if (loaded) return
+        loaded = true
+        val p = prefs(context)
+        fun read(key: String) = PartOrder(
+            p.getString("$key.order", "").orEmpty().split('|').filter { it.isNotEmpty() },
+            p.getString("$key.hidden", "").orEmpty().split('|').filter { it.isNotEmpty() }.toSet(),
+        )
+        sections = read("sections")
+        categories = read("categories")
+        shortcuts = read("shortcuts")
+    }
+
+    private fun save(context: Context, key: String, value: PartOrder) {
+        prefs(context).edit()
+            .putString("$key.order", value.order.joinToString("|"))
+            .putString("$key.hidden", value.hidden.joinToString("|"))
+            .apply()
+    }
+
+    fun setSections(context: Context, value: PartOrder) { sections = value; save(context, "sections", value) }
+    fun setCategories(context: Context, value: PartOrder) { categories = value; save(context, "categories", value) }
+    fun setShortcuts(context: Context, value: PartOrder) { shortcuts = value; save(context, "shortcuts", value) }
+
+    fun reset(context: Context) {
+        setSections(context, PartOrder())
+        setCategories(context, PartOrder())
+        setShortcuts(context, PartOrder())
+    }
+}
+
+/** Move Home's sections, categories and shortcuts up and down, and hide the ones not wanted. Changes show at once. */
+@Composable
+fun ArrangeHomeDialog(categories: List<HomePart>, shortcuts: List<HomePart>, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    MovingDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Arrange Home") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                PartList("Sections", HomeArrange.SECTIONS, HomeArrange.sections) { HomeArrange.setSections(context, it) }
+                PartList("Categories", categories, HomeArrange.categories) { HomeArrange.setCategories(context, it) }
+                PartList("Shortcuts", shortcuts, HomeArrange.shortcuts) { HomeArrange.setShortcuts(context, it) }
+            }
+        },
+        dismissButton = { TextButton(onClick = { HomeArrange.reset(context) }) { Text("Reset") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+    )
+}
+
+@Composable
+private fun PartList(title: String, parts: List<HomePart>, order: PartOrder, onChange: (PartOrder) -> Unit) {
+    Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
+    val ids = parts.map { it.id }
+    val sorted = order.sorted(parts) { it.id }
+    sorted.forEachIndexed { i, part ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(part.label, modifier = Modifier.weight(1f), maxLines = 1)
+            IconButton(enabled = i > 0, onClick = { onChange(order.moved(ids, part.id, -1)) }) {
+                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${part.label} up")
+            }
+            IconButton(enabled = i < sorted.lastIndex, onClick = { onChange(order.moved(ids, part.id, 1)) }) {
+                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${part.label} down")
+            }
+            Switch(checked = part.id !in order.hidden, onCheckedChange = { onChange(order.shown(part.id, it)) })
+        }
+    }
+}

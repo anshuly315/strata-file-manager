@@ -78,6 +78,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -222,6 +223,8 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val entrance = rememberEntrance()
     var more by remember { mutableStateOf(false) }
+    var arranging by remember { mutableStateOf(false) }
+    HomeArrange.load(context)
     val pinned = remember { app.strata.Prefs(context).bookmarks }
 
     DisposableEffect(Unit) {
@@ -263,6 +266,11 @@ fun HomeScreen(
                                     onClick = { more = false; vm.refresh() },
                                 )
                                 DropdownMenuItem(
+                                    text = { Text("Arrange Home") },
+                                    leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null) },
+                                    onClick = { more = false; arranging = true },
+                                )
+                                DropdownMenuItem(
                                     text = { Text("Gestures and touch") },
                                     leadingIcon = { Icon(Icons.Filled.TouchApp, contentDescription = null) },
                                     onClick = { more = false; onOpenFeel() },
@@ -283,6 +291,9 @@ fun HomeScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // Each section of Home, by name; they are laid out in the order the person arranged them.
+                val parts = LinkedHashMap<String, () -> Unit>()
+                parts["storage"] = {
                 itemsIndexed(state.volumes, key = { _, v -> "volume:${v.path}" }) { index, volume ->
                     VolumeCard(
                         volume = volume,
@@ -298,7 +309,9 @@ fun HomeScreen(
                         modifier = Modifier.entrance(entrance, index),
                     )
                 }
+                }
                 // The newest files as a strip of pictures to swipe through, as in Samsung's My Files.
+                parts["recent"] = {
                 if (recent.isNotEmpty()) {
                     item(key = "recent") {
                         Column(Modifier.fillMaxWidth().entrance(entrance, 1).skinCard().padding(top = 6.dp, bottom = 12.dp)) {
@@ -341,9 +354,11 @@ fun HomeScreen(
                         }
                     }
                 }
+                }
+                parts["categories"] = {
                 item(key = "categories") {
                     Column(Modifier.entrance(entrance, 2), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val kinds = Category.entries.map { category ->
+                        val kinds = HomeArrange.categories.arrange(Category.entries.toList()) { it.name }.map { category ->
                             val total = scan?.total(category)
                             Tile(
                                 label = category.label,
@@ -390,6 +405,12 @@ fun HomeScreen(
                                 }
                             }
                         }
+                    }
+                }
+                }
+                parts["shortcuts"] = {
+                item(key = "shortcuts") {
+                    Column(Modifier.entrance(entrance, 3), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         val tiles = listOf(
                             Tile(
                                 label = "Downloads",
@@ -446,14 +467,20 @@ fun HomeScreen(
                                 onClick = onOpenNearby,
                             ),
                         )
-                        for (pair in tiles.chunked(2)) {
+                        for (pair in HomeArrange.shortcuts.arrange(tiles) { it.label }.chunked(2)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 for (tile in pair) TileCard(tile, Modifier.weight(1f))
                                 if (pair.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
-                        // Folders bookmarked in the browser, one tap away.
-                        if (pinned.isNotEmpty()) {
+                    }
+                }
+                }
+                // Folders bookmarked in the browser, one tap away.
+                parts["bookmarks"] = {
+                if (pinned.isNotEmpty()) {
+                item(key = "bookmarks") {
+                        run {
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 for (path in pinned) {
                                     AssistChip(
@@ -468,10 +495,22 @@ fun HomeScreen(
                         }
                     }
                 }
+                }
+                for (part in HomeArrange.sections.arrange(HomeArrange.SECTIONS) { it.id }) parts[part.id]?.invoke()
             }
         }
     }
+    if (arranging) {
+        ArrangeHomeDialog(
+            categories = Category.entries.map { HomePart(it.name, it.label) },
+            shortcuts = SHORTCUTS.map { HomePart(it, it) },
+            onDismiss = { arranging = false },
+        )
+    }
 }
+
+/** The shortcut tiles on Home, by their labels, for arranging them. */
+private val SHORTCUTS = listOf("Downloads", "Clean up", "Installed apps", "Analyser", "Vault", "Nearby share")
 
 private class Tile(
     val label: String,
