@@ -83,8 +83,8 @@ object IconPacks {
             val role2 = r
             val hit = cache.get(key) ?: run {
                 val bitmap = runCatching {
-                    if (pack == "custom") {
-                        CustomIconPacks.file(context, role2)?.inputStream()?.use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
+                    if (pack == "custom" || pack.startsWith("custom:")) {
+                        CustomIconPacks.file(context, role2, pack.substringAfter(':', "").ifEmpty { null })?.inputStream()?.use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
                     } else {
                         context.assets.open("iconpacks/$key.webp").use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
                     }
@@ -97,6 +97,14 @@ object IconPacks {
         return null
     }
 
+    /** False for a pack this build doesn't carry (Windows 11 is only in builds made with it). */
+    fun available(context: Context, set: IconSet): Boolean {
+        val pack = set.pack ?: return true
+        if (pack == "custom") return true
+        return availability.getOrPut(pack) { runCatching { context.assets.list("iconpacks/$pack")?.isNotEmpty() == true }.getOrDefault(false) }
+    }
+    private val availability = HashMap<String, Boolean>()
+
     /** Forgets loaded pictures, after the person's own pack changes. */
     fun clear() = cache.evictAll()
 
@@ -105,6 +113,7 @@ object IconPacks {
         "bigsur" -> Color(0xFF5AB4F0)
         "eleven" -> Color(0xFFFFC75C)
         "elevenflat" -> Color(0xFFFFD575)
+        "windows" -> Color(0xFFFFD45E)
         "yaru" -> Color(0xFFE95420)
         "papirus" -> Color(0xFF5294E2)
         "material" -> Color(0xFF42A5F5)
@@ -115,9 +124,20 @@ object IconPacks {
 /** The pack picture for [role], or null when [set] is not a pack. */
 @Composable
 fun rememberPackIcon(set: IconSet, role: IconRole): ImageBitmap? {
-    val pack = set.pack ?: return null
+    val base = set.pack ?: return null
     val context = LocalContext.current
-    val version = if (pack == "custom") CustomIconPacks.version else 0
+    // A skin made from a MiXplorer theme names its own imported pack, and maybe another for dark mode.
+    val active = LocalSkin.current
+    val own = if (base == "custom") {
+        (if (active.colors.isDark) active.skin.layout.iconPackDark ?: active.skin.layout.iconPack else active.skin.layout.iconPack ?: active.skin.layout.iconPackDark)
+    } else null
+    // "asset:<folder>" is a pack built into the app (a bundled theme's own icons).
+    val pack = when {
+        own == null -> base
+        own.startsWith("asset:") -> own.removePrefix("asset:")
+        else -> "custom:$own"
+    }
+    val version = if (base == "custom") CustomIconPacks.version else 0
     return remember(pack, role, version) { IconPacks.load(context, pack, role) }
 }
 

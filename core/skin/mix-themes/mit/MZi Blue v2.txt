@@ -1,0 +1,145 @@
+<!-- strata: stem=MZi Blue v2 folder=6f00e835f39c pack=mit-249f4d9378d1 -->
+<?xml version="1.0" encoding="utf-8"?>
+<properties>
+    <entry key="title">MZi Blue v2</entry>
+    <entry key="author">BehemothXxx</entry>
+
+    <!-- General -->
+    <entry key="density">320</entry>
+    <entry key="light_status_bar">false</entry>
+
+    <entry key="thumb_size">76</entry>  <!-- dp -->
+    <entry key="thumb_quality">60</entry> <!-- Percent -->
+
+    <!--<entry key="wallpaper">true</entry>
+    <entry key="translucent_system_bars">true</entry>-->
+    <entry key="background_dim">100</entry> <!-- (0~100) -->
+    <entry key="uppercase_buttons">true</entry>
+    <entry key="menu_overlap_anchor">false</entry>
+    <entry key="bold_grid_primary_text">true</entry>
+
+    <!-- Изменить вид иконок -->
+     <entry key="thumb_rounded_corner">0</entry> <!-- Percent -->
+
+   <!-- Убрать иконку закрыть и добавить кнопку -->
+    <entry key="dialog_close_in_header">true</entry>
+
+    <!-- Шрифт -->
+    <entry key="font_primary">fonts/GoogleSans-Medium.ttf</entry>
+    <entry key="font_secondary">fonts/GoogleSans-Regular.ttf</entry>
+    <entry key="font_editor">fonts/GoogleSans-Medium.ttf</entry>
+    <entry key="font_hex">fonts/GoogleSans-Regular.ttf</entry>
+    <entry key="font_title">fonts/GoogleSans-Regular.ttf</entry>
+    <entry key="font_popup">fonts/GoogleSans-Medium.ttf</entry>
+
+  <!-- Syntax colors -->
+    <entry key="syntax_keyword">#8BBCF9</entry>
+    <entry key="syntax_comment">#9B9B9B</entry>
+    <entry key="syntax_string">#E7E7E7</entry>
+    <entry key="syntax_symbol">#D51A27</entry>
+    <entry key="syntax_attr">#BBB675</entry>
+    <entry key="syntax_attr_value">#65B042</entry>
+
+    <!-- Highlight -->
+    <entry key="highlight_grid_item">#202020</entry>
+    <entry key="highlight_popup_controls">#282828</entry>
+    <entry key="highlight_popup_list_item">#282828</entry>
+    <entry key="highlight_bar_main_buttons">#1AFFFFFF</entry>
+    <entry key="highlight_bar_action_buttons">#1AFFFFFF</entry>
+    <entry key="highlight_bar_tab_buttons">#1AFFFFFF</entry>
+    <entry key="highlight_bar_tool_buttons">#262626</entry>
+
+    <!-- Link -->
+    <entry key="text_link">#CECECE</entry>
+    <entry key="text_link_pressed">#8F8F8F</entry>
+
+    <!-- Edit box -->
+    <entry key="text_editor_foreground">#C5C5C5</entry>
+
+    <entry key="text_edit_selection_background">#FFE299</entry>
+    <entry key="text_edit_selection_foreground">#1F1C12</entry>
+
+    <entry key="text_edit_box">#CECECE</entry>
+    <entry key="text_edit_box_hint">#808080</entry>
+
+    <entry key="text_filter_box">#CECECE</entry><!-- ffffff -->
+    <entry key="text_filter_box_hint">#808080</entry><!-- ced3e7 -->
+
+    <!-- POPUP -->
+    <entry key="text_popup_header">#CECECE</entry>
+    <entry key="text_popup_primary">#CECECE</entry>
+    <entry key="text_popup_primary_inverse">#B8B8B8</entry>
+    <entry key="text_popup_secondary">#BDBDBD</entry>
+    <entry key="text_popup_secondary_inverse">#9D9D9D</entry>
+
+    <entry key="text_button">#CECECE</entry>
+    <entry key="text_button_inverse">#FFFFFF</entry>
+
+    <!-- Grid Item -->
+    <entry key="text_grid_primary">#CECECE</entry>
+    <entry key="text_grid_primary_inverse">#B8B8B8</entry>
+    <entry key="text_grid_secondary">#BDBDBD</entry>
+    <entry key="text_grid_secondary_inverse">#9D9D9D</entry>
+
+    <!-- Main Bar -->
+    <entry key="text_bar_main_primary">#DEF3FC</entry>
+    <entry key="text_bar_main_secondary">#B3FFFFFF</entry>
+
+    <!-- Tab Bar -->
+    <entry key="text_bar_tab_default">#66FFFFFF</entry>
+    <entry key="text_bar_tab_selected">#FFFFFF</entry>
+
+    <!-- TINT Icons -->
+    <entry key="tint_bar_main_icons">#F9F9F9</entry>
+    <entry key="tint_bar_action_icons">#FFFFFF</entry>
+    <entry key="tint_bar_tools_icons">#FFFFFF</entry>
+    <entry key="tint_popup_icons">#909090</entry>
+    <entry key="tint_popup_controls">#5B5B5B</entry>
+    <entry key="tint_popup_controls_pressed">#316B88</entry>
+
+    <!-- TINT Status/Navigation bars -->
+    <entry key="tint_status_bar">#316B88</entry>
+    <entry key="tint_navigation_bar">#316B88</entry>
+
+    <!-- TINT Progress -->
+    <entry key="tint_progress_track">#535353</entry>
+    <entry key="tint_progress_bar">#FFB400</entry>
+
+    <entry key="tint_scroll_thumbs">#565656</entry>
+    <entry key="text_scroll_overlay">#FFFFFF</entry>
+
+    <!-- Progress -->
+    <entry key="tint_divider_popup_list">#3D3D3D</entry>
+    <entry key="tint_popup_bg">#303030</entry>
+
+    <entry key="tint_edge_effect">#000000</entry>
+
+    <entry key="tint_notification_buttons">#999999</entry>
+
+    <!-- TINT Signs
+    <entry key="tint_icon_signs">#316B88</entry> -->
+    <!--<entry key="splash_screen">#d6d6d6</entry>-->
+
+<!--Добавлены-->
+	
+    <entry key="text_filter_box">#CECECE</entry>
+    <entry key="text_filter_box_hint">#808080</entry>
+
+    <entry key="bg_bar_main">#316B88</entry>
+    <entry key="bg_bar_tools">#292929</entry>
+    <entry key="bg_bar_action">#316B88</entry>
+
+    <entry key="tint_divider_settings">#3D3D3D</entry>
+    
+    <entry key="tint_divider_files">#3D3D3D</entry>
+
+    <entry key="bg_bar_tab">#316B88</entry>
+
+    <entry key="tint_tab_indicator">#316B88</entry>
+
+    <entry key="tint_bar_tab_icons">#FEFEFE</entry>
+
+   <entry key="tint_tab_indicator_selected">#303030</entry>
+
+   <entry key="bg_page">#303030</entry>
+</properties>

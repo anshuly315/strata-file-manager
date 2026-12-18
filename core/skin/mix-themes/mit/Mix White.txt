@@ -1,0 +1,101 @@
+<!-- strata: stem=Mix White folder=e3f0d1362308 pack=mit-bdd3fe8c717b -->
+<?xml version="1.0" encoding="utf-8"?>
+<properties>
+
+	<!-- MiXplorer Version: 6.35.x -->
+	<!-- Version: 1.3 -->
+	
+	<entry key="title">Mix White</entry>
+	<entry key="author">mohammad hz</entry>
+ 
+	<!-- General -->
+	<entry key="density">320</entry>
+	<entry key="thumb_size">76</entry> <!-- dp -->
+	<entry key="thumb_quality">70</entry> <!-- Percent -->
+	<entry key="wallpaper">true</entry>
+	<entry key="translucent_system_bars">false</entry>
+	<entry key="background_dim">100</entry> <!-- (0~100) -->
+	<entry key="uppercase_buttons">true</entry>
+	<entry key="menu_overlap_anchor">false</entry>
+	<entry key="bold_grid_primary_text">true</entry>
+	<entry key="square_icons">true</entry>
+	
+	<entry key="font_primary">fonts/GoogleSans-Regular.ttf</entry>
+    <entry key="font_secondary">fonts/GoogleSans-Regular.ttf</entry>
+    <entry key="font_title">fonts/Helvetica Neue.ttf</entry>
+	<entry key="font_popup">fonts/Product Sans.ttf</entry>
+	<entry key="font_editor">fonts/RobotoSlab/RobotoSlab-Regular.ttf</entry>
+    <entry key="font_hex">fonts/Courier-Prime-Code.ttf</entry>
+    <entry key="splash_screen">#ffffffff</entry>
+    <entry key="tint_folder">#FCAD06</entry>
+
+	<entry key="bg_bar_action">#ffffffff</entry>
+	<entry key="bg_bar_main">#ffffffff</entry>
+	<entry key="bg_bar_tab">#ffffffff</entry>
+	<entry key="bg_bar_tools">#ffffffff</entry>
+	<entry key="bg_color_player">#ff1a73e8</entry>
+	<entry key="bg_page">#ffffffff</entry>
+	<entry key="highlight_bar_action_buttons">#ff1a73e8</entry>
+	<entry key="highlight_bar_main_buttons">#ff1a73e8</entry>
+	<entry key="highlight_bar_tab_buttons">#ff1a73e8</entry>
+	<entry key="highlight_bar_tool_buttons">#ff1a73e8</entry>
+	<entry key="highlight_grid_item">#ff1a73e8</entry>
+	<entry key="highlight_popup_list_item">#ff1a73e8</entry>
+	<entry key="syntax_attr">#ff52d460</entry>
+	<entry key="syntax_attr_value">#ffb3b214</entry>
+	<entry key="syntax_comment">#ff5f6368</entry>
+	<entry key="syntax_keyword">#ff4b71ff</entry>
+	<entry key="syntax_string">#ff000000</entry>
+	<entry key="syntax_symbol">#ffe3c800</entry>
+	<entry key="text_bar_main_primary">#ff5f6368</entry>
+	<entry key="text_bar_main_secondary">#ff5f6368</entry>
+	<entry key="text_bar_tab_default">#ff5f6368</entry>
+	<entry key="text_bar_tab_selected">#ff1a73e8</entry>
+	<entry key="text_button">#ff1a73e8</entry>
+	<entry key="text_button_inverse">#000003e9</entry>
+	<entry key="text_editor_foreground">#ff0003e9</entry>
+	<entry key="text_edit_box">#ff5f6368</entry>
+	<entry key="text_edit_box_hint">#ffcccccc</entry>
+	<entry key="text_edit_selection_background">#ff5f6368</entry>
+	<entry key="text_edit_selection_foreground">#ffffffff</entry>
+	<entry key="text_filter_box">#ff5f6368</entry>
+	<entry key="text_filter_box_hint">#ffcccccc</entry>
+	<entry key="text_grid_primary">#ff5f6368</entry>
+	<entry key="text_grid_primary_inverse">#ff000000</entry>
+	<entry key="text_grid_secondary">#ff5f6368</entry>
+	<entry key="text_grid_secondary_inverse">#ff000000</entry>
+	<entry key="text_link">#ff5f6368</entry>
+	<entry key="text_link_pressed">#ff1a73e8</entry>
+	<entry key="text_popup_header">#ff5f6368</entry>
+	<entry key="text_popup_primary">#ff5f6368</entry>
+	<entry key="text_popup_primary_inverse">#ffcccccc</entry>
+	<entry key="text_popup_secondary">#ff5f6368</entry>
+	<entry key="text_popup_secondary_inverse">#ffffffff</entry>
+	<entry key="text_scroll_overlay">#ffffffff</entry>
+	<entry key="tint_bar_action_icons">#ff5f6368</entry>
+	<entry key="tint_bar_main_icons">#ff5f6368</entry>
+	<entry key="tint_bar_tab_icons">#ff1a73e8</entry>
+	<entry key="tint_bar_tools_icons">#ff5f6368</entry>
+	<entry key="tint_divider_files">#ffffffff</entry>
+	<entry key="tint_divider_popup_list">#000003e9</entry>
+	<entry key="tint_divider_settings">#00cccccc</entry>
+	<!-- <entry key="tint_file">#000003e9</entry> -->
+	<entry key="tint_folder">#fffcad06</entry>
+	<!-- <entry key="tint_grid_item">#000003e9</entry> -->
+	<!-- <entry key="tint_icon_bookmark">#000003e9</entry> -->
+	<entry key="tint_navigation_bar">#ff1a73e8</entry>
+	<!-- <entry key="tint_notification_buttons">#000003e9</entry> -->
+	<entry key="tint_page_separator">#ffcccccc</entry>
+	<entry key="tint_popup_bg">#ffffffff</entry>
+	<entry key="tint_popup_controls">#ff5f6368</entry>
+	<entry key="tint_popup_controls_pressed">#ff1a73e8</entry>
+	<entry key="tint_popup_icons">#ff5f6368</entry>
+	<entry key="tint_progress_bar">#ffc9c9c9</entry>
+	<entry key="tint_progress_track">#ff1a73e8</entry>
+	<entry key="tint_scroll_thumbs">#ff1a73e8</entry>
+	<entry key="tint_status_bar">#ffffffff</entry>
+	<entry key="tint_tab_indicator">#ffffffff</entry>
+	<entry key="tint_tab_indicator_selected">#ff1a73e8</entry>
+	<entry key="tint_widget_off">#ff5f6368</entry>
+	<entry key="tint_widget_on">#ff1a73e8</entry>
+</properties>

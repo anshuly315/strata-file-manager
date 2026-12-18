@@ -72,15 +72,21 @@ object CustomIconPacks {
         version++
     }
 
+    /** Shows pictures again after packs were added. */
+    fun refresh() {
+        IconPacks.clear()
+        version++
+    }
+
     fun delete(context: Context, id: String) {
         File(root(context), id).deleteRecursively()
         if (active(context) == null) setActive(context, list(context).firstOrNull()?.first) else { IconPacks.clear(); version++ }
     }
 
-    /** The picture file for [role] in the pack in use, if there is one. */
-    fun file(context: Context, role: IconRole): File? {
-        val id = active(context) ?: return null
-        return File(File(root(context), id), "${role.asset}.webp").takeIf { it.isFile }
+    /** The picture file for [role] in pack [id], or in the pack chosen last, if there is one. */
+    fun file(context: Context, role: IconRole, id: String? = null): File? {
+        val use = id?.takeIf { File(root(context), it).isDirectory } ?: active(context) ?: return null
+        return File(File(root(context), use), "${role.asset}.webp").takeIf { it.isFile }
     }
 
     /** Some of MiXplorer's skin picture names, so its icon packs can be brought in too. */
@@ -98,6 +104,17 @@ object CustomIconPacks {
         "file_icon_drawer_trash" to IconRole.TRASH, "file_icon_drawer_recent" to IconRole.FOLDER_RECENT,
         "file_icon_drawer_smb" to IconRole.SERVER, "file_icon_drawer_ftp" to IconRole.SERVER,
         "file_icon_drawer_webdav" to IconRole.CLOUD,
+        "file_icon_drawer_sftp" to IconRole.SERVER, "file_icon_drawer_document" to IconRole.FOLDER_DOCUMENTS,
+        "file_icon_drawer_audio" to IconRole.FOLDER_MUSIC, "file_icon_drawer_video" to IconRole.FOLDER_VIDEOS,
+        "file_icon_drawer_archive" to IconRole.ARCHIVE, "file_icon_drawer_folder" to IconRole.FOLDER_FAVORITES,
+        "file_icon_font_ttf" to IconRole.FONT, "file_icon_ttf" to IconRole.FONT,
+    )
+
+    /** MiXplorer draws a few kinds with one picture that Strata keeps apart; that picture fills those too. */
+    private val alsoFor: Map<String, List<IconRole>> = mapOf(
+        "file_icon_markup" to listOf(IconRole.JSON),
+        "file_icon_read" to listOf(IconRole.MARKDOWN),
+        "file_icon_script" to listOf(IconRole.CODE),
     )
 
     private fun roleFor(entryName: String): IconRole? {
@@ -107,13 +124,20 @@ object CustomIconPacks {
 
     /** Reads a zip of pictures into a new pack and puts it in use. Returns the pack's name and picture count. */
     fun import(context: Context, uri: Uri, fallbackName: String): Pair<String, Int> {
+        val input = context.contentResolver.openInputStream(uri) ?: error("The file could not be opened")
         val id = "pack" + System.currentTimeMillis()
+        val (name, count) = input.buffered().use { read(context, it, id, fallbackName) }
+        setActive(context, id)
+        return name to count
+    }
+
+    /** Writes the pictures with icon names in a zip into pack [id]. Returns its name and picture count. */
+    private fun read(context: Context, input: java.io.InputStream, id: String, fallbackName: String): Pair<String, Int> {
         val dir = File(root(context), id).apply { mkdirs() }
-        var count = 0
+        val written = HashMap<IconRole, Boolean>() // true when written from the picture's own name
         var name = fallbackName
         try {
-            val input = context.contentResolver.openInputStream(uri) ?: error("The file could not be opened")
-            ZipInputStream(input.buffered()).use { zip ->
+            ZipInputStream(input).use { zip ->
                 var seen = 0
                 while (true) {
                     val entry: ZipEntry = zip.nextEntry ?: break
@@ -125,26 +149,34 @@ object CustomIconPacks {
                         continue
                     }
                     if (!(lower.endsWith(".png") || lower.endsWith(".webp") || lower.endsWith(".jpg") || lower.endsWith(".jpeg"))) continue
+                    if (lower.endsWith(".9.png")) continue
                     val role = roleFor(entry.name) ?: continue
+                    val base = entry.name.substringAfterLast('/').substringBeforeLast('.').lowercase()
+                    val targets = listOf(role) + alsoFor[base].orEmpty()
+                    if (targets.all { written[it] == true }) continue
                     val bytes = readUpTo(zip, MAX_PICTURE_BYTES.toInt() + 1)
                     if (bytes.size > MAX_PICTURE_BYTES) continue
                     val picture = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: continue
-                    val shaped = fit(picture, if (role.button) 96 else SIZE, mask = role.button)
-                    File(dir, "${role.asset}.webp").outputStream().use { shaped.compress(webp(), 90, it) }
-                    count++
+                    targets.forEachIndexed { i, target ->
+                        // A picture's own name wins over one that only stands in for it.
+                        if (written[target] == true || (i > 0 && written.containsKey(target))) return@forEachIndexed
+                        val size = if (target.button) 96 else maxOf(picture.width, picture.height).coerceIn(SIZE, 192)
+                        val shaped = fit(picture, size, mask = target.button)
+                        File(dir, "${target.asset}.webp").outputStream().use { shaped.compress(webp(), 92, it) }
+                        written[target] = i == 0
+                    }
                 }
             }
         } catch (e: Exception) {
             dir.deleteRecursively()
             throw e
         }
-        if (count == 0) {
+        if (written.isEmpty()) {
             dir.deleteRecursively()
             error("No pictures with icon names were found in it")
         }
         File(dir, "name.txt").writeText(name)
-        setActive(context, id)
-        return name to count
+        return name to written.size
     }
 
     /** Writes [pack] (a built-in pack's folder name, or "custom" for the one in use) as a zip, with a list of names. */

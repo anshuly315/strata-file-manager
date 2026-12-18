@@ -434,7 +434,7 @@ object BuiltInSkins {
     val all: List<Skin> = listOf(
         slate, dynamic, expressive, frost, crystal, liquid, midnight, paper, pastel, arctic, neon, terminal, classic, highContrast,
         northernLights, drafting, blossom, sunsetDrive, evergreen, pumpkinNight, dotMatrix,
-    ) + MixThemes.all
+    ) + OwnSkins.all + MixThemes.all
 
     fun byId(id: String): Skin? = all.firstOrNull { it.id == id }
 

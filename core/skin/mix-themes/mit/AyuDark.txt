@@ -1,0 +1,119 @@
+<!-- strata: stem=AyuDark folder=be934091a040 pack=mit-5382be28a949 -->
+<?xml version="1.0" encoding="utf-8"?>
+<properties>
+	<!-- MiXplorer Version: 6.6x.x -->
+    <!-- Version: 1.80 [12/13/2025] -->
+    <!-- Homepage: https://xdaforums.com/t/mixplorer-ayudark-theme.4771372/ -->
+
+	<entry key="title">AyuDark</entry>
+	<entry key="author">WirlyWirly</entry>
+	<entry key="density">320</entry>
+	<entry key="thumb_size">50</entry>
+	<entry key="thumb_quality">90</entry>
+	<entry key="splash_screen">#000000</entry>
+	<entry key="uppercase_buttons">false</entry>
+	<entry key="wallpaper">true</entry>
+	<entry key="translucent_system_bars">false</entry>
+
+    <!-- ThemeFonts -->
+    <entry key="font_primary">fonts/RobotoCondensed.ttf</entry>
+    <entry key="font_secondary">fonts/RobotoCondensed.ttf</entry>
+    <entry key="font_title">fonts/RobotoCondensed.ttf</entry>
+    <entry key="font_popup">fonts/RobotoCondensed.ttf</entry>
+    <entry key="font_editor">fonts/FiraCodeNerdFontMono-Medium.ttf</entry>
+    <entry key="font_hex">fonts/FiraCodeNerdFontMono-Medium.ttf</entry>
+
+	<!-- General -->
+	<entry key="menu_overlap_anchor">false</entry>
+	<entry key="bold_grid_primary_text">false</entry>
+	<entry key="light_status_bar">false</entry>
+    <entry key="light_navigation_bar">false</entry>
+	<entry key="thumb_rounded_corner">20</entry>
+	<entry key="background_dim">0</entry>
+
+    <!-- AyuDark Colors -->
+    <!-- Orange=#FFFC6D02 -->
+    <!-- OrangeAlt=#7DFF890C -->
+    <!-- Blue=#FF29C4FF -->
+    <!-- Green=#FFAAD94C -->
+    <!-- Purple=#FFD2A6FF -->
+    <!-- Grey=#FF767772 -->
+    <!-- Background=#FF0D1017 -->
+    <!-- BackgroundLight=#FF1E2536 -->
+
+    <entry key="bg_bar_action">#FF0D1017</entry>
+    <entry key="bg_bar_main">#FF0D1017</entry>
+    <entry key="bg_bar_tab">#FF0D1017</entry>
+    <entry key="bg_bar_tools">#FF0D1017</entry>
+    <entry key="bg_color_player">#FF0D1017</entry>
+    <entry key="bg_page">#FF0D1017</entry>
+    <entry key="highlight_bar_action_buttons">#FFCBCCC5</entry>
+    <entry key="highlight_bar_main_buttons">#FFCBCCC5</entry>
+    <entry key="highlight_bar_tab_buttons">#FFCBCCC5</entry>
+    <entry key="highlight_bar_tool_buttons">#FFCBCCC5</entry>
+    <entry key="highlight_grid_item">#FF1E2536</entry>
+    <entry key="highlight_popup_list_item">#FF1E2536</entry>
+    <entry key="highlight_visited_folder">#FF1E2536</entry>
+    <entry key="syntax_attr">#FFFC6D02</entry>
+    <entry key="syntax_attr_value">#FFD2A6FF</entry>
+    <entry key="syntax_comment">#FF767772</entry>
+    <entry key="syntax_keyword">#FFFC6D02</entry>
+    <entry key="syntax_string">#FFAAD94C</entry>
+    <entry key="syntax_symbol">#FFFC6D02</entry>
+    <entry key="text_bar_main_primary">#FFFF890C</entry>
+    <entry key="text_bar_main_secondary">#C8FF890C</entry>
+    <entry key="text_bar_tab_default">#7DFF890C</entry>
+    <entry key="text_bar_tab_selected">#FFFF890C</entry>
+    <entry key="text_breadcrumb">#7DFF890C</entry>
+    <entry key="text_breadcrumb_selected">#FFFF890C</entry>
+    <entry key="text_button">#FF1E2536</entry>
+    <entry key="text_button_inverse">#FF1E2536</entry>
+    <entry key="text_edit_box">#FFAAD94C</entry>
+    <entry key="text_edit_box_hint">#FFCBCCC5</entry>
+    <entry key="text_edit_selection_background">#FF68537F</entry>
+    <entry key="text_edit_selection_foreground">#FFAAD94C</entry>
+    <entry key="text_filter_box">#FFAAD94C</entry>
+    <entry key="text_filter_box_hint">#FFCBCCC5</entry>
+    <entry key="text_grid_primary">#FFCBCCC5</entry>
+    <entry key="text_grid_primary_inverse">#FFAAD94C</entry>
+    <entry key="text_grid_secondary">#FF8E8E8E</entry>
+    <entry key="text_grid_secondary_inverse">#FFAAD94C</entry>
+    <entry key="text_grid_tertiary">#FF8E8E8E</entry>
+    <entry key="text_grid_tertiary_inverse">#FFAAD94C</entry>
+    <entry key="text_link">#FFD2A6FF</entry>
+    <entry key="text_link_pressed">#FF68537F</entry>
+    <entry key="text_popup_header">#FF29C4FF</entry>
+    <entry key="text_popup_primary">#FFCBCCC5</entry>
+    <entry key="text_popup_primary_inverse">#FFAAD94C</entry>
+    <entry key="text_popup_secondary">#FF8C8C8C</entry>
+    <entry key="text_popup_secondary_inverse">#FFAAD94C</entry>
+    <entry key="text_scroll_overlay">#FF0D1017</entry>
+    <entry key="tint_bar_action_icons">#FF29C4FF</entry>
+    <entry key="tint_bar_main_icons">#FFFF890C</entry>
+    <entry key="tint_bar_tab_icons">#FFFF890C</entry>
+    <entry key="tint_bar_tools_icons">#FF29C4FF</entry>
+    <entry key="tint_divider_files">#FF1E2536</entry>
+    <entry key="tint_divider_popup_list">#FF1E2536</entry>
+    <entry key="tint_divider_settings">#FF1E2536</entry>
+    <!-- <entry key="tint_file">#FF1E2536</entry> -->
+    <!-- <entry key="tint_folder">#FF1E2536</entry> -->
+    <!-- <entry key="tint_grid_item">#FF1E2536</entry> -->
+    <!-- <entry key="tint_icon_bookmark">#000003E9</entry> -->
+    <!-- <entry key="tint_icon_signs">#000003E9</entry> -->
+    <entry key="tint_navigation_bar">#FF0D1017</entry>
+    <entry key="tint_notification_buttons">#FFD2A6FF</entry>
+    <entry key="tint_page_separator">#FF1E2536</entry>
+    <entry key="tint_popup_bg">#FF0D1017</entry>
+    <entry key="tint_popup_controls">#FF29C4FF</entry>
+    <entry key="tint_popup_controls_pressed">#FF29C4FF</entry>
+    <entry key="tint_popup_icons">#FF29C4FF</entry>
+    <entry key="tint_progress_bar">#FFD2A6FF</entry>
+    <entry key="tint_progress_track">#FF1E2536</entry>
+    <entry key="tint_scroll_thumbs">#FFFF890C</entry>
+    <entry key="tint_status_bar">#FF0D1017</entry>
+    <entry key="tint_tab_indicator">#32FF890C</entry>
+    <entry key="tint_tab_indicator_selected">#FFFF890C</entry>
+    <entry key="tint_widget_off">#FF1E2536</entry>
+    <entry key="tint_widget_on">#FFD2A6FF</entry>
+
+</properties>

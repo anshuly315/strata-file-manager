@@ -1,0 +1,104 @@
+<!-- strata: stem=Windows Explorer Fluent Black folder=df29239a634e pack=mit-ae02d26e8867 -->
+<?xml version="1.0" encoding="utf-8"?>
+<properties>
+	<!-- MiXplorer Version: 6.4x.x -->
+	<!-- Version: 1.0 -->
+	<entry key="title">Windows Explorer Fluent Black</entry>
+	<entry key="author">marciozomb13</entry>
+	<!-- General -->
+	<entry key="density">320</entry>
+	<entry key="thumb_size">90</entry>
+	<!-- dp -->
+	<entry key="thumb_quality">90</entry>
+	<!-- Percent -->
+	<entry key="wallpaper">true</entry>
+	<entry key="translucent_system_bars">false</entry>
+	<entry key="background_dim">100</entry>
+	<!-- (0~100) -->
+	<entry key="uppercase_buttons">true</entry>
+	<entry key="thumb_rounded_corner">0</entry>
+	<entry key="menu_overlap_anchor">false</entry>
+	<entry key="bold_grid_primary_text">false</entry>
+	<entry key="light_status_bar">false</entry>
+	<entry key="bg_bar_action">#ff191c19</entry>
+	<entry key="bg_bar_main">#ff191c19</entry>
+	<entry key="bg_bar_tab">#ff000000</entry>
+	<entry key="bg_bar_tools">#ff191c19</entry>
+	<entry key="bg_color_player">#ff000000</entry>
+	<entry key="bg_page">#ff000000</entry>
+	<entry key="highlight_bar_action_buttons">#ffcccccc</entry>
+	<entry key="highlight_bar_main_buttons">#ffcccccc</entry>
+	<entry key="highlight_bar_tab_buttons">#ffcccccc</entry>
+	<entry key="highlight_bar_tool_buttons">#ff1f1f1f</entry>
+	<entry key="highlight_grid_item">#ff6c6c6c</entry>
+	<entry key="highlight_popup_list_item">#ff494949</entry>
+	<entry key="highlight_visited_folder">#000003e9</entry>
+	<entry key="syntax_attr">#fffefefe</entry>
+	<entry key="syntax_attr_value">#ff28dc31</entry>
+	<entry key="syntax_comment">#fffa805b</entry>
+	<entry key="syntax_keyword">#ff6966fc</entry>
+	<entry key="syntax_string">#ffd80b43</entry>
+	<entry key="syntax_symbol">#fffefefe</entry>
+	<entry key="text_bar_main_primary">#ffcdcdcd</entry>
+	<entry key="text_bar_main_secondary">#ffcccccc</entry>
+	<entry key="text_bar_tab_default">#ffcccccc</entry>
+	<entry key="text_bar_tab_selected">#ffcccccc</entry>
+	<entry key="text_button">#ffcccccc</entry>
+	<entry key="text_button_inverse">#fffefefe</entry>
+	<entry key="text_editor_foreground">#fffefefe</entry>
+	<entry key="text_edit_box">#fffefefe</entry>
+	<entry key="text_edit_box_hint">#fffefefe</entry>
+	<entry key="text_edit_selection_background">#fffefefe</entry>
+	<entry key="text_edit_selection_foreground">#ff1f1f1f</entry>
+	<entry key="text_filter_box">#fffefefe</entry>
+	<entry key="text_filter_box_hint">#fffefefe</entry>
+	<entry key="text_grid_primary">#ffcccccc</entry>
+	<entry key="text_grid_primary_inverse">#ffffffff</entry>
+	<entry key="text_grid_secondary">#ff8e8e8e</entry>
+	<entry key="text_grid_secondary_inverse">#ffffffff</entry>
+	<entry key="text_grid_tertiary">#ff8e8e8e</entry>
+	<entry key="text_grid_tertiary_inverse">#ffffffff</entry>
+	<entry key="text_link">#fffefefe</entry>
+	<entry key="text_link_pressed">#000003e9</entry>
+	<entry key="text_popup_header">#ffcccccc</entry>
+	<entry key="text_popup_primary">#ffcccccc</entry>
+	<entry key="text_popup_primary_inverse">#ffcccccc</entry>
+	<entry key="text_popup_secondary">#ff8c8c8c</entry>
+	<entry key="text_popup_secondary_inverse">#ffcccccc</entry>
+	<entry key="text_scroll_overlay">#ffcccccc</entry>
+	<entry key="tint_bar_action_icons">#ffcccccc</entry>
+	<entry key="tint_bar_main_icons">#ffcccccc</entry>
+	<entry key="tint_bar_tab_icons">#ffcccccc</entry>
+	<entry key="tint_bar_tools_icons">#ffcccccc</entry>
+	<entry key="tint_divider_files">#00000000</entry>
+	<entry key="tint_divider_popup_list">#00000000</entry>
+	<entry key="tint_divider_settings">#00000000</entry>
+	<!-- <entry key="tint_file">#000003e9</entry> -->
+	<!-- <entry key="tint_folder">#000003e9</entry> -->
+	<!-- <entry key="tint_grid_item">#000003e9</entry> -->
+	<!-- <entry key="tint_icon_bookmark">#ffa20025</entry> -->
+	<!-- <entry key="tint_icon_signs">#000003e9</entry> -->
+	<entry key="tint_navigation_bar">#ff000000</entry>
+	<entry key="tint_notification_buttons">#000003e9</entry>
+	<entry key="tint_page_separator">#00000000</entry>
+	<entry key="tint_popup_bg">#ff171717</entry>
+	<entry key="tint_popup_controls">#fffefefe</entry>
+	<entry key="tint_popup_controls_pressed">#ffcccccc</entry>
+	<entry key="tint_popup_icons">#fffefefe</entry>
+	<entry key="tint_progress_bar">#ffcccccc</entry>
+	<entry key="tint_progress_track">#000003e9</entry>
+	<entry key="tint_scroll_thumbs">#ff494949</entry>
+	<entry key="tint_status_bar">#ff000000</entry>
+	<entry key="tint_tab_indicator">#ff000000</entry>
+	<entry key="tint_tab_indicator_selected">#ffcccccc</entry>
+	<entry key="tint_widget_off">#ff424242</entry>
+	<entry key="tint_widget_on">#ffcccccc</entry>
+	
+	<entry key="font_primary">fonts/Segoe WP.ttf</entry>
+	<entry key="font_secondary">fonts/Segoe WP.ttf</entry>
+	<entry key="font_title">fonts/Segoe WP.ttf</entry>
+	<entry key="font_popup">fonts/Segoe WP.ttf</entry>
+	<entry key="font_editor">fonts/RobotoSlab/RobotoSlab-Regular.ttf</entry>
+	<entry key="font_hex">fonts/Courier-Prime-Code.ttf</entry>
+	<entry key="splash_screen">#000000</entry>
+</properties>

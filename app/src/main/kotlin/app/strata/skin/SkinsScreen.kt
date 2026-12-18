@@ -79,6 +79,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.strata.motion.LocalMotion
@@ -111,6 +113,8 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     // The long sections the user has opened in full.
     var unfolded by rememberSaveable { mutableStateOf(listOf<String>()) }
+    // Which kinds of skin the one list shows.
+    var kindShown by rememberSaveable { mutableStateOf(SkinKind.ALL) }
     if (editingSkin != null) {
         SkinEditorScreen(
             start = editingSkin,
@@ -306,49 +310,6 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                         onPick = store::setNight,
                     )
                 }
-                item(key = "\u0000mix", span = { GridItemSpan(maxLineSpan) }) {
-                    // MiXplorer themes (.mit) already on the phone, taken over in one go.
-                    var finding by remember { mutableStateOf(false) }
-                    Row(Modifier.fillMaxWidth().skinCard().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("MiXplorer themes", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Finds the .mit theme files on this phone and adds their colours as skins.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = LocalSkin.current.colors.textSecondary,
-                            )
-                        }
-                        FilledTonalButton(
-                            enabled = !finding,
-                            onClick = {
-                                finding = true
-                                scope.launch {
-                                    val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MixThemes.find() }
-                                    // Themes taken over before are read again, so they pick up a better reading.
-                                    val have = store.userSkins.value.map { it.id }.toSet()
-                                    var added = 0
-                                    var refreshed = 0
-                                    for (file in found) {
-                                        try {
-                                            val skin = MixSkin.fromMit(file.readBytes(), file.nameWithoutExtension)
-                                            if (skin.id in have) refreshed++ else added++
-                                            store.import(SkinJson.encode(skin))
-                                        } catch (_: Exception) { }
-                                    }
-                                    finding = false
-                                    snackbar.showSnackbar(
-                                        when {
-                                            found.isEmpty() -> "No MiXplorer themes found"
-                                            added == 0 -> "Read $refreshed MiXplorer themes again; none were new"
-                                            else -> "Added $added MiXplorer theme" + (if (added == 1) "" else "s") + ". They're under Your skins."
-                                        },
-                                    )
-                                }
-                            },
-                            modifier = Modifier.padding(start = 12.dp),
-                        ) { Text(if (finding) "Looking…" else "Find") }
-                    }
-                }
                 item(key = "\u0000search", span = { GridItemSpan(maxLineSpan) }) {
                     OutlinedTextField(
                         value = query,
@@ -363,16 +324,39 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                 val matches: (Skin) -> Boolean = { skin ->
                     query.isBlank() || skin.name.contains(query.trim(), ignoreCase = true) || skin.description.contains(query.trim(), ignoreCase = true)
                 }
-                // Strata's own skins change the whole look; colour themes only the colours. Kept apart so neither buries the other.
-                val (themes, own) = BuiltInSkins.all.partition { it.id.startsWith("theme-") }
-                val sections = listOf("Skins" to own.filter(matches), "Colour themes" to themes.filter(matches), "Your skins" to userSkins.filter(matches))
+                // One list for every look. Chips narrow it to full looks (colours, shapes, fonts, motion),
+                // colour themes, the themes that also bring their own icons, or the person's own skins.
+                val everything = BuiltInSkins.all + userSkins
+                val kindsHere = SkinKind.entries.filter { k -> k == SkinKind.ALL || everything.any { kindOf(it, store) == k } }
+                item(key = "\u0000kinds", span = { GridItemSpan(maxLineSpan) }) {
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(kindsHere.size, key = { kindsHere[it].name }) { i ->
+                            val k = kindsHere[i]
+                            androidx.compose.material3.FilterChip(
+                                selected = kindShown == k,
+                                onClick = { kindShown = k },
+                                label = { Text(k.label) },
+                            )
+                        }
+                    }
+                }
+                val shownKinds = everything.filter { kindShown == SkinKind.ALL || kindOf(it, store) == kindShown }
+                val sections = listOf("Skins" to shownKinds.filter(matches))
                 if (sections.all { it.second.isEmpty() }) {
                     item(key = "\u0000none", span = { GridItemSpan(maxLineSpan) }) {
                         Text("No skins match \u201c${query.trim()}\u201d", color = LocalSkin.current.colors.textSecondary, modifier = Modifier.padding(8.dp))
                     }
                 }
-                for ((title, skins) in sections) {
-                    if (skins.isEmpty()) continue
+                // A theme that brings its own icons shows them: an icon set chosen on top of every skin gives way.
+                fun choose(skin: Skin) {
+                    if (skin.layout.iconPack != null && tweaks.iconSet != null) store.setTweaks(tweaks.copy(iconSet = null))
+                    store.choose(skin, systemDark)
+                }
+                for ((title, all) in sections) {
+                    if (all.isEmpty()) continue
+                    // Colour choices of one theme are one tile: the one in use (or the first) stands for them.
+                    val choicesOf = all.filter { it.family != null }.groupBy { it.family!! }
+                    val skins = all.filter { s -> s.family == null || s === (choicesOf[s.family]!!.firstOrNull { it.id == current.id } ?: choicesOf[s.family]!!.first()) }
                     // A long section is one row to swipe sideways until "See all" opens it. A search shows every match.
                     val long = skins.size > FOLD_ABOVE
                     val folded = long && query.isBlank() && title !in unfolded
@@ -389,10 +373,13 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                     fun tile(skin: Skin, modifier: Modifier, compact: Boolean = false) = SkinTile(
                         compact = compact,
                         skin = skin,
+                        choices = skin.family?.let { choicesOf[it] }.orEmpty(),
+                        tag = kindOf(skin, store).tag,
+                        onChoose = { haptics.tick(); choose(it) },
                         systemDark = systemDark,
                         selected = skin.id == current.id,
-                        onClick = { haptics.tick(); store.choose(skin, systemDark) },
-                        onDelete = if (store.isBuiltIn(skin)) null else ({ store.delete(skin) }),
+                        onClick = { haptics.tick(); choose(skin) },
+                        onDelete = if (store.isBuiltIn(skin)) null else ({ (skin.family?.let { choicesOf[it] } ?: listOf(skin)).forEach(store::delete) }),
                         onPreview = { showcase = skin },
                         modifier = modifier,
                     )
@@ -401,16 +388,33 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                             // The chosen skin comes first, so it is in view without swiping.
                             val ordered = remember(skins, current.id) { skins.sortedByDescending { it.id == current.id } }
                             androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                items(ordered.size, key = { ordered[it].id }) { i -> tile(ordered[i], Modifier.width(148.dp), compact = true) }
+                                items(ordered.size, key = { ordered[it].family ?: ordered[it].id }) { i -> tile(ordered[i], Modifier.width(148.dp), compact = true) }
                             }
                         }
                     } else {
-                        items(skins, key = { it.id }) { skin -> tile(skin, if (motion.enabled) Modifier.animateItem() else Modifier) }
+                        items(skins, key = { it.family ?: it.id }) { skin -> tile(skin, if (motion.enabled) Modifier.animateItem() else Modifier) }
                     }
                 }
             }
         }
     }
+}
+
+/** The kinds of look in the one skin list. */
+private enum class SkinKind(val label: String, val tag: String) {
+    ALL("All", ""),
+    FULL("Full looks", "Full look"),
+    COLOURS("Colours", "Colours"),
+    ICONS("With own icons", "Colours and icons"),
+    YOURS("Yours", "Yours"),
+}
+
+/** A skin changes the whole look; a colour theme only the colours (and sometimes the icons). */
+private fun kindOf(skin: Skin, store: SkinStore): SkinKind = when {
+    !store.isBuiltIn(skin) -> SkinKind.YOURS
+    !skin.id.startsWith("theme-") -> SkinKind.FULL
+    skin.layout.iconPack != null -> SkinKind.ICONS
+    else -> SkinKind.COLOURS
 }
 
 /** A section with more skins than this is shown as one sideways row until opened. */
@@ -551,8 +555,8 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
                 }
                 ChoiceRow(
                     title = "Icons",
-                    note = "The drawing of each file icon. Big Sur (Mac-like), Eleven (Windows 11, 3D folders), Eleven flat, Yaru (Ubuntu), Papirus and Material colour are full icon packs: their own folders, file types and buttons.",
-                    options = listOf<IconSet?>(null) + IconSet.entries,
+                    note = "The drawing of each file icon. Big Sur (Mac-like), Eleven (Windows 11, 3D folders), Eleven flat, Yaru (Ubuntu), Papirus, Windows 11 (when this build has it) and Material colour are full icon packs: their own folders, file types and buttons.",
+                    options = listOf<IconSet?>(null) + IconSet.entries.filter { IconPacks.available(LocalContext.current, it) },
                     selected = tweaks.iconSet,
                     label = { it?.label ?: "From the skin" },
                     icon = {
@@ -568,6 +572,7 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
                             IconSet.PAPIRUS -> Icons.Filled.Folder
                             IconSet.MATERIAL_COLOR -> Icons.Rounded.Folder
                             IconSet.ELEVEN_FLAT -> Icons.Outlined.Folder
+                            IconSet.WINDOWS_11 -> Icons.Filled.Folder
                             IconSet.CUSTOM -> Icons.Rounded.Folder
                             null -> null
                         }
@@ -688,8 +693,14 @@ private fun <T> ChoiceRow(
 
 /** A small mock of a file list drawn in the skin's own colours and shapes. */
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun SkinTile(
     skin: Skin,
+    /** The theme's colour choices, this one among them; empty for a skin that has none. */
+    choices: List<Skin>,
+    /** What picking it changes, in a word or two. */
+    tag: String,
+    onChoose: (Skin) -> Unit,
     systemDark: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
@@ -744,13 +755,50 @@ private fun SkinTile(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    skin.name,
+                    tag.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LocalSkin.current.colors.accent,
+                    maxLines = 1,
+                )
+                Text(
+                    if (choices.size > 1) skin.family ?: skin.name else skin.name,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = skin.type.titleFont.family(),
                     maxLines = if (compact) 1 else Int.MAX_VALUE,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (choices.size > 1) {
+                    // One dot per colour; the ring marks the one this tile shows. Each dot shows whichever of the
+                    // theme's colours differs most between its choices (Dracula's choices share an accent).
+                    val sign: (Palette) -> String = remember(choices, systemDark) {
+                        val parts = listOf<(Palette) -> String>({ it.accent }, { it.folder }, { it.bar }, { it.accent2 }, { it.background })
+                        parts.maxBy { part -> choices.map { part(it.palette(systemDark)) }.distinct().size }
+                    }
+                    androidx.compose.foundation.layout.FlowRow(
+                        Modifier.padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (choice in choices.take(if (compact) 5 else 16)) {
+                            val on = choice.id == skin.id
+                            Box(
+                                Modifier.size(if (on) 22.dp else 18.dp).clip(CircleShape)
+                                    .border(if (on) 2.dp else 1.dp, if (on) LocalSkin.current.colors.text else LocalSkin.current.colors.line, CircleShape)
+                                    .padding(if (on) 3.dp else 1.dp).clip(CircleShape).background(sign(choice.palette(systemDark)).toColor())
+                                    .clickable { onChoose(choice) }
+                                    .semantics { contentDescription = "${choice.variant ?: choice.name}" + if (on) ", shown" else "" },
+                            )
+                        }
+                        if (compact && choices.size > 5) Text("+${choices.size - 5}", style = MaterialTheme.typography.labelSmall)
+                    }
+                    if (!compact) Text(
+                        skin.variant.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LocalSkin.current.colors.textSecondary,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
                 if (!compact) Text(
                     skin.description,
                     style = MaterialTheme.typography.bodySmall,
@@ -825,24 +873,3 @@ private fun MiniScreen(skin: Skin, p: Palette, modifier: Modifier = Modifier, fa
     }
 }
 
-/** Where MiXplorer themes usually sit, and the search through them. */
-private object MixThemes {
-    private val roots = listOf("MIX", "MiXplorer", "Download", "Documents", "Themes").map {
-        java.io.File(android.os.Environment.getExternalStorageDirectory(), it)
-    }
-
-    /** The .mit files under the usual folders, a few levels deep, at most 200. */
-    fun find(): List<java.io.File> {
-        val out = ArrayList<java.io.File>()
-        fun walk(dir: java.io.File, depth: Int) {
-            if (out.size >= 200) return
-            val children = dir.listFiles() ?: return
-            for (f in children) {
-                if (f.isDirectory) { if (depth < 4 && !f.name.startsWith('.')) walk(f, depth + 1) }
-                else if (f.name.endsWith(".mit", ignoreCase = true) && f.length() < 20_000_000) out += f
-            }
-        }
-        roots.filter { it.isDirectory }.forEach { walk(it, 0) }
-        return out.distinctBy { it.canonicalPath }
-    }
-}

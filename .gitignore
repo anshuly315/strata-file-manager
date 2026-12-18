@@ -7,3 +7,8 @@ local.properties
 captures/
 *.keystore
 !app/debug.keystore
+
+# Windows 11 icons (Microsoft): built locally by tools/iconpacks/windows11.py, never committed.
+app/src/main/assets/iconpacks/windows/
+# MiXplorer theme icons (the theme authors'): built locally by tools/iconpacks/mixthemes.py, never committed.
+app/src/main/assets/iconpacks/mit-*/

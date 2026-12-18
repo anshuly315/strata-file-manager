@@ -176,8 +176,12 @@ class SkinTest {
     @Test
     fun mixThemesPairLightAndDark() {
         val themes = MixThemes.all
-        assertEquals(16, themes.size)
-        for (name in listOf("Cinnamon", "Ocean", "Orchid", "Purple", "Space")) {
+        // The 16 colour exports, plus the theme files (some as several colour choices of one theme).
+        assertEquals(16, themes.count { !it.id.startsWith("theme-mit-") })
+        assertEquals(8, themes.filter { it.id.startsWith("theme-mit-") }.distinctBy { it.family ?: it.id }.size)
+        // Every theme has both modes, made where its files had only one.
+        assertTrue(themes.all { it.light != null && it.dark != null })
+        for (name in listOf("Cinnamon", "Ocean", "Orchid", "Purple", "Space", "Windows Fluent", "Mix White & Black")) {
             val skin = themes.single { it.name == name }
             assertTrue("$name has both modes", skin.light != null && skin.dark != null)
         }

@@ -1,7 +1,5 @@
 package app.strata.skin
 
-import java.io.ByteArrayInputStream
-import java.util.zip.ZipInputStream
 
 /**
  * Reads the colours of a MiXplorer skin: a .mit file (a zip) or the properties.xml inside it,
@@ -21,21 +19,14 @@ object MixSkin {
 
     /** The skin inside a .mit file. Throws [IllegalArgumentException] if there is none. */
     fun fromMit(bytes: ByteArray, fallbackName: String): Skin {
-        var xml: String? = null
-        try {
-            ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
-                while (true) {
-                    val e = zip.nextEntry ?: break
-                    if (!e.isDirectory && e.name.substringAfterLast('/').equals("properties.xml", ignoreCase = true)) {
-                        xml = zip.readBytes().decodeToString()
-                        break
-                    }
-                }
-            }
+        val files = try {
+            MitZip.read(bytes) { it.substringAfterLast('/').equals("properties.xml", ignoreCase = true) }
         } catch (e: Exception) {
             throw IllegalArgumentException("That file can't be opened as a skin")
         }
-        return fromProperties(xml ?: throw IllegalArgumentException("That file has no properties.xml, so it isn't a MiXplorer skin"), fallbackName)
+        val xml = files.values.firstOrNull()?.decodeToString()
+            ?: throw IllegalArgumentException("That file has no properties.xml, so it isn't a MiXplorer skin")
+        return fromProperties(xml, fallbackName)
     }
 
     fun fromProperties(xml: String, fallbackName: String): Skin {
@@ -55,7 +46,9 @@ object MixSkin {
             keys.firstNotNullOfOrNull { k -> values[k]?.let { Colors.parse(it) }?.takeIf { it ushr 24 != 0 } }
         fun flag(key: String): Boolean = values[key]?.lowercase() in setOf("true", "yes", "1")
 
-        val page = colour("bg_page") ?: throw IllegalArgumentException("That skin has no page colour (bg_page), so it can't be read")
+        // A theme drawn over the phone's wallpaper names no page colour; the wallpaper dimmed is dark.
+        val page = colour("bg_page")
+            ?: if (flag("wallpaper")) 0xFF161616.toInt() else throw IllegalArgumentException("That skin has no page colour (bg_page), so it can't be read")
         val isDark = Colors.luminance(page) < 0.4
         val text = colour("text_grid_primary") ?: Colors.onColor(page)
         val bar = colour("bg_bar_main") ?: page

@@ -1,0 +1,101 @@
+<!-- strata: stem=Mix black folder=e3f0d1362308 pack=mit-606a5a4f351d -->
+<?xml version="1.0" encoding="utf-8"?>
+<properties>
+
+	<!-- MiXplorer Version: 6.33.x -->
+	<!-- Version: 1.6 -->
+	
+	<entry key="title">Mix Black</entry>
+	<entry key="author">mohammad mz</entry>
+ 
+	<!-- General -->
+	<entry key="density">320</entry>
+	<entry key="thumb_size">76</entry> <!-- dp -->
+	<entry key="thumb_quality">70</entry> <!-- percent -->
+	<entry key="wallpaper">true</entry>
+	<entry key="translucent_system_bars">false</entry>
+	<entry key="background_dim">100</entry> <!-- (0~100) -->
+	<entry key="uppercase_buttons">true</entry>
+    <entry key="menu_overlap_anchor">false</entry>
+    <entry key="bold_grid_primary_text">true</entry>
+    <entry key="square_icons">true</entry>
+    
+    <entry key="font_primary">fonts/googlesans-medium.ttf</entry>
+    <entry key="font_secondary">fonts/googlesans-medium.ttf</entry>
+    <entry key="font_title">fonts/googlesans-medium.ttf</entry>
+	<entry key="font_popup">fonts/googlesans-medium.ttf</entry>
+	<entry key="font_editor">fonts/robotoslab/robotoslab-regular.ttf</entry>
+    <entry key="font_hex">fonts/courier-prime-code.ttf</entry>	
+   
+    	
+    <entry key="bg_bar_action">#ff000000</entry>
+    <entry key="bg_bar_main">#ff000000</entry>
+    <entry key="bg_bar_tab">#ff000000</entry>
+    <entry key="bg_bar_tools">#ff000000</entry>
+    <entry key="bg_color_player">#ff0063b1</entry>
+    <entry key="bg_page">#ff000000</entry>
+    <entry key="highlight_bar_action_buttons">ff000000</entry>
+    <entry key="highlight_bar_main_buttons">#ff000000</entry>
+    <entry key="highlight_bar_tab_buttons">#ff0063b1</entry>
+    <entry key="highlight_bar_tool_buttons">#ff000000</entry>
+    <entry key="highlight_grid_item">#ff0063b1</entry>
+    <entry key="highlight_popup_list_item">#ff0063b1</entry>
+    <entry key="syntax_attr">#fffefefe</entry>
+    <entry key="syntax_attr_value">#ff28dc31</entry>
+    <entry key="syntax_comment">#fffa805b</entry>
+    <entry key="syntax_keyword">#ff6966fc</entry>
+    <entry key="syntax_string">#ffd80b43</entry>
+    <entry key="syntax_symbol">#fffefefe</entry>
+    <entry key="text_bar_main_primary">#fffefefe</entry>
+    <entry key="text_bar_main_secondary">#fffefefe</entry>
+    <entry key="text_bar_tab_default">#fffefefe</entry>
+    <entry key="text_bar_tab_selected">#fffefefe</entry>
+    <entry key="text_button">#fffefefe</entry>
+    <entry key="text_button_inverse">#fffefefe</entry>
+    <entry key="text_editor_foreground">#fffefefe</entry>
+    <entry key="text_edit_box">#fffefefe</entry>
+    <entry key="text_edit_box_hint">#fffefefe</entry>
+    <entry key="text_edit_selection_background">#ff0063b1</entry>
+    <entry key="text_edit_selection_foreground">#fffefefe</entry>
+    <entry key="text_filter_box">#fffefefe</entry>
+    <entry key="text_filter_box_hint">#fffefefe</entry>
+    <entry key="text_grid_primary">#fffefefe</entry>
+    <entry key="text_grid_primary_inverse">#fffefefe</entry>
+    <entry key="text_grid_secondary">#fffefefe</entry>
+    <entry key="text_grid_secondary_inverse">#fffefefe</entry>
+    <entry key="text_link">#fffefefe</entry>
+    <entry key="text_link_pressed">#000003e9</entry>
+    <entry key="text_popup_header">#fffefefe</entry>
+    <entry key="text_popup_primary">#fffefefe</entry>
+    <entry key="text_popup_primary_inverse">#fffefefe</entry>
+    <entry key="text_popup_secondary">#fffefefe</entry>
+    <entry key="text_popup_secondary_inverse">#fffefefe</entry>
+    <entry key="text_scroll_overlay">#ffffffff</entry>
+    <entry key="tint_bar_action_icons">#fffefefe</entry>
+    <entry key="tint_bar_main_icons">#fffefefe</entry>
+    <entry key="tint_bar_tab_icons">#fffefefe</entry>
+    <entry key="tint_bar_tools_icons">#fffefefe</entry>
+    <entry key="tint_divider_files">#ff000000</entry>
+    <entry key="tint_divider_popup_list">#00000000</entry>
+    <entry key="tint_divider_settings">#00000000</entry>
+    <!--   entry key="tint_file"></entry-->
+    <entry key="tint_folder">#fffcad06</entry>
+    <entry key="tint_grid_item">#ff0003e9</entry>
+    <!--   entry key="tint_icon_bookmark"></entry-->
+    <entry key="tint_navigation_bar">#ff0063b1</entry>
+    <entry key="tint_notification_buttons">#000003e9</entry>
+    <entry key="tint_page_separator">#00000000</entry>
+    <entry key="tint_popup_bg">#ff171717</entry>
+    <entry key="tint_popup_controls">#fffefefe</entry>
+    <entry key="tint_popup_controls_pressed">#ff0063b1</entry>
+    <entry key="tint_popup_icons">#fffefefe</entry>
+    <entry key="tint_progress_bar">#ff0063b1</entry>
+    <entry key="tint_progress_track">#000003e9</entry>
+    <entry key="tint_scroll_thumbs">#ff0063b1</entry>
+    <entry key="tint_status_bar">#ff000000</entry>
+    <entry key="tint_tab_indicator">#ff000000</entry>
+    <entry key="tint_tab_indicator_selected">#ff0063b1</entry>
+    <entry key="tint_widget_off">#ff424242</entry>
+    <entry key="tint_widget_on">#ff0063b1</entry>
+    <entry key="splash_screen">#000000</entry>
+</properties>

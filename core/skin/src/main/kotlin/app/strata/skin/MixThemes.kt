@@ -8,22 +8,40 @@ package app.strata.skin
  */
 object MixThemes {
     private val notes = mapOf(
-        "Blue" to "MiXplorer's blue bars on white",
-        "Blue Grey" to "MiXplorer's blue-grey bars on white",
+        "Blue" to "Crisp blue bars on white",
+        "Blue Grey" to "Quiet blue-grey bars on white",
         "Bright Green" to "Fresh green bars on light grey",
-        "Cinnamon" to "Warm cinnamon accents, light or dark",
-        "Mix Aztec" to "Black with deep teal",
+        "Cinnamon" to "Warm cinnamon-brown accents",
+        "Mix Aztec" to "Black with deep Aztec teal",
         "Mix Grey" to "Charcoal with soft blue",
-        "Night Mode" to "Plain dark grey, easy at night",
-        "Ocean" to "Teal accents, light or dark",
+        "Night Mode" to "Plain dark grey, easy on the eyes at night",
+        "Ocean" to "Calm teal accents",
         "Orange" to "Orange bars on white",
-        "Orchid" to "Orchid pink accents, light or dark",
-        "Purple" to "Violet accents, light or dark",
+        "Orchid" to "Soft orchid-pink accents",
+        "Purple" to "Rich violet accents",
         "Red" to "Red bars on white",
-        "Space" to "Steel blue accents, light or dark",
-        "Windows Platinum" to "Platinum grey with red marks",
+        "Space" to "Cool steel-blue accents",
+        "Windows Platinum" to "Classic Windows platinum grey with red marks",
         "Windows Platinum B&W" to "Black bars on white with red marks",
         "Yellow" to "Amber bars on white",
+    )
+
+    /** Better names and a line about each of the owner's theme files, by the name they are grouped under. */
+    private val fileThemes = mapOf(
+        "Windows Fluent Design" to ("Windows Fluent" to "Windows 11 blue bars and Fluent file icons by day, Explorer black at night"),
+        "Win.eXplorer" to ("Win Explorer" to "Windows Explorer's light grey with black bars and Windows-style file icons"),
+        "Mix" to ("Mix White & Black" to "Clean white by day, black at night, with bright yellow folders"),
+        "AyuDark" to ("Ayu Dark" to "The Ayu editor colours: soft charcoal with sky-blue folders and its own icons"),
+        "Dracula" to ("Dracula" to "The Dracula palette, deep blue-grey with bright green marks; pink or purple icons"),
+        "MZi" to ("MZi" to "Near black with one bold colour for folders, marks and icons"),
+        "Glass" to ("Glass" to "Dark and glossy, with glass-style icons in the colour you pick"),
+        "Pitched Black" to ("Pitch Black" to "True black for OLED screens, with glossy icons in the colour you pick"),
+    )
+
+    /** Colour names as people write them. */
+    private val colourNames = mapOf(
+        "Blue Berry" to "Blueberry", "Lemon Berry" to "Lemonberry", "Holo Blue" to "Holo blue",
+        "Code Red" to "Code red", "Orange Crush" to "Orange crush", "Pink Lemonade" to "Pink lemonade",
     )
 
     val all: List<Skin> by lazy {
@@ -47,13 +65,13 @@ object MixThemes {
             val paired = family != name && ("$family Light" in read && "$family Dark" in read)
             families.getOrPut(if (paired) family else name) { ArrayList() }.add(skin)
         }
-        families.map { (name, skins) ->
+        val exports = families.map { (name, skins) ->
             val slate = BuiltInSkins.slate
             Skin(
                 id = "theme-" + name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-'),
                 name = name,
-                author = "MiXplorer colours",
-                description = notes[name] ?: "Colours from MiXplorer",
+                author = "",
+                description = notes[name] ?: "A colour theme",
                 style = SkinStyle.MATERIAL,
                 light = skins.firstNotNullOfOrNull { it.light },
                 dark = skins.firstNotNullOfOrNull { it.dark },
@@ -62,6 +80,64 @@ object MixThemes {
                 layout = slate.layout.copy(boldNames = skins.first().layout.boldNames),
                 bars = Bars(upperCase = false),
             )
+        }
+        // Every theme has a light and a dark side; a theme that came with one gets the other made for it.
+        (exports + themeFiles()).map(PaletteModes::bothModes)
+    }
+
+    private fun unpack(packed: String): Map<String, String> = packed.split(';').associate { pair ->
+        pair.substringBefore('=').lowercase() to pair.substringAfter('=')
+    }
+
+    /**
+     * The owner's MiXplorer theme files, each with its own icons. Files that are one theme become one
+     * skin (a light and a dark file) or colour choices of one ([MixFamilies]).
+     */
+    private fun themeFiles(): List<Skin> {
+        val slate = BuiltInSkins.slate
+        val read = MixThemeData.files.mapNotNull { packed ->
+            val values = unpack(packed)
+            val skin = runCatching { MixSkin.fromValues(values, values["__stem"].orEmpty()) }.getOrNull() ?: return@mapNotNull null
+            val stem = values["__stem"].orEmpty()
+            Triple(
+                MitTheme(stem, skin.name, skin.light != null, values["__folder"].orEmpty(), packed.substringBefore(";__stem=").replace(Regex("(^|;)(title|author)=[^;]*"), "")),
+                skin,
+                values["__pack"].orEmpty(),
+            )
+        }
+        val byStem = read.associateBy { it.first.stem }
+        return MixFamilies.group(read.map { it.first }).flatMap { family ->
+            val choices = family.variants.size > 1
+            val (familyName, about) = fileThemes[family.name] ?: (family.name to "Its own colours and icons")
+            family.variants.map { variant ->
+                val colour = colourNames[variant.label] ?: variant.label
+                val light = variant.light?.let { byStem[it.stem] }
+                val dark = variant.dark?.let { byStem[it.stem] }
+                val first = (light ?: dark)!!.second
+                val name = if (choices && variant.label != "Original") "$familyName $colour" else familyName
+                val lightPack = light?.third?.ifEmpty { null }
+                val darkPack = dark?.third?.ifEmpty { null }
+                Skin(
+                    id = "theme-mit-" + name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-'),
+                    name = name,
+                    author = first.author,
+                    description = about,
+                    style = SkinStyle.MATERIAL,
+                    light = light?.second?.light,
+                    dark = dark?.second?.dark,
+                    shape = slate.shape,
+                    type = slate.type,
+                    layout = slate.layout.copy(
+                        boldNames = first.layout.boldNames,
+                        iconSet = if (lightPack != null || darkPack != null) IconSet.CUSTOM else slate.layout.iconSet,
+                        iconPack = (lightPack ?: darkPack)?.let { "asset:$it" },
+                        iconPackDark = darkPack?.let { "asset:$it" },
+                    ),
+                    bars = Bars(upperCase = false),
+                    family = if (choices) familyName else null,
+                    variant = if (choices) (if (variant.label == "Original") "Classic" else colour) else null,
+                )
+            }
         }
     }
 }

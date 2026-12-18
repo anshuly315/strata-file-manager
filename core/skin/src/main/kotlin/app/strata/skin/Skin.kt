@@ -30,6 +30,12 @@ data class Skin(
     /** How glass bars and buttons look when [style] is GLASS. */
     val glass: Glass = Glass(),
     val bars: Bars = Bars(),
+    /**
+     * Skins that are colour choices of one theme share a family (such as MiXplorer's Dracula Pink and
+     * Dracula Purple) and show as one tile; [variant] names this one's colour.
+     */
+    val family: String? = null,
+    val variant: String? = null,
 ) {
     fun palette(systemDark: Boolean): Palette =
         (if (systemDark) dark ?: light else light ?: dark) ?: Palette()
@@ -205,6 +211,12 @@ data class Layout(
     val rowJoined: Boolean = true,
     /** Which drawing of each file icon to use. */
     val iconSet: IconSet = IconSet.FILLED,
+    /**
+     * With [IconSet.CUSTOM]: the person's imported pack this skin uses, and another for dark mode.
+     * Null means whichever pack was chosen last.
+     */
+    val iconPack: String? = null,
+    val iconPackDark: String? = null,
     /** The outline of the badge behind each file icon. */
     val iconShape: IconShape = IconShape.SKIN,
     /** How a selected row is marked. */
@@ -268,6 +280,8 @@ enum class IconSet(val label: String, val pack: String? = null) {
     PAPIRUS("Papirus", "papirus"),
     MATERIAL_COLOR("Material colour", "material"),
     ELEVEN_FLAT("Eleven flat", "elevenflat"),
+    /** Windows 11's own icons. Only in builds made with tools/iconpacks/windows11.py; never shipped. */
+    WINDOWS_11("Windows 11", "windows"),
     /** The person's own imported pack, whichever one they chose last. */
     CUSTOM("Your pack", "custom"),
     ;

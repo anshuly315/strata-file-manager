@@ -394,7 +394,7 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
                         Switch2("One colour for every file type", "All file icons take the accent colour. Folders keep theirs. Icon pack pictures turn one-colour too.", draft.layout.oneKindColor) {
                             draft = draft.copy(layout = draft.layout.copy(oneKindColor = it))
                         }
-                        Chips("Icons", IconSet.entries.toList(), draft.layout.iconSet, { it.label }) { draft = draft.copy(layout = draft.layout.copy(iconSet = it)) }
+                        Chips("Icons", IconSet.entries.filter { IconPacks.available(LocalContext.current, it) }, draft.layout.iconSet, { it.label }) { draft = draft.copy(layout = draft.layout.copy(iconSet = it)) }
                         if (!draft.layout.iconSet.drawn) {
                             Chips("Icon badge", IconStyle.entries.toList(), draft.layout.iconStyle, { it.label }) {
                                 draft = draft.copy(layout = draft.layout.copy(iconStyle = it))

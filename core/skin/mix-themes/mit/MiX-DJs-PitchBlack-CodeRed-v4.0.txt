@@ -1,0 +1,137 @@
+<!-- strata: stem=MiX-DJs-PitchBlack-CodeRed-v4.0 folder=0cd476bbdfbe pack=mit-78283efbad36 -->
+<?xml version="1.0" encoding="utf-8"?>
+<properties>
+	<entry key="title">CodeRed Black Theme</entry>
+    <entry key="author">DJ DarkKnight96</entry>
+    <!-- General -->
+    <entry key="wallpaper">false</entry>
+    <entry key="translucent_system_bars">true</entry>-->
+    <entry key="background_dim">100</entry> <!-- (0~100) -->
+    <entry key="thumb_rounded_corner">100</entry> <!-- (0~100) -->
+    <entry key="uppercase_buttons">true</entry>
+    <entry key="menu_overlap_anchor">true</entry>
+    <!-- ICS ? false : true
+    <entry key="square_icons">false</entry>-->
+
+    <!-- Fonts -->
+    <!--
+	<entry key="font_primary">fonts/RobotoSlab/RobotoSlab-Regular.ttf</entry>
+    <entry key="font_secondary">fonts/RobotoSlab/RobotoSlab-Light.ttf</entry>
+    <entry key="font_title">fonts/BEBAS.ttf</entry>
+	<entry key="font_popup">fonts/RobotoSlab/RobotoSlab-Light.ttf</entry>
+	<entry key="font_editor">fonts/RobotoSlab/RobotoSlab-Regular.ttf</entry>
+    <entry key="font_hex">fonts/Courier-Prime-Code.ttf</entry>-->
+
+    <!-- Syntax colors -->
+    <entry key="syntax_keyword">#ff4747</entry>
+    <entry key="syntax_comment">#ff0000</entry>
+    <entry key="syntax_string">#ff0000</entry>
+    <entry key="syntax_symbol">#ff0000</entry>
+    <entry key="syntax_attr">#ff4747</entry>
+    <entry key="syntax_attr_value">#ff4747</entry>
+
+    <!-- Highlight -->
+    <entry key="highlight_grid_item">#cc880000</entry>
+    <entry key="highlight_popup_controls">#cc880000</entry>
+    <entry key="highlight_popup_list_item">#cc880000</entry>
+    <entry key="highlight_bar_main_buttons">#cc880000</entry>
+    <entry key="highlight_bar_action_buttons">#cc880000</entry>
+    <entry key="highlight_bar_tab_buttons">#cc880000</entry>
+    <entry key="highlight_bar_tool_buttons">#cc880000</entry>
+
+    <!-- Link -->
+    <entry key="text_link">#ff4747</entry>
+    <entry key="text_link_pressed">#ff0000</entry>
+
+    <!-- Edit box -->
+    <entry key="text_editor_foreground">#ff0000</entry>
+
+    <entry key="text_edit_selection_background">#cc880000</entry>
+    <entry key="text_edit_selection_foreground">#ff0000</entry>
+
+    <entry key="text_edit_box">#ff0000</entry>
+    <entry key="text_edit_box_hint">#ff4747</entry>
+
+    <entry key="text_filter_box">#ff0000</entry><!-- ff0000 -->
+    <entry key="text_filter_box_hint">#ff4747</entry><!-- ced3e7 -->
+
+    <!-- POPUP -->
+    <entry key="text_popup_header">#ff0000</entry>
+    <entry key="text_popup_primary">#ff0000</entry>
+    <entry key="text_popup_primary_inverse">#ff0000</entry>
+    <entry key="text_popup_secondary">#ff0000</entry>
+    <entry key="text_popup_secondary_inverse">#ff0000</entry>
+
+    <entry key="text_button">#ffffff</entry>
+    <entry key="text_button_inverse">#ffffff</entry>
+
+    <!-- Grid Item -->
+    <entry key="text_grid_primary">#ff0000</entry>
+    <entry key="text_grid_primary_inverse">#ff0000</entry>
+    <entry key="text_grid_secondary">#cdcdcd</entry>
+    <entry key="text_grid_secondary_inverse">#ff0000</entry>
+    <entry key="text_grid_tertiary">#cdcdcd</entry>
+    <entry key="text_grid_tertiary_inverse">#ff0000</entry>
+
+    <!-- Main Bar -->
+    <entry key="text_bar_main_primary">#ff0000</entry>
+    <entry key="text_bar_main_secondary">#cdcdcd</entry>
+
+    <!-- Tab Bar -->
+    <entry key="text_bar_tab_default">#ff4747</entry>
+    <entry key="text_bar_tab_selected">#ff0000</entry>
+
+    <!-- TINT Icons -->
+    <entry key="tint_bar_main_icons">#ff0000</entry>
+    <entry key="tint_bar_action_icons">#ff0000</entry>
+    <entry key="tint_bar_tools_icons">#ff0000</entry>
+    <entry key="tint_popup_icons">#ff0000</entry>
+    <entry key="tint_popup_controls">#ccff0000</entry>
+    <entry key="tint_popup_controls_pressed">#ccff0000</entry>
+
+    <!-- TINT Status/Navigation bars -->
+    <entry key="tint_status_bar">#000000</entry>
+    <entry key="tint_navigation_bar">#000000</entry>
+
+    <!-- TINT Progress -->
+    <entry key="tint_progress_track">#202020</entry>
+    <entry key="tint_progress_bar">#ff0000</entry>
+
+    <!-- Progress -->
+    <entry key="tint_divider_popup_list">#000000</entry>
+
+	<!-- Icon Signs -->
+	<entry key="tint_icon_signs">#ff0000</entry>
+
+    <entry key="text_scroll_overlay">#ffffff</entry>
+
+    <!--<entry key="splash_screen">#d6d6d6</entry>-->
+	<!-- Page Separator -->
+	<entry key="tint_page_separator">#000000</entry>
+	<!-- Notification Buttons -->
+	<entry key="tint_notification_buttons">#ff0000</entry>
+	<!-- Grid Item -->
+	<entry key="tint_grid_item">#ff0000</entry>
+	<!-- Folder -->
+	<entry key="tint_folder">#ff0000</entry>
+	<entry key="tint_divider_files">#000000</entry>
+	<entry key="tint_divider_settings">#000000</entry>
+	<entry key="tint_bar_tab_icons">#ff0000</entry>
+	<!-- Scroll Thumbs -->
+	<entry key="tint_scroll_thumbs">#880000</entry>
+	<!-- Tab Indicator Color -->
+	<entry key="tint_tab_indicator">#000000</entry>
+	<entry key="tint_tab_indicator_selected">#ff0000</entry>
+	<!-- Tab Background Color -->
+	<entry key="bg_bar_tab">#000000</entry>
+	<!-- Main Background Color -->
+	<entry key="bg_page">#000000</entry>
+	<!-- ToolBar Background Color -->
+	<entry key="bg_bar_tools">#000000</entry>
+	<!-- Action Bar Background Color -->
+	<entry key="bg_bar_action">#000000</entry>
+
+	<!-- Main Bar Background Color -->
+	<entry key="bg_bar_main">#000000</entry>
+
+</properties>

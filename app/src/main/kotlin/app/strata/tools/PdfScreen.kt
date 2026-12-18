@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -164,6 +165,9 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
 
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val lift = with(LocalDensity.current) { 120.dp.roundToPx() }
+    var pageWidthPx by remember { mutableIntStateOf(0) }
     val current by remember { derivedStateOf { list.firstVisibleItemIndex + 1 } }
     var askPage by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -205,11 +209,17 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
         val all = hits ?: return
         if (all.isEmpty()) return
         hitIndex = ((i % all.size) + all.size) % all.size
-        scope.launch { list.scrollToItem(all[hitIndex].page) }
+        val hit = all[hitIndex]
+        // Scrolls so the found words sit a little below the top, not just to the top of their page.
+        val ratio = pdf?.ratios?.getOrNull(hit.page) ?: 0.707f
+        val top = hit.boxes.minOfOrNull { it.top } ?: 0f
+        val offset = (top * pageWidthPx / ratio).toInt() - lift
+        scope.launch { list.scrollToItem(hit.page, offset.coerceAtLeast(0)) }
     }
 
     fun search() {
         val e = extras ?: return
+        keyboard?.hide()
         searchJob?.cancel()
         hits = null
         searchedTo = 0
@@ -273,6 +283,7 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
             }
             BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF2A2A2A))) {
                 val widthPx = with(LocalDensity.current) { maxWidth.roundToPx() }
+                SideEffect { pageWidthPx = widthPx }
                 val maxPan = widthPx * (zoom - 1f) / 2f
                 LazyColumn(
                     state = list,

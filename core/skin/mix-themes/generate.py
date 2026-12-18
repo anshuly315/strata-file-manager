@@ -52,6 +52,25 @@ for name, entries in themes.items():
     packed = ";".join("%s=%s" % (k, v) for k, v in entries)
     assert '"' not in packed and "$" not in packed
     lines.append('        "%s" to "%s",' % (name, packed))
+lines += ["    )", ""]
+
+# The owner's .mit theme files, written to mit/ by tools/iconpacks/mixthemes.py. Each keeps its file
+# name, folder picture and icon pack as extra entries (__stem, __folder, __pack); the app groups them.
+MIT = os.path.join(HERE, "mit")
+HEAD = re.compile(r"<!-- strata: stem=(.*?) folder=(\S*) pack=(\S*) -->")
+COMMENT = re.compile(r"<!--.*?-->", re.S)
+lines += [
+    "    /** The owner's MiXplorer theme files, packed the same way, with __stem, __folder and __pack. */",
+    "    val files: List<String> = listOf(",
+]
+for name in sorted(os.listdir(MIT)) if os.path.isdir(MIT) else []:
+    text = io.open(os.path.join(MIT, name), encoding="utf-8").read()
+    head = HEAD.match(text)
+    entries = [(k.strip(), v.strip()) for k, v in ENTRY.findall(COMMENT.sub("", text))]
+    entries += [("__stem", head.group(1)), ("__folder", head.group(2)), ("__pack", head.group(3))]
+    packed = ";".join("%s=%s" % (k, v.replace(";", ",")) for k, v in entries)
+    packed = packed.replace("\\", "\\\\").replace("$", "\\$").replace('"', '\\"')
+    lines.append('        "%s",' % packed)
 lines += ["    )", "}", ""]
 io.open(OUT, "w", encoding="utf-8", newline="\n").write("\n".join(lines))
 print("wrote %d themes" % len(themes))
