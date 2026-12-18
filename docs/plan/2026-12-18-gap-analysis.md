@@ -2,6 +2,15 @@
 
 18 December 2026. Branch `strata-polish` (local). No code changed for this study.
 
+## Progress and corrections (19 December 2026)
+
+- **Done:** Phase 1 (`3e9a875`) and Phase 2 (`1fbcad1`), plus 16 built-in MiXplorer themes (`aa36468`).
+- **Correction, skeleton loading:** Strata already had it (`LoadingRows`, shown only when a folder is slow). Section 4 was wrong to call it missing. Nothing needed building.
+- **Correction, reduced motion:** Compose already shortened animations to nothing under Android's "Remove animations". What was missing was Strata's own logic: rows still rose in one after another, the shimmer still ran, and the settings still said "springy". Phase 1 fixed that.
+- **Not done in Phase 2:** several transfers running at once. The queue still runs one at a time; the strip, notification and conflict prompt are all built around one running job. It stays on the list.
+- **Not done in Phase 1:** shared motion tokens replacing loose `tween` calls. On inspection all of them already live in `app/.../motion`, so there was nothing scattered to gather.
+- The ideas taken from CluvexStudio's Strata and OpenSync, and how they change phases 3 to 8, are in `2026-12-19-cluvex-opensync-ideas.md`.
+
 ## 1. How this was done, and its limits
 
 - **Strata today:** I read the module layout, every file's header doc, the navigation, the skin, motion, glass and operations code, and the dependency catalogue. I also ran the core unit tests: 72 ran, 2 failed and 4 were skipped. The two failures (`FolderSizesTest.findsFoldersByPath`, `StorageScanTest.listsRecentLargestAndOldDownloads`) are the ones already known on `daa481a`.
