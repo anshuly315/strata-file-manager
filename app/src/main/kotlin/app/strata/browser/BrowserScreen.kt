@@ -158,7 +158,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.strata.ViewMode
-import app.strata.GRID_TILES
+import app.strata.GRID_FILLS
 import app.strata.LIST_SCALES
 import app.strata.elevated.Elevated
 import app.strata.elevated.RoutingFileSystem
@@ -531,7 +531,7 @@ fun BrowserScreen(
                                             onSearchDeep = { if (tab.filter.isNotBlank()) vm.searchDeep(tab.filter.trim()) },
                                             onOptions = vm::setOptions,
                                             onViewMode = { mode -> haptics.tick(); vm.setViewMode(mode) },
-                                            onResize = { step -> if (vm.resize(step)) haptics.tick() else haptics.reject() },
+                                            onResize = { step, vertical -> if (vm.resize(step, vertical)) haptics.tick() else haptics.reject() },
                                             onOwnLook = { on -> haptics.toggle(on); vm.setOwnLook(on) },
                                             onPinFolder = { vm.showMessage(pinFolder(context, tab.path)) },
                                             onCopyPath = { vm.showMessage(copyText(context, "Path", tab.path)) },
@@ -648,7 +648,8 @@ fun BrowserScreen(
                         PaneBody(
                             tab = t,
                             viewMode = state.viewFor(t),
-                            gridTile = GRID_TILES[state.gridSize.coerceIn(0, GRID_TILES.lastIndex)],
+                            gridStep = state.gridSize,
+                            gridFill = GRID_FILLS[state.gridFill.coerceIn(0, GRID_FILLS.lastIndex)],
                             listScale = LIST_SCALES[state.listSize.coerceIn(0, LIST_SCALES.lastIndex)],
                             sortKey = state.optionsFor(t).sortKey,
                             elevated = elevated,
@@ -658,7 +659,7 @@ fun BrowserScreen(
                                 if (t.id == state.activeId) vm.setSelection(t.id, paths)
                             },
                             onSwipe = { entry, choice -> onItemSwipe(t, entry, choice) },
-                            onPinch = { step -> if (vm.resize(step)) haptics.tick() },
+                            onPinch = { step, vertical -> if (vm.resize(step, vertical)) haptics.tick() },
                             onSetUpElevated = onOpenElevated,
                             onRefresh = { vm.refresh(t.id) },
                             modifier = modifier,
@@ -965,7 +966,7 @@ private fun MainBar(
     onToggleBookmark: () -> Unit,
     onRefresh: () -> Unit,
     /** Bigger (+1) or smaller (-1) rows and tiles: the same as pinching. */
-    onResize: (Int) -> Unit = {},
+    onResize: (Int, Boolean) -> Unit = { _, _ -> },
     /** Gives the open folder its own view and sort order, or takes them away. */
     onOwnLook: (Boolean) -> Unit = {},
     onPinFolder: () -> Unit = {},

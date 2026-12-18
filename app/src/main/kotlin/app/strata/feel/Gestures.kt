@@ -205,7 +205,7 @@ private suspend fun AwaitPointerEventScope.heldStill(down: PointerInputChange): 
  * rest, above 1 while spreading towards the next step, below 1 while closing, and 1 again when
  * the fingers lift.
  */
-fun Modifier.pinchSteps(enabled: Boolean, onStretch: (Float) -> Unit = {}, onStep: (Int) -> Unit): Modifier =
+fun Modifier.pinchSteps(enabled: Boolean, onStretch: (Float) -> Unit = {}, onStep: (step: Int, vertical: Boolean) -> Unit): Modifier =
     if (!enabled) {
         this
     } else {
@@ -213,19 +213,26 @@ fun Modifier.pinchSteps(enabled: Boolean, onStretch: (Float) -> Unit = {}, onSte
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 var base = 0f
+                // Whether the two fingers are one above the other. Set when the second finger lands and
+                // kept for the whole pinch, so a pinch that drifts doesn't change what it does.
+                var vertical = false
                 do {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val fingers = event.changes.filter { it.pressed }
                     if (fingers.size >= 2) {
-                        val span = (fingers[0].position - fingers[1].position).getDistance()
+                        val between = fingers[0].position - fingers[1].position
+                        val span = between.getDistance()
                         when {
-                            base == 0f -> base = span
+                            base == 0f -> {
+                                base = span
+                                vertical = kotlin.math.abs(between.y) > kotlin.math.abs(between.x)
+                            }
                             span > base * 1.3f -> {
-                                onStep(1)
+                                onStep(1, vertical)
                                 base = span
                             }
                             span < base / 1.3f -> {
-                                onStep(-1)
+                                onStep(-1, vertical)
                                 base = span
                             }
                         }

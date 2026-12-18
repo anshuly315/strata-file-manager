@@ -228,8 +228,9 @@ private class ScrollSpot(val index: Int, val offset: Int)
 fun PaneBody(
     tab: TabState,
     viewMode: ViewMode,
-    /** The width of a grid tile in dp, and how much bigger than normal list rows are. Both are set by pinching. */
-    gridTile: Int,
+    /** The grid's column step and how much of a cell an icon fills, and how much bigger than normal list rows are. All set by pinching. */
+    gridStep: Int,
+    gridFill: Float,
     listScale: Float,
     /** How the folder is sorted, for the words in the fast-scroll bubble. */
     sortKey: SortKey,
@@ -239,8 +240,8 @@ fun PaneBody(
     /** The files picked by dragging over them. */
     onSelect: (Set<String>) -> Unit,
     onSwipe: (FileEntry, SwipeChoice) -> Unit,
-    /** Two fingers spread (+1) or closed (-1) by a step. */
-    onPinch: (Int) -> Unit,
+    /** Two fingers spread (+1) or closed (-1) by a step, side by side or one above the other. */
+    onPinch: (step: Int, vertical: Boolean) -> Unit,
     onSetUpElevated: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
@@ -301,7 +302,7 @@ fun PaneBody(
                     }
                 }
             }
-            .pinchSteps(feel.pinchView, onStretch = { stretch = it }) { step -> pinch(step) }
+            .pinchSteps(feel.pinchView, onStretch = { stretch = it }) { step, vertical -> pinch(step, vertical) }
             .graphicsLayer {
                 scaleX = swell
                 scaleY = swell
@@ -384,7 +385,7 @@ fun PaneBody(
                     middle,
                 )
                 viewMode == ViewMode.GRID ->
-                    FileGrid(t, shown, gridTile, sortKey, contentPadding, spots, onClick, onLongClick, onSelect, onCarry, toTop)
+                    FileGrid(t, shown, gridStep, gridFill, sortKey, contentPadding, spots, onClick, onLongClick, onSelect, onCarry, toTop)
                 else -> FileList(
                     t, shown, viewMode == ViewMode.COMPACT, listScale, sortKey, contentPadding, spots, onClick, onLongClick,
                     onSelect, onSwipe, onCarry, toTop,
@@ -691,7 +692,9 @@ private fun FileList(
 private fun FileGrid(
     tab: TabState,
     shown: List<FileEntry>,
-    tile: Int,
+    /** The column step (an index into GRID_COLUMNS) and the share of a cell an icon fills. */
+    step: Int,
+    fill: Float,
     sortKey: SortKey,
     contentPadding: PaddingValues,
     spots: MutableMap<String, ScrollSpot>,
@@ -726,9 +729,15 @@ private fun FileGrid(
             x >= it.offset.x && x < it.offset.x + it.size.width && y >= it.offset.y && y < it.offset.y + it.size.height
         }?.index
     }
-    Box(Modifier.fillMaxSize()) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    // The number of columns comes from the pane's width, and each cell's size from that, so an icon
+    // can be sized to fill its cell at every step.
+    val sideRoom = 16.dp + contentPadding.calculateStartPadding(direction) + contentPadding.calculateEndPadding(direction)
+    val columns = app.strata.gridColumns(step, (maxWidth - sideRoom).value)
+    val tile = ((maxWidth - sideRoom - ViewTuning.gridGap * (columns - 1)) / columns).value.toInt().coerceAtLeast(24)
+    androidx.compose.runtime.CompositionLocalProvider(LocalInGrid provides true) {
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(tile.dp),
+        columns = GridCells.Fixed(columns),
         state = gridState,
         modifier = Modifier.fillMaxSize().dragSelect(
             enabled = feel.dragSelect,
@@ -761,9 +770,11 @@ private fun FileGrid(
                 },
                 { onLongClick(entry) },
                 tile,
+                fill,
                 moving(motion).entrance(entrance, index).carryLook(carry, entry, RoundedCornerShape(16.dp)),
             )
         }
+    }
     }
     FastScroller(
         count = shown.size,
@@ -833,6 +844,9 @@ private fun rowSwipe(
 
 private val NO_DOT = FolderDot()
 
+/** True for what is drawn inside the grid, where icons are sized to fill their cells. */
+internal val LocalInGrid = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** The icon for a file or folder. A folder also carries its marks: its app's icon and what it mostly holds. */
 @Composable
 internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
@@ -877,7 +891,8 @@ private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTi
     val kind = remember(entry.path, entry.isDirectory) { entry.kind() }
     val set = active.skin.layout.iconSet
     // A skin can drop the badge behind folders, files or both.
-    val bare = if (kind == FileKind.FOLDER) active.skin.layout.bareFolders else active.skin.layout.bareFiles
+    // In the grid a folder is the whole folder shape, filling its box, rather than a small symbol on a badge.
+    val bare = if (kind == FileKind.FOLDER) active.skin.layout.bareFolders || LocalInGrid.current else active.skin.layout.bareFiles
     val style = if (bare) IconStyle.PLAIN else active.skin.layout.iconStyle
     val tint = if (kind == FileKind.FOLDER) {
         // The person's colour for this folder or for all folders, else the icon set's or the skin's.
@@ -1186,8 +1201,9 @@ private fun GridCell(
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    /** The tile's width in dp, set by pinching. The icon and the name grow with it. */
+    /** The cell's width in dp, and the share of it the icon fills. Both are set by pinching. */
     tile: Int,
+    fill: Float,
     modifier: Modifier = Modifier,
 ) {
     val active = LocalSkin.current
@@ -1208,17 +1224,24 @@ private fun GridCell(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(horizontal = 6.dp, vertical = ViewTuning.gridPad),
+            .padding(horizontal = if (tile < 76) 3.dp else 6.dp, vertical = ViewTuning.gridPad),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box {
-            KindIcon(entry, selected, (tile * 0.6f).dp)
+            // The icon fills its share of the cell, and never spills over when the skin enlarges icons.
+            val inner = tile - if (tile < 76) 6 else 12
+            val scale = active.skin.layout.iconScale.coerceIn(0.7f, 1.4f)
+            KindIcon(entry, selected, minOf(inner * fill, inner / scale).dp)
             Box(Modifier.align(Alignment.BottomEnd)) { TagDots(entry.path, 7.dp) }
         }
         Spacer(Modifier.height(4.dp))
         FileNameText(
             entry.name,
-            style = if (tile >= 132) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+            style = when {
+                tile >= 108 -> MaterialTheme.typography.bodyMedium
+                tile >= 72 -> MaterialTheme.typography.bodySmall
+                else -> MaterialTheme.typography.labelSmall
+            },
             color = nameColor,
             fontWeight = if (active.skin.layout.boldNames) FontWeight.SemiBold else null,
             maxLines = ViewTuning.nameLines,

@@ -29,6 +29,23 @@ object Paths {
         return "/" + parts.joinToString("/")
     }
 
+    /** Android's other names for the phone's own storage. They are links to it, not folders of their own. */
+    private val storageAliases = listOf("/sdcard", "/mnt/sdcard", "/storage/self/primary")
+
+    /**
+     * [path] under its one real name. "/sdcard/Music" and "/storage/emulated/0/Music" are the same folder;
+     * what is remembered about a folder (its colour, cover, tags, view) is kept under the real name, so a
+     * folder reached by another name must not look like a different one.
+     */
+    fun real(path: String, storage: String = "/storage/emulated/0"): String {
+        val clean = normalize(path)
+        for (alias in storageAliases) {
+            if (clean == alias) return storage
+            if (clean.startsWith("$alias/")) return storage + clean.substring(alias.length)
+        }
+        return clean
+    }
+
     /** True if [child] is [ancestor] or lies inside it. */
     fun isInside(child: String, ancestor: String): Boolean {
         val c = normalize(child)

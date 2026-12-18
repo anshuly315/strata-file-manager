@@ -37,4 +37,15 @@ class PathsTest {
         assertEquals("Music (3)", Paths.numbered("Music", 3, true))
         assertEquals(".nomedia (2)", Paths.numbered(".nomedia", 2, false))
     }
+
+    @Test fun otherNamesForStorageBecomeTheRealOne() {
+        assertEquals("/storage/emulated/0", Paths.real("/sdcard"))
+        assertEquals("/storage/emulated/0/Music/a.mp3", Paths.real("/sdcard/Music/a.mp3"))
+        assertEquals("/storage/emulated/0/DCIM", Paths.real("/storage/self/primary/DCIM/"))
+        assertEquals("/storage/emulated/0/x", Paths.real("/mnt/sdcard/./x"))
+        // Names that only start the same are left alone, and so is everything else.
+        assertEquals("/sdcard2/x", Paths.real("/sdcard2/x"))
+        assertEquals("/storage/1234-ABCD/x", Paths.real("/storage/1234-ABCD/x"))
+        assertEquals("/data/local/tmp", Paths.real("/data/local/tmp"))
+    }
 }

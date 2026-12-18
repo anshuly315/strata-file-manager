@@ -101,19 +101,28 @@ object ViewTuning {
 /** The choices of [ViewTuning]. They apply as they are tapped, so the list behind shows the result. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun ViewOptionsDialog(onResize: (Int) -> Unit, onDismiss: () -> Unit) {
+fun ViewOptionsDialog(onResize: (step: Int, vertical: Boolean) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     MovingDialog(
         onDismissRequest = onDismiss,
         title = { Text("View options") },
         text = {
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Label("Icon size")
+                Label("Columns (grid) or row size (list)")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = false, onClick = { onResize(-1) }, label = { Text("Smaller") })
-                    FilterChip(selected = false, onClick = { onResize(1) }, label = { Text("Bigger") })
+                    FilterChip(selected = false, onClick = { onResize(-1, false) }, label = { Text("More, smaller") })
+                    FilterChip(selected = false, onClick = { onResize(1, false) }, label = { Text("Fewer, bigger") })
                 }
-                Text("Or pinch with two fingers in any folder.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Label("Icon size in the grid")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = false, onClick = { onResize(-1, true) }, label = { Text("Smaller") })
+                    FilterChip(selected = false, onClick = { onResize(1, true) }, label = { Text("Bigger") })
+                }
+                Text(
+                    "Or pinch with two fingers in any folder: sideways for columns, up and down for icon size.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Label("Text size")
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for ((label, scale) in ViewTuning.TEXT_SCALES) {

@@ -8,9 +8,23 @@ import app.strata.vfs.SortKey
 
 enum class ViewMode { LIST, COMPACT, GRID }
 
-/** The widths a grid tile can have, in dp, from many small tiles to a few large ones. Pinching steps through them. */
-val GRID_TILES = listOf(68, 84, 104, 132, 168, 220)
+/**
+ * How many columns a grid has on a phone held upright (a pane about 400 dp wide), from many small tiles
+ * to one large one. Pinching sideways steps through them, and each step changes the number of columns;
+ * a wider pane gets more columns in proportion.
+ */
+val GRID_COLUMNS = listOf(6, 5, 4, 3, 2, 1)
 const val GRID_DEFAULT = 2
+
+/** How much of its cell an icon fills. Pinching up and down steps through them. */
+val GRID_FILLS = listOf(0.56f, 0.72f, 0.88f)
+const val GRID_FILL_DEFAULT = 1
+
+/** The columns of a grid at [step] of [GRID_COLUMNS] in a pane [widthDp] wide. */
+fun gridColumns(step: Int, widthDp: Float): Int {
+    val base = GRID_COLUMNS[step.coerceIn(0, GRID_COLUMNS.lastIndex)]
+    return Math.round(base * widthDp / 400f).coerceAtLeast(1)
+}
 
 /** How much bigger list rows can be made by pinching: normal, large, extra large. */
 val LIST_SCALES = listOf(1f, 1.22f, 1.5f)
@@ -23,10 +37,22 @@ class Prefs(context: Context) {
         get() = runCatching { ViewMode.valueOf(p.getString("viewMode", null) ?: "LIST") }.getOrDefault(ViewMode.LIST)
         set(value) = p.edit().putString("viewMode", value.name).apply()
 
-    /** How big grid tiles are: an index into [GRID_TILES]. */
+    /** How many columns the grid has: an index into [GRID_COLUMNS]. */
     var gridSize: Int
-        get() = p.getInt("gridSize", GRID_DEFAULT).coerceIn(0, GRID_TILES.lastIndex)
-        set(value) = p.edit().putInt("gridSize", value).apply()
+        get() {
+            if (!p.contains("gridCols")) {
+                // The older setting was a tile width; the nearest column step takes over from it.
+                val old = if (p.contains("gridSize")) p.getInt("gridSize", 2) else return GRID_DEFAULT
+                return listOf(1, 2, 3, 4, 4, 5).getOrElse(old) { GRID_DEFAULT }
+            }
+            return p.getInt("gridCols", GRID_DEFAULT).coerceIn(0, GRID_COLUMNS.lastIndex)
+        }
+        set(value) = p.edit().putInt("gridCols", value).apply()
+
+    /** How much of its cell a grid icon fills: an index into [GRID_FILLS]. */
+    var gridFill: Int
+        get() = p.getInt("gridFill", GRID_FILL_DEFAULT).coerceIn(0, GRID_FILLS.lastIndex)
+        set(value) = p.edit().putInt("gridFill", value).apply()
 
     /** How big list rows are: an index into [LIST_SCALES]. */
     var listSize: Int

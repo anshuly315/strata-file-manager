@@ -21,7 +21,9 @@ import androidx.lifecycle.viewModelScope
 import app.strata.Prefs
 import app.strata.ViewMode
 import app.strata.GRID_DEFAULT
-import app.strata.GRID_TILES
+import app.strata.GRID_COLUMNS
+import app.strata.GRID_FILLS
+import app.strata.GRID_FILL_DEFAULT
 import app.strata.LIST_SCALES
 import app.strata.elevated.Elevated
 import app.strata.elevated.RoutingFileSystem
@@ -116,8 +118,9 @@ data class BrowserState(
     val companionId: Long? = null,
     val options: ListOptions = ListOptions(),
     val viewMode: ViewMode = ViewMode.LIST,
-    /** Sizes set by pinching: an index into GRID_TILES and into LIST_SCALES. */
+    /** Sizes set by pinching: an index into GRID_COLUMNS, GRID_FILLS and LIST_SCALES. */
     val gridSize: Int = GRID_DEFAULT,
+    val gridFill: Int = GRID_FILL_DEFAULT,
     val listSize: Int = 0,
     /** Folders that keep a sort order and view of their own, by path. */
     val folderLooks: Map<String, FolderLook> = emptyMap(),
@@ -166,6 +169,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             options = prefs.listOptions,
             viewMode = prefs.viewMode,
             gridSize = prefs.gridSize,
+            gridFill = prefs.gridFill,
             listSize = prefs.listSize,
             folderLooks = prefs.folderLooks,
             workspaces = prefs.workspaces,
@@ -214,7 +218,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun newTab(path: String? = null) {
         val id = nextId++
         _state.update { s ->
-            val tab = TabState(id = id, path = Paths.normalize(path ?: s.active.path))
+            val tab = TabState(id = id, path = Paths.real(path ?: s.active.path, storageRoot))
             val at = s.tabs.indexOfFirst { it.id == s.activeId } + 1
             s.copy(tabs = s.tabs.toMutableList().apply { add(at, tab) }, activeId = id, companionId = s.companionId ?: s.activeId)
         }
@@ -442,8 +446,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Navigation ----
 
+    private val storageRoot: String get() = android.os.Environment.getExternalStorageDirectory().path
+
     fun open(path: String, tabId: Long = _state.value.activeId) {
-        val normalized = Paths.normalize(path)
+        // "/sdcard/…" is the phone's storage under another name; it opens under its real one.
+        val normalized = Paths.real(path, storageRoot)
         searchJobs.remove(tabId)?.cancel()
         if (_state.value.tabs.firstOrNull { it.id == tabId }?.path != normalized) raw.remove(tabId)
         updateTab(tabId) {
@@ -638,14 +645,20 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun setSelection(tabId: Long, paths: Set<String>) = updateTab(tabId) { it.copy(selection = paths) }
 
     /**
-     * One step bigger (+1) or smaller (-1), as from a pinch. A grid gets larger or smaller tiles. A list
-     * goes compact, normal, large, extra large. True if anything changed.
+     * One step bigger (+1) or smaller (-1), as from a pinch. In a grid a sideways pinch changes how many
+     * columns there are, and an up-and-down one ([vertical]) how much of its cell each icon fills. A list
+     * goes compact, normal, large, extra large either way. True if anything changed.
      */
-    fun resize(step: Int): Boolean {
+    fun resize(step: Int, vertical: Boolean = false): Boolean {
         val s = _state.value
         when (s.viewFor(s.active)) {
-            ViewMode.GRID -> {
-                val next = (s.gridSize + step).coerceIn(0, GRID_TILES.lastIndex)
+            ViewMode.GRID -> if (vertical) {
+                val next = (s.gridFill + step).coerceIn(0, GRID_FILLS.lastIndex)
+                if (next == s.gridFill) return false
+                prefs.gridFill = next
+                _state.update { it.copy(gridFill = next) }
+            } else {
+                val next = (s.gridSize + step).coerceIn(0, GRID_COLUMNS.lastIndex)
                 if (next == s.gridSize) return false
                 prefs.gridSize = next
                 _state.update { it.copy(gridSize = next) }
