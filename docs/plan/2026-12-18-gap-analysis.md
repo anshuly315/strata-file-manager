@@ -1,0 +1,174 @@
+# Strata: reference study, gap analysis and roadmap
+
+18 December 2026. Branch `strata-polish` (local). No code changed for this study.
+
+## 1. How this was done, and its limits
+
+- **Strata today:** I read the module layout, every file's header doc, the navigation, the skin, motion, glass and operations code, and the dependency catalogue. I also ran the core unit tests: 72 ran, 2 failed and 4 were skipped. The two failures (`FolderSizesTest.findsFoldersByPath`, `StorageScanTest.listsRecentLargestAndOldDownloads`) are the ones already known on `daa481a`.
+- **Reference projects:** I shallow-cloned each one into `D:\Repos\_scratch\refs`. For each I read the licence, the README, the dependency list and its package layout. I read the source where a feature mattered: APK tooling, motion, the transfer engine and archives. I did **not** read every file. MP Manager alone has about 4,200 source files. So where this document says a project "has" a feature, that comes from its code layout and dependencies plus a spot-check of the source, not a full audit.
+- **NovaFiles:** `xan45/NovaFiles` no longer exists. The project now lives at `xan45/NovaFiles-2.0`, and that is the version studied here.
+- **ReFile Manager:** no repository was given, so it stays a visual reference only. That matches the "Refile look" direction already chosen for Strata.
+
+## 2. Main finding: Strata already covers most of the brief
+
+Strata is no longer the "Milestone 1" app its README describes. It has about 36,000 lines of Kotlin in four modules (`app`, `core:vfs`, `core:skin`, `core:net`). Much of what the brief asks for already works:
+
+| Area | Already in Strata |
+|---|---|
+| Browsing | Tabs (duplicate, close), two panes on wide screens, breadcrumbs, sort/filter, hidden files, bookmarks (reorderable), recent folders, colour tags, folder previews, folder badges, `.strata` per-folder settings, MiXplorer `.foldericon`/`.nopreview` |
+| Operations | Copy, move, rename, delete, new file/folder, conflict prompt, cancel, foreground service, drag-and-drop (carry with drop targets), recycle bin, batch rename with preview, split, AES file locking, shred |
+| Search | Recursive name search, content search, plain-language search ("big videos from last week in Download") |
+| Storage | Storage scan, largest/recent/old downloads, duplicates (size then hash), folder-size analyser |
+| Access | All-files access, SAF document trees, root (libsu), Shizuku, and its **own wireless-ADB helper** (libadb). None of the references has that. Plus a routing file system that sends each path to the right backend, and Android/data and obb through the helper |
+| Archives | Opens ZIP, 7z, RAR, TAR, TAR.GZ/BZ2/XZ, GZ, BZ2, XZ. Creates ZIP (with password), 7z, TAR.GZ, TAR.XZ. Archive-as-folder screen with partial extract |
+| APK | APK info screen, split-APK install through PackageInstaller sessions, installed-apps screen |
+| Editors/viewers | Text editor with syntax colours, photo viewer, video player with subtitles, properties with checksums and permissions |
+| Network | FTP/FTPS, SFTP, SMB 2/3 with computer discovery, WebDAV, Google Drive, Dropbox, OneDrive, SAF cloud trees, an FTP server, a web/WebDAV share with a QR code, LocalSend-compatible nearby sharing, and saved connections encrypted with a Keystore key |
+| Security | Vault with a biometric-bound key |
+| Look and feel | A skin engine (13 built-in skins, JSON import/export, MiXplorer `.mit` import, a skin editor with live preview, photo-derived palettes), glass (Kyant backdrop: blur, frost, tint, grain, shine, rim, refraction), 12 fonts, 5 icon sets, custom icon packs, icon shapes, folder colours/symbols/covers, a motion engine (still/smooth/springy plus speed), press feel, predictive back, sliding tab pill, list rise-in, haptics settings, swipe rows, fast scroller, pinch to resize the grid |
+| AI | Optional online name suggestions, with the user's own key stored encrypted |
+
+So the work ahead is mostly **deepening**: the APK/developer toolkit, the transfer engine, viewers, adaptive layout and a more rigorous motion system. It is **not** a rebuild. Nothing in this plan replaces working code.
+
+## 3. Licences: what may be reused
+
+Strata is GPL-3.0.
+
+| Project | Licence | What we may do |
+|---|---|---|
+| MP Manager | GPL-3.0 | Code may be reused with attribution. Its vendored libraries (ARSCLib, apksig, smali/dexlib2) are Apache/BSD; use them as Maven dependencies, not copies. **Avoid its MuPDF (AGPL).** |
+| **CluvexStudio/Strata** | **AGPL-3.0** | **Study only. Do not copy code.** AGPL can be combined with GPL-3 (GPLv3 §13), but the AGPL parts would bring the network-use clause into our app. Its *library choices* are all permissively licensed, and those we can use. |
+| Voyager | GPL-3.0 | Compatible |
+| Ordo | GPL-3.0 | Compatible. Its llama.cpp is MIT. |
+| RippleFiles | MIT | Reusable with the copyright notice kept |
+| XFiles | GPL-3.0 | Compatible |
+| Prism | GPL-3.0 | Compatible |
+| Amaze | GPL-3.0 | Compatible |
+| **OpenSync** | **No licence file** | **Ideas only.** No licence means all rights reserved, whatever its README says about being clean-room. |
+| NovaFiles-2.0 | Apache-2.0 | Compatible (one-way into GPL-3) |
+| NFile | GPL-3.0 | Compatible, but it is Flutter, so only ideas carry over |
+
+Libraries worth adopting (check each licence again when adding it): jadx-core (Apache-2.0), smali/baksmali/dexlib2 (BSD-3), apksig (Apache-2.0), ARSCLib (Apache-2.0), bundletool (Apache-2.0), zstd-jni (BSD-2), sora-editor (**LGPL-2.1**, fine as a dependency), java-diff-utils (Apache-2.0), Coil 3 (Apache-2.0), telephoto (Apache-2.0), material-kolor (MIT), mikepenz markdown renderer (Apache-2.0), Apache POI (Apache-2.0, large), PDFium through Android's `PdfRenderer` (built in) instead of MuPDF.
+
+When code is reused, the file says where it came from, as Strata already does for Lede, and the README credits it.
+
+## 4. Feature matrix across the nine projects
+
+Key: ● strong · ◐ partial · ○ absent · **best** = the implementation to learn from.
+
+| Feature | Strata now | MP Mgr | Cluvex Strata | Voyager | Ordo | Ripple | XFiles | Prism | Amaze | OpenSync | Best reference |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Dual pane | ● | ● | ● | ○ | ○ | ◐ | ● tree | ○ | ○ | ○ | **XFiles** (other pane is the destination; pager on phones) |
+| Tabs/sessions | ● | ● | ○ | ● sessions | ○ | ○ | ○ | ● | ● | ○ | Strata's own |
+| Archive as folder | ● | ● | ● | ○ | ◐ | ● | ● | ◐ | ● | ○ | **XFiles** (multi-core zip, CRC checks, Zip-Slip guard) |
+| Search inside archives | ○ | ● | ○ | ○ | ○ | ○ | ◐ | ○ | ○ | ○ | MP Manager |
+| zstd, lz4, iso, deb | ○ | ◐ | ● | ○ | ○ | ○ | ● | ○ | ○ | ○ | Cluvex Strata (zstd-jni), XFiles |
+| APK sign / verify | ○ | ● | ● v1–v3 | ○ | ○ | ○ | ◐ | ◐ apksig | ○ | ○ | **MP Manager / apksig** |
+| DEX/smali, JADX | ○ | ● | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ | **MP Manager** (ARSCLib + dexlib2 + jadx) |
+| Manifest/resources | ◐ read | ● edit | ● | ○ | ○ | ○ | ◐ components | ○ | ○ | ○ | MP Manager (ARSCLib) |
+| AAB/XAPK + OBB install | ◐ | ● | ● | ○ | ○ | ○ | ● aab | ○ | ○ | ○ | **XFiles** (bundletool into the session) |
+| App manager, components | ◐ | ● | ● | ○ | ○ | ○ | ● | ○ | ● | ○ | XFiles |
+| Hex editor | ○ | ● | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ | Cluvex Strata (design only, AGPL) / MP Manager |
+| SQLite viewer | ○ | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | MP Manager |
+| Code editor | ◐ own | ● | ● sora | ○ | ○ | ○ | ○ | ● sora | ◐ | ○ | **sora-editor** |
+| PDF viewer | ○ (thumbs) | ● MuPDF | ● PDFium | ○ | ● | ● | ○ | ● | ○ | ◐ | Android `PdfRenderer` (no AGPL) |
+| DOCX / Markdown / CSV | ○ | ◐ | ◐ md | ○ | ◐ | ● docx | ○ | ○ | ○ | ○ | RippleFiles (POI), mikepenz markdown |
+| File compare | ○ | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | java-diff-utils |
+| Logcat / shell / Termux | ○ | ● | ● termux | ○ | ○ | ○ | ○ | ○ | ◐ | ○ | MP Manager; Termux `RUN_COMMAND` |
+| Network clients | ● | ● | ● | ● | ● | ● | ◐ SAF | ◐ | ● | ● | Strata's own (Voyager for range-read WebDAV) |
+| MEGA | ○ | ○ | ○ | ○ | ○ | ● SDK | ○ | ○ | ○ | ○ | RippleFiles (native SDK, heavy) |
+| Persistent transfer queue | ○ in-memory | ◐ tasks | ○ | ◐ | ○ | ◐ | ◐ | ○ | ◐ | ● Room + Work | **OpenSync ideas** (no code) |
+| Pause / retry / history | ○ | ◐ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ◐ | new work |
+| Scheduled sync | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ● | OpenSync ideas, WorkManager |
+| Storage treemap | ◐ analyser | ○ | ○ | ○ | ● | ● cards | ○ | ○ | ○ | ○ | **Ordo** |
+| Video poster cache | ◐ memory | ◐ | ● Coil | ○ | ● | ● | ● **disk** | ● | ● | ● | **XFiles** (disk-cached frames and APK icons) |
+| Metadata (EXIF/codec) | ◐ | ● | ◐ | ◐ | ● | ◐ | ● | ○ | ◐ | ● | XFiles "Details" |
+| Reduced-motion setting | ○ **gap** | ◐ | ○ | ○ | ● | ● | ○ | ○ | ○ | ○ | **RippleFiles** `isReducedMotion()` |
+| Motion modes | ● off/calm/lively | ○ | ◐ | ○ | ● full/subtle/off | ● | ○ | ○ | ○ | ○ | Strata + Ordo naming |
+| Predictive back | ● | ○ | ◐ | ○ | ◐ | ● | ◐ | ○ | ○ | ○ | RippleFiles, Strata |
+| Shape/corner controls | ● | ○ | ◐ | ○ | ◐ | ● **cookie, superellipse, morph** | ○ | ○ | ○ | ○ | **RippleFiles** `CookieShape.kt` (MIT) |
+| Expressive wavy progress | ○ | ○ | ● | ○ | ◐ | ○ | ● | ○ | ○ | ○ | M3 `LinearWavyProgressIndicator` |
+| Adaptive window classes | ◐ "wide" flag | ◐ | ● adaptive | ○ | ○ | ● adaptive | ◐ pager | ○ | ○ | ○ | Cluvex Strata / RippleFiles (M3 adaptive libs) |
+| Glass | ● **best** | ○ | ○ | ○ | ◐ BlurView | ○ | ○ | ○ | ○ | ○ | Strata's own |
+| Skin engine / import-export | ● **best** | ◐ | ○ | ○ | ◐ | ◐ | ○ | ○ | ◐ | ○ | Strata's own |
+| On-device AI commands | ○ | ◐ MCP | ○ | ○ | ● llama.cpp, plan then confirm | ◐ | ○ | ○ | ○ | ○ | **Ordo** |
+| Dhizuku | ○ | ● | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | MP Manager |
+
+Two things no reference has: **shared-element transitions** (none uses `SharedTransitionLayout`) and **skeleton loading**. RippleFiles has one shimmer; the rest have none. Both would be original work.
+
+## 5. Gaps, by priority
+
+**P0: foundations other work depends on**
+
+1. **Unified motion system that respects system settings.** Strata never reads `ANIMATOR_DURATION_SCALE`. Under the system's "Remove animations" it still animates. The fix is to fold the system scale into `SkinMotion`. A system scale of 0 forces Off. The three modes become **Expressive / Subtle / Off**, mapped onto today's Lively / Calm / Off, so existing skins keep working. Add the motion tokens RippleFiles names (spatial fast/default/slow, effect fast/default) to replace scattered `tween(...)` calls.
+2. **Persistent transfer engine.** Today `Operations` is one in-memory serial queue. It loses its work if the process dies and has no history, retry, pause or parallelism. Copies also write straight to the target name. The replacement: a Room-backed job table; write to `name.strata-part` and rename on success, so a half-copied file never looks complete; resume by byte offset where the backend can seek (local, SFTP, FTP `REST`, SMB); per-queue concurrency; retry; and a history screen. The existing `FileSystem` interface stays.
+3. **Adaptive layout.** Replace the single "wide" check with M3 window size classes (compact, medium, expanded) and fold posture. Dual pane becomes automatic from medium up, with a setting to override.
+
+**P1: the power-user core**
+
+4. **APK and developer toolkit**, as a new module `:tools:apk`. Signing v1–v4 and verification (apksig); manifest and resources, read then edit (ARSCLib); DEX browsing and smali edit/rebuild (dexlib2/smali); Java view (jadx-core, run in its own process with a memory cap); APK compare; native library list; privacy audit (permissions and trackers); clone with a new package name; app backup and restore; AAB/XAPK/OBB install (bundletool); component enable/disable through the helper.
+5. **Viewers**: PDF (`PdfRenderer`), hex view then editor, SQLite browse then edit (Android's own sqlite), JSON/XML tree views, CSV table, Markdown, a log viewer and file compare. The code editor moves to sora-editor, which handles large files and TextMate grammars, while keeping Strata's colours.
+6. **Archives**: zstd, lz4, iso, deb/ar, search inside archives, integrity test, split archives (zip4j), archive conversion, and multi-core zip creation (XFiles' approach).
+
+**P2: depth and polish**
+
+7. **Storage centre**: a squarified treemap (Ordo's idea), empty folders, unused APKs, cache where reachable, and storage history (a snapshot per scan). Every clean-up opens to a list of exactly what goes, and items go to the recycle bin.
+8. **Sync**: scheduled one-way and two-way sync (WorkManager), with a preview and conflict report before anything runs. `FolderSync.kt` already does the comparing.
+9. **Presentation**: a disk cache for thumbnails, video posters and APK icons (Coil 3 plus a disk cache keyed by path, size and mtime), configurable thumbnail size, and Details with EXIF and codec info.
+10. **Shell, logcat and Termux** (`RUN_COMMAND`, which needs the user to allow it in Termux). SELinux context read (`ls -Z` through the helper) and symlink creation through the helper.
+11. **Customisation studio**: Strata's skin editor already does most of this. To add: toolbar and bottom-bar arrangement (Strata's menu ordering already exists and can be reused), gesture mapping, corner-radius and icon-shape controls (cookie and superellipse shapes from RippleFiles, MIT), "appearance profiles" (a skin plus tweaks in one export), and wallpaper colours on Android 12 and later.
+12. **On-device AI file commands**: Ordo's model, where the plan is shown, nothing runs until confirmed, and the action can be undone. You declined an on-device model on 14 Dec, so this stays parked unless you say otherwise.
+
+**P3: only if wanted**
+
+13. MEGA. Its native SDK adds tens of MB. A lighter route is any `DocumentsProvider` such as RSAF (rclone), which Strata can already open as a shared folder.
+14. Dhizuku. It grants device-owner APIs, not file access, so it helps with app management (hide, suspend, install) but not with browsing. Low value for a file manager.
+
+## 6. Design system: what to build on top of what exists
+
+The skin engine, glass, press feel, predictive back and sliding pill stay. The direction stays **Refile first**. RippleFiles supplies its shape and motion vocabulary, not its brutalist look.
+
+| Brief item | Plan |
+|---|---|
+| Glass | Keep Kyant backdrop. Add a **blur-intensity** slider and an automatic step-down for low-RAM phones and power saver. Above 120 rows, skip blur behind lists and use frost only. |
+| M3 Expressive | Add the Expressive motion scheme, the wavy progress indicator for transfers, `LoadingIndicator` for folder loads over 150 ms, and shape morphing for the FAB and selection checks (androidx `graphics-shapes`). |
+| Floating nav and indicators | Strata's `SlidingPill` grows into a floating glass bottom bar whose indicator follows the finger. It hides on scroll and returns on the slightest upward scroll. |
+| Folder opening | Shared-element transition: the tapped folder's icon grows into the new screen's title. Going back, predictive back runs it in reverse. |
+| Grid ↔ list | `animateItem()` with shared bounds per item key, so each file moves to its new place instead of the whole list cross-fading. |
+| Lift and scale | Already in `PressFeel`. Add a small lift (elevation and 2 % scale) on long press, before the drag starts. |
+| Skeletons | Rows shaped like file rows with a shimmer, shown only if a listing takes longer than 120 ms (network, Android/data), so fast folders never flash. |
+| Large folders | Stable keys, `contentType`, thumbnails decoded off the main thread at the cell's exact size, and no rise-in animation past the first screenful. This already works that way and stays so. |
+| Haptics | Already in `Feel`. Tie haptics to meaningful moments only: drop accepted, selection start, threshold crossed on a swipe, operation finished. |
+| AMOLED | A true-black option for every dark skin, not only for some skins. Glass over black uses a raised rim so edges stay visible. |
+| Reduced motion | System scale 0 means Off everywhere. Subtle keeps fades and position changes but drops bounces, ambient motion and parallax. |
+
+Every motion setting goes on one **Appearance & motion** screen with a live preview pane, the one the skin editor already has.
+
+## 7. Roadmap
+
+Each phase builds, passes the core tests and is checked on the phone with screenshots before the next one starts. Work stays local on `strata-polish`.
+
+| Phase | Contents | Rough size |
+|---|---|---|
+| **1. Motion & adaptive foundation** | System reduced-motion; Expressive/Subtle/Off; motion tokens replacing loose tweens; window size classes and auto dual pane; skeleton loading; wavy transfer progress | 1–2 sessions |
+| **2. Transfer engine** | Room job table, `.strata-part` writes, resume, retry, concurrency, history screen, recovery after a crash | 2–3 sessions |
+| **3. Viewers** | PDF, hex, SQLite, JSON/XML/CSV/Markdown/log, compare; sora-editor | 2–3 sessions |
+| **4. APK toolkit** (new module) | Sign/verify, manifest/resources, DEX/smali, jadx, compare, backup, AAB/XAPK | 4–6 sessions; adds roughly 15–25 MB to the APK |
+| **5. Archives** | zstd/lz4/iso/deb, search inside, test, split, convert, multi-core zip | 1–2 sessions |
+| **6. Storage centre & sync** | Treemap, history, clean-up lists, scheduled two-way sync with preview | 2 sessions |
+| **7. Customisation studio** | Bars, gestures, shapes, profiles, wallpaper colours, shared-element folder open, grid↔list morph | 2–3 sessions |
+| **8. Shell, logcat, Termux, SELinux, symlinks** | Through the existing helper | 1–2 sessions |
+| Later | MEGA, Dhizuku, on-device AI | only if you ask |
+
+The APK size grows mostly in phase 4 (jadx and smali). If that matters, the toolkit can be kept out of a "lite" build flavour.
+
+## 8. Things Android will not allow
+
+These will be labelled clearly in the app:
+
+- **Android/data and obb, Android 14 and later:** reachable only through root, Shizuku or the wireless-ADB helper. Plain SAF is blocked. Strata already routes this correctly.
+- **System folders:** read-only without root. Writing to `/system` needs root and usually a remount, which may fail on dynamic partitions.
+- **Copying between two remote servers:** the data passes through the phone. There is no server-to-server copy, except within one cloud (for example, Drive to Drive).
+- **Pause/resume:** works only where the protocol can seek. On WebDAV it depends on whether the server accepts ranged writes, which most don't, so those uploads restart.
+- **Cache clean-up:** other apps' caches can't be cleared without root or the helper.
+- **APK editing:** a rebuilt APK must be re-signed with a different key, so it can't update the original installed app.
