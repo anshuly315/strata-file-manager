@@ -14,6 +14,10 @@
 - **Moved out of Phase 3:** the 9-patch editor goes to Phase 4, beside the other APK resource tools. Replacing the editor with sora-editor is put off: the current editor works and has colours, find and replace; files too big for it now open in the large-text reader. It is worth revisiting only if the editor proves slow on files near its 512 KB limit.
 - **Not in Phase 3:** text selection and search inside PDFs. Android's renderer draws pages only; this needs PDFium or pdfbox text extraction and is left for later.
 - **Gap found:** the app has no list of the libraries it uses and their licences (needed for Apache-2.0 and others). Add an "Open-source licences" screen in Phase 8.
+- **Done since Phase 3 (the owner's requests, 19 December):** PDF find, contents, links and copy; the owner's theme files as built-in themes, each with a light and a dark mode, in one Skins list; grid sized by column count with sideways and up-down pinches; `/sdcard` opening under its real path; Home with colour badges, Arrange Home, a "From apps" card with the owner's own folders, kinds inside each category, and a Bookmarks card; the analyser as a ring with a key and breadcrumbs.
+- **Local-only icon packs:** the Windows 11 pack and the theme files' own icons are built by `tools/iconpacks/windows11.py` and `mixthemes.py` into git-ignored asset folders. They are not ours to share, so a build made with them must not be published.
+- **Still to check on a phone:** a theme's own icons in the browser, the Windows 11 pack in the icon picker, and the real two-finger pinch (touch injection is not permitted on the test phone, so only the View options buttons were exercised).
+- **Paused here** at the owner's request. Next is Phase 4. A treemap view for the analyser is added to Phase 6.
 
 ## 1. How this was done, and its limits
 
