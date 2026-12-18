@@ -172,4 +172,27 @@ class SkinTest {
         } catch (_: IllegalArgumentException) {
         }
     }
+
+    @Test
+    fun mixThemesPairLightAndDark() {
+        val themes = MixThemes.all
+        assertEquals(16, themes.size)
+        for (name in listOf("Cinnamon", "Ocean", "Orchid", "Purple", "Space")) {
+            val skin = themes.single { it.name == name }
+            assertTrue("$name has both modes", skin.light != null && skin.dark != null)
+        }
+        // Each mode is in the right slot, and a folder never takes the page's colour.
+        for (skin in themes) {
+            for ((palette, dark) in listOf(skin.light to false, skin.dark to true)) {
+                palette ?: continue
+                val page = Colors.parse(palette.background)!!
+                assertEquals("${skin.name} dark=$dark", dark, Colors.luminance(page) < 0.4)
+                assertTrue("${skin.name} folder shows", Colors.contrast(Colors.parse(palette.folder)!!, page) >= 1.3)
+                assertEquals("${skin.name} accent is solid", 0xFF, Colors.parse(palette.accent)!! ushr 24)
+                println("${skin.name.padEnd(22)} ${if (dark) "dark " else "light"} page=${palette.background} bar=${palette.bar} card=${palette.card} accent=${palette.accent} folder=${palette.folder} text=${palette.text}")
+            }
+        }
+        // The Cinnamon Light export was a copy of Ocean Light; the bundled one has its own accent.
+        assertTrue(themes.single { it.name == "Cinnamon" }.light!!.accent != themes.single { it.name == "Ocean" }.light!!.accent)
+    }
 }

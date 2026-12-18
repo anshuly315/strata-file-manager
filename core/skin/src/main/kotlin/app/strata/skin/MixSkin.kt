@@ -44,7 +44,15 @@ object MixSkin {
             // Later entries win, as in the file; keys come in either case.
             values[m.groupValues[1].trim().lowercase()] = m.groupValues[2].trim()
         }
-        fun colour(vararg keys: String): Int? = keys.firstNotNullOfOrNull { k -> values[k]?.let { Colors.parse(it) } }
+        return fromValues(values, fallbackName)
+    }
+
+    /** The skin a MiXplorer skin's entries describe; [values] has lower-case keys. */
+    fun fromValues(values: Map<String, String>, fallbackName: String): Skin {
+        // MiXplorer writes "not set" as a colour with no opacity at all (#000003E9). Such a colour says
+        // nothing, so the next key or Strata's own choice stands in for it.
+        fun colour(vararg keys: String): Int? =
+            keys.firstNotNullOfOrNull { k -> values[k]?.let { Colors.parse(it) }?.takeIf { it ushr 24 != 0 } }
         fun flag(key: String): Boolean = values[key]?.lowercase() in setOf("true", "yes", "1")
 
         val page = colour("bg_page") ?: throw IllegalArgumentException("That skin has no page colour (bg_page), so it can't be read")
@@ -52,7 +60,9 @@ object MixSkin {
         val text = colour("text_grid_primary") ?: Colors.onColor(page)
         val bar = colour("bg_bar_main") ?: page
         val accent = Colors.ensureContrast(
+            // A see-through pressed tint (#64 + the bar's blue) still names the accent: its colour at full strength.
             colour("tint_popup_controls_pressed", "highlight_popup_controls", "tint_tab_indicator_selected", "tint_progress_bar")
+                ?.let { it or (0xFF shl 24) }
                 ?: if (Colors.contrast(bar, page) >= 1.5) bar else text,
             page, 3.0,
         )
