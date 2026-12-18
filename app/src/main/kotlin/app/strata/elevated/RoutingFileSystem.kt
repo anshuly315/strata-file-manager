@@ -61,6 +61,10 @@ class RoutingFileSystem(
 
     override fun openOutput(path: String): OutputStream = route(path).openOutput(path)
 
+    override fun keepsPartFiles(path: String): Boolean = route(path).keepsPartFiles(path)
+
+    override fun openAppend(path: String): OutputStream? = route(path).openAppend(path)
+
     override suspend fun setLastModified(path: String, time: Long) = route(path).setLastModified(path, time)
 
     companion object {

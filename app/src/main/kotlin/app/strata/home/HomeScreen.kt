@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Router
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -148,6 +149,7 @@ fun HomeScreen(
     onOpenFiles: (FilesView) -> Unit,
     onOpenSkins: () -> Unit,
     onOpenTrash: () -> Unit,
+    onOpenTransfers: () -> Unit = {},
     onOpenElevated: () -> Unit,
     onOpenNetwork: () -> Unit,
     onOpenFeel: () -> Unit,
@@ -234,6 +236,11 @@ fun HomeScreen(
                             IconButton(onClick = onOpenElevated) { Icon(Icons.Filled.Security, contentDescription = "Elevated access") }
                             IconButton(onClick = { more = true }) { PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More") }
                             DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Transfers") },
+                                    leadingIcon = { Icon(Icons.Filled.SwapVert, contentDescription = null) },
+                                    onClick = { more = false; onOpenTransfers() },
+                                )
                                 DropdownMenuItem(
                                     text = { Text("Scan again") },
                                     leadingIcon = { PackIcon(IconRole.REFRESH, Icons.Filled.Refresh, contentDescription = null) },

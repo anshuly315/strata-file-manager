@@ -16,12 +16,29 @@ data class Progress(
     val fraction: Float get() = if (bytesTotal <= 0) 0f else (bytesDone.toFloat() / bytesTotal).coerceIn(0f, 1f)
 }
 
+/**
+ * How a copy or move treats files it could not finish.
+ * [resume] goes on from what an earlier, stopped run left: whole files are not copied again and a
+ * half-written file is continued where the place allows it. [keepParts] is asked when the run is
+ * stopped: true keeps the half-written file so the run can be resumed, false removes it.
+ */
+class TransferOptions(
+    val resume: Boolean = false,
+    val keepParts: () -> Boolean = { false },
+)
+
 data class OperationResult(val done: Int, val skipped: Int, val failed: List<Pair<String, String>>)
 
 /**
  * Copy, move and delete across any two [FileSystem]s, with progress, cancellation
  * (cancel the coroutine) and a conflict callback.
  */
+/** Where the file at [path] is written until it is whole: hidden, beside it. */
+fun partPath(path: String): String = Paths.join(Paths.parent(path) ?: "/", "." + Paths.name(path) + PART_SUFFIX)
+
+/** The ending of a file that a copy has not finished. */
+const val PART_SUFFIX = ".strata-part"
+
 class FileOperations(
     private val bufferSize: Int = 256 * 1024,
 ) {
@@ -30,16 +47,18 @@ class FileOperations(
         target: FileSystem,
         targetDir: String,
         onConflict: suspend (FileEntry) -> ConflictChoice,
+        options: TransferOptions = TransferOptions(),
         onProgress: (Progress) -> Unit = {},
-    ): OperationResult = transfer(sources, target, targetDir, move = false, onConflict, onProgress)
+    ): OperationResult = transfer(sources, target, targetDir, move = false, onConflict, options, onProgress)
 
     suspend fun move(
         sources: List<Pair<FileSystem, String>>,
         target: FileSystem,
         targetDir: String,
         onConflict: suspend (FileEntry) -> ConflictChoice,
+        options: TransferOptions = TransferOptions(),
         onProgress: (Progress) -> Unit = {},
-    ): OperationResult = transfer(sources, target, targetDir, move = true, onConflict, onProgress)
+    ): OperationResult = transfer(sources, target, targetDir, move = true, onConflict, options, onProgress)
 
     suspend fun delete(
         items: List<Pair<FileSystem, String>>,
@@ -67,6 +86,7 @@ class FileOperations(
         targetDir: String,
         move: Boolean,
         onConflict: suspend (FileEntry) -> ConflictChoice,
+        options: TransferOptions,
         onProgress: (Progress) -> Unit,
     ): OperationResult {
         for ((fs, path) in sources) {
@@ -91,6 +111,8 @@ class FileOperations(
             currentCoroutineContext().ensureActive()
             val entry = fs.stat(path)
             if (entry == null) {
+                // A move that is being gone on with has already taken some of its items away.
+                if (move && options.resume) continue
                 failed += path to "No longer exists"
                 continue
             }
@@ -101,6 +123,10 @@ class FileOperations(
                     // Pasting into the same folder: always keep both.
                     if (move) { skipped++; continue }
                     destName = freeName(target, targetDir, entry.name, entry.isDirectory)
+                } else if (options.resume) {
+                    // Going on with a stopped run: what is there came from that run. A folder is filled in,
+                    // a file that is whole is left, anything else is written again. Nothing is asked twice.
+                    if (!entry.isDirectory && !existing.isDirectory && !sameFile(entry, existing)) target.delete(existing.path)
                 } else {
                     when (onConflict(existing)) {
                         ConflictChoice.SKIP -> { skipped++; continue }
@@ -115,7 +141,7 @@ class FileOperations(
                     val (f, b) = measure(target, destPath)
                     state.add(f, b, destName)
                 } else {
-                    copyTree(fs, entry, target, destPath, state)
+                    copyTree(fs, entry, target, destPath, state, options)
                     if (move) fs.delete(path)
                 }
                 done++
@@ -129,33 +155,87 @@ class FileOperations(
         return OperationResult(done, skipped, failed)
     }
 
-    private suspend fun copyTree(src: FileSystem, entry: FileEntry, dst: FileSystem, destPath: String, state: Counter) {
+    private suspend fun copyTree(
+        src: FileSystem, entry: FileEntry, dst: FileSystem, destPath: String, state: Counter, options: TransferOptions,
+    ) {
         currentCoroutineContext().ensureActive()
         if (entry.isDirectory) {
             if (dst.stat(destPath) == null) {
                 dst.createDirectory(Paths.parent(destPath) ?: "/", Paths.name(destPath))
             }
             for (child in src.list(entry.path)) {
-                copyTree(src, child, dst, Paths.join(destPath, child.name), state)
+                copyTree(src, child, dst, Paths.join(destPath, child.name), state, options)
             }
         } else {
             state.current = entry.name
-            src.openInput(entry.path).use { input ->
-                dst.openOutput(destPath).use { output ->
-                    val buf = ByteArray(bufferSize)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        output.write(buf, 0, n)
-                        state.add(0, n.toLong(), entry.name)
+            if (options.resume) {
+                val there = dst.stat(destPath)
+                if (there != null && !there.isDirectory && sameFile(entry, there)) {
+                    state.add(1, entry.size, entry.name)
+                    return
+                }
+            }
+            // The file grows under a hidden name and takes its own name only when it is whole, so a copy
+            // that stops half way never leaves something that looks finished.
+            val usePart = dst.keepsPartFiles(destPath)
+            val writePath = if (usePart) partPath(destPath) else destPath
+            var offset = 0L
+            var appending: java.io.OutputStream? = null
+            if (usePart && options.resume) {
+                val part = dst.stat(writePath)
+                if (part != null && !part.isDirectory && part.size in 1..entry.size) {
+                    appending = dst.openAppend(writePath)
+                    if (appending != null) offset = part.size
+                }
+            }
+            try {
+                src.openInput(entry.path).use { input ->
+                    var toSkip = offset
+                    while (toSkip > 0) {
+                        val skipped = input.skip(toSkip)
+                        if (skipped <= 0) {
+                            if (input.read() < 0) throw FileSystemException("${entry.name} is shorter than it was")
+                            toSkip--
+                        } else {
+                            toSkip -= skipped
+                        }
+                    }
+                    if (offset > 0) state.add(0, offset, entry.name)
+                    (appending ?: dst.openOutput(writePath)).use { output ->
+                        appending = null
+                        val buf = ByteArray(bufferSize)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            output.write(buf, 0, n)
+                            state.add(0, n.toLong(), entry.name)
+                        }
                     }
                 }
+            } catch (e: Exception) {
+                runCatching { appending?.close() }
+                // Stopped by the person: keep the part only if they mean to go on later. Broken off by a
+                // fault: keep it, so a retry need not start over. Without part files, what was written has
+                // the file's real name, so it must not stay.
+                val stopped = e is kotlinx.coroutines.CancellationException
+                if (!usePart || (stopped && !options.keepParts())) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { dst.delete(writePath) } }
+                }
+                throw e
+            }
+            if (usePart) {
+                if (dst.stat(destPath) != null) dst.delete(destPath)
+                dst.rename(writePath, Paths.name(destPath))
             }
             dst.setLastModified(destPath, entry.lastModified)
             state.add(1, 0, entry.name)
         }
     }
+
+    /** True if [copy] looks like a finished copy of [source]: the same size, and the same time to within two seconds. */
+    private fun sameFile(source: FileEntry, copy: FileEntry): Boolean =
+        source.size == copy.size && kotlin.math.abs(source.lastModified - copy.lastModified) <= 2000
 
     private suspend fun measure(fs: FileSystem, path: String): Pair<Int, Long> {
         val e = fs.stat(path) ?: return 0 to 0L

@@ -234,6 +234,9 @@ class SftpFileSystem(
         }
     }
 
+    override fun keepsPartFiles(path: String): Boolean = true
+
+
     override fun openOutput(path: String): OutputStream = run { c ->
         val file: RemoteFile = c.open(remote(path), EnumSet.of(OpenMode.WRITE, OpenMode.CREAT, OpenMode.TRUNC))
         object : FilterOutputStream(file.RemoteFileOutputStream(0, 16)) {

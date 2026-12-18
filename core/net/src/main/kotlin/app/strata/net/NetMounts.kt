@@ -136,6 +136,9 @@ class NetMounts(
 
     override fun openOutput(path: String): OutputStream = target(path).let { it.fs.openOutput(it.inner) }
 
+    override fun keepsPartFiles(path: String): Boolean =
+        runCatching { target(path).let { it.fs.keepsPartFiles(it.inner) } }.getOrDefault(false)
+
     override suspend fun setLastModified(path: String, time: Long) {
         val t = target(path)
         if (t.inner != "/") t.fs.setLastModified(t.inner, time)

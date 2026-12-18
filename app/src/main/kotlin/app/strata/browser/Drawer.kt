@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.History
@@ -90,6 +91,7 @@ fun BrowserDrawer(
     onToggleBookmark: (String) -> Unit,
     onOpenHome: () -> Unit,
     onOpenTrash: () -> Unit,
+    onOpenTransfers: () -> Unit = {},
     onOpenSkins: () -> Unit,
     onOpenElevated: () -> Unit,
     onOpenNetwork: () -> Unit,
@@ -150,6 +152,7 @@ fun BrowserDrawer(
             Section("Collections") {
             Item(if (state.favourites.isEmpty()) "Favourites" else "Favourites (${state.favourites.size})", Icons.Filled.Star, false, chip = Chip.FAVOURITES, onClick = onShowFavourites)
             Item("Recycle bin", Icons.Filled.Delete, false, role = IconRole.TRASH, chip = Chip.TRASH, onClick = onOpenTrash)
+            Item("Transfers", Icons.Filled.SwapVert, false, onClick = onOpenTransfers)
             Item("Vault", Icons.Filled.Lock, false, role = IconRole.LOCK, chip = Chip.VAULT, onClick = onOpenVault)
             }
             Section("Tools") {

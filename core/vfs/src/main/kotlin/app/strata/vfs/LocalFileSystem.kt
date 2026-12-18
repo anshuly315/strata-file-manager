@@ -77,6 +77,10 @@ class LocalFileSystem : FileSystem {
 
     override fun openOutput(path: String): OutputStream = File(path).outputStream()
 
+    override fun keepsPartFiles(path: String): Boolean = true
+
+    override fun openAppend(path: String): OutputStream? = java.io.FileOutputStream(File(path), true)
+
     override suspend fun setLastModified(path: String, time: Long) {
         withContext(Dispatchers.IO) { File(path).setLastModified(time) }
     }

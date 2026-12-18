@@ -38,6 +38,16 @@ interface FileSystem {
     fun openOutput(path: String): OutputStream
 
     suspend fun setLastModified(path: String, time: Long) {}
+
+    /**
+     * Whether a file being written to [path] can be kept under a hidden name beside it and given its real
+     * name only once it is whole. That takes a cheap, dependable rename. Where this is false, a copy that
+     * stops half way removes what it wrote instead.
+     */
+    fun keepsPartFiles(path: String): Boolean = false
+
+    /** Opens [path] to add to its end, so a stopped copy can go on where it left off. Null if this place can't. */
+    fun openAppend(path: String): OutputStream? = null
 }
 
 class FileSystemException(message: String, cause: Throwable? = null) : Exception(message, cause)

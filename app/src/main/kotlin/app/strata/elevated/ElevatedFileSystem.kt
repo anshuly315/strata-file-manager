@@ -78,6 +78,9 @@ class ElevatedFileSystem(private val helper: IFileHelper) : FileSystem {
         }
     }
 
+    override fun keepsPartFiles(path: String): Boolean = true
+
+
     override fun openOutput(path: String): OutputStream {
         val streamId = nextId.getAndIncrement()
         val pfd = guard { helper.openWrite(path, streamId) }

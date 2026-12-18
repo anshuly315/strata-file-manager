@@ -235,6 +235,9 @@ class SmbFileSystem(config: NetConfig) : RemoteFileSystem(config) {
         }
     }
 
+    override fun keepsPartFiles(path: String): Boolean = true
+
+
     override fun openOutput(path: String): OutputStream = run { s ->
         val file = s.openFile(
             smb(path), EnumSet.of(AccessMask.GENERIC_WRITE), null, SMB2ShareAccess.ALL,

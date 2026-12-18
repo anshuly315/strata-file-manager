@@ -252,6 +252,9 @@ class FtpFileSystem(config: NetConfig) : RemoteFileSystem(config) {
         }
     }
 
+    override fun keepsPartFiles(path: String): Boolean = true
+
+
     override fun openOutput(path: String): OutputStream = guarded {
         val client = borrow()
         val raw = try {

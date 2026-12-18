@@ -204,6 +204,7 @@ fun BrowserScreen(
     onOpenHome: () -> Unit,
     onOpenSkins: () -> Unit,
     onOpenTrash: () -> Unit,
+    onOpenTransfers: () -> Unit = {},
     onOpenElevated: () -> Unit,
     onOpenNetwork: () -> Unit,
     onOpenFeel: () -> Unit,
@@ -407,6 +408,7 @@ fun BrowserScreen(
                 onToggleBookmark = vm::toggleBookmark,
                 onOpenHome = { scope.launch { drawer.close() }; onOpenHome() },
                 onOpenTrash = { scope.launch { drawer.close() }; onOpenTrash() },
+                onOpenTransfers = { scope.launch { drawer.close() }; onOpenTransfers() },
                 onOpenSkins = { scope.launch { drawer.close() }; onOpenSkins() },
                 onOpenElevated = { scope.launch { drawer.close() }; onOpenElevated() },
                 onOpenNetwork = { scope.launch { drawer.close() }; onOpenNetwork() },
@@ -1577,6 +1579,7 @@ private fun OperationStrip(op: RunningOperation, waiting: Int, onCancel: () -> U
                     )
                 }
             }
+            if (op.pausable) TextButton(onClick = Operations::pauseCurrent, colors = barTextButtonColors()) { Text("Pause") }
             TextButton(onClick = onCancel, colors = barTextButtonColors()) { Text("Cancel") }
         }
         ProgressLine(

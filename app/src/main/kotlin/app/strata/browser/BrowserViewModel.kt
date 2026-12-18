@@ -1189,14 +1189,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         val sources = clip.paths.map { fs to it }
         // A moved set is used up; the next one on the shelf takes its place.
         if (clip.cut) _state.update { it.copy(clipboard = it.shelf.firstOrNull(), shelf = it.shelf.drop(1)) }
-        Operations.enqueue(getApplication(), "${if (clip.cut) "Moving" else "Copying"} ${count(n)}") {
-            val result = if (clip.cut) {
-                Operations.engine.move(sources, fs, target, onConflict, report)
-            } else {
-                Operations.engine.copy(sources, fs, target, onConflict, report)
-            }
-            summary(if (clip.cut) "Moved" else "Copied", result.done, result.skipped, result.failed)
-        }
+        Operations.transfer(getApplication(), clip.paths, target, move = clip.cut)
     }
 
     /** Copies or moves the selection straight into the other pane's folder. */
@@ -1211,14 +1204,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         if (paths.isEmpty()) return
         val sources = paths.map { fs to it }
         clearSelection()
-        Operations.enqueue(getApplication(), "${if (move) "Moving" else "Copying"} ${count(sources.size)}") {
-            val result = if (move) {
-                Operations.engine.move(sources, fs, target, onConflict, report)
-            } else {
-                Operations.engine.copy(sources, fs, target, onConflict, report)
-            }
-            summary(if (move) "Moved" else "Copied", result.done, result.skipped, result.failed)
-        }
+        Operations.transfer(getApplication(), paths, target, move)
     }
 
     fun deleteSelection(permanently: Boolean) {

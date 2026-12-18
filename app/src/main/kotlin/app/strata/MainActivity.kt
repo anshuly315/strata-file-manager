@@ -73,7 +73,7 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, NEARBY, VAULT }
+private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, NEARBY, VAULT, TRANSFERS }
 
 class MainActivity : ComponentActivity() {
     /** The folder a home-screen shortcut asked for, until the screen has opened it. */
@@ -86,6 +86,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Transfers that were running when Strata last stopped show as interrupted from now on.
+        app.strata.ops.TransferLog.open(applicationContext)
         app.strata.browser.ViewTuning.load(this)
         // Only a fresh start follows the shortcut; coming back after a turn of the phone stays where it was.
         if (savedInstanceState == null) intent?.getStringExtra(EXTRA_FOLDER)?.let { askedFolder.value = it }
@@ -206,6 +208,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenFiles = { view -> files = view; go(Screen.FILES) },
                                 onOpenSkins = { go(Screen.SKINS) },
                                 onOpenTrash = { go(Screen.TRASH) },
+                                onOpenTransfers = { go(Screen.TRANSFERS) },
                                 onOpenElevated = { go(Screen.ELEVATED) },
                                 onOpenNetwork = { go(Screen.NETWORK) },
                                 onOpenFeel = { go(Screen.FEEL) },
@@ -233,6 +236,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenHome = { forward = false; stack = listOf(Screen.HOME.name) },
                                     onOpenSkins = { go(Screen.SKINS) },
                                     onOpenTrash = { go(Screen.TRASH) },
+                                onOpenTransfers = { go(Screen.TRANSFERS) },
                                     onOpenElevated = { go(Screen.ELEVATED) },
                                     onOpenNetwork = { go(Screen.NETWORK) },
                                     onOpenFeel = { go(Screen.FEEL) },
@@ -334,6 +338,10 @@ class MainActivity : ComponentActivity() {
                                 BackSwipe { back() }
                                 SkinsScreen(store, onBack = { back() })
                             }
+                            Screen.TRANSFERS -> app.strata.ops.TransfersScreen(
+                                onBack = { back() },
+                                onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                            )
                             Screen.TRASH -> {
                                 BackSwipe { back() }
                                 TrashScreen(vm, onBack = { back() })
