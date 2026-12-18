@@ -99,6 +99,8 @@ dependencies {
     implementation(libs.kyant.backdrop)
     // Draws the QR code of the phone-sharing address (ZXing core, Apache 2.0).
     implementation(libs.zxing.core)
+    // Joining PDFs (Apache-2.0).
+    implementation(libs.pdfbox.android)
     // Google's sign-in on the phone, for Google Drive (Apache 2.0 client library; uses Google Play services).
     implementation(libs.play.services.auth)
 }

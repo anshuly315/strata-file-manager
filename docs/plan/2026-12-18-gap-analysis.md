@@ -10,6 +10,10 @@
 - **Not done in Phase 2:** several transfers running at once. The queue still runs one at a time; the strip, notification and conflict prompt are all built around one running job. It stays on the list.
 - **Not done in Phase 1:** shared motion tokens replacing loose `tween` calls. On inspection all of them already live in `app/.../motion`, so there was nothing scattered to gather.
 - The ideas taken from CluvexStudio's Strata and OpenSync, and how they change phases 3 to 8, are in `2026-12-19-cluvex-opensync-ideas.md`.
+- **Done, Phase 3 (viewers):** PDF reader with password-protected files on Android 15+, and joining PDFs; hex editor; SQLite browser with queries and opt-in changes; CSV/TSV table; reader for text of any size; compare two files or two archives; JSON/XML tree; Markdown page; font viewer. The editor now reads older encodings safely and can change encoding and line ends. Commits `3320064` to the Phase 3 tip.
+- **Moved out of Phase 3:** the 9-patch editor goes to Phase 4, beside the other APK resource tools. Replacing the editor with sora-editor is put off: the current editor works and has colours, find and replace; files too big for it now open in the large-text reader. It is worth revisiting only if the editor proves slow on files near its 512 KB limit.
+- **Not in Phase 3:** text selection and search inside PDFs. Android's renderer draws pages only; this needs PDFium or pdfbox text extraction and is left for later.
+- **Gap found:** the app has no list of the libraries it uses and their licences (needed for Apache-2.0 and others). Add an "Open-source licences" screen in Phase 8.
 
 ## 1. How this was done, and its limits
 

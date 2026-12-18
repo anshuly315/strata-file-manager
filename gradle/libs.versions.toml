@@ -30,6 +30,7 @@ sshd = "2.20.1"
 slf4j = "2.0.17"
 bouncyCastle = "1.85.2"
 bouncyCastleExtras = "1.85"
+pdfbox = "2.0.27.0"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -71,6 +72,7 @@ sshd-sftp = { module = "org.apache.sshd:sshd-sftp", version.ref = "sshd" }
 bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncyCastle" }
 bcpkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncyCastleExtras" }
 bcutil = { module = "org.bouncycastle:bcutil-jdk18on", version.ref = "bouncyCastleExtras" }
+pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfbox" }
 slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
 
 [plugins]

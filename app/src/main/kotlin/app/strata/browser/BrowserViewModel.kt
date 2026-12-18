@@ -1035,6 +1035,47 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Joins [paths] into one PDF called [name] in the folder of the first, pages in the order given.
+     * The files themselves stay. Locked PDFs can't be joined and say so.
+     */
+    fun joinPdfs(paths: List<String>, name: String) {
+        val folder = Paths.parent(paths.firstOrNull() ?: return) ?: return
+        clearSelection()
+        val app = getApplication<Application>()
+        Operations.enqueue(app, "Joining ${paths.size} PDFs") {
+            val context = currentCoroutineContext()
+            val target = Paths.join(folder, freeName(folder, if (name.endsWith(".pdf", ignoreCase = true)) name else "$name.pdf"))
+            try {
+                withContext(Dispatchers.IO) {
+                    com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(app)
+                    // Pages are kept in temporary files rather than memory, so long PDFs don't run the phone out of it.
+                    val memory = com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly().setTempDir(app.cacheDir)
+                    com.tom_roush.pdfbox.pdmodel.PDDocument(memory).use { joined ->
+                        val merger = com.tom_roush.pdfbox.multipdf.PDFMergerUtility()
+                        paths.forEachIndexed { i, path ->
+                            if (!context.isActive) throw kotlinx.coroutines.CancellationException()
+                            report(Progress(i, paths.size, i.toLong(), paths.size.toLong(), Paths.name(path)))
+                            try {
+                                com.tom_roush.pdfbox.pdmodel.PDDocument.load(java.io.File(path), memory).use { part -> merger.appendDocument(joined, part) }
+                            } catch (e: com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException) {
+                                throw FileSystemException("${Paths.name(path)} is locked with a password, so it can't be joined")
+                            } catch (e: java.io.IOException) {
+                                throw FileSystemException("${Paths.name(path)} can't be read as a PDF: ${e.message ?: "damaged"}")
+                            }
+                        }
+                        report(Progress(paths.size, paths.size, paths.size.toLong(), paths.size.toLong(), Paths.name(target)))
+                        fs.openOutput(target).buffered().use { joined.save(it) }
+                    }
+                }
+                "Joined ${paths.size} PDFs into ${Paths.name(target)}"
+            } catch (e: Throwable) {
+                runCatching { fs.delete(target) }
+                throw e
+            }
+        }
+    }
+
     /** Puts the parts that follow the selected ".001" file together again, under the name without the number. */
     fun joinSelection() {
         val first = selectedFiles().singleOrNull()?.takeIf { FileParts.isFirstPart(it.name) } ?: return

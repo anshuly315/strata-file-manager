@@ -241,6 +241,7 @@ fun BrowserScreen(
     var askLock by remember { mutableStateOf(false) }
     var askOpenLocked by remember { mutableStateOf(false) }
     var askSplit by remember { mutableStateOf<FileEntry?>(null) }
+    var askJoinPdfs by remember { mutableStateOf<List<FileEntry>?>(null) }
     var askSync by remember { mutableStateOf(false) }
     var askShred by remember { mutableStateOf(false) }
     var askOpenAs by remember { mutableStateOf<FileEntry?>(null) }
@@ -491,6 +492,8 @@ fun BrowserScreen(
                                             onOpenLocked = if (picked.isNotEmpty() && picked.all { !it.isDirectory && AesCrypt.isLocked(it.name) }) ({ askOpenLocked = true }) else null,
                                             onSplit = oneFile?.takeIf { it.size > 1 }?.let { file -> { askSplit = file } },
                                             onJoin = oneFile?.takeIf { FileParts.isFirstPart(it.name) }?.let { { vm.joinSelection() } },
+                                            // PDFs on the phone itself; the library reads them where they are.
+                                            onJoinPdfs = picked.takeIf { p -> p.size >= 2 && p.all { it.extension == "pdf" && !Operations.fs.needsCopyToOpen(it.path) } }?.let { pdfs -> { askJoinPdfs = pdfs } },
                                             // Overwriting in place only works on the phone's own storage.
                                             onShred = if (picked.isNotEmpty() && picked.all { !it.isDirectory && !Operations.fs.needsCopyToOpen(it.path) }) ({ askShred = true }) else null,
                                             onSelectByName = { nameDialog = NameDialog.SELECT },
@@ -877,6 +880,12 @@ fun BrowserScreen(
         }
     }
 
+    askJoinPdfs?.let { files ->
+        JoinPdfsDialog(files, onDismiss = { askJoinPdfs = null }) { order, name ->
+            askJoinPdfs = null
+            vm.joinPdfs(order, name)
+        }
+    }
     askSplit?.let { file ->
         SplitDialog(file.name, file.size, onDismiss = { askSplit = null }) { partBytes ->
             askSplit = null
@@ -1177,6 +1186,8 @@ private fun SelectionBar(
     onTags: () -> Unit = {},
     onSplit: (() -> Unit)? = null,
     onJoin: (() -> Unit)? = null,
+    /** Null unless two or more PDFs are selected. */
+    onJoinPdfs: (() -> Unit)? = null,
     onShred: (() -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -1252,6 +1263,9 @@ private fun SelectionBar(
                 }
                 if (onResize != null) {
                     DropdownMenuItem(text = { Text("Make smaller copies") }, onClick = { menu = false; onResize() })
+                }
+                if (onJoinPdfs != null) {
+                    DropdownMenuItem(text = { Text("Join into one PDF") }, onClick = { menu = false; onJoinPdfs() })
                 }
                 if (onJoin != null) {
                     DropdownMenuItem(text = { Text("Join parts") }, onClick = { menu = false; onJoin() })
