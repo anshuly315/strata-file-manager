@@ -75,6 +75,27 @@ object AppSources {
         Known("Bluetooth", null, "Download/Bluetooth", "Bluetooth", "bluetooth"),
     )
 
+    /** The app a folder belongs to, when it is inside that app's own space ("Android/media/<package>/…"). */
+    fun packageIn(path: String): String? {
+        val parts = Paths.normalize(path).split('/')
+        val at = parts.indexOf("Android")
+        if (at < 0 || parts.getOrNull(at + 1) !in setOf("media", "data", "obb")) return null
+        return parts.getOrNull(at + 2)?.takeIf { '.' in it }
+    }
+
+    /** [items] in rows of at most [most], as even as can be, so no row is left with a lone item and a gap. */
+    fun <T> evenRows(items: List<T>, most: Int): List<List<T>> {
+        if (items.isEmpty()) return emptyList()
+        val rows = (items.size + most - 1) / most
+        val base = items.size / rows
+        val extra = items.size % rows
+        var at = 0
+        return List(rows) { row ->
+            val n = base + if (row < extra) 1 else 0
+            items.subList(at, at + n).also { at += n }
+        }
+    }
+
     /** The sources that have a folder under [storage], each with the first of its folders that [exists]. */
     fun find(storage: String, exists: (String) -> Boolean): List<AppSource> = known.mapNotNull { k ->
         k.folders.map { Paths.join(storage, it) }.firstOrNull(exists)?.let { AppSource(k.label, k.packageName, it) }

@@ -35,4 +35,23 @@ class FileGroupsTest {
         assertEquals("/s/Android/media/org.telegram.messenger/Telegram", found[2].path)
         assertEquals("org.telegram.messenger", found[2].packageName)
     }
+
+    @Test fun aFolderInsideAnAppsSpaceKnowsItsApp() {
+        assertEquals("com.whatsapp", AppSources.packageIn("/s/Android/media/com.whatsapp/WhatsApp/Media"))
+        assertEquals("org.x.y", AppSources.packageIn("/s/Android/data/org.x.y"))
+        assertEquals(null, AppSources.packageIn("/s/Android/media"))
+        assertEquals(null, AppSources.packageIn("/s/Pictures/Android/notes"))
+        assertEquals(null, AppSources.packageIn("/s/DCIM/Camera"))
+    }
+
+    @Test fun rowsAreKeptEven() {
+        fun sizes(n: Int) = AppSources.evenRows((1..n).toList(), 4).map { it.size }
+        assertEquals(emptyList<Int>(), sizes(0))
+        assertEquals(listOf(3), sizes(3))
+        assertEquals(listOf(3, 2), sizes(5))
+        assertEquals(listOf(4, 3), sizes(7))
+        assertEquals(listOf(4, 4), sizes(8))
+        assertEquals(listOf(3, 3, 3), sizes(9))
+        assertEquals((1..10).toList(), AppSources.evenRows((1..10).toList(), 4).flatten())
+    }
 }

@@ -113,6 +113,9 @@ import app.strata.vfs.AppSource
 import app.strata.vfs.AppSources
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -236,7 +239,10 @@ fun HomeScreen(
     val entrance = rememberEntrance()
     var more by remember { mutableStateOf(false) }
     var arranging by remember { mutableStateOf(false) }
+    var addingSource by remember { mutableStateOf(false) }
+    var sourcesFound by remember { mutableStateOf(emptyList<AppSource>()) }
     HomeArrange.load(context)
+    HomeSources.load(context)
     val pinned = remember { app.strata.Prefs(context).bookmarks }
 
     DisposableEffect(Unit) {
@@ -300,7 +306,7 @@ fun HomeScreen(
             val recent = remember(scan) { scan?.recent.orEmpty().take(RECENT_ON_HOME) }
             // Looked up off the main thread; the folders are few, so this is quick.
             val storage = state.volumes.firstOrNull { !it.needsPicker }?.path
-            val sources by produceState(emptyList<AppSource>(), storage) {
+            val found by produceState(emptyList<AppSource>(), storage) {
                 value = if (storage == null) emptyList() else withContext(Dispatchers.IO) {
                     AppSources.find(storage) { java.io.File(it).isDirectory }
                 }
@@ -429,8 +435,11 @@ fun HomeScreen(
                 }
                 // Where chat, camera and sharing apps keep their media, one tap away.
                 parts["sources"] = {
-                if (sources.isNotEmpty()) {
+                if (storage != null) {
                     item(key = "sources") {
+                        // The found folders and the person's own, then a tile for adding one more.
+                        val sources = HomeSources.shown(found)
+                        SideEffect { sourcesFound = found }
                         Column(Modifier.fillMaxWidth().entrance(entrance, 3).skinCard().padding(top = 12.dp, bottom = 10.dp)) {
                             Text(
                                 "From apps",
@@ -439,12 +448,19 @@ fun HomeScreen(
                                 modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
                             )
                             // Four to a row and as many rows as it takes, so every one is in view without scrolling.
-                            for (row in sources.chunked(4)) {
+                            // Rows are kept even (4 and 4, 4 and 3, 3 and 2), so there is never a gap at the end.
+                            for (row in AppSources.evenRows(sources + null, 4)) {
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
                                     for (source in row) {
-                                        SourceItem(source, colors.text, Modifier.weight(1f)) { onOpenFolder(source.path) }
+                                        if (source == null) {
+                                            AddSourceItem(colors.textSecondary, Modifier.weight(1f)) { addingSource = true }
+                                        } else {
+                                            SourceItem(
+                                                source, colors.text, Modifier.weight(1f),
+                                                onRemove = { HomeSources.remove(context, source) },
+                                            ) { onOpenFolder(source.path) }
+                                        }
                                     }
-                                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
                         }
@@ -560,6 +576,13 @@ fun HomeScreen(
             }
         }
     }
+    if (addingSource) {
+        AddSourceDialog(
+            storage = android.os.Environment.getExternalStorageDirectory().path,
+            found = sourcesFound,
+            onDismiss = { addingSource = false },
+        )
+    }
     if (arranging) {
         ArrangeHomeDialog(
             categories = Category.entries.map { HomePart(it.name, it.label) },
@@ -596,7 +619,9 @@ private fun appIconFor(context: android.content.Context, packageName: String, px
 
 /** One app's media folder on Home: the app's own icon, or a badge for the camera, screenshots and the like. */
 @Composable
-private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier = Modifier, onRemove: () -> Unit, onClick: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    val haptics = app.strata.feel.LocalHaptics.current
     val context = LocalContext.current
     val icon = remember(source.packageName) { source.packageName?.let { appIconFor(context, it, 168) } }
     val press = rememberPressFeel(rest = 16.dp, held = 10.dp, squeezeTo = 0.93f)
@@ -605,7 +630,13 @@ private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier =
         modifier
             .squeeze(press)
             .clip(RoundedCornerShape(press.corner))
-            .clickable(interactionSource = press.interaction, indication = LocalIndication.current, onClick = onClick)
+            .combinedClickable(
+                interactionSource = press.interaction,
+                indication = LocalIndication.current,
+                onLongClick = { haptics.tap(); menu = true },
+                onLongClickLabel = "More",
+                onClick = onClick,
+            )
             .padding(horizontal = 2.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -635,8 +666,38 @@ private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier =
             maxLines = 2,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text("Remove from Home") },
+                leadingIcon = { Icon(Icons.Filled.Close, contentDescription = null) },
+                onClick = { menu = false; onRemove() },
+            )
+        }
     }
 }
+
+/** The last tile of the card: add a folder of your own. */
+@Composable
+private fun AddSourceItem(tint: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val press = rememberPressFeel(rest = 16.dp, held = 10.dp, squeezeTo = 0.93f)
+    val size = 52.dp
+    Column(
+        modifier
+            .squeeze(press)
+            .clip(RoundedCornerShape(press.corner))
+            .clickable(interactionSource = press.interaction, indication = LocalIndication.current, onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val shape = with(app.strata.skin.IconShape.SQUIRCLE) { toShape(size * 0.3f) }
+        Box(Modifier.size(size).clip(shape).background(tint.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Add, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.5f))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("Add", style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 1)
+    }
+}
+
 
 /** The shortcut tiles on Home, by their labels, for arranging them. */
 private val SHORTCUTS = listOf("Downloads", "Clean up", "Installed apps", "Analyser", "Vault", "Nearby share")
