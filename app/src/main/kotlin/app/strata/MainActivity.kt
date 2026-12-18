@@ -3,6 +3,12 @@ package app.strata
 import app.strata.vfs.FileEntry
 import app.strata.ops.Operations
 import app.strata.tools.VideoScreen
+import app.strata.tools.PdfScreen
+import app.strata.tools.HexScreen
+import app.strata.tools.SqliteScreen
+import app.strata.tools.CsvScreen
+import app.strata.tools.BigTextScreen
+import app.strata.tools.CompareScreen
 import app.strata.tools.Tools
 import app.strata.tools.PhotoScreen
 import app.strata.tools.EditorScreen
@@ -73,7 +79,7 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, NEARBY, VAULT, TRANSFERS }
+private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, NEARBY, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE }
 
 class MainActivity : ComponentActivity() {
     /** The folder a home-screen shortcut asked for, until the screen has opened it. */
@@ -132,6 +138,8 @@ class MainActivity : ComponentActivity() {
                 var files by rememberSaveable { mutableStateOf(FilesView.RECENT) }
                 // The file open in one of Strata's own viewers.
                 var toolPath by rememberSaveable { mutableStateOf("") }
+                // The second of two files being compared; the first is toolPath.
+                var comparePath by rememberSaveable { mutableStateOf("") }
                 // The archive browser and the APK screen keep paths of their own, since one can open the other.
                 var archivePath by rememberSaveable { mutableStateOf("") }
                 var apkPath by rememberSaveable { mutableStateOf("") }
@@ -162,6 +170,11 @@ class MainActivity : ComponentActivity() {
                             BuiltIn.APK -> Screen.APK
                             BuiltIn.PHOTO -> Screen.PHOTO
                             BuiltIn.VIDEO -> Screen.VIDEO
+                            BuiltIn.PDF -> Screen.PDF
+                            BuiltIn.HEX -> Screen.HEX
+                            BuiltIn.DATABASE -> Screen.DATABASE
+                            BuiltIn.TABLE -> Screen.TABLE
+                            BuiltIn.BIGTEXT -> Screen.BIGTEXT
                         },
                     )
                 }
@@ -241,7 +254,9 @@ class MainActivity : ComponentActivity() {
                                     onOpenNetwork = { go(Screen.NETWORK) },
                                     onOpenFeel = { go(Screen.FEEL) },
                                     onOpenBuiltIn = ::openBuiltIn,
-                                    onEditAsText = { entry -> openTool(BuiltIn.EDITOR, entry.path) },
+                                    onEditAsText = { entry -> openTool(if (entry.size > Tools.EDITOR_LIMIT) BuiltIn.BIGTEXT else BuiltIn.EDITOR, entry.path) },
+                                    onOpenTool = { tool, entry -> openTool(tool, entry.path) },
+                                    onCompare = { a, b -> toolPath = a.path; comparePath = b.path; go(Screen.COMPARE) },
                                     onBrowseInside = { entry -> openTool(BuiltIn.ARCHIVE, entry.path) },
                                     onOpenApps = { go(Screen.APPS) },
                                     onPlayVideo = { entry -> openTool(BuiltIn.VIDEO, entry.path) },
@@ -273,6 +288,31 @@ class MainActivity : ComponentActivity() {
                                     // Browsing needs the file itself, so not for packages behind the helper or on a server.
                                     onExplore = if (Operations.fs.needsCopyToOpen(apkPath)) null else ({ openTool(BuiltIn.ARCHIVE, apkPath) }),
                                 )
+                            }
+                            Screen.PDF -> {
+                                BackSwipe { back() }
+                                PdfScreen(path = toolPath, onBack = { back() }, onOpenElsewhere = { vm.openPathElsewhere(toolPath) })
+                            }
+                            // Each takes Back first when it has a step of its own: unsaved bytes, or an open table.
+                            Screen.HEX -> {
+                                BackSwipe { back() }
+                                HexScreen(path = toolPath, onBack = { back() })
+                            }
+                            Screen.DATABASE -> {
+                                BackSwipe { back() }
+                                SqliteScreen(path = toolPath, onBack = { back() })
+                            }
+                            Screen.TABLE -> {
+                                BackSwipe { back() }
+                                CsvScreen(path = toolPath, onBack = { back() }, onEditAsText = { openTool(BuiltIn.EDITOR, toolPath) })
+                            }
+                            Screen.BIGTEXT -> {
+                                BackSwipe { back() }
+                                BigTextScreen(path = toolPath, onBack = { back() })
+                            }
+                            Screen.COMPARE -> {
+                                BackSwipe { back() }
+                                CompareScreen(first = toolPath, second = comparePath, onBack = { back() })
                             }
                             Screen.PHOTO -> {
                                 BackSwipe { back() }

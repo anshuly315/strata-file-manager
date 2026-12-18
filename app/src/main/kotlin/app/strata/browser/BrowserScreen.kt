@@ -216,6 +216,8 @@ fun BrowserScreen(
     onOpenApps: () -> Unit = {},
     /** Plays a file in the built-in player, whatever its ending. */
     onPlayVideo: (FileEntry) -> Unit = {},
+    onOpenTool: (app.strata.tools.BuiltIn, FileEntry) -> Unit = { _, _ -> },
+    onCompare: (FileEntry, FileEntry) -> Unit = { _, _ -> },
     /** Opens the storage analyser on a folder. */
     onAnalyze: (String) -> Unit = {},
     /** Opens nearby sharing to send these paths to a LocalSend device. */
@@ -464,6 +466,7 @@ fun BrowserScreen(
                                         SelectionBar(
                                             onOpenWith = oneFile?.let { file -> { vm.clearSelection(); vm.openFile(file, choose = true) } },
                                             onEditText = oneFile?.let { file -> { vm.clearSelection(); onEditAsText(file) } },
+                                            onCompare = picked.takeIf { it.size == 2 && it.none(FileEntry::isDirectory) }?.let { two -> { vm.clearSelection(); onCompare(two[0], two[1]) } },
                                             onExtract = oneFile?.takeIf { Archives.canOpen(it.name) }?.let { file -> { vm.extract(file) } },
                                             // A tap on an app package shows its details; this looks inside it instead.
                                             onExplore = oneFile
@@ -889,6 +892,12 @@ fun BrowserScreen(
                 // These read the file where it is, so not behind the helper or on a server.
                 if (local) add("Archive, to look inside" to { askOpenAs = null; vm.clearSelection(); onBrowseInside(file) })
                 if (local) add("Video, in the player" to { askOpenAs = null; vm.clearSelection(); onPlayVideo(file) })
+                fun tool(label: String, tool: app.strata.tools.BuiltIn) = add(label to { askOpenAs = null; vm.clearSelection(); onOpenTool(tool, file) })
+                tool("Bytes, in the hex editor", app.strata.tools.BuiltIn.HEX)
+                tool("Text of any size, for reading", app.strata.tools.BuiltIn.BIGTEXT)
+                tool("Table", app.strata.tools.BuiltIn.TABLE)
+                tool("Database", app.strata.tools.BuiltIn.DATABASE)
+                tool("PDF", app.strata.tools.BuiltIn.PDF)
             },
             onOther = { kind -> askOpenAs = null; vm.clearSelection(); vm.openFile(file, kind.mime) },
             onDismiss = { askOpenAs = null },
@@ -1139,6 +1148,8 @@ private fun SelectionBar(
     onEditText: (() -> Unit)?,
     onExtract: (() -> Unit)?,
     onExplore: (() -> Unit)? = null,
+    /** Null unless exactly two files are selected. */
+    onCompare: (() -> Unit)? = null,
     onCompress: () -> Unit,
     onBatchRename: (() -> Unit)?,
     onShare: (() -> Unit)?,
@@ -1217,6 +1228,9 @@ private fun SelectionBar(
                 }
                 if (onEditText != null) {
                     DropdownMenuItem(text = { Text("Edit as text") }, onClick = { menu = false; onEditText() })
+                }
+                if (onCompare != null) {
+                    DropdownMenuItem(text = { Text("Compare the two") }, onClick = { menu = false; onCompare() })
                 }
                 if (onExplore != null) {
                     DropdownMenuItem(text = { Text("Explore contents") }, onClick = { menu = false; onExplore() })
