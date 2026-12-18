@@ -24,6 +24,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -116,7 +117,9 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import app.strata.motion.ProgressLine
+import app.strata.ui.PaneChoice
+import app.strata.ui.WindowClass
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
@@ -419,12 +422,16 @@ fun BrowserScreen(
                 onOpenVault = { scope.launch { drawer.close() }; onOpenVault(emptyList()) },
                 elevatedOn = elevated.connected,
                 onUseTrash = vm::setUseTrash,
+                onPanes = vm::setPanes,
             )
         },
     ) {
         SkinBackdrop {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val wide = maxWidth >= 600.dp
+                val window = WindowClass.of(maxWidth)
+                val wide = state.panes.twoPanes(window)
+                // Two panes in a narrow window sit one above the other: side by side, names would not fit.
+                val stacked = wide && window == WindowClass.COMPACT && maxHeight >= 480.dp
                 LaunchedEffect(wide, state.tabs.size) { if (wide) vm.ensureCompanion() }
                 val companion = if (wide) state.tabs.firstOrNull { it.id == state.companionId && it.id != state.activeId } else null
 
@@ -599,6 +606,7 @@ fun BrowserScreen(
                     fun share(i: Int, count: Int): Float = if (count < 2) 1f else if (i == 0) split else 1f - split
                     val divider: @Composable () -> Unit = {
                         SplitDivider(
+                            stacked = stacked,
                             onDrag = { dx -> split = (split + dx / rowWidth.coerceAtLeast(1)).coerceIn(0.25f, 0.75f) },
                             onSwap = { haptics.tick(); vm.swapPanes() },
                             onReset = { split = 0.5f },
@@ -652,7 +660,17 @@ fun BrowserScreen(
                             toTop = t.toTop,
                         )
                     }
-                    if (glassActive()) {
+                    if (stacked) {
+                        Column(Modifier.fillMaxSize().padding(padding).onSizeChanged { rowWidth = it.height }) {
+                            panes.forEachIndexed { i, t ->
+                                if (i > 0) divider()
+                                Column(Modifier.weight(share(i, panes.size)).fillMaxWidth()) {
+                                    header(t, Modifier)
+                                    body(t, Modifier.fillMaxSize(), PaddingValues(0.dp))
+                                }
+                            }
+                        }
+                    } else if (glassActive()) {
                         // Glass skins: the files fill the whole screen and scroll under the glass bars. They are the
                         // glass's source, so the path capsules sit beside them (over them), never inside them.
                         var headerPx by remember { mutableIntStateOf(0) }
@@ -1409,23 +1427,32 @@ private val SPLIT_HANDLE = 14.dp
  * double-tap it to swap the panes, hold it to share the width evenly again.
  */
 @Composable
-private fun SplitDivider(onDrag: (Float) -> Unit, onSwap: () -> Unit, onReset: () -> Unit) {
+private fun SplitDivider(stacked: Boolean = false, onDrag: (Float) -> Unit, onSwap: () -> Unit, onReset: () -> Unit) {
     val colors = LocalSkin.current.colors
     val haptics = LocalHaptics.current
     var held by remember { mutableStateOf(false) }
     val latestDrag by rememberUpdatedState(onDrag)
     Box(
-        Modifier
-            .fillMaxHeight()
-            .width(SPLIT_HANDLE)
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = { held = true; haptics.tick() },
-                    onDragEnd = { held = false },
-                    onDragCancel = { held = false },
-                ) { change, dx ->
-                    change.consume()
-                    latestDrag(dx)
+        (if (stacked) Modifier.fillMaxWidth().height(SPLIT_HANDLE) else Modifier.fillMaxHeight().width(SPLIT_HANDLE))
+            .pointerInput(stacked) {
+                if (stacked) {
+                    detectVerticalDragGestures(
+                        onDragStart = { held = true; haptics.tick() },
+                        onDragEnd = { held = false },
+                        onDragCancel = { held = false },
+                    ) { change, dy ->
+                        change.consume()
+                        latestDrag(dy)
+                    }
+                } else {
+                    detectHorizontalDragGestures(
+                        onDragStart = { held = true; haptics.tick() },
+                        onDragEnd = { held = false },
+                        onDragCancel = { held = false },
+                    ) { change, dx ->
+                        change.consume()
+                        latestDrag(dx)
+                    }
                 }
             }
             .pointerInput(Unit) {
@@ -1436,11 +1463,11 @@ private fun SplitDivider(onDrag: (Float) -> Unit, onSwap: () -> Unit, onReset: (
             },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.fillMaxHeight().width(1.dp).background(colors.line))
+        val thin = 1.dp
+        val thick = if (held) 6.dp else 4.dp
+        Box((if (stacked) Modifier.fillMaxWidth().height(thin) else Modifier.fillMaxHeight().width(thin)).background(colors.line))
         Box(
-            Modifier
-                .width(if (held) 6.dp else 4.dp)
-                .height(36.dp)
+            (if (stacked) Modifier.width(36.dp).height(thick) else Modifier.width(thick).height(36.dp))
                 .clip(RoundedCornerShape(50))
                 .background(if (held) colors.barAccent else colors.barMuted.copy(alpha = 0.5f)),
         )
@@ -1552,13 +1579,12 @@ private fun OperationStrip(op: RunningOperation, waiting: Int, onCancel: () -> U
             }
             TextButton(onClick = onCancel, colors = barTextButtonColors()) { Text("Cancel") }
         }
-        if (p == null || p.bytesTotal <= 0) {
-            LinearProgressIndicator(Modifier.fillMaxWidth().padding(end = 12.dp), color = barProgress, trackColor = barTrack)
-        } else {
-            // The bar glides between updates instead of jumping.
-            val shown by animateFloatAsState(p.fraction, LocalMotion.current.effect(300), label = "progress")
-            LinearProgressIndicator(progress = { shown }, modifier = Modifier.fillMaxWidth().padding(end = 12.dp), color = barProgress, trackColor = barTrack)
-        }
+        ProgressLine(
+            fraction = if (p == null || p.bytesTotal <= 0) null else p.fraction,
+            color = barProgress,
+            trackColor = barTrack,
+            modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
+        )
     }
 }
 

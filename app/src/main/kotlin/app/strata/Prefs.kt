@@ -47,6 +47,12 @@ class Prefs(context: Context) {
             .putBoolean("showHidden", value.showHidden)
             .apply()
 
+    /** When the browser shows two panes. */
+    var panes: app.strata.ui.PaneChoice
+        get() = runCatching { app.strata.ui.PaneChoice.valueOf(p.getString("panes", null) ?: "AUTO") }
+            .getOrDefault(app.strata.ui.PaneChoice.AUTO)
+        set(value) = p.edit().putString("panes", value.name).apply()
+
     var useTrash: Boolean
         get() = p.getBoolean("useTrash", true)
         set(value) = p.edit().putBoolean("useTrash", value).apply()

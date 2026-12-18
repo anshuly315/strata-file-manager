@@ -134,6 +134,7 @@ data class BrowserState(
     val bookmarks: List<String> = emptyList(),
     val recents: List<String> = emptyList(),
     val useTrash: Boolean = true,
+    val panes: app.strata.ui.PaneChoice = app.strata.ui.PaneChoice.AUTO,
     val message: String? = null,
 ) {
     val active: TabState get() = tabs.firstOrNull { it.id == activeId } ?: tabs.first()
@@ -173,6 +174,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             bookmarks = prefs.bookmarks,
             recents = prefs.recents,
             useTrash = prefs.useTrash,
+            panes = prefs.panes,
         ),
     )
     val state: StateFlow<BrowserState> = _state.asStateFlow()
@@ -1239,6 +1241,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             }
             summary(if (toBin) "Moved to recycle bin:" else "Deleted", done, 0, failed)
         }
+    }
+
+    fun setPanes(value: app.strata.ui.PaneChoice) {
+        prefs.panes = value
+        _state.update { it.copy(panes = value) }
     }
 
     fun setUseTrash(value: Boolean) {

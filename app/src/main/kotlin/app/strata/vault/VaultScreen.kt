@@ -320,8 +320,12 @@ fun VaultScreen(toAdd: List<String>, onAdded: () -> Unit, onBack: () -> Unit, on
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(text)
                         val p = progress
-                        if (p != null) LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
-                        else LinearProgressIndicator(Modifier.fillMaxWidth())
+                        app.strata.motion.ProgressLine(
+                            fraction = p,
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }

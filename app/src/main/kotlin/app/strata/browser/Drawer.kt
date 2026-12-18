@@ -106,6 +106,7 @@ fun BrowserDrawer(
     onOpenVault: () -> Unit = {},
     elevatedOn: Boolean,
     onUseTrash: (Boolean) -> Unit,
+    onPanes: (app.strata.ui.PaneChoice) -> Unit = {},
 ) {
     val colors = LocalSkin.current.colors
     val current = Paths.normalize(state.active.path)
@@ -212,6 +213,17 @@ fun BrowserDrawer(
                     )
                 }
                 FeelSwitch(checked = state.useTrash, onCheckedChange = onUseTrash)
+            }
+            // A tap steps through Automatic, Always and Never.
+            Row(
+                Modifier.fillMaxWidth().clickable { onPanes(state.panes.next()) }.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Two panes", style = MaterialTheme.typography.bodyLarge)
+                    Text(state.panes.note, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                }
+                Text(state.panes.label, style = MaterialTheme.typography.labelLarge, color = colors.accent)
             }
             Item("Gestures and touch", Icons.Filled.TouchApp, false, role = IconRole.SETTINGS, chip = Chip.DEVICE, onClick = onOpenFeel)
             }

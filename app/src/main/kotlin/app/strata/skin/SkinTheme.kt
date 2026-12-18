@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import app.strata.motion.LocalMotion
 import app.strata.motion.MotionChoice
 import app.strata.motion.SkinMotion
+import app.strata.motion.rememberSystemMotionOff
 import androidx.compose.material3.Shapes as M3Shapes
 
 /** Colours resolved from the active skin for the current light or dark mode. */
@@ -246,7 +247,11 @@ fun SkinTheme(
     val systemDark = isSystemInDarkTheme()
     val isDark = skin.isDark(systemDark)
     val context = LocalContext.current
-    val motion = remember(skin.motion, motionChoice) { motionChoice.resolve(skin.motion) }
+    // Android's own "Remove animations" wins over the skin and over the choice on the Skins screen.
+    val systemOff = rememberSystemMotionOff()
+    val motion = remember(skin.motion, motionChoice, systemOff) {
+        if (systemOff) SkinMotion(MotionStyle.NONE, 1f) else motionChoice.resolve(skin.motion)
+    }
     val target = remember(skin, isDark, accent) {
         val resolved = skin.palette(systemDark).resolve(isDark, skin.surface.tonalTint)
         val base = if (skin.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

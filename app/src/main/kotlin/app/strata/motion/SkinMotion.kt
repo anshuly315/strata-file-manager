@@ -20,6 +20,9 @@ class SkinMotion(val style: MotionStyle, speed: Float) {
     val enabled: Boolean get() = style != MotionStyle.NONE
     val springy: Boolean get() = style == MotionStyle.SPRINGY
 
+    /** Whether to draw the flourishes that only suit lively motion: the wavy progress line, overshoot. */
+    val expressive: Boolean get() = springy
+
     /** [base] milliseconds at this motion's speed. */
     fun millis(base: Int): Int = (base / speed).roundToInt().coerceAtLeast(1)
 
@@ -51,8 +54,9 @@ val LocalMotion = staticCompositionLocalOf { SkinMotion(MotionStyle.SMOOTH, 1f) 
 enum class MotionChoice(val label: String) {
     SKIN("From the skin"),
     OFF("Off"),
-    CALM("Calm"),
-    LIVELY("Lively");
+    // Stored by these names since before they were called Subtle and Expressive.
+    CALM("Subtle"),
+    LIVELY("Expressive");
 
     fun resolve(skin: Motion): SkinMotion = when (this) {
         SKIN -> SkinMotion(skin.style, skin.speed)

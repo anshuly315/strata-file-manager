@@ -209,8 +209,12 @@ private fun TransferCard(t: NearbyTransfer, onOpenFolder: (String) -> Unit, onDo
         }
         Text(title, style = MaterialTheme.typography.titleSmall, color = if (t.finished && t.problem != null) colors.error else colors.text)
         if (!t.finished) {
-            if (t.total > 0) LinearProgressIndicator(progress = { (t.done.toFloat() / t.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-            else LinearProgressIndicator(Modifier.fillMaxWidth())
+            app.strata.motion.ProgressLine(
+                fraction = if (t.total > 0) t.done.toFloat() / t.total else null,
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         if (t.total > 0) {
             Text(

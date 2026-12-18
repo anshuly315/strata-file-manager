@@ -425,6 +425,7 @@ private fun NightSkinCard(all: List<Skin>, day: Skin, night: Skin?, systemDark: 
  */
 @Composable
 private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
+    val systemMotionOff = app.strata.motion.rememberSystemMotionOff()
     val active = LocalSkin.current
     val colors = active.colors
     val motion = LocalMotion.current
@@ -460,15 +461,17 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
             ) {
                 ChoiceRow(
                     title = "Motion",
-                    note = when (tweaks.motion) {
+                    note = if (systemMotionOff) {
+                        "Animations are turned off in Android's settings, so nothing moves here either."
+                    } else when (tweaks.motion) {
                         MotionChoice.SKIN -> when (skin.motion.style) {
                             MotionStyle.NONE -> "${skin.name} keeps everything still."
                             MotionStyle.SMOOTH -> "${skin.name} glides without a bounce."
                             MotionStyle.SPRINGY -> "${skin.name} is springy: things land a little past and settle."
                         }
                         MotionChoice.OFF -> "Nothing moves."
-                        MotionChoice.CALM -> "Everything glides without a bounce."
-                        MotionChoice.LIVELY -> "Everything is springy."
+                        MotionChoice.CALM -> "Subtle: things glide into place without a bounce."
+                        MotionChoice.LIVELY -> "Expressive: things spring, land a little past and settle."
                     },
                     options = MotionChoice.entries.toList(),
                     selected = tweaks.motion,
