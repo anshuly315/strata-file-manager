@@ -109,6 +109,8 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
     // The skin being looked at full screen before it is used, and the search over the skin list.
     var showcase by remember { mutableStateOf<Skin?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
+    // The long sections the user has opened in full.
+    var unfolded by rememberSaveable { mutableStateOf(listOf<String>()) }
     if (editingSkin != null) {
         SkinEditorScreen(
             start = editingSkin,
@@ -361,7 +363,9 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                 val matches: (Skin) -> Boolean = { skin ->
                     query.isBlank() || skin.name.contains(query.trim(), ignoreCase = true) || skin.description.contains(query.trim(), ignoreCase = true)
                 }
-                val sections = listOf("Built in" to BuiltInSkins.all.filter(matches), "Your skins" to userSkins.filter(matches))
+                // Strata's own skins change the whole look; colour themes only the colours. Kept apart so neither buries the other.
+                val (themes, own) = BuiltInSkins.all.partition { it.id.startsWith("theme-") }
+                val sections = listOf("Skins" to own.filter(matches), "Colour themes" to themes.filter(matches), "Your skins" to userSkins.filter(matches))
                 if (sections.all { it.second.isEmpty() }) {
                     item(key = "\u0000none", span = { GridItemSpan(maxLineSpan) }) {
                         Text("No skins match \u201c${query.trim()}\u201d", color = LocalSkin.current.colors.textSecondary, modifier = Modifier.padding(8.dp))
@@ -369,25 +373,48 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                 }
                 for ((title, skins) in sections) {
                     if (skins.isEmpty()) continue
+                    // A long section is one row to swipe sideways until "See all" opens it. A search shows every match.
+                    val long = skins.size > FOLD_ABOVE
+                    val folded = long && query.isBlank() && title !in unfolded
                     item(key = "\u0000head$title", span = { GridItemSpan(maxLineSpan) }) {
-                        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp, start = 4.dp))
+                        Row(Modifier.fillMaxWidth().padding(top = 4.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("  ${skins.size}", style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary, modifier = Modifier.weight(1f))
+                            if (long && query.isBlank()) {
+                                TextButton(onClick = { unfolded = if (folded) unfolded + title else unfolded - title }) { Text(if (folded) "See all" else "Show fewer") }
+                            }
+                        }
                     }
-                    items(skins, key = { it.id }) { skin ->
-                        SkinTile(
-                            skin = skin,
-                            systemDark = systemDark,
-                            selected = skin.id == current.id,
-                            onClick = { haptics.tick(); store.choose(skin, systemDark) },
-                            onDelete = if (store.isBuiltIn(skin)) null else ({ store.delete(skin) }),
-                            onPreview = { showcase = skin },
-                            modifier = if (motion.enabled) Modifier.animateItem() else Modifier,
-                        )
+                    @Composable
+                    fun tile(skin: Skin, modifier: Modifier, compact: Boolean = false) = SkinTile(
+                        compact = compact,
+                        skin = skin,
+                        systemDark = systemDark,
+                        selected = skin.id == current.id,
+                        onClick = { haptics.tick(); store.choose(skin, systemDark) },
+                        onDelete = if (store.isBuiltIn(skin)) null else ({ store.delete(skin) }),
+                        onPreview = { showcase = skin },
+                        modifier = modifier,
+                    )
+                    if (folded) {
+                        item(key = "\u0000row$title", span = { GridItemSpan(maxLineSpan) }) {
+                            // The chosen skin comes first, so it is in view without swiping.
+                            val ordered = remember(skins, current.id) { skins.sortedByDescending { it.id == current.id } }
+                            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(ordered.size, key = { ordered[it].id }) { i -> tile(ordered[i], Modifier.width(148.dp), compact = true) }
+                            }
+                        }
+                    } else {
+                        items(skins, key = { it.id }) { skin -> tile(skin, if (motion.enabled) Modifier.animateItem() else Modifier) }
                     }
                 }
             }
         }
     }
 }
+
+/** A section with more skins than this is shown as one sideways row until opened. */
+private const val FOLD_ABOVE = 6
 
 /** Lets dark mode have a skin of its own, for example a bright skin by day and a glass one at night. */
 @Composable
@@ -669,6 +696,8 @@ private fun SkinTile(
     onDelete: (() -> Unit)?,
     onPreview: () -> Unit,
     modifier: Modifier = Modifier,
+    /** In a sideways row: a smaller picture and just the name. Delete and the description are in the full list. */
+    compact: Boolean = false,
 ) {
     val p = skin.palette(systemDark)
     val motion = LocalMotion.current
@@ -688,7 +717,7 @@ private fun SkinTile(
     ) {
         // A small picture of the real screen in the skin's colours. A skin with both a light and a dark
         // side shows them next to each other, so neither is a surprise when the phone changes mode.
-        Box(Modifier.fillMaxWidth().height(152.dp)) {
+        Box(Modifier.fillMaxWidth().height(if (compact) 120.dp else 152.dp)) {
             val light = skin.light
             val dark = skin.dark
             Row(Modifier.matchParentSize()) {
@@ -719,8 +748,10 @@ private fun SkinTile(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = skin.type.titleFont.family(),
+                    maxLines = if (compact) 1 else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Text(
+                if (!compact) Text(
                     skin.description,
                     style = MaterialTheme.typography.bodySmall,
                     color = LocalSkin.current.colors.textSecondary,
@@ -729,7 +760,7 @@ private fun SkinTile(
                 )
             }
             IconButton(onClick = onPreview) { PackIcon(IconRole.HIDDEN, Icons.Filled.Visibility, contentDescription = "Preview ${skin.name}") }
-            if (onDelete != null) {
+            if (onDelete != null && !compact) {
                 IconButton(onClick = onDelete) { PackIcon(IconRole.DELETE, Icons.Filled.Delete, contentDescription = "Delete ${skin.name}") }
             }
         }
