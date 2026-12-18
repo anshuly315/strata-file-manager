@@ -27,6 +27,35 @@ class TextFilesTest {
     }
 
     @Test
+    fun olderWesternFilesKeepTheirLetters() {
+        // "café, naïve – €5" as an old Windows file stores it.
+        val western = "café, naïve – €5\r\n".toByteArray(charset("windows-1252"))
+        val doc = TextFiles.decode(western)
+        assertEquals("café, naïve – €5\n", doc.text)
+        assertEquals(TextFiles.WESTERN, doc.charset)
+        assertArrayEquals(western, TextFiles.encode(doc.text, doc))
+        // Valid UTF-8 stays UTF-8.
+        assertEquals(Charsets.UTF_8, TextFiles.decode("café".toByteArray()).charset)
+    }
+
+    @Test
+    fun refusesToSaveWhatTheEncodingCantHold() {
+        val doc = TextFiles.decode("plain\n".toByteArray(charset("windows-1252")) + byteArrayOf(0xE9.toByte()))
+        assertEquals(TextFiles.WESTERN, doc.charset)
+        try {
+            TextFiles.encode("line one\nnamaste नमस्ते", doc)
+            org.junit.Assert.fail("should refuse")
+        } catch (e: UnencodableTextException) {
+            assertEquals("न", e.character)
+            assertEquals(2, e.line)
+        }
+        assertEquals(null, TextFiles.firstUnencodable("😀", Charsets.UTF_8))
+        // Moved to UTF-8, the same text saves.
+        val utf8 = doc.copy(charset = Charsets.UTF_8)
+        assertEquals("namaste नमस्ते", String(TextFiles.encode("namaste नमस्ते", utf8), Charsets.UTF_8))
+    }
+
+    @Test
     fun spotsBinary() {
         assertTrue(TextFiles.decode(byteArrayOf(1, 2, 0, 4)).binary)
         assertTrue(!TextFiles.decode("plain".toByteArray()).binary)

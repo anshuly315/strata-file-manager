@@ -88,6 +88,9 @@ import app.strata.skin.skinTopBarColors
 import app.strata.vfs.Paths
 import app.strata.vfs.TextDocument
 import app.strata.vfs.TextFiles
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.RadioButton
+import app.strata.vfs.UnencodableTextException
 import app.strata.vfs.TextTooLargeException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -141,9 +144,15 @@ fun EditorScreen(
     var resumeAt by remember { mutableIntStateOf(-1) }
     var goToLine by remember { mutableStateOf(false) }
     var confirmClose by remember { mutableStateOf(false) }
+    // A new encoding or line end chosen in the menu: something to save even if the text is unchanged.
+    var formatChanged by remember(path) { mutableStateOf(false) }
+    var askFormat by remember { mutableStateOf(false) }
+    // Saving stopped on a character the file's encoding can't hold.
+    var cantStore by remember { mutableStateOf<UnencodableTextException?>(null) }
 
     fun show(doc: TextDocument) {
         document = doc
+        formatChanged = false
         saved = doc.text
         field.setTextAndPlaceCursorAtEnd(doc.text)
         field.edit { selection = TextRange(0) }
@@ -166,7 +175,7 @@ fun EditorScreen(
         }
     }
 
-    val dirty by remember(path) { derivedStateOf { document != null && !looksBinary && !field.text.contentEquals(saved) } }
+    val dirty by remember(path) { derivedStateOf { document != null && !looksBinary && (formatChanged || !field.text.contentEquals(saved)) } }
     val lineCount by remember(path) { derivedStateOf { field.text.count { it == '\n' } + 1 } }
 
     // Find: look again shortly after the query or the text changes.
@@ -234,8 +243,11 @@ fun EditorScreen(
             try {
                 withContext(Dispatchers.IO) { fs.openOutput(path).use { it.write(TextFiles.encode(text, doc)) } }
                 saved = text
+                formatChanged = false
                 then()
                 snackbar.showSnackbar("Saved $name")
+            } catch (e: UnencodableTextException) {
+                cantStore = e
             } catch (e: Exception) {
                 snackbar.showSnackbar("Couldn't save $name: ${e.message ?: "unknown reason"}")
             } finally {
@@ -301,6 +313,7 @@ fun EditorScreen(
                                 )
                                 DropdownMenuItem(text = { Text("Find and replace") }, onClick = { menu = false; finding = true; replacing = true })
                                 DropdownMenuItem(text = { Text("Go to line") }, onClick = { menu = false; goToLine = true })
+                                DropdownMenuItem(text = { Text("Encoding and line ends") }, onClick = { menu = false; askFormat = true })
                                 DropdownMenuItem(text = { Text(if (wrap) "Don't wrap long lines" else "Wrap long lines") }, onClick = { menu = false; wrap = !wrap })
                                 if (codeKind != CodeKind.NONE) {
                                     DropdownMenuItem(
@@ -432,6 +445,83 @@ fun EditorScreen(
                 ) { Text("Go") }
             },
             dismissButton = { TextButton(onClick = { goToLine = false }) { Text("Cancel") } },
+        )
+    }
+
+    cantStore?.let { e ->
+        MovingDialog(
+            onDismissRequest = { cantStore = null },
+            title = { Text("Not saved") },
+            text = { Text("${e.message}. Saving in this encoding would lose it. UTF-8 can store every character; most apps read it.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    cantStore = null
+                    document = document?.copy(charset = Charsets.UTF_8, bom = false)
+                    formatChanged = true
+                    save()
+                }) { Text("Save as UTF-8") }
+            },
+            dismissButton = { TextButton(onClick = { cantStore = null }) { Text("Keep editing") } },
+        )
+    }
+
+    if (askFormat) document?.let { doc ->
+        MovingDialog(
+            onDismissRequest = { askFormat = false },
+            title = { Text("Encoding and line ends") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Save in", style = MaterialTheme.typography.labelLarge, color = colors.accent)
+                    for ((label, charset, bom) in TextFiles.encodings) {
+                        val chosen = doc.charset == charset && doc.bom == bom
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                document = doc.copy(charset = charset, bom = bom)
+                                formatChanged = true
+                            },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = chosen, onClick = null, modifier = Modifier.padding(12.dp))
+                            Text(label)
+                        }
+                    }
+                    Text("Line ends", style = MaterialTheme.typography.labelLarge, color = colors.accent, modifier = Modifier.padding(top = 12.dp))
+                    for ((label, end) in listOf("Unix and Android (LF)" to "\n", "Windows (CR LF)" to "\r\n")) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { document = doc.copy(lineEnd = end); formatChanged = true },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = doc.lineEnd == end, onClick = null, modifier = Modifier.padding(12.dp))
+                            Text(label)
+                        }
+                    }
+                    Text("Letters look wrong?", style = MaterialTheme.typography.labelLarge, color = colors.accent, modifier = Modifier.padding(top = 12.dp))
+                    Text(
+                        if (dirty) "Save or undo your changes first; the file is read again from its place." else "Read the file again as:",
+                        style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
+                    )
+                    if (!dirty) for ((label, name) in TextFiles.readings) {
+                        Text(
+                            label,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                askFormat = false
+                                scope.launch {
+                                    try {
+                                        val again = withContext(Dispatchers.IO) {
+                                            fs.openInput(path).use { TextFiles.decodeAs(TextFiles.readAll(it, MAX_BYTES), java.nio.charset.Charset.forName(name)) }
+                                        }
+                                        show(again)
+                                        snackbar.showSnackbar("Read as $label")
+                                    } catch (e: Exception) {
+                                        snackbar.showSnackbar("Couldn't read it again: ${e.message ?: "unknown reason"}")
+                                    }
+                                }
+                            }.padding(vertical = 10.dp, horizontal = 12.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { askFormat = false }) { Text("Done") } },
         )
     }
 

@@ -134,12 +134,12 @@ class TextPager private constructor(
             }
         }
 
-        /** UTF-8 if the start of the file reads as UTF-8, else Latin-1, which can show any byte. */
+        /** UTF-8 if the start of the file reads as UTF-8, else Windows-1252, which can show any byte. */
         private fun guess(head: ByteArray): Charset = try {
             Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(head, 0, (head.size - 4).coerceAtLeast(0)))
             Charsets.UTF_8
         } catch (_: java.nio.charset.CharacterCodingException) {
-            Charsets.ISO_8859_1
+            TextFiles.WESTERN
         }
     }
 }
