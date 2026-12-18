@@ -95,19 +95,36 @@ private class OpenPdf(private val fd: ParcelFileDescriptor, val renderer: PdfRen
 fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
     val context = LocalContext.current
     var problem by remember(path) { mutableStateOf<String?>(null) }
-    val pdf by produceState<OpenPdf?>(null, path) {
+    // Asked for when the file is locked; Android reads locked PDFs from version 15.
+    var password by remember(path) { mutableStateOf<String?>(null) }
+    var needsPassword by remember(path) { mutableStateOf(false) }
+    var wrongPassword by remember(path) { mutableStateOf(false) }
+    val canUnlock = android.os.Build.VERSION.SDK_INT >= 35
+    val pdf by produceState<OpenPdf?>(null, path, password) {
         value = withContext(Dispatchers.IO) {
             try {
                 val local = localFile(context, path)
                 val fd = ParcelFileDescriptor.open(local.file, ParcelFileDescriptor.MODE_READ_ONLY)
                 try {
-                    OpenPdf(fd, PdfRenderer(fd))
+                    val given = password
+                    val renderer = if (given != null && android.os.Build.VERSION.SDK_INT >= 35) {
+                        PdfRenderer(fd, android.graphics.pdf.LoadParams.Builder().setPassword(given).build())
+                    } else {
+                        PdfRenderer(fd)
+                    }
+                    needsPassword = false
+                    OpenPdf(fd, renderer)
                 } catch (e: Throwable) {
                     fd.close()
                     throw e
                 }
             } catch (e: SecurityException) {
-                problem = "This PDF is locked with a password. Strata can't unlock it yet; another app may."
+                if (canUnlock) {
+                    wrongPassword = password != null
+                    needsPassword = true
+                } else {
+                    problem = "This PDF is locked with a password. Android unlocks PDFs from version 15; another app may open it here."
+                }
                 null
             } catch (e: Throwable) {
                 problem = e.message?.let { "This PDF can't be shown: $it" } ?: "This PDF can't be shown."
@@ -137,6 +154,7 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
         val doc = pdf
         when {
             problem != null -> ToolMessage(problem!!)
+            needsPassword -> ToolMessage("This PDF is locked with a password.")
             doc == null -> ToolMessage("Opening…")
             else -> BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF2A2A2A))) {
                 val widthPx = with(LocalDensity.current) { maxWidth.roundToPx() }
@@ -174,6 +192,29 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (needsPassword) {
+        var typed by remember { mutableStateOf("") }
+        var shown by remember { mutableStateOf(false) }
+        MovingDialog(
+            onDismissRequest = onBack,
+            title = { Text("Password") },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    if (wrongPassword) Text("That password doesn't open it. Try again.", color = app.strata.skin.LocalSkin.current.colors.error)
+                    OutlinedTextField(
+                        value = typed, onValueChange = { typed = it }, singleLine = true, label = { Text("Password for this PDF") },
+                        visualTransformation = if (shown) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        trailingIcon = { TextButton(onClick = { shown = !shown }) { Text(if (shown) "Hide" else "Show") } },
+                    )
+                    Text("It is used only to open the file and is not kept.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(enabled = typed.isNotEmpty(), onClick = { needsPassword = false; password = typed }) { Text("Open") } },
+            dismissButton = { TextButton(onClick = onBack) { Text("Cancel") } },
+        )
     }
 
     if (askPage && pdf != null) {
