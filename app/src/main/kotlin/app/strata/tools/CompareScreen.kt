@@ -26,6 +26,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.strata.ops.Operations
 import app.strata.skin.LocalSkin
+import android.text.format.Formatter
+import app.strata.vfs.ArchiveCompare
+import app.strata.vfs.ArchiveComparison
+import app.strata.vfs.Archives
+import app.strata.vfs.EntryDifference
+import java.io.File
 import app.strata.vfs.DiffLine
 import app.strata.vfs.DiffResult
 import app.strata.vfs.Paths
@@ -33,7 +39,6 @@ import app.strata.vfs.TextDiff
 import app.strata.vfs.TextFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.security.MessageDigest
 
 private const val COMPARE_BYTES = 4 * 1024 * 1024
 
@@ -42,6 +47,8 @@ private sealed interface Compared {
     class Text(val diff: DiffResult) : Compared
     /** Not text, or too big to lay side by side: only whether they are the same, and where they first differ. */
     class Bytes(val same: Boolean, val sizeA: Long, val sizeB: Long, val firstDifference: Long) : Compared
+    /** Two archives, by the files inside them. */
+    class Packed(val result: ArchiveComparison) : Compared
     class Problem(val why: String) : Compared
 }
 
@@ -52,6 +59,11 @@ private suspend fun compare(a: String, b: String): Compared = withContext(Dispat
     try {
         val ea = fs.stat(a) ?: return@withContext Compared.Problem("${Paths.name(a)} is no longer there")
         val eb = fs.stat(b) ?: return@withContext Compared.Problem("${Paths.name(b)} is no longer there")
+        if (Archives.canOpen(ea.name) && Archives.canOpen(eb.name) && !fs.needsCopyToOpen(a) && !fs.needsCopyToOpen(b)) {
+            val first = ArchiveCompare.files(Archives.list(File(a)))
+            val second = ArchiveCompare.files(Archives.list(File(b)))
+            return@withContext Compared.Packed(ArchiveCompare.compare(first, second))
+        }
         if (ea.size <= COMPARE_BYTES && eb.size <= COMPARE_BYTES) {
             val ba = fs.openInput(a).use { it.readBytes() }
             val bb = fs.openInput(b).use { it.readBytes() }
@@ -74,6 +86,8 @@ private suspend fun compare(a: String, b: String): Compared = withContext(Dispat
             }
         }
         Compared.Bytes(same = first < 0, sizeA = ea.size, sizeB = eb.size, firstDifference = first)
+    } catch (e: app.strata.vfs.PasswordNeededException) {
+        Compared.Problem("One of these archives hides its file names behind a password, so they can't be compared.")
     } catch (e: Throwable) {
         Compared.Problem(e.message ?: "These files can't be compared")
     }
@@ -86,6 +100,7 @@ private suspend fun compare(a: String, b: String): Compared = withContext(Dispat
 @Composable
 fun CompareScreen(first: String, second: String, onBack: () -> Unit) {
     val colors = LocalSkin.current.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
     val result by produceState<Compared?>(null, first, second) { value = compare(first, second) }
     var onlyChanges by remember { mutableStateOf(false) }
     val r = result
@@ -94,6 +109,7 @@ fun CompareScreen(first: String, second: String, onBack: () -> Unit) {
         subtitle = when (r) {
             is Compared.Text -> if (r.diff.same) "The same" else "${r.diff.removed} lines taken out  ·  ${r.diff.added} put in"
             is Compared.Bytes -> if (r.same) "The same" else "Different"
+            is Compared.Packed -> if (r.result.differences.isEmpty()) "The same files inside" else "${r.result.differences.size} differ  ·  ${r.result.sameCount} the same"
             else -> null
         },
         onBack = onBack,
@@ -107,6 +123,28 @@ fun CompareScreen(first: String, second: String, onBack: () -> Unit) {
                     "They are the same up to byte ${r.firstDifference} (${"%X".format(r.firstDifference)} in hex)." +
                     "\n\nThey aren't text, or are too large, to show line by line.",
             )
+            is Compared.Packed -> if (r.result.differences.isEmpty()) {
+                ToolMessage("These two archives hold the same ${r.result.sameCount} files, by name and size. What is inside each file was not compared.")
+            } else LazyColumn(Modifier.fillMaxSize()) {
+                item {
+                    Text(
+                        "Files are matched by name and size. What is inside each file is not compared.",
+                        style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
+                items(r.result.differences.size) { i ->
+                    val d = r.result.differences[i]
+                    val (what, tint) = when (d.kind) {
+                        EntryDifference.Kind.ONLY_FIRST -> "Only in ${Paths.name(first)}  ·  ${Formatter.formatShortFileSize(context, d.sizeFirst)}" to colors.error.copy(alpha = 0.14f)
+                        EntryDifference.Kind.ONLY_SECOND -> "Only in ${Paths.name(second)}  ·  ${Formatter.formatShortFileSize(context, d.sizeSecond)}" to Color(0xFF2E9E5B).copy(alpha = 0.16f)
+                        EntryDifference.Kind.DIFFERENT_SIZE -> "Different size: ${Formatter.formatShortFileSize(context, d.sizeFirst)} and ${Formatter.formatShortFileSize(context, d.sizeSecond)}" to Color.Transparent
+                    }
+                    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().background(tint).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Text(d.path.removePrefix("/"), style = MaterialTheme.typography.bodyMedium)
+                        Text(what, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                    }
+                }
+            }
             is Compared.Text -> if (r.diff.same) ToolMessage("These two files hold the same text.") else {
                 val shown = remember(r, onlyChanges) { if (onlyChanges) r.diff.lines.filter { it.kind != DiffLine.Kind.SAME } else r.diff.lines }
                 val sideways = rememberScrollState()

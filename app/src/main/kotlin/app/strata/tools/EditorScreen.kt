@@ -104,7 +104,13 @@ private const val MAX_BYTES = 512 * 1024
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun EditorScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
+fun EditorScreen(
+    path: String,
+    onBack: () -> Unit,
+    onOpenElsewhere: () -> Unit,
+    /** Another way to look at this kind of file, such as a tree for JSON: the menu's label and what it does. */
+    onShowAs: Pair<String, () -> Unit>? = null,
+) {
     val colors = LocalSkin.current.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -301,6 +307,10 @@ fun EditorScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) 
                                         text = { Text(if (codeColours) "Plain text, no colours" else "Colour the code") },
                                         onClick = { menu = false; codeColours = !codeColours },
                                     )
+                                }
+                                if (onShowAs != null) {
+                                    // Unsaved changes are not in the file the other view reads, so they are saved or kept here first.
+                                    DropdownMenuItem(text = { Text(onShowAs.first) }, enabled = !dirty, onClick = { menu = false; onShowAs.second() })
                                 }
                                 HorizontalDivider()
                                 DropdownMenuItem(text = { Text("Larger text") }, enabled = fontSize < 28, onClick = { fontSize += 2 })

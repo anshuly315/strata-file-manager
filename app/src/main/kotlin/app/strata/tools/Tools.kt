@@ -37,7 +37,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** The screens Strata opens files in itself. Everything else goes to another app. */
-enum class BuiltIn { ARCHIVE, EDITOR, APK, PHOTO, VIDEO, PDF, HEX, DATABASE, TABLE, BIGTEXT }
+enum class BuiltIn { ARCHIVE, EDITOR, APK, PHOTO, VIDEO, PDF, HEX, DATABASE, TABLE, BIGTEXT, TREE, MARKDOWN, FONT }
 
 object Tools {
     val apkTypes = setOf("apk", "apks", "xapk", "apkm")
@@ -47,6 +47,10 @@ object Tools {
     val videoTypes = setOf("mp4", "m4v", "mkv", "webm", "3gp", "mov")
     val databaseTypes = setOf("db", "sqlite", "sqlite3", "db3")
     val tableTypes = setOf("csv", "tsv")
+    val markdownTypes = setOf("md", "markdown")
+    val fontTypes = setOf("ttf", "otf", "ttc")
+    /** Files the tree view reads: the editor offers it for these. */
+    val treeTypes = setOf("json", "geojson", "webmanifest", "xml", "svg", "plist", "gpx", "kml", "xsd", "xsl", "rss", "atom")
     /** Text files larger than this open in the reader for large files instead of the editor. */
     const val EDITOR_LIMIT = 512L * 1024
 
@@ -57,6 +61,8 @@ object Tools {
         Archives.canOpen(entry.name) -> BuiltIn.ARCHIVE
         entry.extension == "pdf" -> BuiltIn.PDF
         entry.extension in databaseTypes -> BuiltIn.DATABASE
+        entry.extension in fontTypes -> BuiltIn.FONT
+        entry.extension in markdownTypes && entry.size <= 4L * 1024 * 1024 -> BuiltIn.MARKDOWN
         entry.extension in tableTypes -> if (entry.size > 8L * 1024 * 1024) BuiltIn.BIGTEXT else BuiltIn.TABLE
         entry.extension in TextFiles.editable -> if (entry.size > EDITOR_LIMIT) BuiltIn.BIGTEXT else BuiltIn.EDITOR
         entry.extension in photoTypes -> BuiltIn.PHOTO

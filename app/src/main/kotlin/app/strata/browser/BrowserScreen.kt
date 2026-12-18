@@ -896,6 +896,8 @@ fun BrowserScreen(
                 tool("Bytes, in the hex editor", app.strata.tools.BuiltIn.HEX)
                 tool("Text of any size, for reading", app.strata.tools.BuiltIn.BIGTEXT)
                 tool("Table", app.strata.tools.BuiltIn.TABLE)
+                tool("Tree, for JSON and XML", app.strata.tools.BuiltIn.TREE)
+                tool("Markdown page", app.strata.tools.BuiltIn.MARKDOWN)
                 tool("Database", app.strata.tools.BuiltIn.DATABASE)
                 tool("PDF", app.strata.tools.BuiltIn.PDF)
             },

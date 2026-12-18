@@ -4,6 +4,9 @@ import app.strata.vfs.FileEntry
 import app.strata.ops.Operations
 import app.strata.tools.VideoScreen
 import app.strata.tools.PdfScreen
+import app.strata.tools.TreeScreen
+import app.strata.tools.MarkdownScreen
+import app.strata.tools.FontScreen
 import app.strata.tools.HexScreen
 import app.strata.tools.SqliteScreen
 import app.strata.tools.CsvScreen
@@ -79,7 +82,7 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, NEARBY, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE }
+private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, NEARBY, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT }
 
 class MainActivity : ComponentActivity() {
     /** The folder a home-screen shortcut asked for, until the screen has opened it. */
@@ -175,6 +178,9 @@ class MainActivity : ComponentActivity() {
                             BuiltIn.DATABASE -> Screen.DATABASE
                             BuiltIn.TABLE -> Screen.TABLE
                             BuiltIn.BIGTEXT -> Screen.BIGTEXT
+                            BuiltIn.TREE -> Screen.TREE
+                            BuiltIn.MARKDOWN -> Screen.MARKDOWN
+                            BuiltIn.FONT -> Screen.FONT
                         },
                     )
                 }
@@ -279,6 +285,12 @@ class MainActivity : ComponentActivity() {
                                 path = toolPath,
                                 onBack = { back() },
                                 onOpenElsewhere = { vm.openPathElsewhere(toolPath) },
+                                onShowAs = when (toolPath.substringAfterLast('.', "").lowercase()) {
+                                    in Tools.treeTypes -> "Show as a tree" to { openTool(BuiltIn.TREE, toolPath) }
+                                    in Tools.markdownTypes -> "Show as a page" to { openTool(BuiltIn.MARKDOWN, toolPath) }
+                                    in Tools.tableTypes -> "Show as a table" to { openTool(BuiltIn.TABLE, toolPath) }
+                                    else -> null
+                                },
                             )
                             Screen.APK -> {
                                 BackSwipe { back() }
@@ -309,6 +321,24 @@ class MainActivity : ComponentActivity() {
                             Screen.BIGTEXT -> {
                                 BackSwipe { back() }
                                 BigTextScreen(path = toolPath, onBack = { back() })
+                            }
+                            Screen.TREE -> {
+                                BackSwipe { back() }
+                                TreeScreen(path = toolPath, onBack = { back() }, onEditAsText = { openTool(BuiltIn.EDITOR, toolPath) })
+                            }
+                            Screen.MARKDOWN -> {
+                                // Back steps through followed links first, inside the screen.
+                                BackSwipe { back() }
+                                MarkdownScreen(
+                                    path = toolPath,
+                                    onBack = { back() },
+                                    onEditAsText = { file -> openTool(BuiltIn.EDITOR, file) },
+                                    onOpenOther = { file -> vm.openPathElsewhere(file) },
+                                )
+                            }
+                            Screen.FONT -> {
+                                BackSwipe { back() }
+                                FontScreen(path = toolPath, onBack = { back() })
                             }
                             Screen.COMPARE -> {
                                 BackSwipe { back() }
