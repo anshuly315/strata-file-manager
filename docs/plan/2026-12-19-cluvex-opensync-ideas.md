@@ -158,3 +158,26 @@ Left out on purpose: notes, note widgets, PDF annotate/sign/forms, gallery and e
 
 Two things need checking before they are promised: hidden file names in 7z (the library can't write them)
 and multi-volume RAR.
+
+## Apple's guidelines, as a check on the look (Phase 7)
+
+Source: `dickwu/apple-design-skill` (MIT), which carries Apple's Human Interface Guidelines pages. Read so
+far: its Liquid Glass guide and checklist, and the headline rules of Motion, Playing haptics, Loading and
+Progress indicators. It is written for Apple platforms; where it differs from Android (back gesture, system
+bars, Material components), Android's way stands.
+
+How Strata measures up, and what to do:
+
+| Apple's rule | Strata now | Phase 7 work |
+|---|---|---|
+| Glass only on floating controls and navigation, never on cards, rows or backgrounds | Meets it: glass is used for the bars, path capsules and the New folder button only | Keep it so. New floating bars may be glass; lists and cards may not |
+| Few glass surfaces; no glass stacked on glass | Meets it | Menus and sheets opened over a glass bar must not add a second glass layer |
+| Clear glass only over media; text-heavy surfaces need the frosted kind | Crystal and Liquid skins use clear glass over file names | Raise frost automatically where text sits under clear glass, or dim behind it |
+| One or two tinted actions per view; labels stay one colour over busy content | Not checked | Audit each screen's accent use |
+| Opaque fallback, stronger borders for high contrast, no morphing under reduced motion | Reduced motion: done in Phase 1. No opaque fallback, no contrast setting | Follow Android 14's contrast setting; add "Solid bars" as the glass fallback, also used in power saver |
+| Content fades where it meets a bar | Hard edge | Add a short fade under glass bars |
+| Touch targets never below the minimum (Android: 48 dp) | Not checked | Audit the tab close buttons and path capsules |
+| Motion has a purpose, is brief, can be cancelled, and is sparing on frequent actions | Mostly; row rise-in plays on every folder open | Rise-in only on the first open of a folder in a session, in Subtle mode not at all |
+| Haptics match their meaning, are consistent, sparing and optional | Has settings and named kinds | Audit every call site against one table of meanings |
+| Prefer a measured progress bar; keep it moving; keep it in one place; let people stop it, and say what stopping costs | Meets most since Phase 2 | Say on Cancel that the part-copied file is removed, and on Pause that it is kept |
+| Show something at once; let people do other things while it loads | Skeleton rows; operations run in the background | Nothing |
