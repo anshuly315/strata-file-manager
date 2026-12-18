@@ -4,6 +4,18 @@ import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
+import kotlinx.coroutines.isActive
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -100,6 +112,8 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
     var needsPassword by remember(path) { mutableStateOf(false) }
     var wrongPassword by remember(path) { mutableStateOf(false) }
     val canUnlock = android.os.Build.VERSION.SDK_INT >= 35
+    // The file as read, for pdfbox to open too once the pages show.
+    var opened by remember(path) { mutableStateOf<java.io.File?>(null) }
     val pdf by produceState<OpenPdf?>(null, path, password) {
         value = withContext(Dispatchers.IO) {
             try {
@@ -113,6 +127,7 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
                         PdfRenderer(fd)
                     }
                     needsPassword = false
+                    opened = local.file
                     OpenPdf(fd, renderer)
                 } catch (e: Throwable) {
                     fd.close()
@@ -135,20 +150,105 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
     // The value is taken now: read at dispose time it would be the newer document, and close that.
     DisposableEffect(pdf) { val opened = pdf; onDispose { opened?.close() } }
 
+    // Words, contents and links, read with pdfbox after the pages are up. Not for very large files.
+    val extras by produceState<PdfExtras?>(null, pdf, opened) {
+        val file = opened
+        if (pdf == null || file == null || file.length() > 300L * 1024 * 1024) return@produceState
+        value = withContext(Dispatchers.IO) { runCatching { PdfExtras.open(context, file, password) }.getOrNull() }
+    }
+    DisposableEffect(extras) { val e = extras; onDispose { runCatching { e?.close() } } }
+    val contents by produceState<List<PdfHeading>>(emptyList(), extras) {
+        val e = extras ?: return@produceState
+        value = withContext(Dispatchers.IO) { e.contents() }
+    }
+
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val current by remember { derivedStateOf { list.firstVisibleItemIndex + 1 } }
     var askPage by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var showContents by remember { mutableStateOf(false) }
+    var note by remember(path) { mutableStateOf<String?>(null) }
+    // Search: what is looked for, where it was found, which find is showing, and how far the search has got.
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var hits by remember { mutableStateOf<List<PdfHit>?>(null) }
+    var hitIndex by remember { mutableIntStateOf(0) }
+    var searchedTo by remember { mutableIntStateOf(-1) }
+    var searchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var showHits by remember { mutableStateOf(false) }
+
+    // Opens where it was left, and remembers the page as it changes.
+    val spots = remember { context.getSharedPreferences("pdf_spots", android.content.Context.MODE_PRIVATE) }
+    LaunchedEffect(pdf) {
+        val doc = pdf ?: return@LaunchedEffect
+        val last = spots.getInt(path, 0)
+        if (last in 1 until doc.pages) {
+            list.scrollToItem(last)
+            note = "Opened at page ${last + 1}, where you left off"
+        }
+    }
+    LaunchedEffect(current, pdf) {
+        if (pdf == null) return@LaunchedEffect
+        kotlinx.coroutines.delay(600)
+        spots.edit().putInt(path, current - 1).apply()
+    }
+    // A note in the title bar stays a few seconds, then the page number returns.
+    LaunchedEffect(note) {
+        if (note != null) {
+            kotlinx.coroutines.delay(3500)
+            note = null
+        }
+    }
+
+    fun showHit(i: Int) {
+        val all = hits ?: return
+        if (all.isEmpty()) return
+        hitIndex = ((i % all.size) + all.size) % all.size
+        scope.launch { list.scrollToItem(all[hitIndex].page) }
+    }
+
+    fun search() {
+        val e = extras ?: return
+        searchJob?.cancel()
+        hits = null
+        searchedTo = 0
+        val asked = query
+        searchJob = scope.launch {
+            val found = withContext(Dispatchers.IO) {
+                e.search(asked, cancelled = { !isActive }, onPage = { searchedTo = it + 1 })
+            }
+            hits = found
+            searchedTo = -1
+            if (found.isNotEmpty()) showHit(0)
+        }
+    }
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
 
     ViewerScaffold(
         title = Paths.name(path),
-        subtitle = pdf?.let { "Page $current of ${it.pages}" },
-        onBack = onBack,
+        subtitle = note ?: pdf?.let { "Page $current of ${it.pages}" },
+        onBack = { if (searching) { searching = false; searchJob?.cancel(); hits = null } else onBack() },
         actions = {
+            if (pdf != null && extras != null) IconButton(onClick = { searching = !searching; if (!searching) { searchJob?.cancel(); hits = null } }) {
+                Icon(Icons.Filled.Search, contentDescription = "Find in this PDF")
+            }
+            if (contents.isNotEmpty()) IconButton(onClick = { showContents = true }) { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Contents") }
             if (pdf != null) IconButton(onClick = { askPage = true }) { Icon(Icons.Filled.Pin, contentDescription = "Go to page") }
-            IconButton(onClick = onOpenElsewhere) { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open in another app") }
+            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+            androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (extras != null) androidx.compose.material3.DropdownMenuItem(text = { Text("Copy this page's text") }, onClick = {
+                    menu = false
+                    val e = extras ?: return@DropdownMenuItem
+                    val page = current - 1
+                    scope.launch {
+                        val text = withContext(Dispatchers.IO) { runCatching { e.pageText(page) }.getOrDefault("") }
+                        note = if (text.isBlank()) "Page $current has no text to copy; it may be a scan" else app.strata.browser.copyText(context, "Page $current", text)
+                    }
+                })
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Open in another app") }, onClick = { menu = false; onOpenElsewhere() })
+            }
         },
     ) {
         val doc = pdf
@@ -156,7 +256,22 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
             problem != null -> ToolMessage(problem!!)
             needsPassword -> ToolMessage("This PDF is locked with a password.")
             doc == null -> ToolMessage("Opening…")
-            else -> BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF2A2A2A))) {
+            else -> androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+            if (searching) {
+                PdfFindBar(
+                    query = query,
+                    onQuery = { query = it },
+                    onSearch = ::search,
+                    progress = if (searchedTo >= 0) "Looking at page $searchedTo of ${doc.pages}…" else null,
+                    hits = hits,
+                    hitIndex = hitIndex,
+                    onStep = { showHit(hitIndex + it) },
+                    showList = showHits,
+                    onShowList = { showHits = it },
+                    onPick = { showHits = false; showHit(it) },
+                )
+            }
+            BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF2A2A2A))) {
                 val widthPx = with(LocalDensity.current) { maxWidth.roundToPx() }
                 val maxPan = widthPx * (zoom - 1f) / 2f
                 LazyColumn(
@@ -187,9 +302,44 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
                         val page by produceState<Bitmap?>(null, doc, index, widthPx, sharp) { value = doc.draw(index, widthPx * sharp) }
                         Box(Modifier.fillMaxWidth().aspectRatio(doc.ratios[index]).background(Color.White)) {
                             page?.let { Image(it.asImageBitmap(), contentDescription = "Page ${index + 1}", contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()) }
+                            // Where the words being looked for are on this page; the one being shown is stronger.
+                            val here = hits?.withIndex()?.filter { it.value.page == index }.orEmpty()
+                            if (here.isNotEmpty()) {
+                                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                                    for ((i, hit) in here) for (b in hit.boxes) {
+                                        drawRect(
+                                            color = if (i == hitIndex) Color(0x99FF9800) else Color(0x55FFEB3B),
+                                            topLeft = Offset(b.left * size.width - 2f, b.top * size.height - 2f),
+                                            size = androidx.compose.ui.geometry.Size((b.right - b.left) * size.width + 4f, (b.bottom - b.top) * size.height + 4f),
+                                        )
+                                    }
+                                }
+                            }
+                            // Links: a web address opens in the browser, a link inside the PDF goes to its page.
+                            val links by produceState<List<PdfLink>>(emptyList(), extras, index) {
+                                val e = extras ?: return@produceState
+                                value = withContext(Dispatchers.IO) { e.links(index) }
+                            }
+                            for (link in links) {
+                                Box(
+                                    Modifier
+                                        .placeAt(link.box)
+                                        .clickable {
+                                            val uri = link.uri
+                                            if (uri != null) {
+                                                runCatching {
+                                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                                                }.onFailure { note = "No app opens $uri" }
+                                            } else {
+                                                scope.launch { list.scrollToItem(link.page) }
+                                            }
+                                        },
+                                )
+                            }
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -217,6 +367,30 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
         )
     }
 
+    if (showContents) {
+        MovingDialog(
+            onDismissRequest = { showContents = false },
+            title = { Text("Contents") },
+            text = {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 480.dp)) {
+                    items(contents.size) { i ->
+                        val h = contents[i]
+                        androidx.compose.foundation.layout.Row(
+                            Modifier.fillMaxWidth().clickable(enabled = h.page >= 0) {
+                                showContents = false
+                                scope.launch { list.scrollToItem(h.page) }
+                            }.padding(start = (minOf(h.depth, 6) * 14).dp, top = 10.dp, bottom = 10.dp),
+                        ) {
+                            Text(h.title, modifier = Modifier.weight(1f), style = if (h.depth == 0) androidx.compose.material3.MaterialTheme.typography.bodyLarge else androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+                            if (h.page >= 0) Text("${h.page + 1}", color = app.strata.skin.LocalSkin.current.colors.textSecondary, modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showContents = false }) { Text("Close") } },
+        )
+    }
+
     if (askPage && pdf != null) {
         var text by remember { mutableStateOf("") }
         val target = text.toIntOrNull()?.takeIf { it in 1..pdf!!.pages }
@@ -232,5 +406,79 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
             confirmButton = { TextButton(enabled = target != null, onClick = { askPage = false; scope.launch { list.scrollToItem(target!! - 1) } }) { Text("Go") } },
             dismissButton = { TextButton(onClick = { askPage = false }) { Text("Cancel") } },
         )
+    }
+}
+
+/**
+ * Takes the whole page, and sizes and places what follows in the chain at [box], given in fractions of
+ * the page. Modifiers after this one (a click, say) cover only the box.
+ */
+private fun Modifier.placeAt(box: PageBox): Modifier = this.then(
+    Modifier.layout { measurable, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val w = ((box.right - box.left) * width).toInt().coerceIn(1, width)
+        val h = ((box.bottom - box.top) * height).toInt().coerceIn(1, height)
+        val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+        layout(width, height) { placeable.place((box.left * width).toInt(), (box.top * height).toInt()) }
+    },
+)
+
+/** The bar shown while finding words in a PDF: the words, how the search goes, and stepping between finds. */
+@Composable
+private fun PdfFindBar(
+    query: String,
+    onQuery: (String) -> Unit,
+    onSearch: () -> Unit,
+    progress: String?,
+    hits: List<PdfHit>?,
+    hitIndex: Int,
+    onStep: (Int) -> Unit,
+    showList: Boolean,
+    onShowList: (Boolean) -> Unit,
+    onPick: (Int) -> Unit,
+) {
+    val colors = app.strata.skin.LocalSkin.current.colors
+    androidx.compose.material3.Surface(color = colors.card, contentColor = colors.text) {
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = query, onValueChange = onQuery, singleLine = true, placeholder = { Text("Words to find") },
+                    keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch() }),
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(enabled = query.isNotBlank(), onClick = onSearch) { Text("Find") }
+            }
+            val all = hits
+            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(
+                    when {
+                        progress != null -> progress
+                        all == null -> "Type and press Find"
+                        all.isEmpty() -> "Not found. A scanned page has no words to find."
+                        else -> "${hitIndex + 1} of ${all.size}${if (all.size >= 500) "+" else ""}  ·  page ${all[hitIndex].page + 1}"
+                    },
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!all.isNullOrEmpty()) {
+                    TextButton(onClick = { onShowList(!showList) }) { Text(if (showList) "Hide list" else "List") }
+                    IconButton(onClick = { onStep(-1) }) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Previous") }
+                    IconButton(onClick = { onStep(1) }) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Next") }
+                }
+            }
+            if (showList && !all.isNullOrEmpty()) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 280.dp)) {
+                    items(all.size) { i ->
+                        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().clickable { onPick(i) }.padding(vertical = 8.dp)) {
+                            Text("Page ${all[i].page + 1}", style = androidx.compose.material3.MaterialTheme.typography.labelMedium, color = colors.accent)
+                            Text(all[i].snippet, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, maxLines = 2)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
