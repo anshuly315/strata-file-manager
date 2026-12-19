@@ -4,6 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,6 +66,7 @@ private val ShowcaseFiles = listOf(
  * A full-screen look at a skin before using it: its file list, Home and icons, in light or dark, with
  * buttons to use it or to customise a copy.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SkinShowcase(
     skin: Skin,
@@ -88,11 +93,29 @@ fun SkinShowcase(
                 }
                 IconButton(onClick = onClose) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Close preview") }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (t in ShowcaseTab.entries.filter { it != ShowcaseTab.ICONS || skin.layout.iconSet.drawn }) FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(t.label) })
-                Spacer(Modifier.weight(1f))
-                FilterChip(selected = !dark, onClick = { dark = false }, label = { Text("Light") })
-                FilterChip(selected = dark, onClick = { dark = true }, label = { Text("Dark") })
+            // Tabs on the left, light or dark as a small sun and moon on the right: one line even with the Icons tab.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (t in ShowcaseTab.entries.filter { it != ShowcaseTab.ICONS || skin.layout.iconSet.drawn }) {
+                        FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(t.label, maxLines = 1, softWrap = false) })
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                androidx.compose.material3.SingleChoiceSegmentedButtonRow {
+                    listOf(false to Icons.Filled.LightMode, true to Icons.Filled.DarkMode)
+                        .forEachIndexed { i, (isDark, picture) ->
+                            SegmentedButton(
+                                selected = dark == isDark,
+                                onClick = { dark = isDark },
+                                shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 2),
+                                icon = {},
+                                label = { Icon(picture, contentDescription = if (isDark) "Dark" else "Light", modifier = Modifier.size(18.dp)) },
+                            )
+                        }
+                }
             }
             when (tab) {
                 ShowcaseTab.BROWSE -> SkinListPreview(skin, dark, height = 470.dp, files = ShowcaseFiles)
