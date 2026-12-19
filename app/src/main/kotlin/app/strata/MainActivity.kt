@@ -82,7 +82,7 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { KEYS, CUSTOMISE, SETTINGS, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, NEARBY, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT }
+private enum class Screen { SOURCE, KEYS, CUSTOMISE, SETTINGS, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, NEARBY, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT }
 
 class MainActivity : ComponentActivity() {
     /** The folder a home-screen shortcut asked for, until the screen has opened it. */
@@ -160,6 +160,8 @@ class MainActivity : ComponentActivity() {
                 // The screens opened on top of home, newest last. Back closes the newest.
                 var stack by rememberSaveable { mutableStateOf(listOf(Screen.HOME.name)) }
                 var files by rememberSaveable { mutableStateOf(FilesView.RECENT) }
+                var sourceLabel by rememberSaveable { mutableStateOf("") }
+                var sourcePath by rememberSaveable { mutableStateOf("") }
                 // The file open in one of Strata's own viewers.
                 var toolPath by rememberSaveable { mutableStateOf("") }
                 // The second of two files being compared; the first is toolPath.
@@ -246,6 +248,7 @@ class MainActivity : ComponentActivity() {
                                 vm = home,
                                 onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
                                 onOpenFiles = { view -> files = view; go(Screen.FILES) },
+                                onOpenSource = { source -> sourceLabel = source.label; sourcePath = source.path; go(Screen.SOURCE) },
                                 onOpenSkins = { go(Screen.SKINS) },
                                 onOpenTrash = { go(Screen.TRASH) },
                                 onOpenTransfers = { go(Screen.TRANSFERS) },
@@ -258,6 +261,16 @@ class MainActivity : ComponentActivity() {
                                 onOpenNearby = { nearbyPaths = emptyList(); go(Screen.NEARBY) },
                                 onOpenFile = ::openBuiltIn,
                             )
+                            Screen.SOURCE -> {
+                                BackSwipe { back() }
+                                app.strata.home.SourceScreen(
+                                    label = sourceLabel,
+                                    path = sourcePath,
+                                    onBack = { back() },
+                                    onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                    onOpenFile = ::openBuiltIn,
+                                )
+                            }
                             Screen.FILES -> {
                                 BackSwipe { back() }
                                 FilesScreen(

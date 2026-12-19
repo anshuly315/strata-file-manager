@@ -115,6 +115,10 @@ import app.strata.vfs.AppSources
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.AddToDrive
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
@@ -190,6 +194,8 @@ fun HomeScreen(
     onOpenAnalyzer: () -> Unit = {},
     onOpenVault: () -> Unit = {},
     onOpenNearby: () -> Unit = {},
+    /** Opens an app's folder (WhatsApp, Telegram…) sorted onto shelves. */
+    onOpenSource: (AppSource) -> Unit = { },
     /** Opens a file in one of Strata's own screens. False if it belongs to another app. */
     onOpenFile: (FileEntry) -> Boolean,
 ) {
@@ -387,7 +393,8 @@ fun HomeScreen(
                         val kinds = HomeArrange.categories.arrange(Category.entries.toList()) { it.name }.map { category ->
                             val total = scan?.total(category)
                             Tile(
-                                label = category.label,
+                                // "Installation files" doesn't fit under a badge.
+                                label = if (category == Category.APPS) "APK files" else category.label,
                                 note = when {
                                     total == null -> "Counting…"
                                     total.count == 0 -> "None"
@@ -422,13 +429,36 @@ fun HomeScreen(
                                 },
                             )
                         }
-                        // The kinds of file sit together on one card as round badges, rather than as a box each.
+                        // Downloads and the recycle bin sit with the kinds of file, as in Samsung's My Files.
+                        val downloadsPath = Paths.join(state.volumes.firstOrNull()?.path ?: "/storage/emulated/0", "Download")
+                        val downloadsCount by produceState<Int?>(null, downloadsPath, scan) {
+                            value = withContext(Dispatchers.IO) { java.io.File(downloadsPath).list()?.count { !it.startsWith(".") } }
+                        }
+                        val places = listOf(
+                            Tile(
+                                label = "Downloads",
+                                note = downloadsCount?.let { if (it == 1) "1 item" else "${NumberFormat.getIntegerInstance().format(it)} items" } ?: "Folder",
+                                icon = Icons.Filled.Download,
+                                tint = colors.accent,
+                                vivid = Color(0xFF35C9C1) to Color(0xFF0E9AA7),
+                                symbol = Icons.Rounded.Download,
+                                onClick = { onOpenFolder(downloadsPath) },
+                            ),
+                            Tile(
+                                label = "Recycle bin",
+                                note = "Kept 30 days",
+                                icon = Icons.Filled.Delete,
+                                tint = colors.textSecondary,
+                                role = IconRole.TRASH,
+                                vivid = Color(0xFFFF7B7B) to Color(0xFFD93C3C),
+                                symbol = Icons.Rounded.Delete,
+                                onClick = onOpenTrash,
+                            ),
+                        )
+                        // The kinds of file sit together on one card as round badges, four to a row so two rows are even.
                         Column(Modifier.fillMaxWidth().skinCard().padding(horizontal = 4.dp, vertical = 8.dp)) {
-                            for (row in kinds.chunked(3)) {
-                                Row(Modifier.fillMaxWidth()) {
-                                    for (tile in row) TileBadge(tile, Modifier.weight(1f))
-                                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                                }
+                            for (row in (kinds + places).chunked(4)) {
+                                CentredRow(row.size) { for (tile in row) TileBadge(tile, Modifier.weight(1f)) }
                             }
                         }
                     }
@@ -442,24 +472,25 @@ fun HomeScreen(
                         val sources = HomeSources.shown(found)
                         SideEffect { sourcesFound = found }
                         Column(Modifier.fillMaxWidth().entrance(entrance, 3).skinCard().padding(top = 12.dp, bottom = 10.dp)) {
-                            Text(
-                                "From apps",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
-                            )
-                            // Four to a row and as many rows as it takes, so every one is in view without scrolling.
-                            // Rows are kept even (4 and 4, 4 and 3, 3 and 2), so there is never a gap at the end.
-                            for (row in AppSources.evenRows(sources + null, 4)) {
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+                            // Adding a folder is a small button by the title, so the rows hold only apps.
+                            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("From apps", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { addingSource = true }, contentPadding = PaddingValues(horizontal = 10.dp)) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Add")
+                                }
+                            }
+                            // Four to a row, every row full or centred: the same spacing as the categories above.
+                            for (row in sources.chunked(4)) {
+                                CentredRow(row.size, Modifier.padding(horizontal = 6.dp)) {
                                     for (source in row) {
-                                        if (source == null) {
-                                            AddSourceItem(colors.textSecondary, Modifier.weight(1f)) { addingSource = true }
-                                        } else {
-                                            SourceItem(
-                                                source, colors.text, Modifier.weight(1f),
-                                                onRemove = { HomeSources.remove(context, source) },
-                                            ) { onOpenFolder(source.path) }
+                                        SourceItem(
+                                            source, colors.text, Modifier.weight(1f),
+                                            onRemove = { HomeSources.remove(context, source) },
+                                        ) {
+                                            // Camera and screenshots are one folder of pictures: they open as they are.
+                                            if (source.packageName != null) onOpenSource(source) else onOpenFolder(source.path)
                                         }
                                     }
                                 }
@@ -472,15 +503,6 @@ fun HomeScreen(
                 item(key = "shortcuts") {
                     Column(Modifier.entrance(entrance, 3), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         val tiles = listOf(
-                            Tile(
-                                label = "Downloads",
-                                vivid = Color(0xFF35C9C1) to Color(0xFF0E9AA7),
-                                symbol = Icons.Rounded.Download,
-                                note = "Open the folder",
-                                icon = Icons.Filled.Download,
-                                tint = colors.accent,
-                                onClick = { onOpenFolder(Paths.join(state.volumes.firstOrNull()?.path ?: "/", "Download")) },
-                            ),
                             Tile(
                                 label = "Clean up",
                                 vivid = Color(0xFF5CC8FF) to Color(0xFF2A8DF0),
@@ -529,12 +551,16 @@ fun HomeScreen(
                         )
                         for (pair in HomeArrange.shortcuts.arrange(tiles) { it.label }.chunked(2)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                // An odd one out at the end takes the whole row rather than leaving a hole.
                                 for (tile in pair) TileCard(tile, Modifier.weight(1f))
-                                if (pair.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                     }
                 }
+                }
+                // Cloud drives and network places: those saved, or a way to add the usual ones.
+                parts["cloud"] = {
+                item(key = "cloud") { CloudCard(onOpenFolder = onOpenFolder, onOpenNetwork = onOpenNetwork, modifier = Modifier.entrance(entrance, 4)) }
                 }
                 // Folders bookmarked in the browser, one tap away.
                 parts["bookmarks"] = {
@@ -701,7 +727,7 @@ private fun AddSourceItem(tint: Color, modifier: Modifier = Modifier, onClick: (
 
 
 /** The shortcut tiles on Home, by their labels, for arranging them. */
-private val SHORTCUTS = listOf("Downloads", "Clean up", "Installed apps", "Analyser", "Vault", "Nearby share")
+private val SHORTCUTS = listOf("Clean up", "Installed apps", "Analyser", "Vault", "Nearby share")
 
 private class Tile(
     val label: String,
@@ -952,3 +978,64 @@ private fun Modifier.pressable(
     onClick = onClick,
     onLongClick = onLongClick,
 )
+
+/** Cloud drives and network places on Home: the saved ones open straight away; Add leads to setting one up. */
+@Composable
+private fun CloudCard(onOpenFolder: (String) -> Unit, onOpenNetwork: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val colors = LocalSkin.current.colors
+    val data by remember { app.strata.net.Net.init(context); app.strata.net.Net.store.data }.collectAsStateWithLifecycle()
+    // Drives handed over by Android's chooser (USB, SD) are shown with Storage, not here.
+    val saved = data.connections.filter { it.kind != app.strata.net.NetKind.DOCUMENTS || it.host.contains("cloud", true) || it.host.contains("drive", true) }
+    fun look(kind: app.strata.net.NetKind): Triple<ImageVector, Color, Color> = when (kind) {
+        app.strata.net.NetKind.GDRIVE -> Triple(Icons.Rounded.AddToDrive, Color(0xFF4FB6FF), Color(0xFF1A73E8))
+        app.strata.net.NetKind.DROPBOX -> Triple(Icons.Rounded.Inventory2, Color(0xFF5C9DFF), Color(0xFF0061FE))
+        app.strata.net.NetKind.ONEDRIVE -> Triple(Icons.Rounded.Cloud, Color(0xFF52B4F5), Color(0xFF0A6CCB))
+        app.strata.net.NetKind.DOCUMENTS -> Triple(Icons.Rounded.Cloud, Color(0xFF8C9BFF), Color(0xFF4B5BE0))
+        else -> Triple(Icons.Rounded.Dns, Color(0xFF9AA8B6), Color(0xFF5F6E7E))
+    }
+    Column(modifier.fillMaxWidth().skinCard().padding(top = 12.dp, bottom = 10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Cloud and network", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            TextButton(onClick = onOpenNetwork, contentPadding = PaddingValues(horizontal = 10.dp)) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Add")
+            }
+        }
+        // Those saved, then the usual clouds not yet set up, each leading to where it is set up.
+        val tiles = saved.map { c ->
+            val (symbol, light, deep) = look(c.kind)
+            Tile(
+                label = c.name,
+                note = if (c.name == c.kind.label) "Signed in" else c.kind.label,
+                icon = symbol, tint = deep, vivid = light to deep, symbol = symbol,
+                onClick = { onOpenFolder(app.strata.net.Net.ROOT + "/" + c.name) },
+            )
+        } + listOf(
+            app.strata.net.NetKind.GDRIVE to "Google Drive",
+            app.strata.net.NetKind.DROPBOX to "Dropbox",
+            app.strata.net.NetKind.ONEDRIVE to "OneDrive",
+        ).filter { (kind, _) -> saved.none { it.kind == kind } }.map { (kind, name) ->
+            val (symbol, light, deep) = look(kind)
+            Tile(label = name, note = "Sign in", icon = symbol, tint = deep, vivid = light to deep, symbol = symbol, onClick = onOpenNetwork)
+        } + (if (saved.any { it.kind in setOf(app.strata.net.NetKind.SMB, app.strata.net.NetKind.FTP, app.strata.net.NetKind.SFTP, app.strata.net.NetKind.WEBDAV) }) emptyList() else {
+            val (symbol, light, deep) = look(app.strata.net.NetKind.SMB)
+            listOf(Tile(label = "PC or NAS", note = "SMB, FTP, SFTP", icon = symbol, tint = deep, vivid = light to deep, symbol = symbol, onClick = onOpenNetwork))
+        })
+        for (row in tiles.chunked(4)) {
+            CentredRow(row.size, Modifier.padding(horizontal = 4.dp)) { for (tile in row) TileBadge(tile, Modifier.weight(1f)) }
+        }
+    }
+}
+
+/** A row of up to four equal cells; a short row is centred, with the same cell width as a full one. */
+@Composable
+private fun CentredRow(count: Int, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(modifier.fillMaxWidth()) {
+        val gap = (4 - count).coerceAtLeast(0) / 2f
+        if (gap > 0f) Spacer(Modifier.weight(gap))
+        content()
+        if (gap > 0f) Spacer(Modifier.weight(gap))
+    }
+}

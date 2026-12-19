@@ -71,6 +71,7 @@ object HomeArrange {
         HomePart("categories", "Categories"),
         HomePart("sources", "From apps"),
         HomePart("shortcuts", "Shortcuts"),
+        HomePart("cloud", "Cloud and network"),
         HomePart("bookmarks", "Bookmarks"),
     )
 
