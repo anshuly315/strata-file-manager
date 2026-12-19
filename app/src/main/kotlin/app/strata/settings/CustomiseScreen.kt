@@ -107,15 +107,25 @@ fun CustomiseScreen(onBack: () -> Unit) {
                 }
 
                 Block("Bottom of a folder", "") {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Bottom folder toolbar", style = MaterialTheme.typography.bodyLarge)
-                            Text("New · Search · Refresh · View, in place of the round button", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
-                        }
-                        FeelSwitch(checked = AppSettings.bottomToolbar, onCheckedChange = { AppSettings.setBottomToolbar(context, it) }, modifier = Modifier.padding(start = 12.dp))
+                    Text("Bottom bar", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
+                    Text(
+                        when {
+                            AppSettings.floatingBar -> "Up · Search · New · View · Refresh in a floating bar that slides away while you scroll down"
+                            AppSettings.bottomToolbar -> "New · Search · Refresh · View along the bottom, always there"
+                            else -> "None: the round button in the corner instead"
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !AppSettings.bottomToolbar && !AppSettings.floatingBar, onClick = {
+                            AppSettings.setBottomToolbar(context, false); AppSettings.setFloatingBar(context, false)
+                        }, label = { Text("None") })
+                        FilterChip(selected = AppSettings.bottomToolbar, onClick = { AppSettings.setBottomToolbar(context, true) }, label = { Text("Docked") })
+                        FilterChip(selected = AppSettings.floatingBar, onClick = { AppSettings.setFloatingBar(context, true) }, label = { Text("Floating") })
                     }
                     Text(
-                        if (AppSettings.bottomToolbar) "Round button (shown when the toolbar is off)" else "Round button",
+                        if (AppSettings.bottomToolbar || AppSettings.floatingBar) "Round button (shown when there is no bottom bar)" else "Round button",
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.textSecondary,
                         modifier = Modifier.padding(start = 16.dp, top = 10.dp),

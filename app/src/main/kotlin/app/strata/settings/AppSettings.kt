@@ -42,6 +42,9 @@ object AppSettings {
     /** New · Search · Refresh · View along the bottom of folders, in place of the round button. */
     var bottomToolbar by mutableStateOf(false)
         private set
+    /** A floating pill of buttons that slides away while scrolling down. Either this or [bottomToolbar]. */
+    var floatingBar by mutableStateOf(false)
+        private set
 
     val power: Boolean get() = mode == UserMode.POWER
 
@@ -53,6 +56,7 @@ object AppSettings {
         dateStyle = runCatching { DateStyle.valueOf(p.getString("dates", null) ?: "AUTO") }.getOrDefault(DateStyle.AUTO)
         hideThisYear = p.getBoolean("hideYear", false)
         bottomToolbar = p.getBoolean("bottomToolbar", false)
+        floatingBar = !bottomToolbar && p.getBoolean("floatingBar", false)
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -61,7 +65,17 @@ object AppSettings {
     fun setShowExtensions(context: Context, on: Boolean) { showExtensions = on; prefs(context).edit().putBoolean("extensions", on).apply() }
     fun setDateStyle(context: Context, value: DateStyle) { dateStyle = value; prefs(context).edit().putString("dates", value.name).apply() }
     fun setHideThisYear(context: Context, on: Boolean) { hideThisYear = on; prefs(context).edit().putBoolean("hideYear", on).apply() }
-    fun setBottomToolbar(context: Context, on: Boolean) { bottomToolbar = on; prefs(context).edit().putBoolean("bottomToolbar", on).apply() }
+    fun setBottomToolbar(context: Context, on: Boolean) {
+        bottomToolbar = on
+        if (on) floatingBar = false
+        prefs(context).edit().putBoolean("bottomToolbar", on).putBoolean("floatingBar", floatingBar).apply()
+    }
+
+    fun setFloatingBar(context: Context, on: Boolean) {
+        floatingBar = on
+        if (on) bottomToolbar = false
+        prefs(context).edit().putBoolean("floatingBar", on).putBoolean("bottomToolbar", bottomToolbar).apply()
+    }
 
     /** A file's name as lists show it: without its extension when extensions are hidden. Folders keep theirs. */
     fun shownName(name: String, isDirectory: Boolean): String {

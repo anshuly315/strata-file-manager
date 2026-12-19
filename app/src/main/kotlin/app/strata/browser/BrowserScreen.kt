@@ -1,5 +1,10 @@
 package app.strata.browser
 
+import androidx.compose.ui.draw.shadow
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -447,10 +452,24 @@ fun BrowserScreen(
                 LaunchedEffect(wide, state.tabs.size) { if (wide) vm.ensureCompanion() }
                 val companion = if (wide) state.tabs.firstOrNull { it.id == state.companionId && it.id != state.activeId } else null
 
+                // The floating bar slides away while the files scroll down and comes back at the first scroll up.
+                val floating = app.strata.settings.AppSettings.floatingBar
+                var barShown by remember { mutableStateOf(true) }
+                LaunchedEffect(tab.path) { barShown = true }
+                val barScroll = remember {
+                    object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                        override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                            if (available.y < -6f) barShown = false else if (available.y > 2f) barShown = true
+                            return androidx.compose.ui.geometry.Offset.Zero
+                        }
+                    }
+                }
                 Scaffold(
+                    modifier = if (floating) Modifier.nestedScroll(barScroll) else Modifier,
                     containerColor = Color.Transparent,
                     contentColor = LocalSkin.current.colors.text,
                     snackbarHost = { SnackbarHost(snackbar) },
+                    floatingActionButtonPosition = if (floating) androidx.compose.material3.FabPosition.Center else androidx.compose.material3.FabPosition.End,
                     topBar = {
                         // Glass in a glass skin (the files scroll under it); the skin's bar colour otherwise.
                         GlassOrSurface(
@@ -616,7 +635,23 @@ fun BrowserScreen(
                     },
                     floatingActionButton = {
                         AnimatedVisibility(
-                            visible = !tab.selecting && state.clipboard == null && tab.search == null && !app.strata.settings.AppSettings.bottomToolbar &&
+                            visible = floating && barShown && !tab.selecting && state.clipboard == null,
+                            enter = slideInVertically(motion.spatial()) { it * 2 } + fadeIn(motion.effect()),
+                            exit = slideOutVertically(motion.effect()) { it * 2 } + fadeOut(motion.effect()),
+                        ) {
+                            FloatingBar(
+                                viewMode = state.viewFor(tab),
+                                canGoUp = Paths.parent(tab.path) != null && tab.search == null,
+                                onUp = { haptics.tick(); vm.up() },
+                                onSearch = { if (tab.search != null) { vm.closeSearch(); searching = false } else searching = !searching },
+                                onNew = { haptics.tap(); nameDialog = NameDialog.NEW_FOLDER },
+                                onNewFile = { nameDialog = NameDialog.NEW_FILE },
+                                onView = { mode -> haptics.tick(); vm.setViewMode(mode) },
+                                onRefresh = { haptics.tick(); vm.refresh() },
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = !floating && !tab.selecting && state.clipboard == null && tab.search == null && !app.strata.settings.AppSettings.bottomToolbar &&
                                 app.strata.settings.Customise.fab != app.strata.settings.FabChoice.NONE,
                             enter = scaleIn(motion.spatial()) + fadeIn(motion.effect()),
                             exit = scaleOut(motion.effect()) + fadeOut(motion.effect()),
@@ -1804,5 +1839,64 @@ private fun ToolbarButton(label: String, icon: androidx.compose.ui.graphics.vect
     ) {
         Icon(icon, contentDescription = label)
         Text(label, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+/**
+ * A floating pill of the folder's everyday buttons, with New raised in the middle. Glass in a glass
+ * skin; the skin's bar colour with a soft shadow otherwise. Holding New offers a new file instead.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FloatingBar(
+    viewMode: ViewMode,
+    canGoUp: Boolean,
+    onUp: () -> Unit,
+    onSearch: () -> Unit,
+    onNew: () -> Unit,
+    onNewFile: () -> Unit,
+    onView: (ViewMode) -> Unit,
+    onRefresh: () -> Unit,
+) {
+    val colors = LocalSkin.current.colors
+    val shape = RoundedCornerShape(50)
+    val next = ViewMode.entries[(viewMode.ordinal + 1) % ViewMode.entries.size]
+    val backdrop = GlassHost.backdrop
+    val look = if (glassActive() && backdrop != null) {
+        Modifier.glass(backdrop, shape, overText = true)
+    } else {
+        Modifier.shadow(10.dp, shape).clip(shape).background(colors.bar)
+    }
+    Row(
+        Modifier.navigationBarsPadding().padding(bottom = 4.dp).then(look).padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+    ) {
+        BarIcon(Icons.Outlined.ArrowUpward, "Up a folder", colors.barText, enabled = canGoUp, onClick = onUp)
+        BarIcon(Icons.Outlined.Search, "Search", colors.barText, onClick = onSearch)
+        // New, raised: the accent colour in a circle.
+        Box(
+            Modifier.padding(horizontal = 6.dp).size(48.dp).clip(CircleShape).background(colors.accent)
+                .combinedClickable(onClickLabel = "New folder", onLongClickLabel = "New file", onLongClick = onNewFile, onClick = onNew),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = "New folder", tint = colors.onAccent)
+        }
+        BarIcon(
+            when (viewMode) {
+                ViewMode.GRID -> Icons.Outlined.GridView
+                ViewMode.COMPACT -> Icons.AutoMirrored.Outlined.ViewList
+                ViewMode.LIST -> Icons.AutoMirrored.Outlined.List
+            },
+            "View: ${next.name.lowercase()} next", colors.barText,
+        ) { onView(next) }
+        BarIcon(Icons.Outlined.Refresh, "Refresh", colors.barText, onClick = onRefresh)
+    }
+}
+
+@Composable
+private fun BarIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, enabled: Boolean = true, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(icon, contentDescription = label, tint = if (enabled) tint else tint.copy(alpha = 0.35f))
     }
 }

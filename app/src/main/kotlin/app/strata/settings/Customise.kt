@@ -96,11 +96,12 @@ object Customise {
 
     val isDefault: Boolean
         get() = fab == FabChoice.NEW_FOLDER && !fabLabel && titleIcons.isEmpty() && sectionOrder == SECTIONS && hiddenSections.isEmpty() &&
-            !AppSettings.bottomToolbar
+            !AppSettings.bottomToolbar && !AppSettings.floatingBar
 
     fun reset(context: Context) {
         prefs(context).edit().remove("fab").remove("fabLabel").remove("titleIcons").remove("sectionOrder").remove("hiddenSections").apply()
         AppSettings.setBottomToolbar(context, false)
+        AppSettings.setFloatingBar(context, false)
         load(context)
     }
 }
