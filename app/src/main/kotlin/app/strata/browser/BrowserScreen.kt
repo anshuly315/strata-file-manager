@@ -591,6 +591,7 @@ fun BrowserScreen(
                                         val picked = tab.shown.filter { it.path in tab.selection }
                                         val oneFile = picked.singleOrNull()?.takeIf { !it.isDirectory }
                                         SelectionBar(
+                                            dock = { selectionActions = it },
                                             onOpenWith = oneFile?.let { file -> { vm.clearSelection(); vm.openFile(file, choose = true) } },
                                             onEditText = oneFile?.let { file -> { vm.clearSelection(); onEditAsText(file) } },
                                             onCompare = picked.takeIf { it.size == 2 && it.none(FileEntry::isDirectory) }?.let { two -> { vm.clearSelection(); onCompare(two[0], two[1]) } },
@@ -721,10 +722,18 @@ fun BrowserScreen(
                     },
                     bottomBar = {
                         Column {
+                        // With files selected, what is done most sits along the bottom under the thumb.
+                        AnimatedVisibility(
+                            visible = tab.selecting && state.clipboard == null,
+                            enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
+                            exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
+                        ) {
+                            selectionActions?.let { SelectionDock(it) }
+                        }
                         // Tabs in reach of the thumb, when chosen in Customise.
                         if (tabsBelow) {
                             GlassOrSurface(shape = RectangleShape, color = skinBarColor(), contentColor = LocalSkin.current.colors.barText, overText = true) {
-                                Box(if (!docked && state.clipboard == null) Modifier.navigationBarsPadding() else Modifier) { tabStrip() }
+                                Box(if (!docked && state.clipboard == null && !tab.selecting) Modifier.navigationBarsPadding() else Modifier) { tabStrip() }
                             }
                         }
                         // The docked bottom bar, when chosen in Settings: it gives way to the paste bar.
@@ -1043,7 +1052,7 @@ fun BrowserScreen(
 
     if (askLock) {
         PasswordDialog(
-            title = "Lock with a password",
+            title = "Lock",
             confirm = "Lock",
             locking = true,
             note = "A locked copy (.aes) of each selected file is made beside it. Without the password nobody can open it, and nobody can get the password back for you.",
@@ -1055,7 +1064,7 @@ fun BrowserScreen(
     }
     if (askOpenLocked) {
         PasswordDialog(
-            title = "Open with password",
+            title = "Unlock",
             confirm = "Open",
             locking = false,
             note = "The unlocked file is written beside the locked one.",
@@ -1307,7 +1316,7 @@ private fun MainBar(
                 add(MenuEntry("bookmark", if (marked) "Remove bookmark" else "Bookmark this folder", if (marked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, 1, onToggleBookmark))
                 if (tab.search == null) {
                     if (power) add(MenuEntry("copyPath", "Copy this folder's path", Icons.Outlined.ContentCopy, 1, onCopyPath))
-                    add(MenuEntry("pin", "Add to home screen", Icons.Outlined.AddToHomeScreen, 1, onPinFolder))
+                    add(MenuEntry("pin", "Home shortcut", Icons.Outlined.AddToHomeScreen, 1, onPinFolder))
                     if (onAnalyze != null) add(MenuEntry("analyse", "What takes up space here", Icons.Outlined.DonutLarge, 2, onAnalyze))
                     if (onCompare != null && power) add(MenuEntry("compare", "Compare with the other pane", Icons.Outlined.Compare, 2, onCompare))
                     if (onSync != null && power) add(MenuEntry("sync", "Sync with the other pane", Icons.Outlined.Sync, 2, onSync))
@@ -1342,10 +1351,13 @@ private fun tabTitle(tab: TabState, root: String): String = when {
 /** A menu row with its icon in front, in the colour of the text beside it. */
 @Composable
 private fun MenuItem(label: String, icon: ImageVector, onClick: () -> Unit) {
+    // Slim rows: a menu should not cover half the screen.
     DropdownMenuItem(
-        text = { Text(label) },
-        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+        text = { Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
         onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        modifier = Modifier.height(40.dp).widthIn(max = 230.dp),
     )
 }
 
@@ -1358,9 +1370,53 @@ private fun CheckItem(label: String, checked: Boolean, onClick: () -> Unit) {
     )
 }
 
+/** What the bottom bar offers while files are selected: the common actions as buttons, the rest under More. */
+private class SelectionActions(val quick: List<MenuEntry>, val more: List<MenuEntry>, val menuName: String, val everything: List<MenuEntry>)
+
+/** Filled by [SelectionBar], which knows what fits the selection, and drawn by [SelectionDock] at the bottom. */
+private var selectionActions by mutableStateOf<SelectionActions?>(null)
+
+@Composable
+private fun SelectionDock(actions: SelectionActions) {
+    val colors = LocalSkin.current.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    var editMenu by remember { mutableStateOf(false) }
+    if (editMenu) MenuEditDialog(actions.menuName, actions.everything, onDismiss = { editMenu = false })
+    androidx.compose.material3.Surface(color = colors.bar, contentColor = colors.barText) {
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp)) {
+            @Composable
+            fun button(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+                Column(
+                    modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = label, onClick = onClick).padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(icon, contentDescription = null, tint = colors.barText)
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = colors.barText, maxLines = 1)
+                }
+            }
+            for (entry in actions.quick) button(entry.label, entry.icon, Modifier.weight(1f), entry.onClick)
+            Box(Modifier.weight(1f)) {
+                button("More", Icons.Filled.MoreVert, Modifier.fillMaxWidth()) { menu = true }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    val arranged = MenuLayout.arrange(context, actions.menuName, actions.more)
+                    val grouped = !MenuLayout.isChanged(context, actions.menuName)
+                    arranged.forEachIndexed { index, entry ->
+                        if (grouped && index > 0 && arranged[index - 1].group != entry.group) HorizontalDivider(Modifier.padding(vertical = 2.dp))
+                        MenuItem(entry.label, entry.icon) { menu = false; entry.onClick() }
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 2.dp))
+                    MenuItem("Edit menu…", Icons.Outlined.Tune) { menu = false; editMenu = true }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SelectionBar(
+    dock: (SelectionActions) -> Unit,
     count: Int,
     hasOtherPane: Boolean,
     onClose: () -> Unit,
@@ -1412,16 +1468,12 @@ private fun SelectionBar(
     onJoinPdfs: (() -> Unit)? = null,
     onShred: (() -> Unit)? = null,
 ) {
-    var menu by remember { mutableStateOf(false) }
     TopAppBar(
         colors = skinTopBarColors(transparent = true),
         navigationIcon = { IconButton(onClick = onClose) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Clear selection") } },
         title = { AnimatedText(barTitle("$count selected"), maxLines = 1) },
         actions = {
-            IconButton(onClick = onCopy) { PackIcon(IconRole.COPY, Icons.Filled.ContentCopy, contentDescription = "Copy") }
-            IconButton(onClick = onCut) { PackIcon(IconRole.CUT, Icons.Filled.ContentCut, contentDescription = "Move") }
-            IconButton(onClick = onDelete) { PackIcon(IconRole.DELETE, Icons.Filled.Delete, contentDescription = "Delete") }
-            IconButton(onClick = { menu = true }) { PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More") }
+            IconButton(onClick = onSelectAll) { Icon(Icons.Filled.SelectAll, contentDescription = "Select all") }
             // Every action the menu can hold, with the ones that fit this selection ready to run. The person
             // chooses which show and in what order (Edit menu…); Simple mode starts from a short list.
             val all: List<Pair<MenuEntry, Boolean>> = listOf(
@@ -1430,27 +1482,27 @@ private fun SelectionBar(
                 MenuEntry("selectByName", "Select by name", Icons.Outlined.Rule, 0) { onSelectByName() } to (true),
                 MenuEntry("rename", "Rename", Icons.Filled.DriveFileRenameOutline, 1) { onRename() } to (count == 1),
                 MenuEntry("renameAll", "Rename all", Icons.Filled.DriveFileRenameOutline, 1) { onBatchRename?.invoke() } to (onBatchRename != null),
-                MenuEntry("openWith", "Open with another app", Icons.AutoMirrored.Outlined.OpenInNew, 1) { onOpenWith?.invoke() } to (onOpenWith != null),
+                MenuEntry("openWith", "Open with", Icons.AutoMirrored.Outlined.OpenInNew, 1) { onOpenWith?.invoke() } to (onOpenWith != null),
                 MenuEntry("openAs", "Open as", Icons.Outlined.Category, 1) { onOpenAs?.invoke() } to (onOpenAs != null),
                 MenuEntry("editText", "Edit as text", Icons.Outlined.EditNote, 1) { onEditText?.invoke() } to (onEditText != null),
                 MenuEntry("share", "Share", Icons.Outlined.Share, 2) { onShare?.invoke() } to (onShare != null),
-                MenuEntry("nearby", "Send to a nearby device", Icons.Outlined.Devices, 2) { onNearby?.invoke() } to (onNearby != null),
-                MenuEntry("copyLink", "Copy link to share", Icons.Filled.Link, 2) { onCopyLink?.invoke() } to (onCopyLink != null),
-                MenuEntry("offline", if (onOffline?.first == true) "Don't keep on this phone" else "Keep on this phone", Icons.Filled.DownloadForOffline, 2) { onOffline?.second?.invoke() } to (onOffline != null),
-                MenuEntry("favourite", if (allFavourites) "Remove from favourites" else "Add to favourites", Icons.Outlined.StarBorder, 3) { onFavourite() } to (true),
+                MenuEntry("nearby", "Send nearby", Icons.Outlined.Devices, 2) { onNearby?.invoke() } to (onNearby != null),
+                MenuEntry("copyLink", "Share link", Icons.Filled.Link, 2) { onCopyLink?.invoke() } to (onCopyLink != null),
+                MenuEntry("offline", if (onOffline?.first == true) "Remove offline copy" else "Keep offline", Icons.Filled.DownloadForOffline, 2) { onOffline?.second?.invoke() } to (onOffline != null),
+                MenuEntry("favourite", if (allFavourites) "Unfavourite" else "Favourite", Icons.Outlined.StarBorder, 3) { onFavourite() } to (true),
                 MenuEntry("tags", "Tags", Icons.AutoMirrored.Outlined.Label, 3) { onTags() } to (true),
                 MenuEntry("colour", "Folder look", Icons.Filled.Palette, 3) { onColour?.invoke() } to (onColour != null),
-                MenuEntry("pin", "Add to home screen", Icons.Outlined.AddToHomeScreen, 3) { onPin?.invoke() } to (onPin != null),
+                MenuEntry("pin", "Home shortcut", Icons.Outlined.AddToHomeScreen, 3) { onPin?.invoke() } to (onPin != null),
                 MenuEntry("explore", "Explore contents", Icons.Outlined.FolderOpen, 4) { onExplore?.invoke() } to (onExplore != null),
                 MenuEntry("extract", "Extract here", Icons.Outlined.Unarchive, 4) { onExtract?.invoke() } to (onExtract != null),
                 MenuEntry("compress", "Compress", Icons.Outlined.Archive, 4) { onCompress() } to (true),
                 MenuEntry("compare", "Compare the two", Icons.Outlined.Compare, 4) { onCompare?.invoke() } to (onCompare != null),
-                MenuEntry("resize", "Make smaller copies", Icons.Outlined.PhotoSizeSelectLarge, 4) { onResize?.invoke() } to (onResize != null),
+                MenuEntry("resize", "Smaller copies", Icons.Outlined.PhotoSizeSelectLarge, 4) { onResize?.invoke() } to (onResize != null),
                 MenuEntry("joinPdfs", "Join into one PDF", Icons.Outlined.PictureAsPdf, 4) { onJoinPdfs?.invoke() } to (onJoinPdfs != null),
                 MenuEntry("join", "Join parts", Icons.Outlined.CallMerge, 4) { onJoin?.invoke() } to (onJoin != null),
                 MenuEntry("split", "Split into parts", Icons.Outlined.CallSplit, 4) { onSplit?.invoke() } to (onSplit != null),
-                MenuEntry("openLocked", "Open with password", Icons.Outlined.LockOpen, 5) { onOpenLocked?.invoke() } to (onOpenLocked != null),
-                MenuEntry("lock", "Lock with a password", Icons.Outlined.Lock, 5) { onLock?.invoke() } to (onLock != null),
+                MenuEntry("openLocked", "Unlock", Icons.Outlined.LockOpen, 5) { onOpenLocked?.invoke() } to (onOpenLocked != null),
+                MenuEntry("lock", "Lock", Icons.Outlined.Lock, 5) { onLock?.invoke() } to (onLock != null),
                 MenuEntry("vault", "Move to vault", Icons.Outlined.Shield, 5) { onVault?.invoke() } to (onVault != null),
                 MenuEntry("shred", "Shred", Icons.Outlined.DeleteForever, 5) { onShred?.invoke() } to (onShred != null),
                 MenuEntry("copyPath", if (count == 1) "Copy path" else "Copy paths", Icons.Outlined.ContentCopy, 6) { onCopyPath() } to (true),
@@ -1459,21 +1511,21 @@ private fun SelectionBar(
                 MenuEntry("moveOther", "Move to other pane", Icons.AutoMirrored.Outlined.ArrowForward, 6) { onSendToOther(true) } to (hasOtherPane),
                 MenuEntry("properties", "Properties", Icons.Outlined.Info, 7) { onProperties() } to (true),
             )
-            val menuContext = androidx.compose.ui.platform.LocalContext.current
-            // Simple and Power each keep their own arrangement of this menu.
+            // Simple and Power each keep their own arrangement of the More menu.
             val menuName = if (app.strata.settings.AppSettings.power) "selection" else "selection.simple"
-            var editMenu by remember { mutableStateOf(false) }
-            if (editMenu) MenuEditDialog(menuName, all.map { it.first }, onDismiss = { editMenu = false })
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                val fits = all.filter { it.second }.map { it.first }
-                val arranged = MenuLayout.arrange(menuContext, menuName, fits)
-                val grouped = !MenuLayout.isChanged(menuContext, menuName)
-                arranged.forEachIndexed { index, entry ->
-                    if (grouped && index > 0 && arranged[index - 1].group != entry.group) HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    MenuItem(entry.label, entry.icon) { menu = false; entry.onClick() }
-                }
-                HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                MenuItem("Edit menu…", Icons.Outlined.Tune) { menu = false; editMenu = true }
+            val fits = all.filter { it.second }.map { it.first }
+            fun fit(id: String) = fits.firstOrNull { it.id == id }
+            // Along the bottom: copy, move, rename, share (or details, for what can't be shared) and delete.
+            val quick = listOfNotNull(
+                MenuEntry("copy", "Copy", Icons.Filled.ContentCopy, 0) { onCopy() },
+                MenuEntry("cut", "Move", Icons.Filled.ContentCut, 0) { onCut() },
+                (fit("rename") ?: fit("renameAll"))?.let { MenuEntry(it.id, "Rename", it.icon, 0, it.onClick) },
+                fit("share") ?: fit("properties")?.let { MenuEntry(it.id, "Details", it.icon, 0, it.onClick) },
+                MenuEntry("delete", "Delete", Icons.Filled.Delete, 0) { onDelete() },
+            )
+            val shown = quick.map { it.id }.toSet() + "selectAll"
+            androidx.compose.runtime.SideEffect {
+                dock(SelectionActions(quick, fits.filter { it.id !in shown }, menuName, all.map { it.first }))
             }
         },
     )

@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.statusBarsPadding
 import kotlinx.coroutines.launch
@@ -137,8 +138,12 @@ fun BrowserDrawer(
         val drawerContext = LocalContext.current
         Column(Modifier.fillMaxHeight()) {
         // Strata's banner stays at the top while the sections scroll under it, as Refile's does.
-        DrawerBanner(state.root) { onOpen(state.root) }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+        // On a short screen (a phone on its side) the banner scrolls away with the rest, to leave room for the list.
+        val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
+        if (!short) DrawerBanner(state.root) { onOpen(state.root) }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        if (short) DrawerBanner(state.root) { onOpen(state.root) }
+        Column(Modifier.padding(horizontal = 12.dp)) {
             // The sections in the order chosen under Settings › Customise, without those hidden there.
             // Settings always stays at the bottom, as in Refile.
             val blocks = mutableListOf<Pair<String, @Composable (Boolean) -> Unit>>()
@@ -264,6 +269,7 @@ fun BrowserDrawer(
             }
             }
             Spacer(Modifier.height(12.dp))
+        }
         }
         // Always in reach, however long the panel grows: the look and the settings, as Refile pins them.
         HorizontalDivider(color = colors.line)
@@ -517,7 +523,10 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
             .padding(start = 24.dp, end = 14.dp, top = 10.dp, bottom = 20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Strata", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = ink, modifier = Modifier.weight(1f))
+            // The name as a wordmark: the layers sign, then wide heavy capitals.
+            Icon(Icons.Filled.Layers, contentDescription = null, tint = ink, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("STRATA", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, letterSpacing = 5.sp, color = ink, modifier = Modifier.weight(1f))
             // Light, dark or as the phone: one tap steps to the next.
             Row(
                 Modifier.clip(CircleShape).background(ink.copy(alpha = 0.16f))
