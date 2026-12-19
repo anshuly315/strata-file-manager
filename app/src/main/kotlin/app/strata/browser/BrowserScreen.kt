@@ -1,5 +1,26 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.CallSplit
+import androidx.compose.material.icons.outlined.CallMerge
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Rule
+import androidx.compose.material.icons.outlined.FlipToBack
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Link
@@ -1353,113 +1374,58 @@ private fun SelectionBar(
             IconButton(onClick = onCut) { PackIcon(IconRole.CUT, Icons.Filled.ContentCut, contentDescription = "Move") }
             IconButton(onClick = onDelete) { PackIcon(IconRole.DELETE, Icons.Filled.Delete, contentDescription = "Delete") }
             IconButton(onClick = { menu = true }) { PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More") }
+            // Every action the menu can hold, with the ones that fit this selection ready to run. The person
+            // chooses which show and in what order (Edit menu…); Simple mode starts from a short list.
+            val all: List<Pair<MenuEntry, Boolean>> = listOf(
+                MenuEntry("selectAll", "Select all", Icons.Filled.SelectAll, 0) { onSelectAll() } to (true),
+                MenuEntry("invert", "Invert selection", Icons.Outlined.FlipToBack, 0) { onInvert() } to (true),
+                MenuEntry("selectByName", "Select by name", Icons.Outlined.Rule, 0) { onSelectByName() } to (true),
+                MenuEntry("rename", "Rename", Icons.Filled.DriveFileRenameOutline, 1) { onRename() } to (count == 1),
+                MenuEntry("renameAll", "Rename all", Icons.Filled.DriveFileRenameOutline, 1) { onBatchRename?.invoke() } to (onBatchRename != null),
+                MenuEntry("openWith", "Open with another app", Icons.AutoMirrored.Outlined.OpenInNew, 1) { onOpenWith?.invoke() } to (onOpenWith != null),
+                MenuEntry("openAs", "Open as", Icons.Outlined.Category, 1) { onOpenAs?.invoke() } to (onOpenAs != null),
+                MenuEntry("editText", "Edit as text", Icons.Outlined.EditNote, 1) { onEditText?.invoke() } to (onEditText != null),
+                MenuEntry("share", "Share", Icons.Outlined.Share, 2) { onShare?.invoke() } to (onShare != null),
+                MenuEntry("nearby", "Send to a nearby device", Icons.Outlined.Devices, 2) { onNearby?.invoke() } to (onNearby != null),
+                MenuEntry("copyLink", "Copy link to share", Icons.Filled.Link, 2) { onCopyLink?.invoke() } to (onCopyLink != null),
+                MenuEntry("offline", if (onOffline?.first == true) "Don't keep on this phone" else "Keep on this phone", Icons.Filled.DownloadForOffline, 2) { onOffline?.second?.invoke() } to (onOffline != null),
+                MenuEntry("favourite", if (allFavourites) "Remove from favourites" else "Add to favourites", Icons.Outlined.StarBorder, 3) { onFavourite() } to (true),
+                MenuEntry("tags", "Tags", Icons.AutoMirrored.Outlined.Label, 3) { onTags() } to (true),
+                MenuEntry("colour", "Folder look", Icons.Filled.Palette, 3) { onColour?.invoke() } to (onColour != null),
+                MenuEntry("pin", "Add to home screen", Icons.Outlined.AddToHomeScreen, 3) { onPin?.invoke() } to (onPin != null),
+                MenuEntry("explore", "Explore contents", Icons.Outlined.FolderOpen, 4) { onExplore?.invoke() } to (onExplore != null),
+                MenuEntry("extract", "Extract here", Icons.Outlined.Unarchive, 4) { onExtract?.invoke() } to (onExtract != null),
+                MenuEntry("compress", "Compress", Icons.Outlined.Archive, 4) { onCompress() } to (true),
+                MenuEntry("compare", "Compare the two", Icons.Outlined.Compare, 4) { onCompare?.invoke() } to (onCompare != null),
+                MenuEntry("resize", "Make smaller copies", Icons.Outlined.PhotoSizeSelectLarge, 4) { onResize?.invoke() } to (onResize != null),
+                MenuEntry("joinPdfs", "Join into one PDF", Icons.Outlined.PictureAsPdf, 4) { onJoinPdfs?.invoke() } to (onJoinPdfs != null),
+                MenuEntry("join", "Join parts", Icons.Outlined.CallMerge, 4) { onJoin?.invoke() } to (onJoin != null),
+                MenuEntry("split", "Split into parts", Icons.Outlined.CallSplit, 4) { onSplit?.invoke() } to (onSplit != null),
+                MenuEntry("openLocked", "Open with password", Icons.Outlined.LockOpen, 5) { onOpenLocked?.invoke() } to (onOpenLocked != null),
+                MenuEntry("lock", "Lock with a password", Icons.Outlined.Lock, 5) { onLock?.invoke() } to (onLock != null),
+                MenuEntry("vault", "Move to vault", Icons.Outlined.Shield, 5) { onVault?.invoke() } to (onVault != null),
+                MenuEntry("shred", "Shred", Icons.Outlined.DeleteForever, 5) { onShred?.invoke() } to (onShred != null),
+                MenuEntry("copyPath", if (count == 1) "Copy path" else "Copy paths", Icons.Outlined.ContentCopy, 6) { onCopyPath() } to (true),
+                MenuEntry("copyName", if (count == 1) "Copy name" else "Copy names", Icons.Outlined.ContentCopy, 6) { onCopyName() } to (true),
+                MenuEntry("toOther", "Copy to other pane", Icons.AutoMirrored.Outlined.ArrowForward, 6) { onSendToOther(false) } to (hasOtherPane),
+                MenuEntry("moveOther", "Move to other pane", Icons.AutoMirrored.Outlined.ArrowForward, 6) { onSendToOther(true) } to (hasOtherPane),
+                MenuEntry("properties", "Properties", Icons.Outlined.Info, 7) { onProperties() } to (true),
+            )
+            val menuContext = androidx.compose.ui.platform.LocalContext.current
+            // Simple and Power each keep their own arrangement of this menu.
+            val menuName = if (app.strata.settings.AppSettings.power) "selection" else "selection.simple"
+            var editMenu by remember { mutableStateOf(false) }
+            if (editMenu) MenuEditDialog(menuName, all.map { it.first }, onDismiss = { editMenu = false })
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text("Select all") },
-                    leadingIcon = { PackIcon(IconRole.SELECT_ALL, Icons.Filled.SelectAll, contentDescription = null) },
-                    onClick = { menu = false; onSelectAll() },
-                )
-                DropdownMenuItem(text = { Text("Invert selection") }, onClick = { menu = false; onInvert() })
-                DropdownMenuItem(
-                    text = { Text(if (allFavourites) "Remove from favourites" else "Add to favourites") },
-                    onClick = { menu = false; onFavourite() },
-                )
-                DropdownMenuItem(text = { Text("Tags") }, onClick = { menu = false; onTags() })
-                DropdownMenuItem(text = { Text("Select by name") }, onClick = { menu = false; onSelectByName() })
-                if (count == 1) {
-                    DropdownMenuItem(
-                        text = { Text("Rename") },
-                        leadingIcon = { PackIcon(IconRole.RENAME, Icons.Filled.DriveFileRenameOutline, contentDescription = null) },
-                        onClick = { menu = false; onRename() },
-                    )
+                val fits = all.filter { it.second }.map { it.first }
+                val arranged = MenuLayout.arrange(menuContext, menuName, fits)
+                val grouped = !MenuLayout.isChanged(menuContext, menuName)
+                arranged.forEachIndexed { index, entry ->
+                    if (grouped && index > 0 && arranged[index - 1].group != entry.group) HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    MenuItem(entry.label, entry.icon) { menu = false; entry.onClick() }
                 }
-                if (onBatchRename != null) {
-                    DropdownMenuItem(
-                        text = { Text("Rename all") },
-                        leadingIcon = { PackIcon(IconRole.RENAME, Icons.Filled.DriveFileRenameOutline, contentDescription = null) },
-                        onClick = { menu = false; onBatchRename() },
-                    )
-                }
-                if (onOpenWith != null) {
-                    DropdownMenuItem(text = { Text("Open with another app") }, onClick = { menu = false; onOpenWith() })
-                }
-                if (onOpenAs != null) {
-                    DropdownMenuItem(text = { Text("Open as") }, onClick = { menu = false; onOpenAs() })
-                }
-                if (onShare != null) {
-                    DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; onShare() })
-                }
-                if (onNearby != null) {
-                    DropdownMenuItem(text = { Text("Send to a nearby device") }, onClick = { menu = false; onNearby() })
-                }
-                if (onEditText != null) {
-                    DropdownMenuItem(text = { Text("Edit as text") }, onClick = { menu = false; onEditText() })
-                }
-                if (onCompare != null) {
-                    DropdownMenuItem(text = { Text("Compare the two") }, onClick = { menu = false; onCompare() })
-                }
-                if (onExplore != null) {
-                    DropdownMenuItem(text = { Text("Explore contents") }, onClick = { menu = false; onExplore() })
-                }
-                if (onExtract != null) {
-                    DropdownMenuItem(text = { Text("Extract here") }, onClick = { menu = false; onExtract() })
-                }
-                DropdownMenuItem(text = { Text("Compress") }, onClick = { menu = false; onCompress() })
-                if (onOpenLocked != null) {
-                    DropdownMenuItem(text = { Text("Open with password") }, onClick = { menu = false; onOpenLocked() })
-                }
-                if (onLock != null) {
-                    DropdownMenuItem(text = { Text("Lock with a password") }, onClick = { menu = false; onLock() })
-                }
-                if (onVault != null) {
-                    DropdownMenuItem(text = { Text("Move to vault") }, onClick = { menu = false; onVault() })
-                }
-                if (onResize != null) {
-                    DropdownMenuItem(text = { Text("Make smaller copies") }, onClick = { menu = false; onResize() })
-                }
-                if (onJoinPdfs != null) {
-                    DropdownMenuItem(text = { Text("Join into one PDF") }, onClick = { menu = false; onJoinPdfs() })
-                }
-                if (onJoin != null) {
-                    DropdownMenuItem(text = { Text("Join parts") }, onClick = { menu = false; onJoin() })
-                }
-                if (onSplit != null) {
-                    DropdownMenuItem(text = { Text("Split into parts") }, onClick = { menu = false; onSplit() })
-                }
-                if (onShred != null) {
-                    DropdownMenuItem(text = { Text("Shred") }, onClick = { menu = false; onShred() })
-                }
-                if (onColour != null) {
-                    DropdownMenuItem(
-                        text = { Text("Folder look") },
-                        leadingIcon = { Icon(Icons.Filled.Palette, contentDescription = null) },
-                        onClick = { menu = false; onColour() },
-                    )
-                }
-                if (onPin != null) {
-                    DropdownMenuItem(text = { Text("Add to home screen") }, onClick = { menu = false; onPin() })
-                }
-                DropdownMenuItem(text = { Text(if (count == 1) "Copy path" else "Copy paths") }, onClick = { menu = false; onCopyPath() })
-                DropdownMenuItem(text = { Text(if (count == 1) "Copy name" else "Copy names") }, onClick = { menu = false; onCopyName() })
-                if (onOffline != null) {
-                    DropdownMenuItem(
-                        text = { Text(if (onOffline.first) "Don't keep on this phone" else "Keep on this phone") },
-                        leadingIcon = { Icon(Icons.Filled.DownloadForOffline, contentDescription = null) },
-                        onClick = { menu = false; onOffline.second() },
-                    )
-                }
-                if (onCopyLink != null) {
-                    DropdownMenuItem(
-                        text = { Text("Copy link to share") },
-                        leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) },
-                        onClick = { menu = false; onCopyLink() },
-                    )
-                }
-                DropdownMenuItem(text = { Text("Properties") }, onClick = { menu = false; onProperties() })
-                if (hasOtherPane) {
-                    DropdownMenuItem(text = { Text("Copy to other pane") }, onClick = { menu = false; onSendToOther(false) })
-                    DropdownMenuItem(text = { Text("Move to other pane") }, onClick = { menu = false; onSendToOther(true) })
-                }
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                MenuItem("Edit menu…", Icons.Outlined.Tune) { menu = false; editMenu = true }
             }
         },
     )

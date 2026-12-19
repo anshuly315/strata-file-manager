@@ -42,9 +42,22 @@ object MenuLayout {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun order(context: Context, menu: String) = prefs(context).getString("$menu.order", null)?.split('|').orEmpty()
-    private fun hidden(context: Context, menu: String) = prefs(context).getStringSet("$menu.hidden", emptySet()).orEmpty()
+    /** What a menu leaves out before the person has arranged it: Simple mode's menus start short. */
+    private val startHidden: Map<String, Set<String>> = mapOf(
+        "selection.simple" to setOf(
+            "invert", "selectByName", "openAs", "editText", "nearby", "tags", "colour", "pin", "explore", "compare", "resize",
+            "joinPdfs", "join", "split", "openLocked", "lock", "shred", "copyPath", "copyName", "toOther", "moveOther",
+        ),
+    )
 
-    fun isChanged(context: Context, menu: String): Boolean { version; return order(context, menu).isNotEmpty() || hidden(context, menu).isNotEmpty() }
+    private fun hidden(context: Context, menu: String): Set<String> =
+        prefs(context).getStringSet("$menu.hidden", null) ?: startHidden[menu].orEmpty()
+
+    /** True once the person has arranged this menu themselves. */
+    fun isChanged(context: Context, menu: String): Boolean {
+        version
+        return order(context, menu).isNotEmpty() || prefs(context).contains("$menu.hidden")
+    }
 
     /** [entries] in the person's order; hidden ones left out unless [all]. */
     fun arrange(context: Context, menu: String, entries: List<MenuEntry>, all: Boolean = false): List<MenuEntry> {
