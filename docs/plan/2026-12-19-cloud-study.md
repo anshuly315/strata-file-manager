@@ -13,10 +13,10 @@ Read from the two apps installed on the owner's phone: their on-screen text and 
 | MEGA | – | yes (email, password, two-step code) | yes |
 | S3-compatible: AWS, Backblaze B2, Cloudflare R2, Wasabi, MinIO | – | yes, one form with presets | Backblaze only |
 | Box | – | – | yes |
-| pCloud | – | through WebDAV preset (EU note) | yes, own API |
-| Yandex Disk | – | through WebDAV preset (app password) | yes |
-| Koofr | – | through WebDAV preset | – |
-| Nextcloud / ownCloud | WebDAV, by hand | WebDAV presets | WebDAV |
+| pCloud | WebDAV preset (US and EU) | through WebDAV preset (EU note) | yes, own API |
+| Yandex Disk | WebDAV preset | through WebDAV preset (app password) | yes |
+| Koofr | WebDAV preset | through WebDAV preset | – |
+| Nextcloud / ownCloud | WebDAV presets | WebDAV presets | WebDAV |
 | Telegram as storage | – | yes, through its Redrive plugin | yes |
 | MediaFire, HiDrive, IDrive, SugarSync, 4sync, TeraBox, Baidu | – | – | yes |
 | FTP / FTPS | explicit TLS | FTP, FTPS | FTP, FTPS, FTPES |
@@ -60,3 +60,11 @@ phone: FTP(S), SFTP/SSH, SMB, HTTP/WebDAV, DLNA and torrent, with home-screen wi
 7. **Telegram:** needs TDLib (Boost licence, 20 MB or more). Only if wanted.
 8. **Servers on the phone** (FTP, SFTP, SMB, WebDAV, DLNA): Strata already shares to nearby
    phones and PCs; full servers belong with Phase 8.
+
+## Done on 19 December, after this study
+
+- Correction: Strata already had WebDAV presets for pCloud (US and EU), Koofr, Yandex Disk and
+  Nextcloud. Added ownCloud, HiDrive, 4shared and Seafile.
+- Per-connection *More settings*: read only (enforced for every kind), show on Home, and a timeout.
+  For FTP also implicit TLS, active mode and file name encoding.
+- Saved clouds on Home as storage cards with space used (Drive, Dropbox, OneDrive, WebDAV, SMB).

@@ -56,6 +56,18 @@ data class NetConfig(
     val hostKey: String = "",
     /** From another app: which app and place it is, e.g. "OneDrive" or "USB drive", to show under the name. */
     val label: String = "",
+    /** Nothing is changed through this connection: no new, rename, delete or write. */
+    val readOnly: Boolean = false,
+    /** Shown as a card on Home. */
+    val showOnHome: Boolean = true,
+    /** FTP: TLS from the first byte (implicit FTPS, usually port 990) rather than asked for after connecting. */
+    val implicitTls: Boolean = false,
+    /** FTP: the server connects back for data (active mode); for old servers behind no firewall. */
+    val activeMode: Boolean = false,
+    /** FTP: the server's file name encoding when it isn't UTF-8, e.g. "windows-1251". Empty means UTF-8. */
+    val encoding: String = "",
+    /** Seconds to wait for the server before giving up. 0 means Strata's usual wait. */
+    val timeoutSeconds: Int = 0,
 ) {
     val effectivePort: Int get() = if (port > 0) port else if (secure) kind.securePort else kind.defaultPort
 

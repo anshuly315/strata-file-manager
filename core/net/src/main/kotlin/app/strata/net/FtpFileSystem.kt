@@ -32,22 +32,25 @@ class FtpFileSystem(config: NetConfig) : RemoteFileSystem(config) {
 
     private fun connect(): FTPClient {
         val client: FTPClient = if (config.secure) {
-            FTPSClient(false).apply {
+            FTPSClient(config.implicitTls).apply {
                 if (config.trustAll) trustManager = TrustManagerUtils.getAcceptAllTrustManager()
             }
         } else {
             FTPClient()
         }
-        client.connectTimeout = CONNECT_MS
-        client.defaultTimeout = READ_MS
-        client.controlEncoding = "UTF-8"
-        client.autodetectUTF8 = true
+        val wait = if (config.timeoutSeconds > 0) config.timeoutSeconds * 1000 else READ_MS
+        client.connectTimeout = if (config.timeoutSeconds > 0) wait else CONNECT_MS
+        client.defaultTimeout = wait
+        // An old server's names in another encoding; otherwise UTF-8, switched on when the server offers it.
+        val charset = config.encoding.takeIf { it.isNotBlank() && runCatching { java.nio.charset.Charset.forName(it) }.isSuccess }
+        client.controlEncoding = charset ?: "UTF-8"
+        client.autodetectUTF8 = charset == null
         client.connect(config.host, config.effectivePort)
         try {
             if (!FTPReply.isPositiveCompletion(client.replyCode)) {
                 throw FileSystemException("${config.host} refused the connection: ${client.replyString.trim()}")
             }
-            client.soTimeout = READ_MS
+            client.soTimeout = wait
             val user = config.user.ifEmpty { "anonymous" }
             val password = if (config.user.isEmpty()) config.password.ifEmpty { "strata@" } else config.password
             if (!client.login(user, password)) {
@@ -59,9 +62,9 @@ class FtpFileSystem(config: NetConfig) : RemoteFileSystem(config) {
                 client.execPBSZ(0)
                 client.execPROT("P")
             }
-            client.enterLocalPassiveMode()
+            if (config.activeMode) client.enterLocalActiveMode() else client.enterLocalPassiveMode()
             client.setFileType(FTP.BINARY_FILE_TYPE)
-            client.dataTimeout = Duration.ofMillis(READ_MS.toLong())
+            client.dataTimeout = Duration.ofMillis(wait.toLong())
             client.listHiddenFiles = true
             client.bufferSize = 64 * 1024
             return client

@@ -52,7 +52,13 @@ class NetMounts(
 
     private fun NetConfig.unedited(): NetConfig = copy(hostKey = "", password = if (kind.signsIn) "" else password)
 
-    private class Target(val fs: RemoteFileSystem, val root: String, val inner: String)
+    private class Target(val fs: RemoteFileSystem, val root: String, val inner: String, val config: NetConfig)
+
+    /** Refuses a change through a connection set to read only. */
+    private fun Target.writable(): Target {
+        if (config.readOnly) throw FileSystemException("${config.name} is set to read only. Change that on the Network screen.")
+        return this
+    }
 
     private fun target(path: String): Target {
         val p = Paths.normalize(path)
@@ -71,7 +77,7 @@ class NetMounts(
                 open(config).also { live[config.id] = Live(config, it) }
             }
         }
-        return Target(fs, root, inner)
+        return Target(fs, root, inner, config)
     }
 
     private fun Target.outer(entry: FileEntry): FileEntry {
@@ -104,31 +110,31 @@ class NetMounts(
     }
 
     override suspend fun createDirectory(parent: String, name: String): FileEntry {
-        val t = target(parent)
+        val t = target(parent).writable()
         return t.outer(t.fs.createDirectory(t.inner, name))
     }
 
     override suspend fun createFile(parent: String, name: String): FileEntry {
-        val t = target(parent)
+        val t = target(parent).writable()
         return t.outer(t.fs.createFile(t.inner, name))
     }
 
     override suspend fun rename(path: String, newName: String): FileEntry {
-        val t = target(path)
+        val t = target(path).writable()
         if (t.inner == "/") throw FileSystemException("Rename connections on the Network screen")
         return t.outer(t.fs.rename(t.inner, newName))
     }
 
     override suspend fun moveFast(source: String, targetPath: String): Boolean {
         if (mountName(source) == null || mountName(source) != mountName(targetPath)) return false
-        val from = target(source)
+        val from = target(source).writable()
         val to = target(targetPath)
         if (from.inner == "/" || to.inner == "/") return false
         return from.fs.moveFast(from.inner, to.inner)
     }
 
     override suspend fun delete(path: String) {
-        val t = target(path)
+        val t = target(path).writable()
         if (t.inner == "/") throw FileSystemException("Remove connections on the Network screen")
         t.fs.delete(t.inner)
     }
@@ -141,7 +147,7 @@ class NetMounts(
 
     override fun openInput(path: String): InputStream = target(path).let { it.fs.openInput(it.inner) }
 
-    override fun openOutput(path: String): OutputStream = target(path).let { it.fs.openOutput(it.inner) }
+    override fun openOutput(path: String): OutputStream = target(path).writable().let { it.fs.openOutput(it.inner) }
 
     override fun keepsPartFiles(path: String): Boolean =
         runCatching { target(path).let { it.fs.keepsPartFiles(it.inner) } }.getOrDefault(false)

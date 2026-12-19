@@ -569,6 +569,34 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
                 ) { draft = draft.copy(trustAll = it) }
             }
         }
+        // What MiXplorer offers per connection, folded away until wanted.
+        var more by remember { mutableStateOf(draft.readOnly || !draft.showOnHome || draft.implicitTls || draft.activeMode || draft.encoding.isNotEmpty() || draft.timeoutSeconds > 0) }
+        TextButton(onClick = { more = !more }) { Text(if (more) "Fewer settings" else "More settings") }
+        if (more) {
+            Toggle("Read only", "Nothing can be changed here through Strata: no new files, renames or deletes.", draft.readOnly) {
+                draft = draft.copy(readOnly = it)
+            }
+            Toggle("Show on Home", "As a card with how full it is, where the service says.", draft.showOnHome) {
+                draft = draft.copy(showOnHome = it)
+            }
+            if (draft.kind == NetKind.FTP) {
+                if (draft.secure) {
+                    Toggle("Implicit TLS", "Encrypted from the start, usually on port 990. Most servers use the usual kind.", draft.implicitTls) {
+                        draft = draft.copy(implicitTls = it)
+                    }
+                }
+                Toggle("Active mode", "The server connects back to the phone. Only for old servers; passive mode works almost everywhere.", draft.activeMode) {
+                    draft = draft.copy(activeMode = it)
+                }
+                Field("File name encoding", draft.encoding, placeholder = "UTF-8 (usual). Old servers: windows-1251, GBK, Shift_JIS…") {
+                    draft = draft.copy(encoding = it.trim())
+                }
+            }
+            Field(
+                "Wait for the server (seconds)", if (draft.timeoutSeconds > 0) draft.timeoutSeconds.toString() else "",
+                placeholder = "Strata's usual wait", keyboard = KeyboardType.Number,
+            ) { text -> draft = draft.copy(timeoutSeconds = text.filter { it.isDigit() }.take(3).toIntOrNull() ?: 0) }
+        }
         if (draft.kind == NetKind.SFTP) {
             OutlinedTextField(
                 value = draft.privateKey,
@@ -814,4 +842,8 @@ private val WEBDAV_PRESETS = listOf(
     WebDavPreset("Koofr", "app.koofr.net", "/dav/Koofr"),
     WebDavPreset("Yandex Disk", "webdav.yandex.com", "/"),
     WebDavPreset("Nextcloud", "", "/remote.php/dav/files/"),
+    WebDavPreset("ownCloud", "", "/remote.php/webdav"),
+    WebDavPreset("HiDrive", "webdav.hidrive.strato.com", "/"),
+    WebDavPreset("4shared", "webdav.4shared.com", "/"),
+    WebDavPreset("Seafile", "", "/seafdav"),
 )

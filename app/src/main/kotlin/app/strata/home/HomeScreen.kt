@@ -1000,7 +1000,8 @@ private fun CloudCard(onOpenFolder: (String) -> Unit, onOpenNetwork: () -> Unit,
     // Drives handed over by Android's chooser (USB, SD) are shown with Storage, not here.
     val saved = data.connections.filter { it.kind != app.strata.net.NetKind.DOCUMENTS || it.host.contains("cloud", true) || it.host.contains("drive", true) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        for (c in saved) {
+        // Each connection's own "Show on Home" switch decides.
+        for (c in saved.filter { it.showOnHome }) {
             CloudSpaceCard(c) { onOpenFolder(app.strata.net.Net.ROOT + "/" + c.name) }
         }
         val unsaved = listOf(
