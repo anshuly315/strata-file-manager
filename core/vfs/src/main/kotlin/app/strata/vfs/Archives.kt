@@ -83,8 +83,73 @@ object Archives {
         /** True when [open] gives a stream of its own that the reader should close. */
         val ownStream: Boolean = false,
         val locked: Boolean = false,
+        /** The CRC-32 the archive stores for this file, or -1 when it keeps none (tar) or checks it itself (7z). */
+        val crc: Long = -1,
         val open: () -> InputStream,
     )
+
+    /** What testing an archive found: how much was read, and each file that failed with why. */
+    class TestResult(val files: Int, val bytes: Long, val problems: List<Pair<String, String>>) {
+        val ok: Boolean get() = problems.isEmpty()
+    }
+
+    /**
+     * Reads every file in [file] to its end without writing anything, and checks each against the
+     * checksum the archive keeps. A ZIP is checked file by file, so one damaged file doesn't hide the
+     * rest; in 7z, tar and single-file formats damage ends the reading, as later files can't be reached.
+     */
+    fun test(
+        file: File,
+        password: String? = null,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (Progress) -> Unit = {},
+    ): TestResult {
+        val total = runCatching { list(file, isCancelled, password).totalBytes }.getOrDefault(0L)
+        var files = 0
+        var bytes = 0L
+        val problems = ArrayList<Pair<String, String>>()
+        val buffer = ByteArray(64 * 1024)
+        val crc = java.util.zip.CRC32()
+        try {
+            walk(file, isCancelled, password = password) { item ->
+                if (item.isDirectory) return@walk
+                onProgress(Progress(files, 0, bytes, total, Paths.name(item.path)))
+                crc.reset()
+                val perFile = format(file.name) == Format.ZIP
+                try {
+                    val input = item.open()
+                    try {
+                        while (true) {
+                            if (isCancelled()) throw ArchiveException("Cancelled")
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            if (item.crc >= 0) crc.update(buffer, 0, n)
+                            bytes += n
+                        }
+                    } finally {
+                        if (item.ownStream) input.close()
+                    }
+                    if (item.crc >= 0 && crc.value != item.crc) problems += item.path to "Its checksum doesn't match: the file is damaged"
+                } catch (e: PasswordNeededException) {
+                    throw e
+                } catch (e: WrongPasswordException) {
+                    throw e
+                } catch (e: ArchiveException) {
+                    if (e.message == "Cancelled") throw e
+                    if (!perFile) throw e
+                    problems += item.path to e.message.orEmpty()
+                } catch (e: Exception) {
+                    if (!perFile) throw e
+                    problems += item.path to (e.message ?: "It couldn't be unpacked")
+                }
+                files++
+            }
+        } catch (e: ArchiveException) {
+            if (e.message == "Cancelled") throw e
+            problems += "" to (e.cause?.message ?: e.message.orEmpty())
+        }
+        return TestResult(files, bytes, problems)
+    }
 
     /** Lists an archive. A 7z whose list of names is protected too needs its [password] already here. */
     fun list(file: File, isCancelled: () -> Boolean = { false }, password: String? = null): ArchiveListing {
@@ -225,7 +290,7 @@ object Archives {
                             if (entry.isUnixSymlink) continue
                             val locked = entry.generalPurposeBit.usesEncryption()
                             visit(
-                                Item(clean(entry.name), entry.isDirectory, entry.size, entry.time.coerceAtLeast(0), ownStream = true, locked = locked) {
+                                Item(clean(entry.name), entry.isDirectory, entry.size, entry.time.coerceAtLeast(0), ownStream = true, locked = locked, crc = if (locked) -1 else entry.crc) {
                                     if (!locked) {
                                         zip.getInputStream(entry)
                                     } else {

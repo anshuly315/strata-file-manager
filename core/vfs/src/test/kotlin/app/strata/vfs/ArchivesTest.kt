@@ -183,4 +183,44 @@ class ArchivesTest {
         assertEquals(70_000L, File(target, "secret/sub/b.bin").length())
         assertEquals("alpha", Archives.read(zip, "/secret/a.txt", 100, password = "s3cret pä")?.decodeToString())
     }
+
+    /** A zip whose files are stored as they are, so a file's bytes can be found and spoiled. */
+    private fun storedZip(name: String, files: Map<String, String>): File {
+        val out = File(tmp.root, name)
+        ZipOutputStream(out.outputStream()).use { zip ->
+            for ((n, text) in files) {
+                val bytes = text.toByteArray()
+                val crc = java.util.zip.CRC32().apply { update(bytes) }
+                zip.putNextEntry(ZipEntry(n).apply { method = ZipEntry.STORED; size = bytes.size.toLong(); compressedSize = size; this.crc = crc.value })
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        return out
+    }
+
+    @Test fun testPassesAGoodArchive() {
+        val result = Archives.test(storedZip("good.zip", mapOf("a.txt" to "alpha alpha", "b.txt" to "bravo")))
+        assertTrue(result.ok)
+        assertEquals(2, result.files)
+        assertEquals(16L, result.bytes)
+    }
+
+    @Test fun testFindsTheDamagedFileAndReadsTheRest() {
+        val zip = storedZip("bad.zip", mapOf("a.txt" to "alpha alpha", "b.txt" to "bravo"))
+        val bytes = zip.readBytes()
+        val at = String(bytes, Charsets.ISO_8859_1).indexOf("alpha alpha")
+        bytes[at] = 'X'.code.toByte()
+        zip.writeBytes(bytes)
+        val result = Archives.test(zip)
+        assertEquals(listOf("/a.txt"), result.problems.map { it.first })
+        assertEquals(2, result.files)
+    }
+
+    @Test fun testCatchesACutShortGz() {
+        val gz = File(tmp.root, "notes.txt.gz")
+        GZIPOutputStream(gz.outputStream()).use { it.write(ByteArray(50_000) { i -> (i * 7).toByte() }) }
+        gz.writeBytes(gz.readBytes().copyOf(gz.length().toInt() - 20))
+        assertTrue(!Archives.test(gz).ok)
+    }
 }
