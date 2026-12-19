@@ -1,5 +1,6 @@
 package app.strata.home
 
+import app.strata.feel.pinchSteps
 import java.text.NumberFormat
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.TextAutoSize
@@ -318,8 +319,12 @@ fun HomeScreen(
                     AppSources.find(storage) { java.io.File(it).isDirectory }
                 }
             }
+            val pinchOn = app.strata.feel.LocalFeel.current.pinchView
             LazyColumn(
-                Modifier.fillMaxSize().padding(padding),
+                // Two fingers apart make the badges on Home's cards fewer to a row and larger; together, the other way.
+                Modifier.fillMaxSize().padding(padding).pinchSteps(pinchOn) { step, _ ->
+                    HomeArrange.setColumns(context, HomeArrange.columns - step)
+                },
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -457,7 +462,7 @@ fun HomeScreen(
                         )
                         // The kinds of file sit together on one card as round badges, four to a row so two rows are even.
                         Column(Modifier.fillMaxWidth().skinCard().padding(horizontal = 4.dp, vertical = 8.dp)) {
-                            for (row in (kinds + places).chunked(4)) {
+                            for (row in (kinds + places).chunked(HomeArrange.columns)) {
                                 CentredRow(row.size) { for (tile in row) TileBadge(tile, Modifier.weight(1f)) }
                             }
                         }
@@ -482,7 +487,7 @@ fun HomeScreen(
                                 }
                             }
                             // Four to a row, every row full or centred: the same spacing as the categories above.
-                            for (row in sources.chunked(4)) {
+                            for (row in sources.chunked(HomeArrange.columns)) {
                                 CentredRow(row.size, Modifier.padding(horizontal = 6.dp)) {
                                     for (source in row) {
                                         SourceItem(
@@ -652,7 +657,7 @@ private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier =
     val context = LocalContext.current
     val icon = remember(source.packageName) { source.packageName?.let { appIconFor(context, it, 168) } }
     val press = rememberPressFeel(rest = 16.dp, held = 10.dp, squeezeTo = 0.93f)
-    val size = 52.dp
+    val size = HomeArrange.badge - 2.dp
     Column(
         modifier
             .squeeze(press)
@@ -834,9 +839,9 @@ private fun TileBadge(tile: Tile, modifier: Modifier = Modifier) {
     ) {
         val picture = tilePicture(tile)
         if (picture != null) {
-            Image(picture, contentDescription = null, modifier = Modifier.size(54.dp))
+            Image(picture, contentDescription = null, modifier = Modifier.size(HomeArrange.badge))
         } else {
-            VividBadge(tile, 54.dp)
+            VividBadge(tile, HomeArrange.badge)
         }
         Spacer(Modifier.height(8.dp))
         Text(tile.label, style = MaterialTheme.typography.bodyMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1027,7 +1032,7 @@ private fun CloudCard(onOpenFolder: (String) -> Unit, onOpenNetwork: () -> Unit,
                     Text("Add")
                 }
             }
-            for (row in unsaved.chunked(4)) {
+            for (row in unsaved.chunked(HomeArrange.columns)) {
                 CentredRow(row.size, Modifier.padding(horizontal = 4.dp)) { for (tile in row) TileBadge(tile, Modifier.weight(1f)) }
             }
         }
@@ -1113,7 +1118,7 @@ private fun CloudSpaceCard(config: app.strata.net.NetConfig, onClick: () -> Unit
 @Composable
 private fun CentredRow(count: Int, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Row(modifier.fillMaxWidth()) {
-        val gap = (4 - count).coerceAtLeast(0) / 2f
+        val gap = (HomeArrange.columns - count).coerceAtLeast(0) / 2f
         if (gap > 0f) Spacer(Modifier.weight(gap))
         content()
         if (gap > 0f) Spacer(Modifier.weight(gap))

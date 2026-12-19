@@ -96,7 +96,30 @@ object HomeArrange {
         sections = read("sections")
         categories = read("categories")
         shortcuts = read("shortcuts")
+        columns = p.getInt("columns", 4).coerceIn(MIN_COLUMNS, MAX_COLUMNS)
     }
+
+    const val MIN_COLUMNS = 3
+    const val MAX_COLUMNS = 5
+
+    /** Badges to a row on Home's cards: pinching out makes fewer, larger ones. */
+    var columns by androidx.compose.runtime.mutableIntStateOf(4)
+        private set
+
+    fun setColumns(context: Context, value: Int) {
+        val n = value.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+        if (n == columns) return
+        columns = n
+        prefs(context).edit().putInt("columns", n).apply()
+    }
+
+    /** How big a badge is at the current number to a row. */
+    val badge: androidx.compose.ui.unit.Dp
+        get() = when (columns) {
+            3 -> androidx.compose.ui.unit.Dp(66f)
+            5 -> androidx.compose.ui.unit.Dp(46f)
+            else -> androidx.compose.ui.unit.Dp(54f)
+        }
 
     private fun save(context: Context, key: String, value: PartOrder) {
         prefs(context).edit()
