@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import androidx.compose.foundation.layout.statusBarsPadding
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -131,29 +132,12 @@ fun BrowserDrawer(
             Triple("Movies", "Movies", Icons.Filled.Movie),
         ).map { Triple(it.first, Paths.join(state.root, it.second), it.third) }.filter { File(it.second).isDirectory }
     }
-    ModalDrawerSheet(drawerContainerColor = colors.card, drawerContentColor = colors.text) {
+    ModalDrawerSheet(drawerContainerColor = colors.card, drawerContentColor = colors.text, windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)) {
         val drawerContext = LocalContext.current
         Column(Modifier.fillMaxHeight()) {
+        // Strata's banner stays at the top while the sections scroll under it, as Refile's does.
+        DrawerBanner(state.root) { onOpen(state.root) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-            Row(Modifier.padding(start = 16.dp, top = 20.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Strata", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                // Light, dark or as the phone: one tap steps to the next, as Refile's moon in its panel.
-                val dark = app.strata.settings.AppSettings.darkChoice
-                androidx.compose.material3.TextButton(onClick = { app.strata.settings.AppSettings.setDarkChoice(drawerContext, dark.next()) }) {
-                    Icon(
-                        when (dark) {
-                            app.strata.settings.DarkChoice.PHONE -> Icons.Filled.BrightnessAuto
-                            app.strata.settings.DarkChoice.LIGHT -> Icons.Filled.LightMode
-                            app.strata.settings.DarkChoice.DARK -> Icons.Filled.DarkMode
-                        },
-                        contentDescription = "Light or dark",
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(dark.label, style = MaterialTheme.typography.labelLarge)
-                }
-            }
-            StorageStrip(state.root) { onOpen(state.root) }
             // The sections in the order chosen under Settings › Customise, without those hidden there.
             // Settings always stays at the bottom, as in Refile.
             val blocks = mutableListOf<Pair<String, @Composable (Boolean) -> Unit>>()
@@ -493,43 +477,60 @@ private enum class Chip(val argb: Long) {
     val color get() = androidx.compose.ui.graphics.Color(argb)
 }
 
-/** How full the phone's storage is, at the top of the drawer. A tap opens it. */
+/**
+ * The banner at the top of the drawer, in the skin's accent colour: the app's name, the light/dark switch
+ * and how full the phone is. A tap opens the phone's storage.
+ */
 @Composable
-private fun StorageStrip(root: String, onClick: () -> Unit) {
+private fun DrawerBanner(root: String, onClick: () -> Unit) {
     val colors = LocalSkin.current.colors
     val context = LocalContext.current
     val (used, total) = remember(root) {
         runCatching { StatFs(root).let { (it.totalBytes - it.availableBytes) to it.totalBytes } }.getOrDefault(0L to 0L)
     }
-    if (total <= 0L) return
-    val share = (used.toFloat() / total).coerceIn(0f, 1f)
+    val share = if (total > 0L) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
+    val ink = colors.onAccent
+    val deep = androidx.compose.ui.graphics.lerp(colors.accent, androidx.compose.ui.graphics.Color.Black, 0.35f)
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(colors.text.copy(alpha = 0.06f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(colors.accent, deep)))
+            .clickable(onClickLabel = "Open internal storage", onClick = onClick)
+            .statusBarsPadding()
+            .padding(start = 24.dp, end = 12.dp, top = 10.dp, bottom = 18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Internal storage", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            Text(
-                "${Formatter.formatShortFileSize(context, total - used)} free",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary,
-            )
+            Text("Strata", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = ink, modifier = Modifier.weight(1f))
+            // Light, dark or as the phone: one tap steps to the next, as Refile's moon in its panel.
+            val dark = app.strata.settings.AppSettings.darkChoice
+            androidx.compose.material3.TextButton(
+                onClick = { app.strata.settings.AppSettings.setDarkChoice(context, dark.next()) },
+                colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = ink),
+            ) {
+                Icon(
+                    when (dark) {
+                        app.strata.settings.DarkChoice.PHONE -> Icons.Filled.BrightnessAuto
+                        app.strata.settings.DarkChoice.LIGHT -> Icons.Filled.LightMode
+                        app.strata.settings.DarkChoice.DARK -> Icons.Filled.DarkMode
+                    },
+                    contentDescription = "Light or dark",
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(dark.label, style = MaterialTheme.typography.labelLarge)
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(colors.text.copy(alpha = 0.12f))) {
-            Box(Modifier.fillMaxWidth(share).fillMaxHeight().clip(CircleShape).background(if (share > 0.9f) Chip.TRASH.color else colors.accent))
+        if (total > 0L) {
+            Text("Internal storage", style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f))
+            Row(Modifier.padding(top = 6.dp, end = 12.dp), verticalAlignment = Alignment.Bottom) {
+                Text(Formatter.formatShortFileSize(context, total - used), style = MaterialTheme.typography.headlineMedium, color = ink, modifier = Modifier.alignByBaseline())
+                Text("  free of ${Formatter.formatShortFileSize(context, total)}", style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f), modifier = Modifier.alignByBaseline())
+            }
+            Box(Modifier.padding(top = 12.dp, end = 12.dp).fillMaxWidth().height(5.dp).clip(CircleShape).background(ink.copy(alpha = 0.25f))) {
+                Box(Modifier.fillMaxWidth(share).fillMaxHeight().clip(CircleShape).background(ink))
+            }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "${Formatter.formatShortFileSize(context, used)} of ${Formatter.formatShortFileSize(context, total)} used",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.textSecondary,
-        )
     }
 }
 

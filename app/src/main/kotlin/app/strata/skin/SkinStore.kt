@@ -28,6 +28,33 @@ class SkinStore(context: Context) {
         _night.value = skin
     }
 
+    private val _favourites = MutableStateFlow(prefs.getStringSet(FAVOURITES, emptySet()).orEmpty().toSet())
+    /** The skins the person marked to keep at the top of the list, by [keyOf]. */
+    val favourites: StateFlow<Set<String>> = _favourites.asStateFlow()
+
+    private val _hidden = MutableStateFlow(prefs.getStringSet(HIDDEN, emptySet()).orEmpty().toSet())
+    /** The skins the person took out of the list, by [keyOf]. They stay installed and can be shown again. */
+    val hidden: StateFlow<Set<String>> = _hidden.asStateFlow()
+
+    /** What a tile in the list stands for: a theme with colour choices is one entry. */
+    fun keyOf(skin: Skin): String = skin.family ?: skin.id
+
+    fun setFavourite(skin: Skin, on: Boolean) {
+        _favourites.value = if (on) _favourites.value + keyOf(skin) else _favourites.value - keyOf(skin)
+        prefs.edit().putStringSet(FAVOURITES, _favourites.value).apply()
+    }
+
+    fun setHidden(skins: Collection<Skin>, on: Boolean) {
+        val keys = skins.map(::keyOf).toSet()
+        _hidden.value = if (on) _hidden.value + keys else _hidden.value - keys
+        prefs.edit().putStringSet(HIDDEN, _hidden.value).apply()
+    }
+
+    fun showAllHidden() {
+        _hidden.value = emptySet()
+        prefs.edit().remove(HIDDEN).apply()
+    }
+
     /** The skin on screen right now. */
     fun inUse(systemDark: Boolean): Skin = if (systemDark) _night.value ?: _current.value else _current.value
 
@@ -175,6 +202,8 @@ class SkinStore(context: Context) {
     private companion object {
         const val KEY = "current"
         const val NIGHT = "night"
+        const val FAVOURITES = "favourites"
+        const val HIDDEN = "hidden"
         const val MOTION = "motion"
         const val FONT = "font"
         const val ACCENT = "accent"

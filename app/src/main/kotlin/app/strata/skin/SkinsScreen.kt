@@ -1,5 +1,8 @@
 package app.strata.skin
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
@@ -105,6 +108,8 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
     val systemDark = isSystemInDarkTheme()
     val daySkin by store.current.collectAsStateWithLifecycle()
     val nightSkin by store.night.collectAsStateWithLifecycle()
+    val favourites by store.favourites.collectAsStateWithLifecycle()
+    val hidden by store.hidden.collectAsStateWithLifecycle()
     // The skin on screen now: in dark mode that is the night skin, if one is set.
     val current = if (systemDark) nightSkin ?: daySkin else daySkin
     // The skin on the editor's bench, as text so it survives a screen rotation.
@@ -314,7 +319,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                 }
                 item(key = "\u0000night", span = { GridItemSpan(maxLineSpan) }) {
                     NightSkinCard(
-                        all = BuiltInSkins.all + userSkins,
+                        all = (BuiltInSkins.all + userSkins).filter { store.keyOf(it) !in hidden },
                         day = daySkin,
                         night = nightSkin,
                         systemDark = systemDark,
@@ -338,21 +343,51 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                 // One list for every look. Chips narrow it to full looks (colours, shapes, fonts, motion),
                 // colour themes, the themes that also bring their own icons, or the person's own skins.
                 val everything = BuiltInSkins.all + userSkins
-                val kindsHere = SkinKind.entries.filter { k -> k == SkinKind.ALL || everything.any { kindOf(it, store) == k } }
+                val visible = everything.filter { store.keyOf(it) !in hidden }
+                val favouriteSkins = visible.filter { store.keyOf(it) in favourites }
+                val hiddenSkins = everything.filter { store.keyOf(it) in hidden }
+                // A skin in use, by day or by night, cannot be hidden.
+                val inUseKeys = setOfNotNull(store.keyOf(daySkin), nightSkin?.let(store::keyOf))
+                val kindsHere = SkinKind.entries.filter { k ->
+                    when (k) {
+                        SkinKind.ALL -> true
+                        SkinKind.FAVOURITES -> favouriteSkins.isNotEmpty()
+                        SkinKind.HIDDEN -> hiddenSkins.isNotEmpty()
+                        else -> visible.any { kindOf(it, store) == k }
+                    }
+                }
+                // The chip chosen, unless its last skin has just left it.
+                val kind = if (kindShown in kindsHere) kindShown else SkinKind.ALL
                 item(key = "\u0000kinds", span = { GridItemSpan(maxLineSpan) }) {
                     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(kindsHere.size, key = { kindsHere[it].name }) { i ->
                             val k = kindsHere[i]
                             androidx.compose.material3.FilterChip(
-                                selected = kindShown == k,
+                                selected = kind == k,
                                 onClick = { kindShown = k },
-                                label = { Text(k.label) },
+                                label = { Text(if (k == SkinKind.HIDDEN) "${k.label} (${hiddenSkins.distinctBy(store::keyOf).size})" else k.label) },
                             )
                         }
                     }
                 }
-                val shownKinds = everything.filter { kindShown == SkinKind.ALL || kindOf(it, store) == kindShown }
-                val sections = listOf("Skins" to shownKinds.filter(matches))
+                // "All" is a short page of groups, each one row to swipe; a chip opens its group in full.
+                val groups = listOf(SkinKind.YOURS, SkinKind.FULL, SkinKind.COLOURS, SkinKind.ICONS)
+                val sections = when (kind) {
+                    SkinKind.ALL -> listOf(SkinKind.FAVOURITES.label to favouriteSkins) + groups.map { g -> g.label to visible.filter { kindOf(it, store) == g } }
+                    SkinKind.FAVOURITES -> listOf(kind.label to favouriteSkins)
+                    SkinKind.HIDDEN -> listOf(kind.label to hiddenSkins)
+                    else -> listOf(kind.label to visible.filter { kindOf(it, store) == kind })
+                }.map { it.first to it.second.filter(matches) }
+                if (favourites.isEmpty() && hidden.isEmpty() && query.isBlank()) {
+                    item(key = "\u0000hint", span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            "Too many to choose from? Tap a heart to keep a skin under Favourites. Hold a skin to hide it.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LocalSkin.current.colors.textSecondary,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
                 if (sections.all { it.second.isEmpty() }) {
                     item(key = "\u0000none", span = { GridItemSpan(maxLineSpan) }) {
                         Text("No skins match \u201c${query.trim()}\u201d", color = LocalSkin.current.colors.textSecondary, modifier = Modifier.padding(8.dp))
@@ -370,12 +405,21 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                     val skins = all.filter { s -> s.family == null || s === (choicesOf[s.family]!!.firstOrNull { it.id == current.id } ?: choicesOf[s.family]!!.first()) }
                     // A long section is one row to swipe sideways until "See all" opens it. A search shows every match.
                     val long = skins.size > FOLD_ABOVE
-                    val folded = long && query.isBlank() && title !in unfolded
+                    val folded = kind == SkinKind.ALL && long && query.isBlank() && title !in unfolded
                     item(key = "\u0000head$title", span = { GridItemSpan(maxLineSpan) }) {
                         Row(Modifier.fillMaxWidth().padding(top = 4.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text("  ${skins.size}", style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary, modifier = Modifier.weight(1f))
-                            if (long && query.isBlank()) {
+                            // With favourites picked, one tap leaves only them (and the skin in use) in the list.
+                            val rest = visible.filter { store.keyOf(it) !in favourites && store.keyOf(it) !in inUseKeys }
+                            if (title == SkinKind.FAVOURITES.label && rest.isNotEmpty()) {
+                                TextButton(onClick = {
+                                    store.setHidden(rest, true)
+                                    scope.launch { snackbar.showSnackbar("Hidden. They wait under the Hidden chip.") }
+                                }) { Text("Hide the rest") }
+                            }
+                            if (title == SkinKind.HIDDEN.label) TextButton(onClick = { store.showAllHidden() }) { Text("Show all again") }
+                            if (kind == SkinKind.ALL && long && query.isBlank()) {
                                 TextButton(onClick = { unfolded = if (folded) unfolded + title else unfolded - title }) { Text(if (folded) "See all" else "Show fewer") }
                             }
                         }
@@ -392,6 +436,10 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                         onClick = { haptics.tick(); choose(skin) },
                         onDelete = if (store.isBuiltIn(skin)) null else ({ (skin.family?.let { choicesOf[it] } ?: listOf(skin)).forEach(store::delete) }),
                         onPreview = { showcase = skin },
+                        favourite = store.keyOf(skin) in favourites,
+                        onFavourite = { haptics.tick(); store.setFavourite(skin, store.keyOf(skin) !in favourites) },
+                        isHidden = store.keyOf(skin) in hidden,
+                        onHide = if (store.keyOf(skin) in inUseKeys) null else ({ store.setHidden(listOf(skin), store.keyOf(skin) !in hidden) }),
                         modifier = modifier,
                     )
                     if (folded) {
@@ -403,7 +451,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                             }
                         }
                     } else {
-                        items(skins, key = { it.family ?: it.id }) { skin -> tile(skin, if (motion.enabled) Modifier.animateItem() else Modifier) }
+                        items(skins, key = { "$title/" + (it.family ?: it.id) }) { skin -> tile(skin, if (motion.enabled) Modifier.animateItem() else Modifier) }
                     }
                 }
             }
@@ -414,10 +462,12 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
 /** The kinds of look in the one skin list. */
 private enum class SkinKind(val label: String, val tag: String) {
     ALL("All", ""),
+    FAVOURITES("Favourites", ""),
     FULL("Full looks", "Full look"),
     COLOURS("Colours", "Colours"),
     ICONS("With own icons", "Colours + icons"),
     YOURS("Yours", "Yours"),
+    HIDDEN("Hidden", ""),
 }
 
 /** A skin changes the whole look; a colour theme only the colours (and sometimes the icons). */
@@ -717,6 +767,12 @@ private fun SkinTile(
     onClick: () -> Unit,
     onDelete: (() -> Unit)?,
     onPreview: () -> Unit,
+    favourite: Boolean = false,
+    onFavourite: () -> Unit = {},
+    /** The tile is one of the hidden skins, shown on the Hidden page. */
+    isHidden: Boolean = false,
+    /** Hides the skin or shows it again; null for the skin in use. */
+    onHide: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     /** In a sideways row: a smaller picture and just the name. Delete and the description are in the full list. */
     compact: Boolean = false,
@@ -730,13 +786,27 @@ private fun SkinTile(
         if (selected) accent else LocalSkin.current.colors.line, motion.effect(), label = "tile edge",
     )
     val edge by animateDpAsState(if (selected) 3.dp else 1.dp, motion.spatial(), label = "tile edge width")
+    var menu by remember { mutableStateOf(false) }
     Column(
         modifier
             .squeeze(press)
             .clip(outer)
             .border(edge.coerceAtLeast(0.5.dp), border, outer)
-            .clickable(interactionSource = press.interaction, indication = LocalIndication.current, onClick = onClick),
+            .combinedClickable(
+                interactionSource = press.interaction, indication = LocalIndication.current,
+                onLongClickLabel = "More for ${skin.name}", onLongClick = { menu = true }, onClick = onClick,
+            ),
     ) {
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text(if (favourite) "Remove from Favourites" else "Add to Favourites") }, onClick = { menu = false; onFavourite() })
+            DropdownMenuItem(text = { Text("Preview") }, onClick = { menu = false; onPreview() })
+            DropdownMenuItem(
+                text = { Text(if (isHidden) "Show in the list again" else if (onHide == null) "In use, so it can't be hidden" else "Hide from the list") },
+                enabled = onHide != null,
+                onClick = { menu = false; onHide?.invoke() },
+            )
+            if (onDelete != null) DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
+        }
         // A small picture of the real screen in the skin's colours. A skin with both a light and a dark
         // side shows them next to each other, so neither is a surprise when the phone changes mode.
         Box(Modifier.fillMaxWidth().height(if (compact) 120.dp else 152.dp)) {
@@ -749,6 +819,20 @@ private fun SkinTile(
                 } else {
                     MiniScreen(skin, p, Modifier.weight(1f).fillMaxHeight(), fab = true)
                 }
+            }
+            // The heart keeps the skin under Favourites.
+            Box(
+                Modifier.align(Alignment.TopStart).padding(4.dp).size(30.dp).clip(CircleShape)
+                    .background(p.background.toColor().copy(alpha = 0.7f))
+                    .clickable(onClickLabel = if (favourite) "Remove ${skin.name} from Favourites" else "Add ${skin.name} to Favourites", onClick = onFavourite),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (favourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = if (favourite) "Favourite" else "Not a favourite",
+                    tint = if (favourite) androidx.compose.ui.graphics.Color(0xFFE5484D) else p.text.toColor().copy(alpha = 0.7f),
+                    modifier = Modifier.size(17.dp),
+                )
             }
             if (selected) {
                 Icon(
