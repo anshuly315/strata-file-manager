@@ -86,6 +86,16 @@ class PdfExtras private constructor(private val doc: PDDocument) : Closeable {
         return PageText(chars.toString(), where, width, height)
     }
 
+    /** Every character on page [index] (from 0) with where it sits, for selecting text by hand. */
+    @Synchronized
+    fun glyphs(index: Int): PageGlyphs {
+        val page = read(index)
+        val boxes = page.where.map { p ->
+            p?.let { PageBox(it.xDirAdj / page.width, (it.yDirAdj - it.heightDir) / page.height, (it.xDirAdj + it.widthDirAdj) / page.width, it.yDirAdj / page.height) }
+        }
+        return PageGlyphs(page.text, boxes)
+    }
+
     /** All the words on page [index] (from 0), for copying. */
     @Synchronized
     fun pageText(index: Int): String = PDFTextStripper().apply { sortByPosition = true; startPage = index + 1; endPage = index + 1 }.getText(doc).trim()
@@ -180,5 +190,69 @@ class PdfExtras private constructor(private val doc: PDDocument) : Closeable {
             val memory = MemoryUsageSetting.setupTempFileOnly().setTempDir(context.cacheDir)
             return PdfExtras(PDDocument.load(file, password.orEmpty(), memory))
         }
+    }
+}
+
+/**
+ * A page's characters in reading order, each with its box (null for the spaces and line breaks the
+ * reader puts between runs of text). Picks words under a finger, and turns a run of characters into
+ * the text to copy and the boxes to shade.
+ */
+class PageGlyphs(val text: String, val boxes: List<PageBox?>) {
+    val isEmpty: Boolean get() = boxes.none { it != null }
+
+    /** The character nearest to ([x], [y]), given as fractions of the page; its own line counts first. */
+    fun nearest(x: Float, y: Float): Int? {
+        var best: Int? = null
+        var bestScore = Float.MAX_VALUE
+        for ((i, b) in boxes.withIndex()) {
+            if (b == null) continue
+            val dy = when { y < b.top -> b.top - y; y > b.bottom -> y - b.bottom; else -> 0f }
+            val dx = when { x < b.left -> b.left - x; x > b.right -> x - b.right; else -> 0f }
+            val score = dy * 6 + dx
+            if (score < bestScore) { bestScore = score; best = i }
+        }
+        return best
+    }
+
+    /** The word around character [i]: letters and digits on both sides; a lone mark is a word of its own. */
+    fun wordAt(i: Int): IntRange {
+        fun inWord(c: Char) = c.isLetterOrDigit() || c == '\'' || c == '’' || c == '-' || c == '_'
+        if (i !in text.indices || !inWord(text[i])) return i..i
+        var a = i
+        var b = i
+        while (a > 0 && boxes[a - 1] != null && inWord(text[a - 1])) a--
+        while (b < text.lastIndex && boxes[b + 1] != null && inWord(text[b + 1])) b++
+        return a..b
+    }
+
+    /** The whole page, from its first character to its last. */
+    fun all(): IntRange? {
+        val first = boxes.indexOfFirst { it != null }
+        val last = boxes.indexOfLast { it != null }
+        return if (first < 0) null else first..last
+    }
+
+    /** The text of [range], with the reader's extra spaces tidied and its line breaks kept. */
+    fun textOf(range: IntRange): String =
+        text.substring(range.first.coerceAtLeast(0), (range.last + 1).coerceAtMost(text.length))
+            .lines().joinToString("\n") { it.replace(Regex(" {2,}"), " ").trim() }.trim()
+
+    /** One box per line of [range], for shading what is selected. */
+    fun linesOf(range: IntRange): List<PageBox> {
+        val out = ArrayList<PageBox>()
+        var cur: PageBox? = null
+        for (i in range) {
+            val b = boxes.getOrNull(i) ?: continue
+            val c = cur
+            cur = if (c != null && kotlin.math.abs(b.bottom - c.bottom) <= (b.bottom - b.top) / 2) {
+                PageBox(minOf(c.left, b.left), minOf(c.top, b.top), maxOf(c.right, b.right), maxOf(c.bottom, b.bottom))
+            } else {
+                c?.let { out += it }
+                b
+            }
+        }
+        cur?.let { out += it }
+        return out
     }
 }

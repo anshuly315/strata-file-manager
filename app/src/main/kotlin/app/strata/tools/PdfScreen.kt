@@ -235,12 +235,37 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
         }
     }
     var zoom by remember { mutableFloatStateOf(1f) }
+    // Text picked by holding a word on a page; each page's characters are read once, when first held.
+    var selection by remember { mutableStateOf<PdfSelection?>(null) }
+    val glyphs = remember { androidx.compose.runtime.mutableStateMapOf<Int, PageGlyphs>() }
+    fun hold(index: Int, x: Float, y: Float) {
+        val e = extras ?: return
+        scope.launch {
+            val g = glyphs[index] ?: withContext(Dispatchers.IO) { runCatching { e.glyphs(index) }.getOrNull() }?.also { glyphs[index] = it } ?: return@launch
+            if (g.isEmpty) { note = "Page ${index + 1} has no text to select; it may be a scan"; return@launch }
+            val at = g.nearest(x, y) ?: return@launch
+            val word = g.wordAt(at)
+            selection = PdfSelection(index, word.first, word.last)
+        }
+    }
+    fun stretch(index: Int, x: Float, y: Float) {
+        val sel = selection ?: return
+        if (sel.page != index) return
+        val g = glyphs[index] ?: return
+        val at = g.nearest(x, y) ?: return
+        val word = g.wordAt(at)
+        selection = sel.copy(end = if (at >= sel.anchor) word.last else word.first)
+    }
+    fun selectedText(): String? {
+        val sel = selection ?: return null
+        return glyphs[sel.page]?.textOf(sel.range)?.takeIf { it.isNotBlank() }
+    }
     var pan by remember { mutableStateOf(Offset.Zero) }
 
     ViewerScaffold(
         title = Paths.name(path),
         subtitle = note ?: pdf?.let { "Page $current of ${it.pages}" },
-        onBack = { if (searching) { searching = false; searchJob?.cancel(); hits = null } else onBack() },
+        onBack = { if (selection != null) selection = null else if (searching) { searching = false; searchJob?.cancel(); hits = null } else onBack() },
         actions = {
             if (pdf != null && extras != null) IconButton(onClick = { searching = !searching; if (!searching) { searchJob?.cancel(); hits = null } }) {
                 Icon(Icons.Filled.Search, contentDescription = "Find in this PDF")
@@ -312,7 +337,10 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
                         // Sharper when zoomed in, up to a limit that keeps memory in hand.
                         val sharp = if (zoom > 1.5f) 2 else 1
                         val page by produceState<Bitmap?>(null, doc, index, widthPx, sharp) { value = doc.draw(index, widthPx * sharp) }
-                        Box(Modifier.fillMaxWidth().aspectRatio(doc.ratios[index]).background(Color.White)) {
+                        Box(
+                            Modifier.fillMaxWidth().aspectRatio(doc.ratios[index]).background(Color.White)
+                                .then(if (extras != null) Modifier.holdToSelect(onHold = { x, y -> hold(index, x, y) }, onDrag = { x, y -> stretch(index, x, y) }) else Modifier),
+                        ) {
                             page?.let { Image(it.asImageBitmap(), contentDescription = "Page ${index + 1}", contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()) }
                             // Where the words being looked for are on this page; the one being shown is stronger.
                             val here = hits?.withIndex()?.filter { it.value.page == index }.orEmpty()
@@ -325,6 +353,16 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
                                             size = androidx.compose.ui.geometry.Size((b.right - b.left) * size.width + 4f, (b.bottom - b.top) * size.height + 4f),
                                         )
                                     }
+                                }
+                            }
+                            // The text picked on this page, with its handles.
+                            val sel = selection
+                            val pageGlyphs = glyphs[index]
+                            if (sel != null && sel.page == index && pageGlyphs != null) {
+                                PdfSelectionLayer(pageGlyphs, sel) { start, at ->
+                                    val s0 = selection ?: return@PdfSelectionLayer
+                                    val r = s0.range
+                                    selection = if (start) PdfSelection(index, r.last, minOf(at, r.last)) else PdfSelection(index, r.first, maxOf(at, r.first))
                                 }
                             }
                             // Links: a web address opens in the browser, a link inside the PDF goes to its page.
@@ -350,6 +388,30 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
                             }
                         }
                     }
+                }
+                selection?.let { sel ->
+                    PdfSelectionBar(
+                        chars = selectedText()?.length ?: 0,
+                        onCopy = { selectedText()?.let { note = app.strata.browser.copyText(context, "From page ${sel.page + 1}", it) }; selection = null },
+                        onShare = {
+                            selectedText()?.let { text ->
+                                runCatching {
+                                    context.startActivity(
+                                        android.content.Intent.createChooser(
+                                            android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text),
+                                            "Share text",
+                                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                }
+                            }
+                        },
+                        onFind = {
+                            selectedText()?.let { text -> query = text.replace(Regex("\\s+"), " ").take(80); searching = true; selection = null; search() }
+                        },
+                        onWholePage = { glyphs[sel.page]?.all()?.let { selection = PdfSelection(sel.page, it.first, it.last) } },
+                        onClose = { selection = null },
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+                    )
                 }
             }
             }
