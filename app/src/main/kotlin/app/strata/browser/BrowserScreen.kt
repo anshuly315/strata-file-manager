@@ -123,6 +123,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -459,15 +461,19 @@ fun BrowserScreen(
     }
 
     val configuration = LocalConfiguration.current
+    var panelPinned by rememberSaveable { mutableStateOf(true) }
+    // The menu button: on a wide window it hides or brings back the pinned panel, elsewhere it slides the panel in.
+    fun openPanel() {
+        if (configuration.screenWidthDp >= 840) panelPinned = !panelPinned else scope.launch { drawer.open() }
+    }
+    LaunchedEffect(configuration.screenWidthDp >= 840 && panelPinned) { if (configuration.screenWidthDp >= 840 && panelPinned) drawer.snapTo(DrawerValue.Closed) }
     val besideOtherApp = remember(configuration) { context.findActivity()?.isInMultiWindowMode == true }
     CompositionLocalProvider(LocalCarry provides carry, LocalTags provides state.tags) {
     Box(Modifier.fillMaxSize()) {
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        // A swipe to the right on a file row belongs to the row, so the drawer opens from its button
-        // (and still closes with a swipe). With no right swipe set, it can be pulled open as before.
-        gesturesEnabled = drawer.isOpen || LocalFeel.current.swipeRight == SwipeChoice.NONE,
-        drawerContent = {
+    // On a tablet or a wide window the side panel stays open at the left, as in Files apps on large screens;
+    // the menu button hides and shows it. Narrower windows keep it sliding over the files.
+    val pinned = configuration.screenWidthDp >= 840 && panelPinned
+    val drawerSheet: @Composable () -> Unit = {
             BrowserDrawer(
                 state = state,
                 onOpen = { path -> scope.launch { drawer.close() }; searching = false; vm.open(path) },
@@ -492,491 +498,519 @@ fun BrowserScreen(
                 onUseTrash = vm::setUseTrash,
                 onPanes = vm::setPanes,
             )
-        },
+        }
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        // A swipe to the right on a file row belongs to the row, so the drawer opens from its button
+        // (and still closes with a swipe). With no right swipe set, it can be pulled open as before.
+        gesturesEnabled = drawer.isOpen || LocalFeel.current.swipeRight == SwipeChoice.NONE,
+        drawerContent = { if (!pinned) drawerSheet() },
     ) {
-        SkinBackdrop {
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val window = WindowClass.of(maxWidth)
-                val wide = state.panes.twoPanes(window)
-                // Two panes in a narrow window sit one above the other: side by side, names would not fit.
-                val stacked = wide && window == WindowClass.COMPACT && maxHeight >= 480.dp
-                LaunchedEffect(wide, state.tabs.size) { if (wide) vm.ensureCompanion() }
-                val companion = if (wide) state.tabs.firstOrNull { it.id == state.companionId && it.id != state.activeId } else null
+        // A plain Box, not a Row: the screen's AnimatedVisibility calls must not pick up a RowScope.
+        Box(Modifier.fillMaxSize()) {
+            if (pinned) {
+                Box(Modifier.width(320.dp).fillMaxHeight()) { drawerSheet() }
+            }
+            Box(Modifier.fillMaxSize().padding(start = if (pinned) 320.dp else 0.dp)) {
+                SkinBackdrop {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val window = WindowClass.of(maxWidth)
+                        val wide = state.panes.twoPanes(window)
+                        // Two panes in a narrow window sit one above the other: side by side, names would not fit.
+                        // A foldable bent like a laptop shows one pane above the fold and one below it.
+                val fold = app.strata.ui.rememberFold()
+                val stacked = wide && ((window == WindowClass.COMPACT && maxHeight >= 480.dp) || fold?.tabletop == true)
+                        LaunchedEffect(wide, state.tabs.size) { if (wide) vm.ensureCompanion() }
+                        val companion = if (wide) state.tabs.firstOrNull { it.id == state.companionId && it.id != state.activeId } else null
 
-                // The floating bar slides away while the files scroll down and comes back at the first scroll up.
-                val floating = app.strata.settings.AppSettings.floatingBar
-                val docked = app.strata.settings.AppSettings.bottomToolbar
-                val topHides = app.strata.settings.Customise.topBarHides
-                val tabsBelow = app.strata.settings.Customise.tabsAtBottom
-                var barShown by remember { mutableStateOf(true) }
-                LaunchedEffect(tab.path) { barShown = true }
-                val barScroll = remember {
-                    object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-                        override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                            if (available.y < -6f) barShown = false else if (available.y > 2f) barShown = true
-                            return androidx.compose.ui.geometry.Offset.Zero
+                        // The floating bar slides away while the files scroll down and comes back at the first scroll up.
+                        val floating = app.strata.settings.AppSettings.floatingBar
+                        val docked = app.strata.settings.AppSettings.bottomToolbar
+                        val topHides = app.strata.settings.Customise.topBarHides
+                        val tabsBelow = app.strata.settings.Customise.tabsAtBottom
+                        var barShown by remember { mutableStateOf(true) }
+                        LaunchedEffect(tab.path) { barShown = true }
+                        val barScroll = remember {
+                            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                                override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                                    if (available.y < -6f) barShown = false else if (available.y > 2f) barShown = true
+                                    return androidx.compose.ui.geometry.Offset.Zero
+                                }
+                            }
                         }
-                    }
-                }
-                // The bottom bar's buttons, in the person's order (Settings › Customise).
-                val allButtons: Map<app.strata.settings.BarAction, BarButton> = app.strata.settings.BarAction.entries.associateWith { action ->
-                    val viewNow = state.viewFor(tab)
-                    val nextView = ViewMode.entries[(viewNow.ordinal + 1) % ViewMode.entries.size]
-                    when (action) {
-                        app.strata.settings.BarAction.UP -> BarButton(action, Icons.Outlined.ArrowUpward, enabled = Paths.parent(tab.path) != null && tab.search == null) { haptics.tick(); vm.up() }
-                        app.strata.settings.BarAction.BACK -> BarButton(action, Icons.AutoMirrored.Outlined.ArrowBack) { haptics.tick(); vm.back() }
-                        app.strata.settings.BarAction.HOME -> BarButton(action, Icons.Outlined.Home) { onOpenHome() }
-                        app.strata.settings.BarAction.SEARCH -> BarButton(action, Icons.Outlined.Search) {
-                            if (tab.search != null) { vm.closeSearch(); searching = false } else searching = !searching
+                        // The bottom bar's buttons, in the person's order (Settings › Customise).
+                        val allButtons: Map<app.strata.settings.BarAction, BarButton> = app.strata.settings.BarAction.entries.associateWith { action ->
+                            val viewNow = state.viewFor(tab)
+                            val nextView = ViewMode.entries[(viewNow.ordinal + 1) % ViewMode.entries.size]
+                            when (action) {
+                                app.strata.settings.BarAction.UP -> BarButton(action, Icons.Outlined.ArrowUpward, enabled = Paths.parent(tab.path) != null && tab.search == null) { haptics.tick(); vm.up() }
+                                app.strata.settings.BarAction.BACK -> BarButton(action, Icons.AutoMirrored.Outlined.ArrowBack) { haptics.tick(); vm.back() }
+                                app.strata.settings.BarAction.HOME -> BarButton(action, Icons.Outlined.Home) { onOpenHome() }
+                                app.strata.settings.BarAction.SEARCH -> BarButton(action, Icons.Outlined.Search) {
+                                    if (tab.search != null) { vm.closeSearch(); searching = false } else searching = !searching
+                                }
+                                app.strata.settings.BarAction.NEW -> BarButton(action, Icons.Filled.Add, onLong = { nameDialog = NameDialog.NEW_FILE }) { haptics.tap(); nameDialog = NameDialog.NEW_FOLDER }
+                                app.strata.settings.BarAction.NEW_FILE -> BarButton(action, Icons.AutoMirrored.Outlined.NoteAdd) { nameDialog = NameDialog.NEW_FILE }
+                                app.strata.settings.BarAction.PASTE_TEXT -> BarButton(action, Icons.Filled.ContentPaste) {
+                                    val text = clipboardText(context)
+                                    if (text.isNullOrEmpty()) vm.showMessage("There is no text on the clipboard") else vm.createTextFile(text)
+                                }
+                                app.strata.settings.BarAction.VIEW -> BarButton(
+                                    action,
+                                    when (viewNow) {
+                                        ViewMode.GRID -> Icons.Outlined.GridView
+                                        ViewMode.COMPACT -> Icons.AutoMirrored.Outlined.ViewList
+                                        ViewMode.LIST -> Icons.AutoMirrored.Outlined.List
+                                        ViewMode.DETAILS -> Icons.Outlined.TableRows
+                                        ViewMode.GALLERY -> Icons.Outlined.PhotoLibrary
+                                    },
+                                ) { haptics.tick(); vm.setViewMode(nextView) }
+                                app.strata.settings.BarAction.REFRESH -> BarButton(action, Icons.Outlined.Refresh) { haptics.tick(); vm.refresh() }
+                                app.strata.settings.BarAction.SELECT_ALL -> BarButton(action, Icons.Filled.SelectAll) { haptics.tick(); vm.selectAll() }
+                                app.strata.settings.BarAction.HIDDEN -> BarButton(action, if (state.options.showHidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff) {
+                                    haptics.tick(); vm.setOptions(state.options.copy(showHidden = !state.options.showHidden))
+                                }
+                                app.strata.settings.BarAction.NEW_TAB -> BarButton(action, Icons.Outlined.Tab) { vm.newTab() }
+                                app.strata.settings.BarAction.BOOKMARK -> BarButton(action, if (tab.path in state.bookmarks) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder) { vm.toggleBookmark(tab.path) }
+                                app.strata.settings.BarAction.GO_TO -> BarButton(action, Icons.Outlined.NearMe) { nameDialog = NameDialog.GO_TO }
+                                app.strata.settings.BarAction.MENU -> BarButton(action, Icons.Filled.Menu) { openPanel() }
+                            }
                         }
-                        app.strata.settings.BarAction.NEW -> BarButton(action, Icons.Filled.Add, onLong = { nameDialog = NameDialog.NEW_FILE }) { haptics.tap(); nameDialog = NameDialog.NEW_FOLDER }
-                        app.strata.settings.BarAction.NEW_FILE -> BarButton(action, Icons.AutoMirrored.Outlined.NoteAdd) { nameDialog = NameDialog.NEW_FILE }
-                        app.strata.settings.BarAction.PASTE_TEXT -> BarButton(action, Icons.Filled.ContentPaste) {
-                            val text = clipboardText(context)
-                            if (text.isNullOrEmpty()) vm.showMessage("There is no text on the clipboard") else vm.createTextFile(text)
+                        val barButtons = app.strata.settings.Customise.barActions.mapNotNull { allButtons[it] }
+                        // A double tap on an empty spot runs the bar action chosen for it (Gestures and touch).
+                        val doubleTapAct = LocalFeel.current.doubleTap
+                        val onEmptyDoubleTap: (() -> Unit)? = doubleTapAct?.let { act ->
+                            {
+                                val button = allButtons.getValue(act)
+                                if (button.enabled) { haptics.tap(); button.onClick() }
+                            }
                         }
-                        app.strata.settings.BarAction.VIEW -> BarButton(
-                            action,
-                            when (viewNow) {
-                                ViewMode.GRID -> Icons.Outlined.GridView
-                                ViewMode.COMPACT -> Icons.AutoMirrored.Outlined.ViewList
-                                ViewMode.LIST -> Icons.AutoMirrored.Outlined.List
-                                ViewMode.DETAILS -> Icons.Outlined.TableRows
-                                ViewMode.GALLERY -> Icons.Outlined.PhotoLibrary
-                            },
-                        ) { haptics.tick(); vm.setViewMode(nextView) }
-                        app.strata.settings.BarAction.REFRESH -> BarButton(action, Icons.Outlined.Refresh) { haptics.tick(); vm.refresh() }
-                        app.strata.settings.BarAction.SELECT_ALL -> BarButton(action, Icons.Filled.SelectAll) { haptics.tick(); vm.selectAll() }
-                        app.strata.settings.BarAction.HIDDEN -> BarButton(action, if (state.options.showHidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff) {
-                            haptics.tick(); vm.setOptions(state.options.copy(showHidden = !state.options.showHidden))
+                        // The tab strip, placed under the title or above the bottom bar.
+                        val tabStrip: @Composable () -> Unit = {
+                            AnimatedVisibility(
+                                visible = state.tabs.size > 1,
+                                enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
+                                exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
+                            ) {
+                                TabStrip(
+                                    state, companion?.id,
+                                    // A tap on the open tab takes its list back to the top.
+                                    onFocus = { id -> if (id == state.activeId) vm.scrollToTop(id) else { haptics.tick(); vm.focus(id) } },
+                                    onClose = vm::closeTab,
+                                    onNew = { vm.newTab() },
+                                    onDuplicate = { id -> state.tabs.firstOrNull { it.id == id }?.let { vm.newTab(it.path) } },
+                                    onCloseOthers = vm::closeOtherTabs,
+                                    onMove = { id, by -> haptics.tick(); vm.moveTab(id, by) },
+                                )
+                            }
                         }
-                        app.strata.settings.BarAction.NEW_TAB -> BarButton(action, Icons.Outlined.Tab) { vm.newTab() }
-                        app.strata.settings.BarAction.BOOKMARK -> BarButton(action, if (tab.path in state.bookmarks) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder) { vm.toggleBookmark(tab.path) }
-                        app.strata.settings.BarAction.GO_TO -> BarButton(action, Icons.Outlined.NearMe) { nameDialog = NameDialog.GO_TO }
-                        app.strata.settings.BarAction.MENU -> BarButton(action, Icons.Filled.Menu) { scope.launch { drawer.open() } }
-                    }
-                }
-                val barButtons = app.strata.settings.Customise.barActions.mapNotNull { allButtons[it] }
-                // A double tap on an empty spot runs the bar action chosen for it (Gestures and touch).
-                val doubleTapAct = LocalFeel.current.doubleTap
-                val onEmptyDoubleTap: (() -> Unit)? = doubleTapAct?.let { act ->
-                    {
-                        val button = allButtons.getValue(act)
-                        if (button.enabled) { haptics.tap(); button.onClick() }
-                    }
-                }
-                // The tab strip, placed under the title or above the bottom bar.
-                val tabStrip: @Composable () -> Unit = {
-                    AnimatedVisibility(
-                        visible = state.tabs.size > 1,
-                        enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
-                        exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
-                    ) {
-                        TabStrip(
-                            state, companion?.id,
-                            // A tap on the open tab takes its list back to the top.
-                            onFocus = { id -> if (id == state.activeId) vm.scrollToTop(id) else { haptics.tick(); vm.focus(id) } },
-                            onClose = vm::closeTab,
-                            onNew = { vm.newTab() },
-                            onDuplicate = { id -> state.tabs.firstOrNull { it.id == id }?.let { vm.newTab(it.path) } },
-                            onCloseOthers = vm::closeOtherTabs,
-                            onMove = { id, by -> haptics.tick(); vm.moveTab(id, by) },
-                        )
-                    }
-                }
-                Scaffold(
-                    modifier = if (floating || topHides) Modifier.nestedScroll(barScroll) else Modifier,
-                    containerColor = Color.Transparent,
-                    contentColor = LocalSkin.current.colors.text,
-                    snackbarHost = { SnackbarHost(snackbar) },
-                    floatingActionButtonPosition = if (floating) androidx.compose.material3.FabPosition.Center else androidx.compose.material3.FabPosition.End,
-                    topBar = {
-                        // Chosen in Customise: the bar slides away while scrolling down. It stays for a selection, a search
-                        // being typed and a running copy, which all need it.
-                        val topShown = !topHides || barShown || tab.selecting || searching || operation != null
-                        AnimatedVisibility(
-                            visible = topShown,
-                            enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
-                            exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
-                        ) {
-                        // Glass in a glass skin (the files scroll under it); the skin's bar colour otherwise.
-                        GlassOrSurface(
-                            shape = RectangleShape,
-                            color = skinBarColor(),
-                            contentColor = LocalSkin.current.colors.barText,
-                            overText = true,
-                        ) {
-                            Column {
-                                // The count stays on screen while the selection bar slides away.
-                                val lastCount = remember { intArrayOf(1) }
-                                if (tab.selection.isNotEmpty()) lastCount[0] = tab.selection.size
-                                AnimatedContent(
-                                    targetState = tab.selecting,
-                                    transitionSpec = { barSwitch(motion, down = targetState) },
-                                    label = "top bar",
-                                ) { selecting ->
-                                    if (selecting) {
-                                        val picked = tab.shown.filter { it.path in tab.selection }
-                                        val oneFile = picked.singleOrNull()?.takeIf { !it.isDirectory }
-                                        SelectionBar(
-                                            dock = { selectionActions = it },
-                                            onOpenWith = oneFile?.let { file -> { vm.clearSelection(); vm.openFile(file, choose = true) } },
-                                            onEditText = oneFile?.let { file -> { vm.clearSelection(); onEditAsText(file) } },
-                                            onCompare = picked.takeIf { it.size == 2 && it.none(FileEntry::isDirectory) }?.let { two -> { vm.clearSelection(); onCompare(two[0], two[1]) } },
-                                            onExtract = oneFile?.takeIf { Archives.canOpen(it.name) }?.let { file -> { vm.extract(file) } },
-                                            onTestArchive = oneFile?.takeIf { Archives.canOpen(it.name) }?.let { file -> { vm.clearSelection(); archiveTest = file } },
-                                            // App packages are zips too, but converting one makes no sense.
-                                            onConvertArchive = oneFile?.takeIf { Archives.canOpen(it.name) && it.extension.lowercase() !in setOf("apk", "apks", "xapk", "apkm", "jar") }
-                                                ?.let { file -> { archiveConvert = file } },
-                                            // A tap on an app package shows its details; this looks inside it instead.
-                                            onExplore = oneFile
-                                                ?.takeIf { it.extension == "apk" && !Operations.fs.needsCopyToOpen(it.path) }
-                                                ?.let { file -> { vm.clearSelection(); onBrowseInside(file) } },
-                                            onCompress = { nameDialog = NameDialog.COMPRESS },
-                                            onBatchRename = if (picked.size >= 2) ({ batchRename = true }) else null,
-                                            onShare = if (picked.any { !it.isDirectory }) vm::shareSelection else null,
-                                            // The phone's own Quick Share sends to phones and PCs nearby; nothing of Strata's to set up.
-                                            onNearby = if (picked.isNotEmpty() && picked.none { it.isDirectory } && picked.all { it.path.startsWith("/") && !RoutingFileSystem.isRemote(it.path) }) ({
-                                                sendNearby(context, picked)?.let(vm::showMessage); vm.clearSelection()
-                                            }) else null,
-                                            onVault = if (picked.any { !it.isDirectory }) ({ vm.clearSelection(); onOpenVault(picked.filter { !it.isDirectory }.map { it.path }) }) else null,
-                                            onProperties = { if (picked.isNotEmpty()) properties = picked },
-                                            onInvert = { haptics.tick(); vm.invertSelection() },
-                                            onOpenAs = oneFile?.let { file -> { askOpenAs = file } },
-                                            allFavourites = picked.isNotEmpty() && picked.all { it.path in state.favourites },
-                                            onFavourite = { haptics.tick(); vm.toggleFavourites() },
-                                            onTags = { askTags = true },
-                                            onResize = if (picked.isNotEmpty() && picked.all {
-                                                    !it.isDirectory && it.extension in BrowserViewModel.RESIZABLE && !Operations.fs.needsCopyToOpen(it.path)
+                        Scaffold(
+                            modifier = if (floating || topHides) Modifier.nestedScroll(barScroll) else Modifier,
+                            containerColor = Color.Transparent,
+                            contentColor = LocalSkin.current.colors.text,
+                            snackbarHost = { SnackbarHost(snackbar) },
+                            floatingActionButtonPosition = if (floating) androidx.compose.material3.FabPosition.Center else androidx.compose.material3.FabPosition.End,
+                            topBar = {
+                                // Chosen in Customise: the bar slides away while scrolling down. It stays for a selection, a search
+                                // being typed and a running copy, which all need it.
+                                val topShown = !topHides || barShown || tab.selecting || searching || operation != null
+                                AnimatedVisibility(
+                                    visible = topShown,
+                                    enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
+                                    exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
+                                ) {
+                                // Glass in a glass skin (the files scroll under it); the skin's bar colour otherwise.
+                                GlassOrSurface(
+                                    shape = RectangleShape,
+                                    color = skinBarColor(),
+                                    contentColor = LocalSkin.current.colors.barText,
+                                    overText = true,
+                                ) {
+                                    Column {
+                                        // The count stays on screen while the selection bar slides away.
+                                        val lastCount = remember { intArrayOf(1) }
+                                        if (tab.selection.isNotEmpty()) lastCount[0] = tab.selection.size
+                                        AnimatedContent(
+                                            targetState = tab.selecting,
+                                            transitionSpec = { barSwitch(motion, down = targetState) },
+                                            label = "top bar",
+                                        ) { selecting ->
+                                            if (selecting) {
+                                                val picked = tab.shown.filter { it.path in tab.selection }
+                                                val oneFile = picked.singleOrNull()?.takeIf { !it.isDirectory }
+                                                SelectionBar(
+                                                    dock = { selectionActions = it },
+                                                    onOpenWith = oneFile?.let { file -> { vm.clearSelection(); vm.openFile(file, choose = true) } },
+                                                    onEditText = oneFile?.let { file -> { vm.clearSelection(); onEditAsText(file) } },
+                                                    onCompare = picked.takeIf { it.size == 2 && it.none(FileEntry::isDirectory) }?.let { two -> { vm.clearSelection(); onCompare(two[0], two[1]) } },
+                                                    onExtract = oneFile?.takeIf { Archives.canOpen(it.name) }?.let { file -> { vm.extract(file) } },
+                                                    onTestArchive = oneFile?.takeIf { Archives.canOpen(it.name) }?.let { file -> { vm.clearSelection(); archiveTest = file } },
+                                                    // App packages are zips too, but converting one makes no sense.
+                                                    onConvertArchive = oneFile?.takeIf { Archives.canOpen(it.name) && it.extension.lowercase() !in setOf("apk", "apks", "xapk", "apkm", "jar") }
+                                                        ?.let { file -> { archiveConvert = file } },
+                                                    // A tap on an app package shows its details; this looks inside it instead.
+                                                    onExplore = oneFile
+                                                        ?.takeIf { it.extension == "apk" && !Operations.fs.needsCopyToOpen(it.path) }
+                                                        ?.let { file -> { vm.clearSelection(); onBrowseInside(file) } },
+                                                    onCompress = { nameDialog = NameDialog.COMPRESS },
+                                                    onBatchRename = if (picked.size >= 2) ({ batchRename = true }) else null,
+                                                    onShare = if (picked.any { !it.isDirectory }) vm::shareSelection else null,
+                                                    // The phone's own Quick Share sends to phones and PCs nearby; nothing of Strata's to set up.
+                                                    onNearby = if (picked.isNotEmpty() && picked.none { it.isDirectory } && picked.all { it.path.startsWith("/") && !RoutingFileSystem.isRemote(it.path) }) ({
+                                                        sendNearby(context, picked)?.let(vm::showMessage); vm.clearSelection()
+                                                    }) else null,
+                                                    onVault = if (picked.any { !it.isDirectory }) ({ vm.clearSelection(); onOpenVault(picked.filter { !it.isDirectory }.map { it.path }) }) else null,
+                                                    onProperties = { if (picked.isNotEmpty()) properties = picked },
+                                                    onInvert = { haptics.tick(); vm.invertSelection() },
+                                                    onOpenAs = oneFile?.let { file -> { askOpenAs = file } },
+                                                    allFavourites = picked.isNotEmpty() && picked.all { it.path in state.favourites },
+                                                    onFavourite = { haptics.tick(); vm.toggleFavourites() },
+                                                    onTags = { askTags = true },
+                                                    onResize = if (picked.isNotEmpty() && picked.all {
+                                                            !it.isDirectory && it.extension in BrowserViewModel.RESIZABLE && !Operations.fs.needsCopyToOpen(it.path)
+                                                        }
+                                                    ) ({ askResize = picked.size }) else null,
+                                                    onLock = if (picked.any { !it.isDirectory }) ({ askLock = true }) else null,
+                                                    onOpenLocked = if (picked.isNotEmpty() && picked.all { !it.isDirectory && AesCrypt.isLocked(it.name) }) ({ askOpenLocked = true }) else null,
+                                                    onSplit = oneFile?.takeIf { it.size > 1 }?.let { file -> { askSplit = file } },
+                                                    onJoin = oneFile?.takeIf { FileParts.isFirstPart(it.name) }?.let { { vm.joinSelection() } },
+                                                    // PDFs on the phone itself; the library reads them where they are.
+                                                    onJoinPdfs = picked.takeIf { p -> p.size >= 2 && p.all { it.extension == "pdf" && !Operations.fs.needsCopyToOpen(it.path) } }?.let { pdfs -> { askJoinPdfs = pdfs } },
+                                                    // Overwriting in place only works on the phone's own storage.
+                                                    onShred = if (picked.isNotEmpty() && picked.all { !it.isDirectory && !Operations.fs.needsCopyToOpen(it.path) }) ({ askShred = true }) else null,
+                                                    onSelectByName = { nameDialog = NameDialog.SELECT },
+                                                    onCopyPath = { vm.showMessage(copyText(context, "Path", picked.joinToString("\n") { it.path })) },
+                                                    onCopyName = { vm.showMessage(copyText(context, "Name", picked.joinToString("\n") { it.name })) },
+                                                    // One item on a cloud that makes links: a link others can open, copied.
+                                                    onOffline = picked.takeIf { p -> p.isNotEmpty() && p.all { !it.isDirectory && app.strata.elevated.RoutingFileSystem.isRemote(it.path) } }
+                                                        ?.let { files -> Pair(files.all { app.strata.net.OfflineFiles.isKept(it.path) }, { vm.toggleOffline() }) },
+                                                    onCopyLink = picked.singleOrNull()?.takeIf { vm.sharesLinks(it.path) }?.let { item ->
+                                                        {
+                                                            vm.clearSelection()
+                                                            vm.makeLink(item.path) { link ->
+                                                                copyText(context, "Link", link.url)
+                                                                vm.showMessage(if (link.expires != null) "Link copied. It works for 7 days." else "Link copied. Anyone with it can open ${item.name}.")
+                                                            }
+                                                        }
+                                                    },
+                                                    onPin = picked.singleOrNull()?.takeIf { it.isDirectory }
+                                                        ?.let { folder -> { vm.clearSelection(); vm.showMessage(pinFolder(context, folder.path)) } },
+                                                    count = lastCount[0],
+                                                    hasOtherPane = companion != null,
+                                                    onClose = vm::clearSelection,
+                                                    onSelectAll = { haptics.tick(); vm.selectAll() },
+                                                    onCopy = { vm.copySelection(cut = false) },
+                                                    onCut = { vm.copySelection(cut = true) },
+                                                    onRename = { nameDialog = NameDialog.RENAME },
+                                                    onColour = tab.shown.filter { it.isDirectory && it.path in tab.selection }.map { it.path }
+                                                        .takeIf { it.isNotEmpty() }?.let { folders -> { colourFolders = folders } },
+                                                    onDelete = { confirmDelete = true },
+                                                    onSendToOther = vm::sendToOtherPane,
+                                                )
+                                            } else {
+                                                MainBar(
+                                                    state = state,
+                                                    searching = searching,
+                                                    onMenu = { openPanel() },
+                                                    onSearchToggle = {
+                                                        if (tab.search != null) {
+                                                            vm.closeSearch()
+                                                            searching = false
+                                                        } else {
+                                                            searching = !searching
+                                                            if (!searching) vm.setFilter("")
+                                                        }
+                                                    },
+                                                    onFilter = vm::setFilter,
+                                                    onSearchDeep = { if (tab.filter.isNotBlank()) vm.searchDeep(tab.filter.trim()) },
+                                                    onOptions = vm::setOptions,
+                                                    onViewMode = { mode -> haptics.tick(); vm.setViewMode(mode) },
+                                                    onResize = { step, vertical -> if (vm.resize(step, vertical)) haptics.tick() else haptics.reject() },
+                                                    onOwnLook = { on -> haptics.toggle(on); vm.setOwnLook(on) },
+                                                    onPinFolder = { vm.showMessage(pinFolder(context, tab.path)) },
+                                                    onCopyPath = { vm.showMessage(copyText(context, "Path", tab.path)) },
+                                                    onCompare = if (companion != null) ({ vm.selectDifferences()?.let(vm::showMessage) }) else null,
+                                                    onSync = if (companion != null) ({ askSync = true }) else null,
+                                                    onPasteText = {
+                                                        val text = clipboardText(context)
+                                                        if (text.isNullOrEmpty()) vm.showMessage("There is no text on the clipboard") else vm.createTextFile(text)
+                                                    },
+                                                    // Sizes are added up straight from the phone's storage, so not behind the helper or on a server.
+                                                    onAnalyze = if (RoutingFileSystem.needsHelper(tab.path) || RoutingFileSystem.isRemote(tab.path)) null else ({ onAnalyze(tab.path) }),
+                                                    onNewTab = { vm.newTab() },
+                                                    onNewFile = { nameDialog = NameDialog.NEW_FILE },
+                                                    onGoTo = { nameDialog = NameDialog.GO_TO },
+                                                    onToggleBookmark = { vm.toggleBookmark(tab.path) },
+                                                    onRefresh = { vm.refresh() },
+                                                )
+                                            }
+                                        }
+                                        // Recent searches, offered while the search field is empty.
+                                        if (!tab.selecting && searching && tab.search == null && tab.filter.isBlank() && vm.searchHistory.isNotEmpty()) {
+                                            androidx.compose.foundation.layout.Row(
+                                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+                                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(Icons.Filled.History, contentDescription = "Recent searches", tint = LocalSkin.current.colors.barMuted)
+                                                for (past in vm.searchHistory) {
+                                                    androidx.compose.material3.SuggestionChip(
+                                                        onClick = { vm.setFilter(past); vm.searchDeep(past) },
+                                                        label = { Text(past, maxLines = 1) },
+                                                    )
                                                 }
-                                            ) ({ askResize = picked.size }) else null,
-                                            onLock = if (picked.any { !it.isDirectory }) ({ askLock = true }) else null,
-                                            onOpenLocked = if (picked.isNotEmpty() && picked.all { !it.isDirectory && AesCrypt.isLocked(it.name) }) ({ askOpenLocked = true }) else null,
-                                            onSplit = oneFile?.takeIf { it.size > 1 }?.let { file -> { askSplit = file } },
-                                            onJoin = oneFile?.takeIf { FileParts.isFirstPart(it.name) }?.let { { vm.joinSelection() } },
-                                            // PDFs on the phone itself; the library reads them where they are.
-                                            onJoinPdfs = picked.takeIf { p -> p.size >= 2 && p.all { it.extension == "pdf" && !Operations.fs.needsCopyToOpen(it.path) } }?.let { pdfs -> { askJoinPdfs = pdfs } },
-                                            // Overwriting in place only works on the phone's own storage.
-                                            onShred = if (picked.isNotEmpty() && picked.all { !it.isDirectory && !Operations.fs.needsCopyToOpen(it.path) }) ({ askShred = true }) else null,
-                                            onSelectByName = { nameDialog = NameDialog.SELECT },
-                                            onCopyPath = { vm.showMessage(copyText(context, "Path", picked.joinToString("\n") { it.path })) },
-                                            onCopyName = { vm.showMessage(copyText(context, "Name", picked.joinToString("\n") { it.name })) },
-                                            // One item on a cloud that makes links: a link others can open, copied.
-                                            onOffline = picked.takeIf { p -> p.isNotEmpty() && p.all { !it.isDirectory && app.strata.elevated.RoutingFileSystem.isRemote(it.path) } }
-                                                ?.let { files -> Pair(files.all { app.strata.net.OfflineFiles.isKept(it.path) }, { vm.toggleOffline() }) },
-                                            onCopyLink = picked.singleOrNull()?.takeIf { vm.sharesLinks(it.path) }?.let { item ->
-                                                {
-                                                    vm.clearSelection()
-                                                    vm.makeLink(item.path) { link ->
-                                                        copyText(context, "Link", link.url)
-                                                        vm.showMessage(if (link.expires != null) "Link copied. It works for 7 days." else "Link copied. Anyone with it can open ${item.name}.")
-                                                    }
-                                                }
-                                            },
-                                            onPin = picked.singleOrNull()?.takeIf { it.isDirectory }
-                                                ?.let { folder -> { vm.clearSelection(); vm.showMessage(pinFolder(context, folder.path)) } },
-                                            count = lastCount[0],
-                                            hasOtherPane = companion != null,
-                                            onClose = vm::clearSelection,
-                                            onSelectAll = { haptics.tick(); vm.selectAll() },
-                                            onCopy = { vm.copySelection(cut = false) },
-                                            onCut = { vm.copySelection(cut = true) },
-                                            onRename = { nameDialog = NameDialog.RENAME },
-                                            onColour = tab.shown.filter { it.isDirectory && it.path in tab.selection }.map { it.path }
-                                                .takeIf { it.isNotEmpty() }?.let { folders -> { colourFolders = folders } },
-                                            onDelete = { confirmDelete = true },
-                                            onSendToOther = vm::sendToOtherPane,
-                                        )
-                                    } else {
-                                        MainBar(
-                                            state = state,
-                                            searching = searching,
-                                            onMenu = { scope.launch { drawer.open() } },
-                                            onSearchToggle = {
-                                                if (tab.search != null) {
-                                                    vm.closeSearch()
-                                                    searching = false
-                                                } else {
-                                                    searching = !searching
-                                                    if (!searching) vm.setFilter("")
-                                                }
-                                            },
-                                            onFilter = vm::setFilter,
-                                            onSearchDeep = { if (tab.filter.isNotBlank()) vm.searchDeep(tab.filter.trim()) },
-                                            onOptions = vm::setOptions,
-                                            onViewMode = { mode -> haptics.tick(); vm.setViewMode(mode) },
-                                            onResize = { step, vertical -> if (vm.resize(step, vertical)) haptics.tick() else haptics.reject() },
-                                            onOwnLook = { on -> haptics.toggle(on); vm.setOwnLook(on) },
-                                            onPinFolder = { vm.showMessage(pinFolder(context, tab.path)) },
-                                            onCopyPath = { vm.showMessage(copyText(context, "Path", tab.path)) },
-                                            onCompare = if (companion != null) ({ vm.selectDifferences()?.let(vm::showMessage) }) else null,
-                                            onSync = if (companion != null) ({ askSync = true }) else null,
-                                            onPasteText = {
-                                                val text = clipboardText(context)
-                                                if (text.isNullOrEmpty()) vm.showMessage("There is no text on the clipboard") else vm.createTextFile(text)
-                                            },
-                                            // Sizes are added up straight from the phone's storage, so not behind the helper or on a server.
-                                            onAnalyze = if (RoutingFileSystem.needsHelper(tab.path) || RoutingFileSystem.isRemote(tab.path)) null else ({ onAnalyze(tab.path) }),
-                                            onNewTab = { vm.newTab() },
-                                            onNewFile = { nameDialog = NameDialog.NEW_FILE },
-                                            onGoTo = { nameDialog = NameDialog.GO_TO },
-                                            onToggleBookmark = { vm.toggleBookmark(tab.path) },
-                                            onRefresh = { vm.refresh() },
-                                        )
+                                                TextButton(onClick = { vm.forgetSearches() }) { Text("Clear") }
+                                            }
+                                        }
+                                        // With one tab there is nothing to switch between, so the strip folds away and
+                                        // the files get the room, as in Samsung's My Files. "New tab" in the menu brings it back.
+                                        if (!tabsBelow) tabStrip()
+                                        // Folds open when a copy or move starts, and keeps its last words while it folds shut.
+                                        val lastOperations = remember { arrayOfNulls<List<RunningOperation>>(1) }
+                                        if (activeOps.isNotEmpty()) lastOperations[0] = activeOps
+                                        AnimatedVisibility(visible = operation != null) {
+                                            lastOperations[0]?.let { ops -> OperationStrip(ops, (pending - ops.size).coerceAtLeast(0)) }
+                                        }
                                     }
                                 }
-                                // Recent searches, offered while the search field is empty.
-                                if (!tab.selecting && searching && tab.search == null && tab.filter.isBlank() && vm.searchHistory.isNotEmpty()) {
-                                    androidx.compose.foundation.layout.Row(
-                                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
-                                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Icon(Icons.Filled.History, contentDescription = "Recent searches", tint = LocalSkin.current.colors.barMuted)
-                                        for (past in vm.searchHistory) {
-                                            androidx.compose.material3.SuggestionChip(
-                                                onClick = { vm.setFilter(past); vm.searchDeep(past) },
-                                                label = { Text(past, maxLines = 1) },
+                                }
+                            },
+                            bottomBar = {
+                                archiveTest?.let { a -> app.strata.tools.ArchiveTestDialog(a.path, a.name, onDismiss = { archiveTest = null }) }
+                                bookmarkGrouping?.let { path ->
+                                    BookmarkGroupDialog(
+                                        name = Paths.name(path).ifEmpty { "/" },
+                                        current = state.bookmarkGroups[Paths.normalize(path)],
+                                        groups = state.bookmarkGroups.values.distinct(),
+                                        onDismiss = { bookmarkGrouping = null },
+                                    ) { group -> vm.setBookmarkGroup(path, group); bookmarkGrouping = null }
+                                }
+                                archiveConvert?.let { a ->
+                                    CompressDialog(Archives.baseName(a.name), onDismiss = { archiveConvert = null }, convertFrom = a.name) { name, format, password, partBytes, sourcePassword ->
+                                        vm.convertArchive(a, name, format, password, sourcePassword, partBytes)
+                                        archiveConvert = null
+                                    }
+                                }
+                                Column {
+                                // With files selected, what is done most sits along the bottom under the thumb.
+                                AnimatedVisibility(
+                                    visible = tab.selecting && state.clipboard == null,
+                                    enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
+                                    exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
+                                ) {
+                                    selectionActions?.let { SelectionDock(it) }
+                                }
+                                // Tabs in reach of the thumb, when chosen in Customise.
+                                if (tabsBelow) {
+                                    GlassOrSurface(shape = RectangleShape, color = skinBarColor(), contentColor = LocalSkin.current.colors.barText, overText = true) {
+                                        Box(if (!docked && state.clipboard == null && !tab.selecting) Modifier.navigationBarsPadding() else Modifier) { tabStrip() }
+                                    }
+                                }
+                                // The docked bottom bar, when chosen in Settings: it gives way to the paste bar.
+                                AnimatedVisibility(
+                                    visible = docked && state.clipboard == null && !tab.selecting,
+                                    enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
+                                    exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
+                                ) {
+                                    FolderToolbar(barButtons)
+                                }
+                                val lastClip = remember { arrayOfNulls<Clipboard>(1) }
+                                state.clipboard?.let { lastClip[0] = it }
+                                AnimatedVisibility(
+                                    visible = state.clipboard != null,
+                                    enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
+                                    exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
+                                ) {
+                                    lastClip[0]?.let { clip ->
+                                        PasteBar(clip, state.shelf, onPaste = vm::paste, onCancel = vm::clearClipboard, onUseShelf = vm::useShelf, onClearAll = vm::clearShelf, onPasteLinks = vm::pasteAsLinks)
+                                    }
+                                }
+                                }
+                            },
+                            floatingActionButton = {
+                                AnimatedVisibility(
+                                    visible = floating && barShown && !tab.selecting && state.clipboard == null,
+                                    enter = slideInVertically(motion.spatial()) { it * 2 } + fadeIn(motion.effect()),
+                                    exit = slideOutVertically(motion.effect()) { it * 2 } + fadeOut(motion.effect()),
+                                ) {
+                                    FloatingBar(barButtons)
+                                }
+                                AnimatedVisibility(
+                                    visible = !floating && !tab.selecting && state.clipboard == null && tab.search == null && !app.strata.settings.AppSettings.bottomToolbar &&
+                                        app.strata.settings.Customise.fab != app.strata.settings.FabChoice.NONE,
+                                    enter = scaleIn(motion.spatial()) + fadeIn(motion.effect()),
+                                    exit = scaleOut(motion.effect()) + fadeOut(motion.effect()),
+                                ) {
+                                    val pasteText = {
+                                        val text = clipboardText(context)
+                                        if (text.isNullOrEmpty()) vm.showMessage("There is no text on the clipboard") else vm.createTextFile(text)
+                                    }
+                                    // What the round button does is chosen under Settings › Customise.
+                                    val fab = app.strata.settings.Customise.fab
+                                    // Clear of the gesture bar and in from the corner, where a thumb reaches it without stretching.
+                                    Box(Modifier.navigationBarsPadding().padding(end = 8.dp, bottom = 12.dp)) {
+                                    NewFolderButton(
+                                        label = fab.label,
+                                        icon = when (fab) {
+                                            app.strata.settings.FabChoice.NEW_FILE -> Icons.AutoMirrored.Outlined.NoteAdd
+                                            app.strata.settings.FabChoice.PASTE_TEXT -> Icons.Filled.ContentPaste
+                                            else -> Icons.Filled.CreateNewFolder
+                                        },
+                                        showLabel = app.strata.settings.Customise.fabLabel,
+                                        onClick = {
+                                            haptics.tap()
+                                            when (fab) {
+                                                app.strata.settings.FabChoice.NEW_FILE -> nameDialog = NameDialog.NEW_FILE
+                                                app.strata.settings.FabChoice.PASTE_TEXT -> pasteText()
+                                                else -> nameDialog = NameDialog.NEW_FOLDER
+                                            }
+                                        },
+                                        onNewFolder = { nameDialog = NameDialog.NEW_FOLDER },
+                                        onNewFile = { nameDialog = NameDialog.NEW_FILE },
+                                        onPasteText = pasteText,
+                                    )
+                                    }
+                                }
+                            },
+                        ) { padding ->
+                            // Two panes share the width as the divider between them was last dragged.
+                            var split by rememberSaveable { mutableFloatStateOf(0.5f) }
+                            var rowWidth by remember { mutableIntStateOf(1) }
+                            // Where the panes start in the window, so the divider can be put on a foldable's hinge.
+                            var rowOrigin by remember { mutableIntStateOf(0) }
+                            LaunchedEffect(fold, rowOrigin, rowWidth, stacked) {
+                                val f = fold ?: return@LaunchedEffect
+                                // Only a fold that runs between the panes: up and down beside them, or across when stacked.
+                                if (!f.separating && !f.halfOpen) return@LaunchedEffect
+                                if (f.vertical == stacked) return@LaunchedEffect
+                                val middle = (f.start + f.end) / 2f
+                                val share = (middle - rowOrigin) / rowWidth.coerceAtLeast(1)
+                                if (share in 0.2f..0.8f) split = share.coerceIn(0.25f, 0.75f)
+                            }
+                            fun share(i: Int, count: Int): Float = if (count < 2) 1f else if (i == 0) split else 1f - split
+                            val divider: @Composable () -> Unit = {
+                                SplitDivider(
+                                    stacked = stacked,
+                                    onDrag = { dx -> split = (split + dx / rowWidth.coerceAtLeast(1)).coerceIn(0.25f, 0.75f) },
+                                    onSwap = { haptics.tick(); vm.swapPanes() },
+                                    onReset = { split = 0.5f },
+                                )
+                            }
+                            val panes = if (companion == null) {
+                                listOf(tab)
+                            } else {
+                                listOf(tab, companion).sortedBy { t -> state.tabs.indexOfFirst { it.id == t.id } }
+                            }
+                            val header: @Composable (TabState, Modifier) -> Unit = { t, modifier ->
+                                PaneHeader(
+                                    tab = t,
+                                    root = state.root,
+                                    showFocus = panes.size > 1,
+                                    focused = t.id == state.activeId,
+                                    elevated = elevated,
+                                    onOpenPath = { path -> vm.focus(t.id); vm.open(path, t.id) },
+                                    onSearchChange = { size, age, inside ->
+                                        vm.focus(t.id)
+                                        t.search?.let { vm.searchDeep(it.text, size, age, inside, it.options) }
+                                    },
+                                    onSearchOptions = { vm.focus(t.id); searchOptions = true },
+                                    onCloseSearch = { vm.focus(t.id); vm.closeSearch(); searching = false },
+                                    modifier = modifier,
+                                    onStepNewTab = { path -> vm.newTab(path) },
+                                    onStepCopy = { path -> vm.showMessage(copyText(context, "Path", path)) },
+                                    onToTop = { vm.scrollToTop(t.id) },
+                                    onHistoryBack = { vm.focus(t.id); vm.historyBack(t.id) },
+                                    onHistoryForward = { vm.focus(t.id); vm.historyForward(t.id) },
+                                    onHistoryJump = { i -> vm.focus(t.id); vm.historyJump(i, t.id) },
+                                )
+                            }
+                            val body: @Composable (TabState, Modifier, PaddingValues) -> Unit = { t, modifier, room ->
+                                PaneBody(
+                                    tab = t,
+                                    viewMode = state.viewFor(t),
+                                    gridStep = state.gridSize,
+                                    gridFill = GRID_FILLS[state.gridFill.coerceIn(0, GRID_FILLS.lastIndex)],
+                                    listScale = LIST_SCALES[state.listSize.coerceIn(0, LIST_SCALES.lastIndex)],
+                                    sortKey = state.optionsFor(t).sortKey,
+                                    descending = state.optionsFor(t).descending,
+                                    grouped = state.optionsFor(t).grouped,
+                                    foldersFirst = state.optionsFor(t).foldersFirst,
+                                    elevated = elevated,
+                                    onClick = { entry -> onItemClick(t, entry) },
+                                    onLongClick = { entry -> onItemLongClick(t, entry) },
+                                    onSelect = { paths ->
+                                        if (t.id == state.activeId) vm.setSelection(t.id, paths)
+                                    },
+                                    onSwipe = { entry, choice -> onItemSwipe(t, entry, choice) },
+                                    onPinch = { step, vertical -> if (vm.resize(step, vertical)) haptics.tick() },
+                                    onSetUpElevated = onOpenElevated,
+                                    onRefresh = { vm.refresh(t.id) },
+                                    modifier = modifier,
+                                    contentPadding = room,
+                                    onCarry = { step, point, picked -> onCarry(t, step, point, picked) },
+                                    onDropFromApp = { event -> receiveDrop(t.id, event) },
+                                    toTop = t.toTop,
+                                    onEmptyDoubleTap = onEmptyDoubleTap?.let { run -> { if (t.id == state.activeId) run() else { haptics.tick(); vm.focus(t.id) } } },
+                                )
+                            }
+                            if (stacked) {
+                                Column(Modifier.fillMaxSize().padding(padding).onGloballyPositioned { c -> rowWidth = c.size.height; rowOrigin = c.positionInWindow().y.toInt() }) {
+                                    panes.forEachIndexed { i, t ->
+                                        if (i > 0) divider()
+                                        Column(Modifier.weight(share(i, panes.size)).fillMaxWidth()) {
+                                            header(t, Modifier)
+                                            body(t, Modifier.fillMaxSize(), PaddingValues(0.dp))
+                                        }
+                                    }
+                                }
+                            } else if (glassActive()) {
+                                // Glass skins: the files fill the whole screen and scroll under the glass bars. They are the
+                                // glass's source, so the path capsules sit beside them (over them), never inside them.
+                                var headerPx by remember { mutableIntStateOf(0) }
+                                val headerHeight = with(LocalDensity.current) { headerPx.toDp() }
+                                val top = padding.calculateTopPadding()
+                                val capsule = RoundedCornerShape(LocalSkin.current.skin.shape.card.coerceIn(8, 22).dp)
+                                Box(Modifier.fillMaxSize()) {
+                                    Row(Modifier.fillMaxSize().glassSource().onGloballyPositioned { c -> rowWidth = c.size.width; rowOrigin = c.positionInWindow().x.toInt() }) {
+                                        panes.forEachIndexed { i, t ->
+                                            if (i > 0) divider()
+                                            body(
+                                                t,
+                                                Modifier.weight(share(i, panes.size)).fillMaxHeight(),
+                                                PaddingValues(top = top + headerHeight, bottom = padding.calculateBottomPadding()),
                                             )
                                         }
-                                        TextButton(onClick = { vm.forgetSearches() }) { Text("Clear") }
+                                    }
+                                    Row(Modifier.fillMaxWidth().padding(top = top).onSizeChanged { headerPx = it.height }) {
+                                        panes.forEachIndexed { i, t ->
+                                            if (i > 0) Spacer(Modifier.width(SPLIT_HANDLE))
+                                            GlassOrSurface(
+                                                shape = capsule,
+                                                color = skinBarColor(),
+                                                contentColor = LocalSkin.current.colors.text,
+                                                modifier = Modifier.weight(share(i, panes.size)).padding(horizontal = 8.dp, vertical = 6.dp),
+                                                overText = true,
+                                            ) {
+                                                header(t, Modifier.clip(capsule))
+                                            }
+                                        }
                                     }
                                 }
-                                // With one tab there is nothing to switch between, so the strip folds away and
-                                // the files get the room, as in Samsung's My Files. "New tab" in the menu brings it back.
-                                if (!tabsBelow) tabStrip()
-                                // Folds open when a copy or move starts, and keeps its last words while it folds shut.
-                                val lastOperations = remember { arrayOfNulls<List<RunningOperation>>(1) }
-                                if (activeOps.isNotEmpty()) lastOperations[0] = activeOps
-                                AnimatedVisibility(visible = operation != null) {
-                                    lastOperations[0]?.let { ops -> OperationStrip(ops, (pending - ops.size).coerceAtLeast(0)) }
-                                }
-                            }
-                        }
-                        }
-                    },
-                    bottomBar = {
-                        archiveTest?.let { a -> app.strata.tools.ArchiveTestDialog(a.path, a.name, onDismiss = { archiveTest = null }) }
-                        bookmarkGrouping?.let { path ->
-                            BookmarkGroupDialog(
-                                name = Paths.name(path).ifEmpty { "/" },
-                                current = state.bookmarkGroups[Paths.normalize(path)],
-                                groups = state.bookmarkGroups.values.distinct(),
-                                onDismiss = { bookmarkGrouping = null },
-                            ) { group -> vm.setBookmarkGroup(path, group); bookmarkGrouping = null }
-                        }
-                        archiveConvert?.let { a ->
-                            CompressDialog(Archives.baseName(a.name), onDismiss = { archiveConvert = null }, convertFrom = a.name) { name, format, password, partBytes, sourcePassword ->
-                                vm.convertArchive(a, name, format, password, sourcePassword, partBytes)
-                                archiveConvert = null
-                            }
-                        }
-                        Column {
-                        // With files selected, what is done most sits along the bottom under the thumb.
-                        AnimatedVisibility(
-                            visible = tab.selecting && state.clipboard == null,
-                            enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
-                            exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
-                        ) {
-                            selectionActions?.let { SelectionDock(it) }
-                        }
-                        // Tabs in reach of the thumb, when chosen in Customise.
-                        if (tabsBelow) {
-                            GlassOrSurface(shape = RectangleShape, color = skinBarColor(), contentColor = LocalSkin.current.colors.barText, overText = true) {
-                                Box(if (!docked && state.clipboard == null && !tab.selecting) Modifier.navigationBarsPadding() else Modifier) { tabStrip() }
-                            }
-                        }
-                        // The docked bottom bar, when chosen in Settings: it gives way to the paste bar.
-                        AnimatedVisibility(
-                            visible = docked && state.clipboard == null && !tab.selecting,
-                            enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
-                            exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
-                        ) {
-                            FolderToolbar(barButtons)
-                        }
-                        val lastClip = remember { arrayOfNulls<Clipboard>(1) }
-                        state.clipboard?.let { lastClip[0] = it }
-                        AnimatedVisibility(
-                            visible = state.clipboard != null,
-                            enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
-                            exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
-                        ) {
-                            lastClip[0]?.let { clip ->
-                                PasteBar(clip, state.shelf, onPaste = vm::paste, onCancel = vm::clearClipboard, onUseShelf = vm::useShelf, onClearAll = vm::clearShelf, onPasteLinks = vm::pasteAsLinks)
-                            }
-                        }
-                        }
-                    },
-                    floatingActionButton = {
-                        AnimatedVisibility(
-                            visible = floating && barShown && !tab.selecting && state.clipboard == null,
-                            enter = slideInVertically(motion.spatial()) { it * 2 } + fadeIn(motion.effect()),
-                            exit = slideOutVertically(motion.effect()) { it * 2 } + fadeOut(motion.effect()),
-                        ) {
-                            FloatingBar(barButtons)
-                        }
-                        AnimatedVisibility(
-                            visible = !floating && !tab.selecting && state.clipboard == null && tab.search == null && !app.strata.settings.AppSettings.bottomToolbar &&
-                                app.strata.settings.Customise.fab != app.strata.settings.FabChoice.NONE,
-                            enter = scaleIn(motion.spatial()) + fadeIn(motion.effect()),
-                            exit = scaleOut(motion.effect()) + fadeOut(motion.effect()),
-                        ) {
-                            val pasteText = {
-                                val text = clipboardText(context)
-                                if (text.isNullOrEmpty()) vm.showMessage("There is no text on the clipboard") else vm.createTextFile(text)
-                            }
-                            // What the round button does is chosen under Settings › Customise.
-                            val fab = app.strata.settings.Customise.fab
-                            // Clear of the gesture bar and in from the corner, where a thumb reaches it without stretching.
-                            Box(Modifier.navigationBarsPadding().padding(end = 8.dp, bottom = 12.dp)) {
-                            NewFolderButton(
-                                label = fab.label,
-                                icon = when (fab) {
-                                    app.strata.settings.FabChoice.NEW_FILE -> Icons.AutoMirrored.Outlined.NoteAdd
-                                    app.strata.settings.FabChoice.PASTE_TEXT -> Icons.Filled.ContentPaste
-                                    else -> Icons.Filled.CreateNewFolder
-                                },
-                                showLabel = app.strata.settings.Customise.fabLabel,
-                                onClick = {
-                                    haptics.tap()
-                                    when (fab) {
-                                        app.strata.settings.FabChoice.NEW_FILE -> nameDialog = NameDialog.NEW_FILE
-                                        app.strata.settings.FabChoice.PASTE_TEXT -> pasteText()
-                                        else -> nameDialog = NameDialog.NEW_FOLDER
+                            } else {
+                                Row(Modifier.fillMaxSize().padding(padding).onGloballyPositioned { c -> rowWidth = c.size.width; rowOrigin = c.positionInWindow().x.toInt() }) {
+                                    panes.forEachIndexed { i, t ->
+                                        if (i > 0) divider()
+                                        Column(Modifier.weight(share(i, panes.size)).fillMaxHeight()) {
+                                            header(t, Modifier)
+                                            body(t, Modifier.fillMaxSize(), PaddingValues(0.dp))
+                                        }
                                     }
-                                },
-                                onNewFolder = { nameDialog = NameDialog.NEW_FOLDER },
-                                onNewFile = { nameDialog = NameDialog.NEW_FILE },
-                                onPasteText = pasteText,
-                            )
-                            }
-                        }
-                    },
-                ) { padding ->
-                    // Two panes share the width as the divider between them was last dragged.
-                    var split by rememberSaveable { mutableFloatStateOf(0.5f) }
-                    var rowWidth by remember { mutableIntStateOf(1) }
-                    fun share(i: Int, count: Int): Float = if (count < 2) 1f else if (i == 0) split else 1f - split
-                    val divider: @Composable () -> Unit = {
-                        SplitDivider(
-                            stacked = stacked,
-                            onDrag = { dx -> split = (split + dx / rowWidth.coerceAtLeast(1)).coerceIn(0.25f, 0.75f) },
-                            onSwap = { haptics.tick(); vm.swapPanes() },
-                            onReset = { split = 0.5f },
-                        )
-                    }
-                    val panes = if (companion == null) {
-                        listOf(tab)
-                    } else {
-                        listOf(tab, companion).sortedBy { t -> state.tabs.indexOfFirst { it.id == t.id } }
-                    }
-                    val header: @Composable (TabState, Modifier) -> Unit = { t, modifier ->
-                        PaneHeader(
-                            tab = t,
-                            root = state.root,
-                            showFocus = panes.size > 1,
-                            focused = t.id == state.activeId,
-                            elevated = elevated,
-                            onOpenPath = { path -> vm.focus(t.id); vm.open(path, t.id) },
-                            onSearchChange = { size, age, inside ->
-                                vm.focus(t.id)
-                                t.search?.let { vm.searchDeep(it.text, size, age, inside, it.options) }
-                            },
-                            onSearchOptions = { vm.focus(t.id); searchOptions = true },
-                            onCloseSearch = { vm.focus(t.id); vm.closeSearch(); searching = false },
-                            modifier = modifier,
-                            onStepNewTab = { path -> vm.newTab(path) },
-                            onStepCopy = { path -> vm.showMessage(copyText(context, "Path", path)) },
-                            onToTop = { vm.scrollToTop(t.id) },
-                            onHistoryBack = { vm.focus(t.id); vm.historyBack(t.id) },
-                            onHistoryForward = { vm.focus(t.id); vm.historyForward(t.id) },
-                            onHistoryJump = { i -> vm.focus(t.id); vm.historyJump(i, t.id) },
-                        )
-                    }
-                    val body: @Composable (TabState, Modifier, PaddingValues) -> Unit = { t, modifier, room ->
-                        PaneBody(
-                            tab = t,
-                            viewMode = state.viewFor(t),
-                            gridStep = state.gridSize,
-                            gridFill = GRID_FILLS[state.gridFill.coerceIn(0, GRID_FILLS.lastIndex)],
-                            listScale = LIST_SCALES[state.listSize.coerceIn(0, LIST_SCALES.lastIndex)],
-                            sortKey = state.optionsFor(t).sortKey,
-                            descending = state.optionsFor(t).descending,
-                            grouped = state.optionsFor(t).grouped,
-                            foldersFirst = state.optionsFor(t).foldersFirst,
-                            elevated = elevated,
-                            onClick = { entry -> onItemClick(t, entry) },
-                            onLongClick = { entry -> onItemLongClick(t, entry) },
-                            onSelect = { paths ->
-                                if (t.id == state.activeId) vm.setSelection(t.id, paths)
-                            },
-                            onSwipe = { entry, choice -> onItemSwipe(t, entry, choice) },
-                            onPinch = { step, vertical -> if (vm.resize(step, vertical)) haptics.tick() },
-                            onSetUpElevated = onOpenElevated,
-                            onRefresh = { vm.refresh(t.id) },
-                            modifier = modifier,
-                            contentPadding = room,
-                            onCarry = { step, point, picked -> onCarry(t, step, point, picked) },
-                            onDropFromApp = { event -> receiveDrop(t.id, event) },
-                            toTop = t.toTop,
-                            onEmptyDoubleTap = onEmptyDoubleTap?.let { run -> { if (t.id == state.activeId) run() else { haptics.tick(); vm.focus(t.id) } } },
-                        )
-                    }
-                    if (stacked) {
-                        Column(Modifier.fillMaxSize().padding(padding).onSizeChanged { rowWidth = it.height }) {
-                            panes.forEachIndexed { i, t ->
-                                if (i > 0) divider()
-                                Column(Modifier.weight(share(i, panes.size)).fillMaxWidth()) {
-                                    header(t, Modifier)
-                                    body(t, Modifier.fillMaxSize(), PaddingValues(0.dp))
-                                }
-                            }
-                        }
-                    } else if (glassActive()) {
-                        // Glass skins: the files fill the whole screen and scroll under the glass bars. They are the
-                        // glass's source, so the path capsules sit beside them (over them), never inside them.
-                        var headerPx by remember { mutableIntStateOf(0) }
-                        val headerHeight = with(LocalDensity.current) { headerPx.toDp() }
-                        val top = padding.calculateTopPadding()
-                        val capsule = RoundedCornerShape(LocalSkin.current.skin.shape.card.coerceIn(8, 22).dp)
-                        Box(Modifier.fillMaxSize()) {
-                            Row(Modifier.fillMaxSize().glassSource().onSizeChanged { rowWidth = it.width }) {
-                                panes.forEachIndexed { i, t ->
-                                    if (i > 0) divider()
-                                    body(
-                                        t,
-                                        Modifier.weight(share(i, panes.size)).fillMaxHeight(),
-                                        PaddingValues(top = top + headerHeight, bottom = padding.calculateBottomPadding()),
-                                    )
-                                }
-                            }
-                            Row(Modifier.fillMaxWidth().padding(top = top).onSizeChanged { headerPx = it.height }) {
-                                panes.forEachIndexed { i, t ->
-                                    if (i > 0) Spacer(Modifier.width(SPLIT_HANDLE))
-                                    GlassOrSurface(
-                                        shape = capsule,
-                                        color = skinBarColor(),
-                                        contentColor = LocalSkin.current.colors.text,
-                                        modifier = Modifier.weight(share(i, panes.size)).padding(horizontal = 8.dp, vertical = 6.dp),
-                                        overText = true,
-                                    ) {
-                                        header(t, Modifier.clip(capsule))
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        Row(Modifier.fillMaxSize().padding(padding).onSizeChanged { rowWidth = it.width }) {
-                            panes.forEachIndexed { i, t ->
-                                if (i > 0) divider()
-                                Column(Modifier.weight(share(i, panes.size)).fillMaxHeight()) {
-                                    header(t, Modifier)
-                                    body(t, Modifier.fillMaxSize(), PaddingValues(0.dp))
                                 }
                             }
                         }
                     }
                 }
+    
             }
         }
     }

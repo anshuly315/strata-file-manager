@@ -1,5 +1,6 @@
 package app.strata.feel
 
+import app.strata.ui.readingWidth
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import androidx.compose.foundation.clickable
@@ -72,7 +73,7 @@ fun FeelScreen(onBack: () -> Unit) {
             },
         ) { padding ->
             Column(
-                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).then(Modifier.readingWidth()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(Modifier.fillMaxWidth().skinCard().padding(vertical = 12.dp)) {

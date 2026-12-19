@@ -1,5 +1,8 @@
 package app.strata.ui
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -35,3 +38,12 @@ enum class PaneChoice(val label: String, val note: String) {
 
     fun next(): PaneChoice = entries[(ordinal + 1) % entries.size]
 }
+
+/**
+ * Keeps a page of settings or text at a width that reads well: on a tablet or a wide window it sits in the
+ * middle at most 720 dp across instead of stretching from edge to edge. Narrow windows are not changed.
+ */
+fun androidx.compose.ui.Modifier.readingWidth(): androidx.compose.ui.Modifier = this
+    .fillMaxWidth()
+    .wrapContentWidth(androidx.compose.ui.Alignment.CenterHorizontally)
+    .widthIn(max = 720.dp)

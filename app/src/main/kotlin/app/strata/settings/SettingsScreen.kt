@@ -1,5 +1,6 @@
 package app.strata.settings
 
+import app.strata.ui.readingWidth
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -126,7 +127,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
             },
         ) { padding ->
             Column(
-                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).then(Modifier.readingWidth()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Card("Experience", "How much of Strata shows. Switch at any time; nothing is lost.") {

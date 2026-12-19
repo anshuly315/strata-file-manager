@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -334,7 +335,10 @@ fun HomeScreen(
             val pinchSwell by androidx.compose.animation.core.animateFloatAsState(
                 (1f + (pinchStretch - 1f) * 0.22f).coerceIn(0.94f, 1.06f), LocalMotion.current.press(), label = "home pinch swell",
             )
-            LazyColumn(
+            // On a tablet or a wide window Home's cards sit in two columns, each card going to the shorter one.
+            val homeColumns = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840) 2 else 1
+            androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid(
+                columns = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells.Fixed(homeColumns),
                 // Two fingers apart make the badges on Home's cards fewer to a row and larger; together, the other way.
                 // The cards swell or shrink a little under the fingers, as files do in a folder, so the size is felt
                 // before it changes; a tick marks each change and a firmer one the end of the range.
@@ -346,7 +350,8 @@ fun HomeScreen(
                         if (HomeArrange.columns != before) pinchHaptics.tick() else pinchHaptics.reject()
                     },
                 contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalItemSpacing = 12.dp,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Each section of Home, by name; they are laid out in the order the person arranged them.
                 val parts = LinkedHashMap<String, () -> Unit>()

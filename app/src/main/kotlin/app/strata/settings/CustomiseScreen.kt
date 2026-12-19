@@ -1,5 +1,6 @@
 package app.strata.settings
 
+import app.strata.ui.readingWidth
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -89,7 +90,7 @@ fun CustomiseScreen(onBack: () -> Unit) {
             },
         ) { padding ->
             Column(
-                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).then(Modifier.readingWidth()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Block("Title bar", "Up to ${Customise.MAX_TITLE_ICONS} shortcuts beside Search and Sort in every folder. The rest stay in ⋮.") {
