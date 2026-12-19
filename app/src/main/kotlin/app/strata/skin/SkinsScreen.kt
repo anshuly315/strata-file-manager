@@ -682,6 +682,37 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
                         color = colors.textSecondary,
                     )
                 }
+                if (skin.style == SkinStyle.GLASS) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Glass", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            FilterChip(
+                                selected = tweaks.glass == null,
+                                onClick = { onChange(tweaks.copy(glass = null)) },
+                                label = { Text("From the skin") },
+                            )
+                        }
+                        var frost by remember(tweaks.glass) { mutableStateOf(tweaks.glass ?: 1f) }
+                        androidx.compose.material3.Slider(
+                            value = frost,
+                            onValueChange = { frost = (it * 2).roundToInt() / 2f },
+                            onValueChangeFinished = { onChange(tweaks.copy(glass = frost)) },
+                            valueRange = 0f..2f,
+                            steps = 3,
+                        )
+                        Text(
+                            when ((frost * 2).roundToInt()) {
+                                0 -> "Clearest: the files show through the bars"
+                                1 -> "Clearer than ${skin.name}"
+                                2 -> "As ${skin.name} makes it"
+                                3 -> "More frosted than ${skin.name}"
+                                else -> "Most frosted: soft and milky, easiest to read over"
+                            } + ". Bars turn solid while the phone saves power.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
                 ChoiceRow(
                     title = "Icons",
                     note = "The drawing of each file icon. Big Sur (Mac-like), Eleven (Windows 11, 3D folders), Eleven flat, Yaru (Ubuntu), Papirus and Material colour are full icon packs: their own folders, file types and buttons.",

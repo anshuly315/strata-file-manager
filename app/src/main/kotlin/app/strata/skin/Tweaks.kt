@@ -27,19 +27,30 @@ data class Tweaks(
     val trueBlack: Boolean = false,
     /** Colours come from the wallpaper (Android 12 and newer), whichever skin is in use. */
     val wallpaper: Boolean = false,
+    /** For glass skins: 0 clearest, 1 as the skin makes it, 2 most frosted. */
+    val glass: Float? = null,
 ) {
     /** How many of the choices differ from the skin's own. */
     val count: Int
         get() = listOf(
             motion != MotionChoice.SKIN, font != null, accent != null, iconSet != null, iconStyle != null, iconShape != null, folder != null,
-            corners != null, trueBlack, wallpaper,
+            corners != null, trueBlack, wallpaper, glass != null,
         ).count { it }
 
     /** The skin with the font and icon choices laid over it. Motion and accent are applied by [SkinTheme]. */
     fun applyTo(skin: Skin): Skin {
-        if (font == null && iconSet == null && iconStyle == null && iconShape == null && corners == null && !wallpaper) return skin
+        if (font == null && iconSet == null && iconStyle == null && iconShape == null && corners == null && !wallpaper && glass == null) return skin
         val k = corners
+        val g = glass
         return skin.copy(
+            glass = if (g == null) skin.glass else skin.glass.let {
+                // Below 1 the blur and frost thin out toward clear glass; above 1 they thicken toward milky.
+                if (g <= 1f) {
+                    it.copy(blur = it.blur * (0.25f + 0.75f * g), frost = it.frost * (0.35f + 0.65f * g))
+                } else {
+                    it.copy(blur = it.blur * (1f + 1.4f * (g - 1f)), frost = it.frost + (maxOf(0.7f, it.frost) - it.frost) * (g - 1f))
+                }
+            },
             dynamicColor = skin.dynamicColor || wallpaper,
             shape = if (k == null) skin.shape else skin.shape.let {
                 fun r(v: Int, round: Int) = (if (k <= 1f) v * k else v + (maxOf(round, v) - v) * (k - 1f)).roundToInt()

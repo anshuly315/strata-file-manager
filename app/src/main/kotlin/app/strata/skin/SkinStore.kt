@@ -99,6 +99,7 @@ class SkinStore(context: Context) {
             .putFloat(CORNERS, tweaks.corners ?: -1f)
             .putBoolean(TRUE_BLACK, tweaks.trueBlack)
             .putBoolean(WALLPAPER, tweaks.wallpaper)
+            .putFloat(GLASS, tweaks.glass ?: -1f)
             .apply()
         _tweaks.value = tweaks
     }
@@ -117,6 +118,7 @@ class SkinStore(context: Context) {
             corners = prefs.getFloat(CORNERS, -1f).takeIf { it >= 0f },
             trueBlack = prefs.getBoolean(TRUE_BLACK, false),
             wallpaper = prefs.getBoolean(WALLPAPER, false),
+            glass = prefs.getFloat(GLASS, -1f).takeIf { it >= 0f },
         )
     }
 
@@ -220,5 +222,6 @@ class SkinStore(context: Context) {
         const val CORNERS = "corners"
         const val TRUE_BLACK = "trueBlack"
         const val WALLPAPER = "wallpaper"
+        const val GLASS = "glassStrength"
     }
 }

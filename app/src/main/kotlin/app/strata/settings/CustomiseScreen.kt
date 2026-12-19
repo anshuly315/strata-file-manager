@@ -203,9 +203,10 @@ fun CustomiseScreen(onBack: () -> Unit) {
                     }
                 }
 
-                Block("Swipe a row", "In list views. Also under Gestures and touch.") {
+                Block("Gestures", "Row swipes work in list views. Also under Gestures and touch.") {
                     SwipePick("Swipe right", feel.swipeRight) { c -> FeelStore.update { it.copy(swipeRight = c) } }
                     SwipePick("Swipe left", feel.swipeLeft) { c -> FeelStore.update { it.copy(swipeLeft = c) } }
+                    app.strata.feel.DoubleTapPick(feel.doubleTap)
                 }
 
                 Block("Side panel", "Untick a section to leave it out; the arrows change the order. Settings always stays at the bottom.") {

@@ -50,6 +50,8 @@ data class Feel(
     val pinchView: Boolean = true,
     /** Flick a photo down to close it. */
     val flickClose: Boolean = true,
+    /** What a double tap on an empty spot in a folder does: one of the bar's actions, or null for nothing. */
+    val doubleTap: app.strata.settings.BarAction? = null,
 )
 
 object FeelStore {
@@ -70,6 +72,7 @@ object FeelStore {
             dragSelect = p.getBoolean("dragSelect", base.dragSelect),
             pinchView = p.getBoolean("pinchView", base.pinchView),
             flickClose = p.getBoolean("flickClose", base.flickClose),
+            doubleTap = app.strata.settings.BarAction.entries.firstOrNull { it.name == p.getString("doubleTap", null) },
         )
     }
 
@@ -83,6 +86,7 @@ object FeelStore {
             ?.putBoolean("dragSelect", next.dragSelect)
             ?.putBoolean("pinchView", next.pinchView)
             ?.putBoolean("flickClose", next.flickClose)
+            ?.putString("doubleTap", next.doubleTap?.name ?: "")
             ?.apply()
     }
 

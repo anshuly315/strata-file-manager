@@ -129,6 +129,7 @@ fun FeelScreen(onBack: () -> Unit) {
                         "Pull a photo down to close it",
                         feel.flickClose,
                     ) { on -> FeelStore.update { it.copy(flickClose = on) } }
+                    DoubleTapPick(feel.doubleTap)
                 }
             }
         }
@@ -162,6 +163,28 @@ private fun Pick(title: String, chosen: SwipeChoice, onPick: (SwipeChoice) -> Un
                             onPick(choice)
                         },
                     )
+                }
+            }
+        }
+    }
+}
+
+/** What a double tap on an empty spot in a folder does: any of the bar's actions, or nothing. */
+@Composable
+internal fun DoubleTapPick(chosen: app.strata.settings.BarAction?) {
+    val colors = LocalSkin.current.colors
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text("Double-tap an empty spot", style = MaterialTheme.typography.bodyLarge)
+            Text("Between or below the files in a folder", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+        }
+        FilledTonalButton(onClick = { menu = true }) {
+            Text(chosen?.label ?: "Nothing", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Nothing") }, onClick = { menu = false; FeelStore.update { it.copy(doubleTap = null) } })
+                for (action in app.strata.settings.BarAction.entries) {
+                    DropdownMenuItem(text = { Text(action.label) }, onClick = { menu = false; FeelStore.update { it.copy(doubleTap = action) } })
                 }
             }
         }

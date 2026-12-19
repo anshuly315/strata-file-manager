@@ -273,6 +273,8 @@ fun PaneBody(
     grouped: Boolean = false,
     descending: Boolean = false,
     foldersFirst: Boolean = true,
+    /** A double tap on a spot with no file under it. */
+    onEmptyDoubleTap: (() -> Unit)? = null,
 ) {
     val motion = LocalMotion.current
     val feel = LocalFeel.current
@@ -292,6 +294,7 @@ fun PaneBody(
     }
     val haptics by rememberUpdatedState(LocalHaptics.current)
     val pinch by rememberUpdatedState(onPinch)
+    val emptyTap by rememberUpdatedState(onEmptyDoubleTap)
     // The files swell or shrink a little under a pinch, so the hand feels the size about to change.
     var stretch by remember { mutableFloatStateOf(1f) }
     val swell by animateFloatAsState(
@@ -323,6 +326,7 @@ fun PaneBody(
                     }
                 }
             }
+            .pointerInput(Unit) { emptyDoubleTaps { emptyTap?.invoke() } }
             .pinchSteps(feel.pinchView, onStretch = { stretch = it }) { step, vertical -> pinch(step, vertical) }
             .graphicsLayer {
                 scaleX = swell
@@ -995,6 +999,41 @@ private fun rowSwipe(
 ): SwipeAct? = if (selecting && choice != SwipeChoice.SELECT) null else choice.toAct { onSwipe(entry, choice) }
 
 private val NO_DOT = FolderDot()
+
+/**
+ * Two quick taps in the same spot that no file took: files and buttons use up their own taps, so what
+ * reaches here last, unused, landed on empty space. A drag, a scroll or a second finger cancels it.
+ */
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.emptyDoubleTaps(onDouble: () -> Unit) {
+    val slop = viewConfiguration.touchSlop
+    val gap = viewConfiguration.doubleTapTimeoutMillis
+    var lastUp = 0L
+    var lastAt = Offset.Zero
+    var downAt = Offset.Zero
+    var moved = false
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Final)
+            val change = event.changes.first()
+            when (event.type) {
+                PointerEventType.Press -> {
+                    downAt = change.position
+                    moved = event.changes.size > 1
+                }
+                PointerEventType.Move -> if ((change.position - downAt).getDistance() > slop || event.changes.size > 1) moved = true
+                PointerEventType.Release -> if (moved || change.isConsumed) {
+                    lastUp = 0L
+                } else if (lastUp != 0L && change.uptimeMillis - lastUp < gap && (change.position - lastAt).getDistance() < slop * 3) {
+                    lastUp = 0L
+                    onDouble()
+                } else {
+                    lastUp = change.uptimeMillis
+                    lastAt = change.position
+                }
+            }
+        }
+    }
+}
 
 /** The two views on either side of a change between list and grid, so each file's icon can travel between them. */
 @OptIn(ExperimentalSharedTransitionApi::class)

@@ -515,7 +515,7 @@ fun BrowserScreen(
                     }
                 }
                 // The bottom bar's buttons, in the person's order (Settings › Customise).
-                val barButtons: List<BarButton> = app.strata.settings.Customise.barActions.map { action ->
+                val allButtons: Map<app.strata.settings.BarAction, BarButton> = app.strata.settings.BarAction.entries.associateWith { action ->
                     val viewNow = state.viewFor(tab)
                     val nextView = ViewMode.entries[(viewNow.ordinal + 1) % ViewMode.entries.size]
                     when (action) {
@@ -550,6 +550,15 @@ fun BrowserScreen(
                         app.strata.settings.BarAction.BOOKMARK -> BarButton(action, if (tab.path in state.bookmarks) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder) { vm.toggleBookmark(tab.path) }
                         app.strata.settings.BarAction.GO_TO -> BarButton(action, Icons.Outlined.NearMe) { nameDialog = NameDialog.GO_TO }
                         app.strata.settings.BarAction.MENU -> BarButton(action, Icons.Filled.Menu) { scope.launch { drawer.open() } }
+                    }
+                }
+                val barButtons = app.strata.settings.Customise.barActions.mapNotNull { allButtons[it] }
+                // A double tap on an empty spot runs the bar action chosen for it (Gestures and touch).
+                val doubleTapAct = LocalFeel.current.doubleTap
+                val onEmptyDoubleTap: (() -> Unit)? = doubleTapAct?.let { act ->
+                    {
+                        val button = allButtons.getValue(act)
+                        if (button.enabled) { haptics.tap(); button.onClick() }
                     }
                 }
                 // The tab strip, placed under the title or above the bottom bar.
@@ -906,6 +915,7 @@ fun BrowserScreen(
                             onCarry = { step, point, picked -> onCarry(t, step, point, picked) },
                             onDropFromApp = { event -> receiveDrop(t.id, event) },
                             toTop = t.toTop,
+                            onEmptyDoubleTap = onEmptyDoubleTap?.let { run -> { if (t.id == state.activeId) run() else { haptics.tick(); vm.focus(t.id) } } },
                         )
                     }
                     if (stacked) {

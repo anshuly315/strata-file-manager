@@ -60,10 +60,37 @@ object GlassHost {
     var backdrop by mutableStateOf<LayerBackdrop?>(null)
 }
 
-/** Whether the glass look is on: a glass skin, and a phone that can draw it (Android 13+). */
+/** Whether the glass look is on: a glass skin, a phone that can draw it (Android 13+), and not saving power. */
 @Composable
-fun glassActive(): Boolean =
-    LocalSkin.current.skin.style == SkinStyle.GLASS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+fun glassActive(): Boolean {
+    if (LocalSkin.current.skin.style != SkinStyle.GLASS || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+    PowerSave.watch(androidx.compose.ui.platform.LocalContext.current)
+    return !PowerSave.on
+}
+
+/**
+ * Battery saver, followed live. Blurring what is behind every bar costs power, so while the phone
+ * saves power the bars are drawn solid in the skin's colours instead.
+ */
+object PowerSave {
+    var on by mutableStateOf(false)
+        private set
+    private var watching = false
+
+    fun watch(context: android.content.Context) {
+        if (watching) return
+        watching = true
+        val app = context.applicationContext
+        val power = app.getSystemService(android.os.PowerManager::class.java) ?: return
+        on = power.isPowerSaveMode
+        app.registerReceiver(
+            object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: android.content.Context, intent: android.content.Intent) { on = power.isPowerSaveMode }
+            },
+            android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+        )
+    }
+}
 
 /** Marks this part of the page as what glass surfaces next to it refract. */
 @Composable
