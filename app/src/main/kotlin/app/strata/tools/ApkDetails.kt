@@ -170,13 +170,13 @@ fun ApkInsideCard(facts: ApkFacts, abis: List<String>) {
                 Spacer(Modifier.width(8.dp))
                 Text(group.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Text(
-                    "${Formatter.formatShortFileSize(context, group.bytes)}  ·  ${if (group.files == 1) "1 file" else "%,d files".format(group.files)}",
+                    "${app.strata.settings.Sizes.short(context, group.bytes)}  ·  ${if (group.files == 1) "1 file" else "%,d files".format(group.files)}",
                     style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
                 )
             }
         }
         if (facts.unpackedBytes > facts.packedBytes) {
-            ApkFact("Unpacked", Formatter.formatShortFileSize(context, facts.unpackedBytes))
+            ApkFact("Unpacked", app.strata.settings.Sizes.short(context, facts.unpackedBytes))
         }
         if (facts.dexFiles > 0) {
             ApkFact("Code", "${if (facts.dexFiles == 1) "1 code file" else "${facts.dexFiles} code files"}, %,d methods".format(facts.methods))

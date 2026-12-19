@@ -427,7 +427,7 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
                     Column(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Fact("Package", apk.packageName)
                         Fact("Version code", apk.versionCode.toString())
-                        Fact("Size", Formatter.formatShortFileSize(context, apk.size) + if (apk.files.size > 1) " in ${apk.files.size} APK files" else "")
+                        Fact("Size", app.strata.settings.Sizes.short(context, apk.size) + if (apk.files.size > 1) " in ${apk.files.size} APK files" else "")
                         if (apk.minSdk > 0) Fact("Needs", "${androidName(apk.minSdk)} or newer")
                         if (apk.targetSdk > 0) Fact("Made for", androidName(apk.targetSdk))
                     }
@@ -560,8 +560,8 @@ private fun SplitPartsCard(parts: List<SplitPart>, choice: SplitChoice?, chosen:
             Text("Parts", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text("Those this phone needs are ticked. Only ticked parts are installed.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
             Text(
-                "${ticked.size} of ${parts.size} parts ticked, ${Formatter.formatShortFileSize(context, ticked.sumOf { it.bytes })} " +
-                    "of ${Formatter.formatShortFileSize(context, parts.sumOf { it.bytes })}",
+                "${ticked.size} of ${parts.size} parts ticked, ${app.strata.settings.Sizes.short(context, ticked.sumOf { it.bytes })} " +
+                    "of ${app.strata.settings.Sizes.short(context, parts.sumOf { it.bytes })}",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary,
             )
@@ -596,7 +596,7 @@ private fun SplitPartsCard(parts: List<SplitPart>, choice: SplitChoice?, chosen:
                     Column(Modifier.weight(1f)) {
                         Text(partName(part), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         Text(
-                            Formatter.formatShortFileSize(context, part.bytes) + (why[part.fileName]?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
+                            app.strata.settings.Sizes.short(context, part.bytes) + (why[part.fileName]?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary,
                         )

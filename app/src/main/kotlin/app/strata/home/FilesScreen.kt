@@ -157,7 +157,7 @@ fun FilesScreen(
                 Section(
                     "copies$i",
                     "${copies.size} copies",
-                    "${Formatter.formatShortFileSize(context, copies.first().size)} each. The oldest is listed first.",
+                    "${app.strata.settings.Sizes.short(context, copies.first().size)} each. The oldest is listed first.",
                     copies,
                 )
             }
@@ -256,7 +256,7 @@ fun FilesScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Frees ${Formatter.formatShortFileSize(context, chosenBytes)}",
+                            "Frees ${app.strata.settings.Sizes.short(context, chosenBytes)}",
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.weight(1f),
                         )
@@ -284,7 +284,7 @@ fun FilesScreen(
                             item(key = "title:${section.id}") {
                                 Column(Modifier.padding(top = 14.dp, bottom = 6.dp)) {
                                     Text(
-                                        "${section.title}  ·  ${Formatter.formatShortFileSize(context, section.files.sumOf { it.size })}",
+                                        "${section.title}  ·  ${app.strata.settings.Sizes.short(context, section.files.sumOf { it.size })}",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold,
                                     )
@@ -381,7 +381,7 @@ private fun DuplicatesCard(state: HomeState, onFind: () -> Unit, onCancel: () ->
                 found.isEmpty() -> "No duplicate files found."
                 else -> {
                     val extra = found.sumOf { group -> group.drop(1).sumOf { it.size } }
-                    "${found.size} sets of copies, listed above. Removing the extras frees ${Formatter.formatShortFileSize(context, extra)}."
+                    "${found.size} sets of copies, listed above. Removing the extras frees ${app.strata.settings.Sizes.short(context, extra)}."
                 }
             },
             style = MaterialTheme.typography.bodyMedium,

@@ -221,6 +221,20 @@ private fun SkinColors.morphing(motion: SkinMotion): SkinColors {
     )
 }
 
+/**
+ * Black behind everything for OLED screens. Cards and bars sit a shade above black, keeping a hint of
+ * their own tone, so their edges still show.
+ */
+private fun SkinColors.inTrueBlack(): SkinColors {
+    fun raised(c: Color, lift: Float) = Color(Colors.mix(0xFF000000.toInt(), c.toArgbInt(), lift))
+    return copy(
+        background = Color.Black,
+        card = raised(card, 0.45f),
+        bar = if (bar == background) Color.Black else raised(bar, 0.45f),
+        line = raised(line, 0.6f),
+    )
+}
+
 /** Swaps the accent for [hex], nudged until it shows on this background, with readable text on top of it. */
 private fun SkinColors.withAccent(hex: String): SkinColors {
     val seed = Colors.parse(hex) ?: return this
@@ -242,6 +256,7 @@ fun SkinTheme(
     skin: Skin,
     motionChoice: MotionChoice = MotionChoice.SKIN,
     accent: String? = null,
+    trueBlack: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val systemDark = app.strata.settings.wantsDark()
@@ -252,14 +267,15 @@ fun SkinTheme(
     val motion = remember(skin.motion, motionChoice, systemOff) {
         if (systemOff) SkinMotion(MotionStyle.NONE, 1f) else motionChoice.resolve(skin.motion)
     }
-    val target = remember(skin, isDark, accent) {
+    val target = remember(skin, isDark, accent, trueBlack) {
         val resolved = skin.palette(systemDark).resolve(isDark, skin.surface.tonalTint)
         val base = if (skin.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             resolved.withDynamic(if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context))
         } else {
             resolved
         }
-        if (accent != null) base.withAccent(accent) else base
+        val accented = if (accent != null) base.withAccent(accent) else base
+        if (trueBlack && isDark) accented.inTrueBlack() else accented
     }
     val morphed = target.morphing(motion)
     val given = skin.palette(systemDark).parts

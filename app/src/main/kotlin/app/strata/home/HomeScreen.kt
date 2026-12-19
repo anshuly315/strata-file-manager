@@ -415,7 +415,7 @@ fun HomeScreen(
                                 note = when {
                                     total == null -> "Counting…"
                                     total.count == 0 -> "None"
-                                    else -> "${NumberFormat.getIntegerInstance().format(total.count)} · ${Formatter.formatShortFileSize(context, total.bytes)}"
+                                    else -> "${NumberFormat.getIntegerInstance().format(total.count)} · ${app.strata.settings.Sizes.short(context, total.bytes)}"
                                 },
                                 icon = category.kind().icon(LocalSkin.current.skin.layout.iconSet),
                                 tint = category.kind().color(colors),
@@ -884,19 +884,19 @@ private fun VolumeCard(volume: Volume, scan: StorageScan?, onClick: () -> Unit, 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(volume.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Text(
-                if (volume.needsPicker) "Tap to open" else "${Formatter.formatShortFileSize(context, volume.free)} free",
+                if (volume.needsPicker) "Tap to open" else "${app.strata.settings.Sizes.short(context, volume.free)} free",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
             )
         }
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
             Text(
-                if (volume.needsPicker) "Plugged in" else Formatter.formatShortFileSize(context, (volume.used * grow).toLong()),
+                if (volume.needsPicker) "Plugged in" else app.strata.settings.Sizes.short(context, (volume.used * grow).toLong()),
                 style = MaterialTheme.typography.headlineMedium,
                 color = colors.text,
             )
             if (!volume.needsPicker) Text(
-                "  used of ${Formatter.formatShortFileSize(context, volume.total)}",
+                "  used of ${app.strata.settings.Sizes.short(context, volume.total)}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
                 modifier = Modifier.padding(bottom = 4.dp),
@@ -1089,7 +1089,7 @@ private fun CloudSpaceCard(config: app.strata.net.NetConfig, onClick: () -> Unit
             Text(
                 when {
                     space == null -> "Checking…"
-                    total != null -> "${Formatter.formatShortFileSize(context, known.free ?: 0)} free"
+                    total != null -> "${app.strata.settings.Sizes.short(context, known.free ?: 0)} free"
                     known != null -> "No limit"
                     else -> config.kind.label
                 },
@@ -1099,13 +1099,13 @@ private fun CloudSpaceCard(config: app.strata.net.NetConfig, onClick: () -> Unit
         }
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
             Text(
-                if (known != null) Formatter.formatShortFileSize(context, (known.used * grow).toLong()) else "Open",
+                if (known != null) app.strata.settings.Sizes.short(context, (known.used * grow).toLong()) else "Open",
                 style = MaterialTheme.typography.headlineMedium,
                 color = colors.text,
             )
             Text(
                 when {
-                    total != null -> "  used of ${Formatter.formatShortFileSize(context, total)}"
+                    total != null -> "  used of ${app.strata.settings.Sizes.short(context, total)}"
                     known != null -> "  used"
                     space == null -> ""
                     else -> "  ${config.kind.label}"

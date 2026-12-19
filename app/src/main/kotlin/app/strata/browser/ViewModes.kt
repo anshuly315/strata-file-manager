@@ -195,7 +195,7 @@ internal fun DetailRow(
         if (wide) Text(if (entry.isDirectory) "Folder" else entry.typeLabel() ?: "", style = small, color = detailColor, maxLines = 1, modifier = Modifier.width(DETAIL_TYPE).padding(start = 6.dp))
         Text(date, style = small, color = detailColor, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.width(if (wide) DETAIL_DATE_WIDE else DETAIL_DATE).padding(start = 6.dp))
         Text(
-            if (entry.isDirectory) "" else remember(entry.size) { Formatter.formatShortFileSize(context, entry.size) },
+            if (entry.isDirectory) "" else remember(entry.size) { app.strata.settings.Sizes.short(context, entry.size) },
             style = small, color = detailColor, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.width(DETAIL_SIZE),
         )
     }

@@ -56,6 +56,14 @@ object AppSettings {
 
     fun setDarkChoice(context: Context, value: DarkChoice) { darkChoice = value; prefs(context).edit().putString("darkChoice", value.name).apply() }
 
+    /** Sizes counted in thousands (as Android shows them) or in 1024s (as Windows does). */
+    var binarySizes by mutableStateOf(false)
+    fun setBinarySizes(context: Context, on: Boolean) { binarySizes = on; prefs(context).edit().putBoolean("binarySizes", on).apply() }
+
+    /** What Strata shows when it starts: Home, or the folders left open last time. */
+    var startInFolders by mutableStateOf(false)
+    fun setStartInFolders(context: Context, on: Boolean) { startInFolders = on; prefs(context).edit().putBoolean("startInFolders", on).apply() }
+
     val power: Boolean get() = mode == UserMode.POWER
 
     fun load(context: Context) {
@@ -68,6 +76,8 @@ object AppSettings {
         bottomToolbar = p.getBoolean("bottomToolbar", false)
         floatingBar = !bottomToolbar && p.getBoolean("floatingBar", false)
         cloudPreviews = p.getBoolean("cloudPreviews", true)
+        binarySizes = p.getBoolean("binarySizes", false)
+        startInFolders = p.getBoolean("startInFolders", false)
         darkChoice = runCatching { DarkChoice.valueOf(p.getString("darkChoice", null) ?: "PHONE") }.getOrDefault(DarkChoice.PHONE)
     }
 

@@ -164,6 +164,14 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                         color = colors.textSecondary,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
+                    Toggle(
+                        "Sizes in 1024s",
+                        "As Windows counts: 1 MB is 1,048,576 bytes. Off: as Android counts, 1 MB is 1,000,000. A 64 GB card shows as ${app.strata.settings.Sizes.binary(64_000_000_000)} with this on.",
+                        AppSettings.binarySizes,
+                    ) { AppSettings.setBinarySizes(context, it) }
+                    Toggle("Open at your folders", "Strata starts in the folders you left open instead of Home. Back still goes to Home.", AppSettings.startInFolders) {
+                        AppSettings.setStartInFolders(context, it)
+                    }
                     Toggle("Leave out this year", "Dates from this year show without the year", AppSettings.hideThisYear) {
                         AppSettings.setHideThisYear(context, it)
                     }

@@ -590,7 +590,7 @@ fun SyncDialog(
                         Text(
                             buildString {
                                 append("${p.copies} file${if (p.copies == 1) "" else "s"} to copy")
-                                if (p.bytes > 0) append(" (${android.text.format.Formatter.formatShortFileSize(context, p.bytes)})")
+                                if (p.bytes > 0) append(" (${app.strata.settings.Sizes.short(context, p.bytes)})")
                                 if (p.deletes > 0) append(", ${p.deletes} to delete")
                             },
                             style = MaterialTheme.typography.bodyMedium,

@@ -176,7 +176,7 @@ fun EditorScreen(
                 show(doc)
             }
         } catch (e: TextTooLargeException) {
-            problem = "$name is larger than ${Formatter.formatShortFileSize(context, MAX_BYTES.toLong())}, which is more than this editor can handle smoothly."
+            problem = "$name is larger than ${app.strata.settings.Sizes.short(context, MAX_BYTES.toLong())}, which is more than this editor can handle smoothly."
         } catch (e: Exception) {
             problem = "Couldn't open $name: ${e.message ?: "unknown reason"}"
         }

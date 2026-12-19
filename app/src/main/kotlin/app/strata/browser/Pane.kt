@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.unit.sp
 import app.strata.skin.IconRole
@@ -190,6 +192,10 @@ fun PaneHeader(
     onStepCopy: (String) -> Unit = {},
     /** A double tap on the path: back to the top of the list. */
     onToTop: () -> Unit = {},
+    /** Back and forward through the folders visited in this tab; a jump goes straight to one of them. */
+    onHistoryBack: () -> Unit = {},
+    onHistoryForward: () -> Unit = {},
+    onHistoryJump: (Int) -> Unit = {},
 ) {
     val colors = LocalSkin.current.colors
     val motion = LocalMotion.current
@@ -203,7 +209,12 @@ fun PaneHeader(
         }
         val search = tab.search
         if (search == null) {
-            Breadcrumbs(tab.path, root, tab.id, onOpenPath, onStepNewTab, onStepCopy, onToTop)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (tab.past.isNotEmpty() || tab.ahead.isNotEmpty()) {
+                    HistoryArrows(tab, root, onHistoryBack, onHistoryForward, onHistoryJump)
+                }
+                Box(Modifier.weight(1f)) { Breadcrumbs(tab.path, root, tab.id, onOpenPath, onStepNewTab, onStepCopy, onToTop) }
+            }
         } else {
             SearchHeader(tab, search, onSearchChange, onSearchOptions, onCloseSearch)
         }
@@ -402,6 +413,63 @@ fun PaneBody(
                     groups = rememberGroups(shown, grouped, sortKey, foldersFirst),
                 )
             }
+        }
+    }
+}
+
+/**
+ * Back and Forward through the folders visited in this tab, shown once there is somewhere to go.
+ * Holding Back lists the earlier folders to jump to.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HistoryArrows(tab: TabState, root: String, onBack: () -> Unit, onForward: () -> Unit, onJump: (Int) -> Unit) {
+    val colors = LocalSkin.current.colors
+    val haptics = LocalHaptics.current
+    var list by remember { mutableStateOf(false) }
+    fun nameOf(path: String) = when (Paths.normalize(path)) {
+        Paths.normalize(root) -> "Internal storage"
+        "/" -> "Device"
+        else -> Paths.name(path)
+    }
+    Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box {
+            val can = tab.past.isNotEmpty()
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .combinedClickable(
+                        enabled = can,
+                        onClickLabel = "Back to ${tab.past.lastOrNull()?.let(::nameOf).orEmpty()}",
+                        onClick = onBack,
+                        onLongClick = { haptics.longPress(); list = true },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
+                    tint = if (can) colors.pathText else colors.pathText.copy(alpha = 0.3f), modifier = Modifier.size(18.dp),
+                )
+            }
+            DropdownMenu(expanded = list, onDismissRequest = { list = false }) {
+                tab.past.withIndex().reversed().take(15).forEach { (i, p) ->
+                    DropdownMenuItem(text = { Text(nameOf(p), maxLines = 1) }, onClick = { list = false; onJump(i) })
+                }
+            }
+        }
+        val can = tab.ahead.isNotEmpty()
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .combinedClickable(enabled = can, onClickLabel = "Forward", onClick = onForward),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward",
+                tint = if (can) colors.pathText else colors.pathText.copy(alpha = 0.3f), modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
@@ -903,7 +971,7 @@ private fun scrollLabel(entry: FileEntry?, sortKey: SortKey, context: Context): 
         context, entry.lastModified,
         DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_MONTH_DAY or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_YEAR,
     )
-    sortKey == SortKey.SIZE && !entry.isDirectory -> Formatter.formatShortFileSize(context, entry.size)
+    sortKey == SortKey.SIZE && !entry.isDirectory -> app.strata.settings.Sizes.short(context, entry.size)
     sortKey == SortKey.TYPE ->
         if (entry.isDirectory) "Folders" else entry.name.substringAfterLast('.', "").uppercase().take(6).ifEmpty { "No type" }
     else -> entry.name.firstOrNull()?.uppercaseChar()?.toString() ?: ""
@@ -1267,7 +1335,7 @@ private fun CompactRow(
         if (!entry.isDirectory) {
             Spacer(Modifier.width(8.dp))
             Text(
-                remember(entry.size) { Formatter.formatShortFileSize(context, entry.size) },
+                remember(entry.size) { app.strata.settings.Sizes.short(context, entry.size) },
                 style = MaterialTheme.typography.bodySmall,
                 color = detailColor,
             )

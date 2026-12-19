@@ -152,13 +152,15 @@ class MainActivity : ComponentActivity() {
                     set = store::setFolderColor,
                 )
             }
-            SkinTheme(look, tweaks.motion, tweaks.accent) {
+            SkinTheme(look, tweaks.motion, tweaks.accent, tweaks.trueBlack) {
               CompositionLocalProvider(LocalFolderColors provides folderColors) {
                // App lock covers everything until the phone's lock is passed (see AppLock).
                app.strata.settings.AppLockCover(this@MainActivity)
                ProvideFeel {
                 // The screens opened on top of home, newest last. Back closes the newest.
-                var stack by rememberSaveable { mutableStateOf(listOf(Screen.HOME.name)) }
+                var stack by rememberSaveable {
+                    mutableStateOf(if (app.strata.settings.AppSettings.startInFolders) listOf(Screen.HOME.name, Screen.BROWSER.name) else listOf(Screen.HOME.name))
+                }
                 var files by rememberSaveable { mutableStateOf(FilesView.RECENT) }
                 var sourceLabel by rememberSaveable { mutableStateOf("") }
                 var sourcePath by rememberSaveable { mutableStateOf("") }

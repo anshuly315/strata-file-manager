@@ -294,7 +294,7 @@ private fun where(path: String): String =
     } else path
 
 private fun size(context: Context, bytes: Long): String {
-    val short = Formatter.formatFileSize(context, bytes)
+    val short = app.strata.settings.Sizes.long(context, bytes)
     return if (bytes < 1024) short else "$short (${NumberFormat.getIntegerInstance().format(bytes)} bytes)"
 }
 

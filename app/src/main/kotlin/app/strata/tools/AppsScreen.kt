@@ -1,5 +1,6 @@
 package app.strata.tools
 
+import app.strata.settings.Sizes
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import android.content.Context
@@ -286,7 +287,7 @@ fun AppsScreen(
 
     ToolScaffold(
         title = if (picking) "${selection.size} selected" else "Installed apps",
-        subtitle = if (picking || apps == null) null else "${shown.size} apps · ${Formatter.formatShortFileSize(context, shown.sumOf { it.bytes })}",
+        subtitle = if (picking || apps == null) null else "${shown.size} apps · ${Sizes.short(context, shown.sumOf { it.bytes })}",
         onBack = { if (picking) selection = emptySet() else onBack() },
         snackbar = snackbar,
         actions = {
@@ -396,7 +397,7 @@ fun AppsScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(app.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    listOf(app.versionName, Formatter.formatShortFileSize(context, app.bytes)).filter { it.isNotEmpty() }.joinToString(" · "),
+                                    listOf(app.versionName, Sizes.short(context, app.bytes)).filter { it.isNotEmpty() }.joinToString(" · "),
                                     style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
@@ -419,7 +420,7 @@ fun AppsScreen(
                         when {
                             app == null -> ""
                             sort == AppSort.NAME -> app.label.take(1).uppercase()
-                            sort == AppSort.SIZE -> Formatter.formatShortFileSize(context, app.bytes)
+                            sort == AppSort.SIZE -> Sizes.short(context, app.bytes)
                             else -> DateFormat.getMediumDateFormat(context).format(java.util.Date(app.updated))
                         }
                     },
@@ -459,7 +460,7 @@ private fun AppDialog(app: AppRow, onDismiss: () -> Unit, onDetails: () -> Unit,
                 Text(
                     buildString {
                         append("Version ${app.versionName.ifEmpty { "?" }} (${app.versionCode})")
-                        append(" · ${Formatter.formatShortFileSize(context, app.bytes)}")
+                        append(" · ${Sizes.short(context, app.bytes)}")
                         if (app.splits.isNotEmpty()) append(" in ${app.splits.size + 1} files")
                         append("\nUpdated ${DateFormat.getMediumDateFormat(context).format(java.util.Date(app.updated))}")
                         if (app.system) append(" · System app")

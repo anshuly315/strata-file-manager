@@ -96,6 +96,9 @@ class SkinStore(context: Context) {
             .putString(ICON_STYLE, tweaks.iconStyle?.name)
             .putString(ICON_SHAPE, tweaks.iconShape?.name)
             .putString(FOLDER, tweaks.folder)
+            .putFloat(CORNERS, tweaks.corners ?: -1f)
+            .putBoolean(TRUE_BLACK, tweaks.trueBlack)
+            .putBoolean(WALLPAPER, tweaks.wallpaper)
             .apply()
         _tweaks.value = tweaks
     }
@@ -111,6 +114,9 @@ class SkinStore(context: Context) {
             iconStyle = read(ICON_STYLE) { IconStyle.valueOf(it) },
             iconShape = read(ICON_SHAPE) { IconShape.valueOf(it) },
             folder = prefs.getString(FOLDER, null)?.takeIf { Colors.parse(it) != null },
+            corners = prefs.getFloat(CORNERS, -1f).takeIf { it >= 0f },
+            trueBlack = prefs.getBoolean(TRUE_BLACK, false),
+            wallpaper = prefs.getBoolean(WALLPAPER, false),
         )
     }
 
@@ -211,5 +217,8 @@ class SkinStore(context: Context) {
         const val ICON_STYLE = "iconStyle"
         const val ICON_SHAPE = "iconShape"
         const val FOLDER = "folder"
+        const val CORNERS = "corners"
+        const val TRUE_BLACK = "trueBlack"
+        const val WALLPAPER = "wallpaper"
     }
 }

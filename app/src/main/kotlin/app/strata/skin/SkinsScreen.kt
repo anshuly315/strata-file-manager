@@ -1,5 +1,7 @@
 package app.strata.skin
 
+import kotlin.math.roundToInt
+
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Favorite
@@ -614,6 +616,46 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
                         }
                     }
                 }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    LookSwitch(
+                        "Colours from the wallpaper",
+                        if (skin.dynamicColor && !tweaks.wallpaper) "${skin.name} already does this." else "Background, cards and accent follow your wallpaper, whichever skin is in use.",
+                        tweaks.wallpaper,
+                    ) { onChange(tweaks.copy(wallpaper = it)) }
+                }
+                LookSwitch(
+                    "True black in dark mode",
+                    "Black behind everything for OLED screens. Cards stay a shade above black so their edges show.",
+                    tweaks.trueBlack,
+                ) { onChange(tweaks.copy(trueBlack = it)) }
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Corners", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        FilterChip(
+                            selected = tweaks.corners == null,
+                            onClick = { onChange(tweaks.copy(corners = null)) },
+                            label = { Text("From the skin") },
+                        )
+                    }
+                    var corners by remember(tweaks.corners) { mutableStateOf(tweaks.corners ?: 1f) }
+                    androidx.compose.material3.Slider(
+                        value = corners,
+                        onValueChange = { corners = (it * 4).roundToInt() / 4f },
+                        onValueChangeFinished = { onChange(tweaks.copy(corners = corners)) },
+                        valueRange = 0f..2f,
+                        steps = 7,
+                    )
+                    Text(
+                        when {
+                            corners == 0f -> "Square corners everywhere"
+                            corners == 1f -> "As round as ${skin.name} draws them"
+                            corners < 1f -> "Tighter than ${skin.name}: ${(corners * 100).roundToInt()} %"
+                            else -> "Rounder than ${skin.name}: ${(corners * 100).roundToInt()} %"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                }
                 ChoiceRow(
                     title = "Icons",
                     note = "The drawing of each file icon. Big Sur (Mac-like), Eleven (Windows 11, 3D folders), Eleven flat, Yaru (Ubuntu), Papirus and Material colour are full icon packs: their own folders, file types and buttons.",
@@ -968,3 +1010,18 @@ private fun MiniScreen(skin: Skin, p: Palette, modifier: Modifier = Modifier, fa
     }
 }
 
+/** A switch with a title and a short note, for the Make it yours card. */
+@Composable
+private fun LookSwitch(title: String, note: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = LocalSkin.current.colors
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(!checked) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Text(note, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+        }
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
+    }
+}

@@ -101,7 +101,7 @@ fun ArchiveTestDialog(path: String, name: String, onDismiss: () -> Unit) {
                         Text("No damage found.", fontWeight = FontWeight.SemiBold, color = colors.accent)
                         Text(
                             "${if (r.files == 1) "1 file" else "%,d files".format(r.files)} read in full and checked" +
-                                if (r.files > 0) ", ${android.text.format.Formatter.formatShortFileSize(context, r.bytes)} in all." else ".",
+                                if (r.files > 0) ", ${app.strata.settings.Sizes.short(context, r.bytes)} in all." else ".",
                         )
                     }
                     r != null -> {

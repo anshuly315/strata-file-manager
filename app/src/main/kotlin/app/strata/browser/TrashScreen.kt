@@ -137,7 +137,7 @@ fun TrashScreen(vm: BrowserViewModel, onBack: () -> Unit) {
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        "${Formatter.formatShortFileSize(context, item.size)}  ·  deleted ${
+                                        "${app.strata.settings.Sizes.short(context, item.size)}  ·  deleted ${
                                             DateUtils.getRelativeTimeSpanString(item.deletedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
                                         }",
                                         style = MaterialTheme.typography.bodySmall,

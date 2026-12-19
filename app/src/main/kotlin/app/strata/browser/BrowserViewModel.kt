@@ -143,6 +143,10 @@ data class TabState(
     val search: DeepSearch? = null,
     /** Goes up by one each time the list is asked to go back to its top. */
     val toTop: Int = 0,
+    /** Folders visited before this one, oldest first, for Back in history. */
+    val past: List<String> = emptyList(),
+    /** Folders left by going back, nearest first, for Forward. */
+    val ahead: List<String> = emptyList(),
 ) {
     val selecting: Boolean get() = selection.isNotEmpty()
     /** What the list shows: search results while searching, otherwise the folder. */
@@ -510,7 +514,33 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     private val storageRoot: String get() = android.os.Environment.getExternalStorageDirectory().path
 
-    fun open(path: String, tabId: Long = _state.value.activeId) {
+    fun open(path: String, tabId: Long = _state.value.activeId) = open(path, tabId, fromHistory = false)
+
+    /** Back through the folders visited in this tab, as in Explorer and Finder (not up to the parent). */
+    fun historyBack(tabId: Long = _state.value.activeId) {
+        val tab = _state.value.tabs.firstOrNull { it.id == tabId } ?: return
+        val to = tab.past.lastOrNull() ?: return
+        updateTab(tabId) { it.copy(past = it.past.dropLast(1), ahead = listOf(it.path) + it.ahead) }
+        open(to, tabId, fromHistory = true)
+    }
+
+    /** Forward again after [historyBack]. */
+    fun historyForward(tabId: Long = _state.value.activeId) {
+        val tab = _state.value.tabs.firstOrNull { it.id == tabId } ?: return
+        val to = tab.ahead.firstOrNull() ?: return
+        updateTab(tabId) { it.copy(past = (it.past + it.path).takeLast(HISTORY), ahead = it.ahead.drop(1)) }
+        open(to, tabId, fromHistory = true)
+    }
+
+    /** Jumps straight to the folder at [index] of the tab's past, keeping the ones after it for Forward. */
+    fun historyJump(index: Int, tabId: Long = _state.value.activeId) {
+        val tab = _state.value.tabs.firstOrNull { it.id == tabId } ?: return
+        val to = tab.past.getOrNull(index) ?: return
+        updateTab(tabId) { it.copy(past = it.past.take(index), ahead = it.past.drop(index + 1) + it.path + it.ahead) }
+        open(to, tabId, fromHistory = true)
+    }
+
+    private fun open(path: String, tabId: Long, fromHistory: Boolean) {
         // "/sdcard/…" is the phone's storage under another name; it opens under its real one.
         val normalized = Paths.real(path, storageRoot)
         searchJobs.remove(tabId)?.cancel()
@@ -518,7 +548,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         updateTab(tabId) {
             // A different folder starts empty, so the old folder's files never show under the new path.
             val moved = it.path != normalized
-            it.copy(
+            val remembered = if (!moved || fromHistory) it else it.copy(past = (it.past + it.path).takeLast(HISTORY), ahead = emptyList())
+            remembered.copy(
                 path = normalized, selection = emptySet(), filter = "", search = null,
                 entries = if (moved) emptyList() else it.entries,
                 loading = moved || it.loading,
@@ -1599,6 +1630,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        /** Folders kept per tab for Back and Forward. */
+        const val HISTORY = 50
         const val TRASH_DIR = ".strata-recycle-bin"
         const val TRASH_DAYS = 30
         private const val MAX_RESULTS = 2000

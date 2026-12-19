@@ -135,9 +135,9 @@ fun CompareScreen(first: String, second: String, onBack: () -> Unit) {
                 items(r.result.differences.size) { i ->
                     val d = r.result.differences[i]
                     val (what, tint) = when (d.kind) {
-                        EntryDifference.Kind.ONLY_FIRST -> "Only in ${Paths.name(first)}  ·  ${Formatter.formatShortFileSize(context, d.sizeFirst)}" to colors.error.copy(alpha = 0.14f)
-                        EntryDifference.Kind.ONLY_SECOND -> "Only in ${Paths.name(second)}  ·  ${Formatter.formatShortFileSize(context, d.sizeSecond)}" to Color(0xFF2E9E5B).copy(alpha = 0.16f)
-                        EntryDifference.Kind.DIFFERENT_SIZE -> "Different size: ${Formatter.formatShortFileSize(context, d.sizeFirst)} and ${Formatter.formatShortFileSize(context, d.sizeSecond)}" to Color.Transparent
+                        EntryDifference.Kind.ONLY_FIRST -> "Only in ${Paths.name(first)}  ·  ${app.strata.settings.Sizes.short(context, d.sizeFirst)}" to colors.error.copy(alpha = 0.14f)
+                        EntryDifference.Kind.ONLY_SECOND -> "Only in ${Paths.name(second)}  ·  ${app.strata.settings.Sizes.short(context, d.sizeSecond)}" to Color(0xFF2E9E5B).copy(alpha = 0.16f)
+                        EntryDifference.Kind.DIFFERENT_SIZE -> "Different size: ${app.strata.settings.Sizes.short(context, d.sizeFirst)} and ${app.strata.settings.Sizes.short(context, d.sizeSecond)}" to Color.Transparent
                     }
                     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().background(tint).padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Text(d.path.removePrefix("/"), style = MaterialTheme.typography.bodyMedium)

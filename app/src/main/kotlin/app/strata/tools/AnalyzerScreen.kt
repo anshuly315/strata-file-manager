@@ -197,7 +197,7 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
     ToolScaffold(
         title = if (node != null) title(node.path) else "Storage analyser",
         subtitle = when {
-            node != null -> "${Formatter.formatShortFileSize(context, node.bytes)} · ${count(node.files)}"
+            node != null -> "${app.strata.settings.Sizes.short(context, node.bytes)} · ${count(node.files)}"
             state.scanning -> "Adding up folder sizes…"
             else -> null
         },
@@ -304,7 +304,7 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                                     onUp = { if (vm.up()) haptics.tap() },
                                 )
                                 Text(
-                                    "${Formatter.formatShortFileSize(context, shown.bytes)} · ${count(shown.files)}. Tap a folder, or spread two fingers on it, to go in; pinch to come back out.",
+                                    "${app.strata.settings.Sizes.short(context, shown.bytes)} · ${count(shown.files)}. Tap a folder, or spread two fingers on it, to go in; pinch to come back out.",
                                     style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
                                     modifier = Modifier.padding(top = 10.dp).fillMaxWidth(),
                                 )
@@ -320,7 +320,7 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                                 )
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     AnimatedText(
-                                        Formatter.formatShortFileSize(context, shown.bytes),
+                                        app.strata.settings.Sizes.short(context, shown.bytes),
                                         style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.SemiBold),
                                     )
                                     Text(count(shown.files), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary, maxLines = 1)
@@ -361,9 +361,9 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    PhonePart(filesTone, "Your files", Formatter.formatShortFileSize(context, shown.bytes), Modifier.weight(1f))
-                                    PhonePart(systemTone, "Apps, system", Formatter.formatShortFileSize(context, hidden), Modifier.weight(1f))
-                                    PhonePart(colors.progressTrack, "Free", Formatter.formatShortFileSize(context, free), Modifier.weight(1f))
+                                    PhonePart(filesTone, "Your files", app.strata.settings.Sizes.short(context, shown.bytes), Modifier.weight(1f))
+                                    PhonePart(systemTone, "Apps, system", app.strata.settings.Sizes.short(context, hidden), Modifier.weight(1f))
+                                    PhonePart(colors.progressTrack, "Free", app.strata.settings.Sizes.short(context, free), Modifier.weight(1f))
                                 }
                                 UsedOverTime(filesTone)
                             }
@@ -405,7 +405,7 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(child.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                     Text(
-                                        Formatter.formatShortFileSize(context, child.bytes),
+                                        app.strata.settings.Sizes.short(context, child.bytes),
                                         style = MaterialTheme.typography.bodyMedium,
                                         modifier = Modifier.padding(start = 8.dp),
                                     )
@@ -449,7 +449,7 @@ private fun UsedOverTime(tone: Color) {
     Spacer(Modifier.height(16.dp))
     Text("Over time", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth())
     Text(
-        (if (change >= 0) "${Formatter.formatShortFileSize(context, change)} more used" else "${Formatter.formatShortFileSize(context, -change)} freed") +
+        (if (change >= 0) "${app.strata.settings.Sizes.short(context, change)} more used" else "${app.strata.settings.Sizes.short(context, -change)} freed") +
             " in $days day${if (days == 1L) "" else "s"}" +
             (if (change > 0 && days >= 7) {
                 val perDay = change / days
@@ -631,7 +631,7 @@ private fun SizeMap(
                 val maxW = (b.w - gap * 6).toInt().coerceAtLeast(1)
                 val name = measurer.measure(item.name, label, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxW))
                 drawText(name, topLeft = Offset(b.x + gap * 3, b.y + gap * 2))
-                val size = measurer.measure(Formatter.formatShortFileSize(context, item.bytes), small, maxLines = 1,
+                val size = measurer.measure(app.strata.settings.Sizes.short(context, item.bytes), small, maxLines = 1,
                     constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxW))
                 // The size only where it fits whole; a cut-off "1.2" says less than nothing.
                 if (b.h > 80f && !size.hasVisualOverflow) {
@@ -687,7 +687,7 @@ private fun RingKey(item: KeyItem, modifier: Modifier = Modifier) {
         Column(Modifier.weight(1f)) {
             Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                "${Formatter.formatShortFileSize(context, item.bytes)} · ${percent(item.share)}",
+                "${app.strata.settings.Sizes.short(context, item.bytes)} · ${percent(item.share)}",
                 style = MaterialTheme.typography.labelSmall, color = colors.textSecondary, maxLines = 1,
             )
         }

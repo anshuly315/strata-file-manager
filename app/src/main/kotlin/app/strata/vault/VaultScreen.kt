@@ -305,7 +305,7 @@ fun VaultScreen(toAdd: List<String>, onAdded: () -> Unit, onBack: () -> Unit, on
                                 Column(Modifier.weight(1f)) {
                                     Text(item.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        "${Formatter.formatShortFileSize(context, item.size)} · locked ${DateUtils.getRelativeTimeSpanString(item.added)} · from ${Paths.name(item.from).ifEmpty { "/" }}",
+                                        "${app.strata.settings.Sizes.short(context, item.size)} · locked ${DateUtils.getRelativeTimeSpanString(item.added)} · from ${Paths.name(item.from).ifEmpty { "/" }}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.textSecondary,
                                         maxLines = 1,

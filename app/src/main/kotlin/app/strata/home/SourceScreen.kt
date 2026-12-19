@@ -183,7 +183,7 @@ fun SourceScreen(
                 if (shelf != null) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "heading:${shelf.group}") {
                         Text(
-                            "${shelf.group.label} · ${shelf.files.size} · ${Formatter.formatShortFileSize(context, shelf.bytes)}",
+                            "${shelf.group.label} · ${shelf.files.size} · ${app.strata.settings.Sizes.short(context, shelf.bytes)}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp),

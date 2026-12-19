@@ -150,7 +150,7 @@ fun NearbyScreen(toSend: List<String>, onBack: () -> Unit, onOpenFolder: (String
             text = {
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        "${a.files.size} file${if (a.files.size == 1) "" else "s"}, ${Formatter.formatShortFileSize(context, a.totalSize)}. " +
+                        "${a.files.size} file${if (a.files.size == 1) "" else "s"}, ${app.strata.settings.Sizes.short(context, a.totalSize)}. " +
                             "They go to Download/Strata.",
                     )
                     for (f in a.files.take(20)) {
@@ -218,7 +218,7 @@ private fun TransferCard(t: NearbyTransfer, onOpenFolder: (String) -> Unit, onDo
         }
         if (t.total > 0) {
             Text(
-                "${Formatter.formatShortFileSize(context, t.done)} of ${Formatter.formatShortFileSize(context, t.total)} · ${t.files} file${if (t.files == 1) "" else "s"}",
+                "${app.strata.settings.Sizes.short(context, t.done)} of ${app.strata.settings.Sizes.short(context, t.total)} · ${t.files} file${if (t.files == 1) "" else "s"}",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary,
             )

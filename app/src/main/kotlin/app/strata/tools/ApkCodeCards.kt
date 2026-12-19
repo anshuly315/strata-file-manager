@@ -175,7 +175,7 @@ internal fun ApkLibrariesCard(code: ApkCode) {
                 for (lib in libs) {
                     Row {
                         Text(lib.name, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(Formatter.formatShortFileSize(context, lib.bytes), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                        Text(app.strata.settings.Sizes.short(context, lib.bytes), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                     }
                 }
             }

@@ -862,6 +862,9 @@ fun BrowserScreen(
                             onStepNewTab = { path -> vm.newTab(path) },
                             onStepCopy = { path -> vm.showMessage(copyText(context, "Path", path)) },
                             onToTop = { vm.scrollToTop(t.id) },
+                            onHistoryBack = { vm.focus(t.id); vm.historyBack(t.id) },
+                            onHistoryForward = { vm.focus(t.id); vm.historyForward(t.id) },
+                            onHistoryJump = { i -> vm.focus(t.id); vm.historyJump(i, t.id) },
                         )
                     }
                     val body: @Composable (TabState, Modifier, PaddingValues) -> Unit = { t, modifier, room ->

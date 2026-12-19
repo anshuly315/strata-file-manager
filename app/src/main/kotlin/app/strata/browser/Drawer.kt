@@ -174,8 +174,8 @@ fun BrowserDrawer(
                 Item(
                     config.name, Icons.Filled.Cloud, current == folder || current.startsWith("$folder/"), chip = Chip.NETWORK,
                     note = space?.let { sp ->
-                        val used = Formatter.formatShortFileSize(drawerContext, sp.used)
-                        sp.total?.let { "$used of ${Formatter.formatShortFileSize(drawerContext, it)} used" } ?: "$used used"
+                        val used = app.strata.settings.Sizes.short(drawerContext, sp.used)
+                        sp.total?.let { "$used of ${app.strata.settings.Sizes.short(drawerContext, it)} used" } ?: "$used used"
                     } ?: config.kind.label,
                 ) { onOpen(folder) }
             }
@@ -562,9 +562,9 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
                 Spacer(Modifier.width(16.dp))
                 Column {
                     Text("Internal storage", style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f))
-                    Text("${Formatter.formatShortFileSize(context, total - used)} free", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = ink)
+                    Text("${app.strata.settings.Sizes.short(context, total - used)} free", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = ink)
                     Text(
-                        "${Formatter.formatShortFileSize(context, used)} of ${Formatter.formatShortFileSize(context, total)} used",
+                        "${app.strata.settings.Sizes.short(context, used)} of ${app.strata.settings.Sizes.short(context, total)} used",
                         style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.85f),
                     )
                 }

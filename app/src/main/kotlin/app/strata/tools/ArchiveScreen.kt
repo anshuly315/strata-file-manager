@@ -268,7 +268,7 @@ fun ArchiveScreen(
                                 if (found != null && selection.isEmpty()) {
                                     Text(
                                         if (inside == "/") {
-                                            "${found.fileCount} ${if (found.fileCount == 1) "file" else "files"}, ${Formatter.formatShortFileSize(context, found.totalBytes)} unpacked" +
+                                            "${found.fileCount} ${if (found.fileCount == 1) "file" else "files"}, ${app.strata.settings.Sizes.short(context, found.totalBytes)} unpacked" +
                                                 if (found.locked || foundLocked) ", password-protected" else ""
                                         } else {
                                             inside

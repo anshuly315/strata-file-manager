@@ -939,7 +939,7 @@ private fun OfflineList() {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Text("Kept on this phone", style = MaterialTheme.typography.titleMedium)
         Text(
-            "${kept.size} ${if (kept.size == 1) "file" else "files"} · ${android.text.format.Formatter.formatShortFileSize(context, OfflineFiles.bytes(context))}. They open without a connection.",
+            "${kept.size} ${if (kept.size == 1) "file" else "files"} · ${app.strata.settings.Sizes.short(context, OfflineFiles.bytes(context))}. They open without a connection.",
             style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
         )
         for (file in kept) {
