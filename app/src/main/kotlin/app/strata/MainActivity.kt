@@ -88,6 +88,22 @@ class MainActivity : ComponentActivity() {
     /** The folder a home-screen shortcut asked for, until the screen has opened it. */
     private val askedFolder = MutableStateFlow<String?>(null)
 
+    override fun onStart() {
+        super.onStart()
+        app.strata.settings.AppLock.onStart(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        app.strata.settings.AppLock.onStop()
+    }
+
+    @Deprecated("Only the screen-lock check before Android 11 answers here")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!app.strata.settings.AppLock.onActivityResult(requestCode, resultCode)) super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(EXTRA_FOLDER)?.let { askedFolder.value = it }
@@ -99,6 +115,7 @@ class MainActivity : ComponentActivity() {
         app.strata.ops.TransferLog.open(applicationContext)
         app.strata.browser.ViewTuning.load(this)
         app.strata.settings.AppSettings.load(this)
+        app.strata.settings.AppLock.load(this)
         // Only a fresh start follows the shortcut; coming back after a turn of the phone stays where it was.
         if (savedInstanceState == null) intent?.getStringExtra(EXTRA_FOLDER)?.let { askedFolder.value = it }
         enableEdgeToEdge()
@@ -136,6 +153,8 @@ class MainActivity : ComponentActivity() {
             }
             SkinTheme(look, tweaks.motion, tweaks.accent) {
               CompositionLocalProvider(LocalFolderColors provides folderColors) {
+               // App lock covers everything until the phone's lock is passed (see AppLock).
+               app.strata.settings.AppLockCover(this@MainActivity)
                ProvideFeel {
                 // The screens opened on top of home, newest last. Back closes the newest.
                 var stack by rememberSaveable { mutableStateOf(listOf(Screen.HOME.name)) }
@@ -300,6 +319,7 @@ class MainActivity : ComponentActivity() {
                                     onBack = { back() },
                                     // Browsing needs the file itself, so not for packages behind the helper or on a server.
                                     onExplore = if (Operations.fs.needsCopyToOpen(apkPath)) null else ({ openTool(BuiltIn.ARCHIVE, apkPath) }),
+                                    onViewFile = { openTool(BuiltIn.TREE, it) },
                                 )
                             }
                             Screen.PDF -> {

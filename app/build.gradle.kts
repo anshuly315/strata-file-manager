@@ -72,6 +72,7 @@ dependencies {
     implementation(project(":core:vfs"))
     implementation(project(":core:skin"))
     implementation(project(":core:net"))
+    implementation(project(":core:apk"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

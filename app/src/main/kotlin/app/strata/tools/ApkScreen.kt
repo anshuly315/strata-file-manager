@@ -59,6 +59,9 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.strata.apk.ApkAdvice
+import app.strata.apk.ApkFacts
+import app.strata.apk.Device
 import app.strata.ops.Operations
 import app.strata.skin.LocalSkin
 import app.strata.skin.SkinBackdrop
@@ -88,6 +91,11 @@ private class ApkInfo(
     val icon: ImageBitmap?,
     /** Every APK file to hand to the installer: one, or all the parts of a bundle. */
     val files: List<File>,
+    /** What was read from the main APK file itself: manifest, contents, signing schemes. Null if that failed. */
+    val facts: ApkFacts? = null,
+    /** Processor kinds across every part of the app. */
+    val abis: List<String> = emptyList(),
+    val signerFacts: SignerFacts? = null,
 )
 
 private class Installed(val versionName: String, val versionCode: Long)
@@ -134,6 +142,7 @@ private fun readApk(context: Context, source: File): ApkInfo {
     // Point the app info at the file, so its name and icon can be loaded from it.
     app?.sourceDir = base.path
     app?.publicSourceDir = base.path
+    val facts = runCatching { ApkFacts.read(base) }.getOrNull()
     val certificate = try {
         @Suppress("DEPRECATION")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.signingInfo?.apkContentsSigners?.firstOrNull() else info.signatures?.firstOrNull()
@@ -158,6 +167,12 @@ private fun readApk(context: Context, source: File): ApkInfo {
             null
         },
         files = files,
+        facts = facts,
+        // A bundle keeps each processor's code in a part of its own, so every part is looked at.
+        abis = if (files.size == 1) facts?.abis.orEmpty() else files.flatMap { part ->
+            runCatching { ZipFile(part).use { zip -> zip.entries().asSequence().map { it.name }.filter { it.startsWith("lib/") }.mapNotNull { it.split('/').getOrNull(1) }.toSet() } }.getOrDefault(emptySet())
+        }.distinct().sorted(),
+        signerFacts = certificate?.let { SignerFacts.from(it.toByteArray()) },
     )
 }
 
@@ -183,7 +198,7 @@ private fun androidName(api: Int): String = when (api) {
 /** What is inside an APK and a button to install it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null) {
+fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null, onViewFile: ((String) -> Unit)? = null) {
     val colors = LocalSkin.current.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -191,6 +206,7 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null)
     var info by remember(path) { mutableStateOf<ApkInfo?>(null) }
     var problem by remember(path) { mutableStateOf<String?>(null) }
     var installed by remember(path) { mutableStateOf<Installed?>(null) }
+    var installedKey by remember(path) { mutableStateOf<String?>(null) }
     var showPermissions by remember { mutableStateOf(false) }
     // Bumped to look again at what is installed: after an install, and when coming back from Settings.
     var checks by remember { mutableIntStateOf(0) }
@@ -215,7 +231,10 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null)
         }
     }
     LaunchedEffect(info, checks, install) {
-        info?.let { installed = withContext(Dispatchers.IO) { installedVersion(context, it.packageName) } }
+        info?.let {
+            installed = withContext(Dispatchers.IO) { installedVersion(context, it.packageName) }
+            installedKey = withContext(Dispatchers.IO) { installedSigner(context, it.packageName) }
+        }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { checks++ }
     DisposableEffect(Unit) { onDispose { ApkInstaller.reset() } }
@@ -334,13 +353,51 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null)
                         }
                     }
 
+                    apk.facts?.let { facts ->
+                        ApkNotesCard(
+                            remember(facts, installedKey) {
+                                ApkAdvice.notes(
+                                    facts, apk.abis,
+                                    Device(Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS.toList()),
+                                    apk.signer, installedKey,
+                                )
+                            },
+                        )
+                    }
+
                     Column(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Fact("Package", apk.packageName)
                         Fact("Version code", apk.versionCode.toString())
                         Fact("Size", Formatter.formatShortFileSize(context, apk.size) + if (apk.files.size > 1) " in ${apk.files.size} APK files" else "")
                         if (apk.minSdk > 0) Fact("Needs", "${androidName(apk.minSdk)} or newer")
                         if (apk.targetSdk > 0) Fact("Made for", androidName(apk.targetSdk))
-                        apk.signer?.let { Fact("Signature (SHA-256)", it, mono = true) }
+                    }
+
+                    ApkSignatureCard(apk.facts, apk.signer, apk.signerFacts, installedKey)
+                    apk.facts?.let { facts ->
+                        ApkInsideCard(facts, apk.abis)
+                        facts.manifest?.let { ApkComponentsCard(it.components) }
+                        // The manifest as readable XML, opened from a copy in the cache.
+                        val xml = facts.manifestXml
+                        if (xml != null && onViewFile != null) {
+                            Row(
+                                Modifier.fillMaxWidth().skinCard().clickable {
+                                    scope.launch {
+                                        val file = withContext(Dispatchers.IO) {
+                                            File(context.cacheDir, "apk-view/${apk.packageName}").apply { mkdirs() }.resolve("AndroidManifest.xml").also { it.writeText(xml) }
+                                        }
+                                        onViewFile(file.path)
+                                    }
+                                }.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Manifest", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text("The app's own description of itself, decoded to readable XML", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                                }
+                                Text("Open", color = colors.accent, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
                     }
 
                     Column(Modifier.fillMaxWidth().skinCard().clickable { showPermissions = !showPermissions }.padding(16.dp)) {

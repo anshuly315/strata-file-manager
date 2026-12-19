@@ -197,6 +197,22 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                     Link("Gestures and touch", "Vibration, swipes, dragging and pinching", Icons.Filled.TouchApp, onOpenGestures)
                 }
 
+                Card("Security", "Strata asks for your fingerprint, face or screen lock. It never sees your PIN.") {
+                    Toggle("App lock", if (AppLock.canLock(context)) "Lock Strata when it opens and after you leave it" else "Needs a screen lock on this phone", AppLock.enabled) { on ->
+                        (context as? Activity)?.let { activity ->
+                            AppLock.setEnabled(activity, on) { message -> scope.launch { snackbar.showSnackbar(message) } }
+                        }
+                    }
+                    if (AppLock.enabled) {
+                        Label("Lock again")
+                        FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (d in LockDelay.entries) {
+                                FilterChip(selected = AppLock.delay == d, onClick = { AppLock.setDelay(context, d) }, label = { Text(d.label) })
+                            }
+                        }
+                    }
+                }
+
                 Card("Backup and restore", "Keeps the look, layouts, menus, bookmarks and sorting in one file.") {
                     Link("Save settings to a file…", "Never included: AI keys, the vault, servers and their passwords", null) {
                         exporter.launch("Strata settings " + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) + ".json")
