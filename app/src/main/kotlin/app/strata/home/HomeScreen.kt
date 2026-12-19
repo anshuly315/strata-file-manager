@@ -1,5 +1,6 @@
 package app.strata.home
 
+import androidx.compose.ui.graphics.graphicsLayer
 import app.strata.feel.pinchSteps
 import java.text.NumberFormat
 import androidx.compose.ui.unit.sp
@@ -320,11 +321,22 @@ fun HomeScreen(
                 }
             }
             val pinchOn = app.strata.feel.LocalFeel.current.pinchView
+            val pinchHaptics = app.strata.feel.LocalHaptics.current
+            var pinchStretch by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
+            val pinchSwell by androidx.compose.animation.core.animateFloatAsState(
+                (1f + (pinchStretch - 1f) * 0.22f).coerceIn(0.94f, 1.06f), LocalMotion.current.press(), label = "home pinch swell",
+            )
             LazyColumn(
                 // Two fingers apart make the badges on Home's cards fewer to a row and larger; together, the other way.
-                Modifier.fillMaxSize().padding(padding).pinchSteps(pinchOn) { step, _ ->
-                    HomeArrange.setColumns(context, HomeArrange.columns - step)
-                },
+                // The cards swell or shrink a little under the fingers, as files do in a folder, so the size is felt
+                // before it changes; a tick marks each change and a firmer one the end of the range.
+                Modifier.fillMaxSize().padding(padding)
+                    .graphicsLayer { scaleX = pinchSwell; scaleY = pinchSwell }
+                    .pinchSteps(pinchOn, onStretch = { pinchStretch = it }) { step, _ ->
+                        val before = HomeArrange.columns
+                        HomeArrange.setColumns(context, before - step)
+                        if (HomeArrange.columns != before) pinchHaptics.tick() else pinchHaptics.reject()
+                    },
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -657,7 +669,7 @@ private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier =
     val context = LocalContext.current
     val icon = remember(source.packageName) { source.packageName?.let { appIconFor(context, it, 168) } }
     val press = rememberPressFeel(rest = 16.dp, held = 10.dp, squeezeTo = 0.93f)
-    val size = HomeArrange.badge - 2.dp
+    val size = homeBadge() - 2.dp
     Column(
         modifier
             .squeeze(press)
@@ -839,9 +851,9 @@ private fun TileBadge(tile: Tile, modifier: Modifier = Modifier) {
     ) {
         val picture = tilePicture(tile)
         if (picture != null) {
-            Image(picture, contentDescription = null, modifier = Modifier.size(HomeArrange.badge))
+            Image(picture, contentDescription = null, modifier = Modifier.size(homeBadge()))
         } else {
-            VividBadge(tile, HomeArrange.badge)
+            VividBadge(tile, homeBadge())
         }
         Spacer(Modifier.height(8.dp))
         Text(tile.label, style = MaterialTheme.typography.bodyMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1125,3 +1137,8 @@ private fun CentredRow(count: Int, modifier: Modifier = Modifier, content: @Comp
         if (gap > 0f) Spacer(Modifier.weight(gap))
     }
 }
+
+/** The badge size on Home's cards, gliding to its new value when a pinch changes how many sit in a row. */
+@Composable
+private fun homeBadge(): androidx.compose.ui.unit.Dp =
+    androidx.compose.animation.core.animateDpAsState(HomeArrange.badge, LocalMotion.current.spatial(), label = "home badge").value
