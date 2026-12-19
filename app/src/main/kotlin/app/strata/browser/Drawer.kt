@@ -62,6 +62,7 @@ import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -233,7 +234,7 @@ fun BrowserDrawer(
                 }
                 Text(state.panes.label, style = MaterialTheme.typography.labelLarge, color = colors.accent)
             }
-            Item("All settings", Icons.Filled.TouchApp, false, role = IconRole.SETTINGS, chip = Chip.DEVICE, onClick = onOpenFeel)
+            Item("All settings", Icons.Filled.Settings, false, role = IconRole.SETTINGS, chip = Chip.DEVICE, onClick = onOpenFeel)
             }
             Spacer(Modifier.height(24.dp))
         }

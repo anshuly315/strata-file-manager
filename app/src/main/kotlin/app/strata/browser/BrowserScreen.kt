@@ -13,6 +13,11 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.automirrored.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.Tab
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.foundation.verticalScroll
 import app.strata.skin.FolderLookPicker
@@ -579,6 +584,22 @@ fun BrowserScreen(
                         }
                     },
                     bottomBar = {
+                        // Refile's bottom folder toolbar, when chosen in Settings: it gives way to the paste bar.
+                        AnimatedVisibility(
+                            visible = app.strata.settings.AppSettings.bottomToolbar && state.clipboard == null && !tab.selecting,
+                            enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
+                            exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
+                        ) {
+                            FolderToolbar(
+                                viewMode = state.viewFor(tab),
+                                onNew = { haptics.tap(); nameDialog = NameDialog.NEW_FOLDER },
+                                onSearch = {
+                                    if (tab.search != null) { vm.closeSearch(); searching = false } else searching = !searching
+                                },
+                                onRefresh = { haptics.tick(); vm.refresh() },
+                                onView = { mode -> haptics.tick(); vm.setViewMode(mode) },
+                            )
+                        }
                         val lastClip = remember { arrayOfNulls<Clipboard>(1) }
                         state.clipboard?.let { lastClip[0] = it }
                         AnimatedVisibility(
@@ -593,7 +614,7 @@ fun BrowserScreen(
                     },
                     floatingActionButton = {
                         AnimatedVisibility(
-                            visible = !tab.selecting && state.clipboard == null && tab.search == null,
+                            visible = !tab.selecting && state.clipboard == null && tab.search == null && !app.strata.settings.AppSettings.bottomToolbar,
                             enter = scaleIn(motion.spatial()) + fadeIn(motion.effect()),
                             exit = scaleOut(motion.effect()) + fadeOut(motion.effect()),
                         ) {
@@ -1082,18 +1103,20 @@ private fun MainBar(
             IconButton(onClick = { moreMenu = true }) { PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More") }
             // What the menu can do here. The person can hide items and change their order (Edit menu), as in MiXplorer.
             val marked = Paths.normalize(tab.path) in state.bookmarks
+            // Simple mode leaves the advanced items out (see AppSettings); Power shows them all.
+            val power = app.strata.settings.AppSettings.power
             val menuEntries = buildList {
                 add(MenuEntry("newTab", "New tab", Icons.Outlined.Tab, 0, onNewTab))
                 add(MenuEntry("newFile", "New file", Icons.AutoMirrored.Outlined.NoteAdd, 0, onNewFile))
-                if (tab.search == null) add(MenuEntry("pasteText", "New file from clipboard", Icons.Outlined.ContentPaste, 0, onPasteText))
-                add(MenuEntry("goTo", "Go to folder", Icons.Outlined.FolderOpen, 1, onGoTo))
+                if (tab.search == null && power) add(MenuEntry("pasteText", "New file from clipboard", Icons.Outlined.ContentPaste, 0, onPasteText))
+                if (power) add(MenuEntry("goTo", "Go to folder", Icons.Outlined.FolderOpen, 1, onGoTo))
                 add(MenuEntry("bookmark", if (marked) "Remove bookmark" else "Bookmark this folder", if (marked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, 1, onToggleBookmark))
                 if (tab.search == null) {
-                    add(MenuEntry("copyPath", "Copy this folder's path", Icons.Outlined.ContentCopy, 1, onCopyPath))
+                    if (power) add(MenuEntry("copyPath", "Copy this folder's path", Icons.Outlined.ContentCopy, 1, onCopyPath))
                     add(MenuEntry("pin", "Add to home screen", Icons.Outlined.AddToHomeScreen, 1, onPinFolder))
                     if (onAnalyze != null) add(MenuEntry("analyse", "What takes up space here", Icons.Outlined.DonutLarge, 2, onAnalyze))
-                    if (onCompare != null) add(MenuEntry("compare", "Compare with the other pane", Icons.Outlined.Compare, 2, onCompare))
-                    if (onSync != null) add(MenuEntry("sync", "Sync with the other pane", Icons.Outlined.Sync, 2, onSync))
+                    if (onCompare != null && power) add(MenuEntry("compare", "Compare with the other pane", Icons.Outlined.Compare, 2, onCompare))
+                    if (onSync != null && power) add(MenuEntry("sync", "Sync with the other pane", Icons.Outlined.Sync, 2, onSync))
                 }
                 add(MenuEntry("refresh", "Refresh", Icons.Outlined.Refresh, 3, onRefresh))
             }
@@ -1691,5 +1714,48 @@ private fun PasteBarRow(
             Spacer(Modifier.width(6.dp))
             Text("Paste")
         }
+    }
+}
+
+/** New, Search, Refresh and View along the bottom of a folder, as Refile's bottom folder toolbar. */
+@Composable
+private fun FolderToolbar(
+    viewMode: ViewMode,
+    onNew: () -> Unit,
+    onSearch: () -> Unit,
+    onRefresh: () -> Unit,
+    onView: (ViewMode) -> Unit,
+) {
+    val colors = LocalSkin.current.colors
+    // The next view in turn: list, then compact, then grid.
+    val next = ViewMode.entries[(viewMode.ordinal + 1) % ViewMode.entries.size]
+    androidx.compose.material3.Surface(color = colors.bar, contentColor = colors.text) {
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
+        ) {
+            ToolbarButton("New", Icons.Outlined.CreateNewFolder, onNew)
+            ToolbarButton("Search", Icons.Outlined.Search, onSearch)
+            ToolbarButton("Refresh", Icons.Outlined.Refresh, onRefresh)
+            ToolbarButton(
+                "View",
+                when (viewMode) {
+                    ViewMode.GRID -> Icons.Outlined.GridView
+                    ViewMode.COMPACT -> Icons.AutoMirrored.Outlined.ViewList
+                    ViewMode.LIST -> Icons.AutoMirrored.Outlined.List
+                },
+            ) { onView(next) }
+        }
+    }
+}
+
+@Composable
+private fun ToolbarButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = label)
+        Text(label, style = MaterialTheme.typography.labelSmall)
     }
 }
