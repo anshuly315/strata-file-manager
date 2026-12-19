@@ -289,7 +289,12 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                                     shown, tones, restTone, grow.value,
                                     onOpen = { child ->
                                         haptics.tap()
-                                        if (child.isDirectory) vm.open(child.path) else onOpenFolder(Paths.parent(child.path) ?: shown.path)
+                                        when {
+                                            child.isDirectory -> vm.open(child.path)
+                                            // A type box stands for files in this very folder.
+                                            child.path == shown.path -> onOpenFolder(shown.path)
+                                            else -> onOpenFolder(Paths.parent(child.path) ?: shown.path)
+                                        }
                                     },
                                     modifier = Modifier.fillMaxWidth().aspectRatio(0.95f),
                                 )
@@ -481,11 +486,19 @@ private fun SizeMap(node: SizeNode, tones: List<Color>, restTone: Color, grow: F
     var canvas by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val gap = with(density) { 2.dp.toPx() }
     val labelH = with(density) { 30.dp.toPx() }
-    // The biggest items; the many small ones are drawn as a single box.
+    // Up to 60 items each get a box. A crowded folder (hundreds of songs) keeps its folders and its very big
+    // files as boxes, and puts the other files together by type ("MP3 · 612 files"), each type box showing
+    // its biggest files inside it.
     val items = remember(node) {
-        val top = node.children.filter { it.bytes > 0 }.take(28)
-        val left = node.bytes - top.sumOf { it.bytes }
-        if (left > node.bytes / 200) top + SizeNode("Everything else", node.path, false, left, 0, isRest = true) else top
+        val all = node.children.filter { it.bytes > 0 }
+        if (all.size <= 60) return@remember all
+        val big = node.bytes / 50
+        val own = all.filter { it.isDirectory || it.isRest || it.bytes >= big }.take(60)
+        val grouped = (all - own.toSet()).groupBy { child -> child.name.substringAfterLast('.', "").takeIf { it.length in 1..5 && '.' in child.name }?.uppercase() ?: "Other" }
+            .map { (type, files) ->
+                SizeNode("$type · ${files.size} file${if (files.size == 1) "" else "s"}", node.path, false, files.sumOf { it.bytes }, files.size, files.sortedByDescending { it.bytes })
+            }
+        (own + grouped).sortedByDescending { it.bytes }
     }
     val boxes = remember(items, canvas) {
         Treemap.layout(items.map { it.bytes.toDouble() }, Treemap.Box(0f, 0f, canvas.width.toFloat(), canvas.height.toFloat()))
@@ -493,9 +506,9 @@ private fun SizeMap(node: SizeNode, tones: List<Color>, restTone: Color, grow: F
     val inner = remember(items, boxes) {
         items.mapIndexed { i, item ->
             val b = boxes[i]
-            if (!item.isDirectory || item.isRest || b.w < labelH * 2.4f || b.h < labelH * 2.2f) emptyList()
+            if (item.children.isEmpty() || item.isRest || b.w < labelH * 2.4f || b.h < labelH * 2.2f) emptyList()
             else {
-                val kids = item.children.filter { it.bytes > 0 }.take(12)
+                val kids = item.children.filter { it.bytes > 0 }.take(40)
                 val area = Treemap.Box(b.x + gap * 2, b.y + labelH, b.w - gap * 4, b.h - labelH - gap * 2)
                 kids.zip(Treemap.layout(kids.map { it.bytes.toDouble() }, area))
             }
@@ -520,6 +533,8 @@ private fun SizeMap(node: SizeNode, tones: List<Color>, restTone: Color, grow: F
                     val deeper = inner.getOrNull(i)?.firstOrNull { (p.x to p.y) in it.second }?.first
                     when {
                         deeper != null && !deeper.isRest -> onOpen(deeper)
+                        // A box of one type of file opens the folder they are in.
+                        !item.isDirectory && item.children.isNotEmpty() -> onOpen(SizeNode(item.name, item.path, false, item.bytes, item.files))
                         !item.isRest -> onOpen(item)
                     }
                 }
@@ -528,16 +543,21 @@ private fun SizeMap(node: SizeNode, tones: List<Color>, restTone: Color, grow: F
         items.forEachIndexed { i, item ->
             val b = boxes[i]
             if (b.w < 1f || b.h < 1f) return@forEachIndexed
-            val w = (b.w - gap) * grow
-            val h = (b.h - gap) * grow
+            // Thin gaps between tiny boxes, so a crowd of them doesn't turn into gaps alone.
+            val g = minOf(gap, b.w * 0.2f, b.h * 0.2f)
+            val w = (b.w - g) * grow
+            val h = (b.h - g) * grow
             val tone = tone(i, item)
-            drawRoundRect(tone, Offset(b.x, b.y), Size(w, h), androidx.compose.ui.geometry.CornerRadius(corner))
+            // Small boxes keep small corners, so they stay boxes rather than pills.
+            val round = minOf(corner, w / 4f, h / 4f)
+            drawRoundRect(tone, Offset(b.x, b.y), Size(w, h), androidx.compose.ui.geometry.CornerRadius(round))
             if (grow < 0.98f) return@forEachIndexed
             for ((kid, kb) in inner[i]) {
                 if (kb.w < 2f || kb.h < 2f) continue
                 drawRoundRect(
                     Color.White.copy(alpha = if (kid.isDirectory) 0.22f else 0.14f),
-                    Offset(kb.x, kb.y), Size(kb.w - gap, kb.h - gap), androidx.compose.ui.geometry.CornerRadius(corner * 0.6f),
+                    Offset(kb.x, kb.y), Size(kb.w - gap, kb.h - gap),
+                    androidx.compose.ui.geometry.CornerRadius(minOf(corner * 0.6f, kb.w / 4f, kb.h / 4f)),
                 )
                 if (kb.w > 110f && kb.h > 44f) {
                     val t = measurer.measure(kid.name, small, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -550,9 +570,10 @@ private fun SizeMap(node: SizeNode, tones: List<Color>, restTone: Color, grow: F
                 val maxW = (b.w - gap * 6).toInt().coerceAtLeast(1)
                 val name = measurer.measure(item.name, label, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxW))
                 drawText(name, topLeft = Offset(b.x + gap * 3, b.y + gap * 2))
-                if (b.h > 80f) {
-                    val size = measurer.measure(Formatter.formatShortFileSize(context, item.bytes), small, maxLines = 1,
-                        constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxW))
+                val size = measurer.measure(Formatter.formatShortFileSize(context, item.bytes), small, maxLines = 1,
+                    constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxW))
+                // The size only where it fits whole; a cut-off "1.2" says less than nothing.
+                if (b.h > 80f && !size.hasVisualOverflow) {
                     val y = if (inner[i].isEmpty()) b.y + gap * 2 + name.size.height else b.y + b.h - size.size.height - gap * 3
                     val x = if (inner[i].isEmpty()) b.x + gap * 3 else b.x + b.w - size.size.width - gap * 4
                     drawText(size, topLeft = Offset(x, y))
