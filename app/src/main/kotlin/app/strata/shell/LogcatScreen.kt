@@ -31,6 +31,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -98,6 +99,8 @@ fun LogcatScreen(onBack: () -> Unit) {
     val list = rememberLazyListState()
     // Lines that come while paused wait here and join the list on Resume.
     val held = remember { ArrayList<LogLine>() }
+    // Counts deliveries, so the filtered list updates even once the kept lines are at their limit.
+    var arrived by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
         val job = try {
@@ -107,17 +110,20 @@ fun LogcatScreen(onBack: () -> Unit) {
         }
         running = job
         withContext(Dispatchers.IO) {
-            job.output.bufferedReader().useLines { seq ->
+            job.output.bufferedReader().use { reader ->
                 val batch = ArrayList<LogLine>()
                 var last = System.nanoTime()
-                for (raw in seq) {
-                    if (!isActive) break
+                while (isActive) {
+                    val raw = reader.readLine() ?: break
                     batch.add(parse(raw))
-                    if (System.nanoTime() - last > 120_000_000) {
+                    // Lines are shown in batches, but a batch never waits once nothing more is coming:
+                    // on a quiet log the newest line would otherwise sit unseen until the next one.
+                    if (!reader.ready() || System.nanoTime() - last > 120_000_000) {
                         val out = ArrayList(batch); batch.clear(); last = System.nanoTime()
                         withContext(Dispatchers.Main) {
                             if (paused) held.addAll(out) else lines.addAll(out)
                             if (lines.size > KEEP) lines.removeRange(0, lines.size - KEEP)
+                            arrived++
                         }
                     }
                 }
@@ -126,7 +132,7 @@ fun LogcatScreen(onBack: () -> Unit) {
     }
     DisposableEffect(Unit) { onDispose { running?.stop() } }
 
-    val shown = remember(lines.size, least, words) {
+    val shown = remember(arrived, lines.size, least, words) {
         val min = LEVELS.indexOf(least).coerceAtLeast(0)
         val needle = words.trim()
         lines.filter { l ->
@@ -144,7 +150,7 @@ fun LogcatScreen(onBack: () -> Unit) {
         actions = {
             IconButton(onClick = {
                 paused = !paused
-                if (!paused) { lines.addAll(held); held.clear() }
+                if (!paused) { lines.addAll(held); held.clear(); arrived++ }
             }) {
                 if (paused) Icon(Icons.Filled.PlayArrow, contentDescription = "Resume") else Icon(Icons.Filled.Pause, contentDescription = "Pause")
             }
