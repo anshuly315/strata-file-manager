@@ -131,7 +131,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     isCancelled = { !isActive },
                 )
             }
-            if (isActive) _state.update { it.copy(scan = scan, scanning = false) }
+            if (isActive) {
+                _state.update { it.copy(scan = scan, scanning = false) }
+                // One snapshot a day, for the analyser's "over time" chart.
+                withContext(Dispatchers.IO) { StorageHistory.record(getApplication(), scan) }
+            }
         }
     }
 

@@ -1,5 +1,12 @@
 package app.strata.tools
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import app.strata.vfs.Treemap
+import androidx.compose.ui.text.drawText
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.aspectRatio
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
@@ -159,6 +166,7 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
     val motion = LocalMotion.current
 
     LaunchedEffect(root) { vm.show(root) }
+    var asMap by remember { mutableStateOf(mapPrefs(context).getBoolean("map", false)) }
     BackHandler(enabled = state.inside != state.root && state.tree != null) { vm.up() }
 
     val node = remember(state.tree, state.inside) { state.tree?.find(state.inside) ?: state.tree }
@@ -266,8 +274,33 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                             Modifier.fillMaxWidth().padding(bottom = 8.dp).skinCard().padding(horizontal = 16.dp, vertical = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
+                            // Ring or map: the map shows every item at once, each folder with what is inside it.
+                            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+                                for ((label, map) in listOf("Ring" to false, "Map" to true)) {
+                                    androidx.compose.material3.FilterChip(
+                                        selected = asMap == map,
+                                        onClick = { asMap = map; mapPrefs(context).edit().putBoolean("map", map).apply() },
+                                        label = { Text(label) },
+                                    )
+                                }
+                            }
+                            if (asMap) {
+                                SizeMap(
+                                    shown, tones, restTone, grow.value,
+                                    onOpen = { child ->
+                                        haptics.tap()
+                                        if (child.isDirectory) vm.open(child.path) else onOpenFolder(Paths.parent(child.path) ?: shown.path)
+                                    },
+                                    modifier = Modifier.fillMaxWidth().aspectRatio(0.95f),
+                                )
+                                Text(
+                                    "${Formatter.formatShortFileSize(context, shown.bytes)} · ${count(shown.files)}. Tap a folder to go in.",
+                                    style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
+                                    modifier = Modifier.padding(top = 10.dp).fillMaxWidth(),
+                                )
+                            }
                             // A large ring in the middle, the total inside it, and the key beneath in two columns.
-                            Box(Modifier.fillMaxWidth(0.68f).aspectRatio(1f), contentAlignment = Alignment.Center) {
+                            if (!asMap) Box(Modifier.fillMaxWidth(0.68f).aspectRatio(1f), contentAlignment = Alignment.Center) {
                                 ShareRing(
                                     shares = top.map { it.bytes / whole } + rest / whole,
                                     tones = tones.take(top.size) + restTone,
@@ -288,10 +321,10 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(18.dp))
-                            val keys = top.mapIndexed { index, child ->
+                            if (!asMap) Spacer(Modifier.height(18.dp))
+                            val keys = if (asMap) emptyList() else top.mapIndexed { index, child ->
                                 KeyItem(tones[index], child.name, child.bytes, child.bytes / whole, if (child.isDirectory && !child.isRest) ({ haptics.tap(); vm.open(child.path) }) else null)
-                            } + (if (rest / whole > 0.004f) listOf(KeyItem(restTone, "Everything else", rest, rest / whole, null)) else emptyList())
+                            } + (if (!asMap && rest / whole > 0.004f) listOf(KeyItem(restTone, "Everything else", rest, rest / whole, null)) else emptyList())
                             for (pair in keys.chunked(2)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     for (k in pair) RingKey(k, Modifier.weight(1f))
@@ -322,6 +355,7 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                                     PhonePart(systemTone, "Apps, system", Formatter.formatShortFileSize(context, hidden), Modifier.weight(1f))
                                     PhonePart(colors.progressTrack, "Free", Formatter.formatShortFileSize(context, free), Modifier.weight(1f))
                                 }
+                                UsedOverTime(filesTone)
                             }
                         }
                     }
@@ -383,6 +417,146 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                     }
                 }
             }
+            }
+        }
+    }
+}
+
+/**
+ * Used space over the days Strata has looked, from the storage history, with how much it changed.
+ * Shown once there are snapshots from at least two days.
+ */
+@Composable
+private fun UsedOverTime(tone: Color) {
+    val context = LocalContext.current
+    val colors = LocalSkin.current.colors
+    val points = remember { app.strata.home.StorageHistory.read(context) }
+    if (points.size < 2) return
+    val first = points.first()
+    val last = points.last()
+    val change = last.used - first.used
+    val days = (last.day - first.day).coerceAtLeast(1)
+    Spacer(Modifier.height(16.dp))
+    Text("Over time", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth())
+    Text(
+        (if (change >= 0) "${Formatter.formatShortFileSize(context, change)} more used" else "${Formatter.formatShortFileSize(context, -change)} freed") +
+            " in $days day${if (days == 1L) "" else "s"}" +
+            (if (change > 0 && days >= 7) {
+                val perDay = change / days
+                val free = (last.total - last.used).coerceAtLeast(0)
+                if (perDay > 0) " · full in about ${free / perDay} days at this rate" else ""
+            } else ""),
+        style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(Modifier.height(8.dp))
+    val low = points.minOf { it.used }
+    val high = points.maxOf { it.used }
+    Canvas(Modifier.fillMaxWidth().height(56.dp)) {
+        val span = (high - low).coerceAtLeast(1L).toFloat()
+        val startDay = first.day
+        val width = (last.day - startDay).coerceAtLeast(1L).toFloat()
+        val path = androidx.compose.ui.graphics.Path()
+        points.forEachIndexed { i, p ->
+            val x = size.width * (p.day - startDay) / width
+            val y = size.height - 4f - (size.height - 8f) * ((p.used - low) / span)
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, tone, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        val y = size.height - 4f - (size.height - 8f) * ((last.used - low) / span)
+        drawCircle(tone, 4.dp.toPx(), Offset(size.width, y))
+    }
+}
+
+private fun mapPrefs(context: android.content.Context) = context.getSharedPreferences("analyser", android.content.Context.MODE_PRIVATE)
+
+/**
+ * The folder as a treemap: every item a box whose area is its size, biggest at the top left, and each big
+ * enough folder showing its own biggest items inside it. A tap on a box opens it.
+ */
+@Composable
+private fun SizeMap(node: SizeNode, tones: List<Color>, restTone: Color, grow: Float, onOpen: (SizeNode) -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var canvas by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val gap = with(density) { 2.dp.toPx() }
+    val labelH = with(density) { 30.dp.toPx() }
+    // The biggest items; the many small ones are drawn as a single box.
+    val items = remember(node) {
+        val top = node.children.filter { it.bytes > 0 }.take(28)
+        val left = node.bytes - top.sumOf { it.bytes }
+        if (left > node.bytes / 200) top + SizeNode("Everything else", node.path, false, left, 0, isRest = true) else top
+    }
+    val boxes = remember(items, canvas) {
+        Treemap.layout(items.map { it.bytes.toDouble() }, Treemap.Box(0f, 0f, canvas.width.toFloat(), canvas.height.toFloat()))
+    }
+    val inner = remember(items, boxes) {
+        items.mapIndexed { i, item ->
+            val b = boxes[i]
+            if (!item.isDirectory || item.isRest || b.w < labelH * 2.4f || b.h < labelH * 2.2f) emptyList()
+            else {
+                val kids = item.children.filter { it.bytes > 0 }.take(12)
+                val area = Treemap.Box(b.x + gap * 2, b.y + labelH, b.w - gap * 4, b.h - labelH - gap * 2)
+                kids.zip(Treemap.layout(kids.map { it.bytes.toDouble() }, area))
+            }
+        }
+    }
+    fun tone(i: Int, item: SizeNode): Color = when {
+        item.isRest -> restTone
+        i < tones.size -> tones[i]
+        else -> androidx.compose.ui.graphics.lerp(tones[i % tones.size], restTone, 0.45f)
+    }
+    val corner = with(density) { 8.dp.toPx() }
+    val label = MaterialTheme.typography.labelMedium.copy(color = Color.White, fontWeight = FontWeight.SemiBold)
+    val small = MaterialTheme.typography.labelSmall.copy(color = Color.White.copy(alpha = 0.86f))
+    Canvas(
+        modifier
+            .onSizeChanged { canvas = it }
+            .pointerInput(items, boxes) {
+                detectTapGestures { p ->
+                    val i = boxes.indexOfFirst { (p.x to p.y) in it }
+                    val item = items.getOrNull(i) ?: return@detectTapGestures
+                    // A tap inside a folder's own boxes goes straight to that item.
+                    val deeper = inner.getOrNull(i)?.firstOrNull { (p.x to p.y) in it.second }?.first
+                    when {
+                        deeper != null && !deeper.isRest -> onOpen(deeper)
+                        !item.isRest -> onOpen(item)
+                    }
+                }
+            },
+    ) {
+        items.forEachIndexed { i, item ->
+            val b = boxes[i]
+            if (b.w < 1f || b.h < 1f) return@forEachIndexed
+            val w = (b.w - gap) * grow
+            val h = (b.h - gap) * grow
+            val tone = tone(i, item)
+            drawRoundRect(tone, Offset(b.x, b.y), Size(w, h), androidx.compose.ui.geometry.CornerRadius(corner))
+            if (grow < 0.98f) return@forEachIndexed
+            for ((kid, kb) in inner[i]) {
+                if (kb.w < 2f || kb.h < 2f) continue
+                drawRoundRect(
+                    Color.White.copy(alpha = if (kid.isDirectory) 0.22f else 0.14f),
+                    Offset(kb.x, kb.y), Size(kb.w - gap, kb.h - gap), androidx.compose.ui.geometry.CornerRadius(corner * 0.6f),
+                )
+                if (kb.w > 110f && kb.h > 44f) {
+                    val t = measurer.measure(kid.name, small, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        constraints = androidx.compose.ui.unit.Constraints(maxWidth = (kb.w - gap * 4).toInt().coerceAtLeast(1)))
+                    drawText(t, topLeft = Offset(kb.x + gap * 2, kb.y + gap))
+                }
+            }
+            // The name and size, where they fit.
+            if (b.w > 90f && b.h > 52f) {
+                val maxW = (b.w - gap * 6).toInt().coerceAtLeast(1)
+                val name = measurer.measure(item.name, label, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxW))
+                drawText(name, topLeft = Offset(b.x + gap * 3, b.y + gap * 2))
+                if (b.h > 80f) {
+                    val size = measurer.measure(Formatter.formatShortFileSize(context, item.bytes), small, maxLines = 1,
+                        constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxW))
+                    val y = if (inner[i].isEmpty()) b.y + gap * 2 + name.size.height else b.y + b.h - size.size.height - gap * 3
+                    val x = if (inner[i].isEmpty()) b.x + gap * 3 else b.x + b.w - size.size.width - gap * 4
+                    drawText(size, topLeft = Offset(x, y))
+                }
             }
         }
     }

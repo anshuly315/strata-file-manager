@@ -121,7 +121,22 @@ fun FilesScreen(
     }
     // A kind that has gone (its last file deleted) falls back to all.
     val shownType = type?.takeIf { picked -> types.any { it.label == picked } }
-    val sections = remember(view, scan, state.duplicates, sort, shownType, types) {
+    // APK files whose app is installed at that version or newer: those are safe to delete. Read from
+    // each package's own manifest, off the main thread.
+    val installedApks by androidx.compose.runtime.produceState(emptySet<String>(), scan, cleanup) {
+        if (!cleanup || scan == null) return@produceState
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val pm = context.packageManager
+            scan.byCategory[Category.APPS].orEmpty().filter { it.extension.equals("apk", true) }.filter { apk ->
+                runCatching {
+                    val file = pm.getPackageArchiveInfo(apk.path, 0) ?: return@runCatching false
+                    val have = pm.getPackageInfo(file.packageName, 0)
+                    androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(have) >= androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(file)
+                }.getOrDefault(false)
+            }.map { it.path }.toSet()
+        }
+    }
+    val sections = remember(view, scan, state.duplicates, sort, shownType, types, installedApks) {
         if (scan == null) {
             emptyList<Section>()
         } else if (cleanup) {
@@ -129,8 +144,12 @@ fun FilesScreen(
                 Section("largest", "Largest files", null, sortFiles(scan.largest.take(LARGEST_SHOWN), sort)),
                 Section("old", "Old downloads", "In Download and not changed for 90 days", sortFiles(scan.oldDownloads, sort)),
                 Section(
-                    "apks", "Installation files", "APK files are usually not needed once the app is installed",
-                    sortFiles(scan.byCategory[Category.APPS].orEmpty(), sort),
+                    "installedApks", "Apps already installed", "This version or a newer one is on the phone, so these files can go",
+                    sortFiles(scan.byCategory[Category.APPS].orEmpty().filter { it.path in installedApks }, sort),
+                ),
+                Section(
+                    "apks", "Installation files", "Apps not on this phone, or newer than the version installed",
+                    sortFiles(scan.byCategory[Category.APPS].orEmpty().filter { it.path !in installedApks }, sort),
                 ),
                 Section("leftovers", "Leftovers", "Empty files, unfinished downloads and temporary files", sortFiles(scan.leftovers, sort)),
                 Section("empty", "Empty folders", "Folders with nothing in them", sortFiles(scan.emptyFolders, sort)),

@@ -540,11 +540,16 @@ fun SyncDialog(
     here: String,
     there: String,
     plan: (app.strata.vfs.SyncMode, (app.strata.vfs.SyncPlan?, String?) -> Unit) -> Unit,
-    onStart: (app.strata.vfs.SyncPlan) -> Unit,
+    onStart: (plan: app.strata.vfs.SyncPlan, mode: app.strata.vfs.SyncMode, everyHours: Int, wifiOnly: Boolean, chargingOnly: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var mode by remember { mutableStateOf(app.strata.vfs.SyncMode.ONE_WAY) }
+    // A pair already on a schedule opens with its own choices.
+    val existing = remember { app.strata.ops.SyncSchedules.find(context, here, there) }
+    var mode by remember { mutableStateOf(existing?.mode ?: app.strata.vfs.SyncMode.ONE_WAY) }
+    var everyHours by remember { mutableIntStateOf(existing?.everyHours ?: 0) }
+    var wifiOnly by remember { mutableStateOf(existing?.wifiOnly ?: false) }
+    var chargingOnly by remember { mutableStateOf(existing?.chargingOnly ?: false) }
     var result by remember { mutableStateOf<app.strata.vfs.SyncPlan?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(true) }
@@ -562,7 +567,7 @@ fun SyncDialog(
         onDismissRequest = onDismiss,
         title = { Text("Sync folders") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("From ${app.strata.vfs.Paths.name(here).ifEmpty { here }} to ${app.strata.vfs.Paths.name(there).ifEmpty { there }}", style = MaterialTheme.typography.bodyMedium)
                 for (m in app.strata.vfs.SyncMode.entries) {
                     Row(
@@ -598,11 +603,46 @@ fun SyncDialog(
                         }
                     }
                 }
+                // Repeating: the same sync runs again by itself, copying only what changed since.
+                Text("Repeat", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for ((label, hours) in app.strata.ops.SYNC_REPEATS) {
+                        androidx.compose.material3.FilterChip(selected = everyHours == hours, onClick = { everyHours = hours }, label = { Text(label) })
+                    }
+                }
+                if (everyHours > 0) {
+                    Row(Modifier.fillMaxWidth().clickable { wifiOnly = !wifiOnly }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = wifiOnly, onCheckedChange = { wifiOnly = it })
+                        Text("Only on Wi-Fi", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Row(Modifier.fillMaxWidth().clickable { chargingOnly = !chargingOnly }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = chargingOnly, onCheckedChange = { chargingOnly = it })
+                        Text("Only while charging", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (mode == app.strata.vfs.SyncMode.MIRROR) {
+                        Text("Each run also deletes what is extra on the other side, without asking.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (existing != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Repeats now: ${app.strata.ops.SYNC_REPEATS.firstOrNull { it.second == existing.everyHours }?.first?.lowercase() ?: "every ${existing.everyHours} hours"}" +
+                                (if (existing.lastRun > 0) ". Last: ${existing.lastResult}" else ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { app.strata.ops.SyncSchedules.remove(context, existing); onDismiss() }) { Text("Stop repeating") }
+                    }
+                }
             }
         },
         confirmButton = {
             val p = result
-            TextButton(enabled = !working && p != null && !p.isEmpty, onClick = { p?.let(onStart) }) { Text("Sync") }
+            // A schedule can be saved even when the folders match today.
+            TextButton(
+                enabled = !working && p != null && (!p.isEmpty || everyHours > 0),
+                onClick = { p?.let { onStart(it, mode, everyHours, wifiOnly, chargingOnly) } },
+            ) { Text(if (everyHours > 0) "Sync and repeat" else "Sync") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

@@ -1114,7 +1114,14 @@ fun BrowserScreen(
                 here = pair.first,
                 there = pair.second,
                 plan = vm::planSync,
-                onStart = { plan -> askSync = false; vm.runSync(plan) },
+                onStart = { plan, mode, everyHours, wifiOnly, chargingOnly ->
+                    askSync = false
+                    vm.runSync(plan)
+                    if (everyHours > 0) {
+                        app.strata.ops.SyncSchedules.put(context, pair.first, pair.second, mode, everyHours, wifiOnly, chargingOnly)
+                        vm.showMessage("Syncing now, then ${app.strata.ops.SYNC_REPEATS.first { it.second == everyHours }.first.lowercase()}. Settings › Scheduled syncs lists it.")
+                    }
+                },
                 onDismiss = { askSync = false },
             )
         }

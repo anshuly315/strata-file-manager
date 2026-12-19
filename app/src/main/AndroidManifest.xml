@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Scheduled syncs carry on after the phone restarts. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- To reach this phone's own wireless debugging service, the servers you add on the Network screen,
          and to let other devices reach the phone while sharing is on. Strata contacts nothing else. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -82,6 +84,12 @@
             android:name=".ops.OperationService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- Runs the folder syncs set to repeat, at the times and on the conditions chosen. -->
+        <service
+            android:name=".ops.SyncJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- Runs the FTP server and the web share while sharing is switched on. -->
         <service

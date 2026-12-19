@@ -1,5 +1,10 @@
 package app.strata.settings
 
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -207,6 +212,46 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                         FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (d in LockDelay.entries) {
                                 FilterChip(selected = AppLock.delay == d, onClick = { AppLock.setDelay(context, d) }, label = { Text(d.label) })
+                            }
+                        }
+                    }
+                }
+
+                Card("Scheduled syncs", "Folders kept in step by themselves. Set one up from Sync folders, with two folders side by side.") {
+                    LaunchedEffect(Unit) { app.strata.ops.SyncSchedules.load(context) }
+                    val syncs = app.strata.ops.SyncSchedules.all
+                    if (syncs.isEmpty()) {
+                        Text("None yet.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    }
+                    for (sync in syncs) {
+                        var busy by remember(sync.id) { mutableStateOf(false) }
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                            Text(sync.title, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                buildString {
+                                    append(app.strata.ops.SYNC_REPEATS.firstOrNull { it.second == sync.everyHours }?.first ?: "Every ${sync.everyHours} hours")
+                                    append(" · ").append(sync.mode.label)
+                                    if (sync.wifiOnly) append(" · Wi-Fi")
+                                    if (sync.chargingOnly) append(" · charging")
+                                    append("\n")
+                                    append(
+                                        if (sync.lastRun > 0) "Last run ${android.text.format.DateUtils.getRelativeTimeSpanString(sync.lastRun)}: ${sync.lastResult}"
+                                        else "Not run by itself yet",
+                                    )
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Row {
+                                TextButton(enabled = !busy, onClick = {
+                                    busy = true
+                                    scope.launch {
+                                        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.strata.ops.SyncSchedules.run(context, sync) }
+                                        busy = false
+                                        snackbar.showSnackbar(result)
+                                    }
+                                }) { Text(if (busy) "Syncing…" else "Run now") }
+                                TextButton(onClick = { app.strata.ops.SyncSchedules.remove(context, sync) }) { Text("Stop") }
                             }
                         }
                     }
