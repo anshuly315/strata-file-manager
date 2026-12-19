@@ -1473,6 +1473,9 @@ private fun viewIcon(mode: ViewMode): ImageVector = when (mode) {
 /** What the bottom bar offers while files are selected: the common actions as buttons, the rest under More. */
 private class SelectionActions(val quick: List<MenuEntry>, val more: List<MenuEntry>, val menuName: String, val everything: List<MenuEntry>)
 
+/** What sits along the selection bar until the person arranges it: copy, move, rename, share and delete. */
+private val DEFAULT_DOCK = setOf("copy", "cut", "rename", "share", "delete")
+
 /** The archive being tested, shown in [app.strata.tools.ArchiveTestDialog]. */
 private var archiveTest by mutableStateOf<FileEntry?>(null)
 
@@ -1488,7 +1491,7 @@ private fun SelectionDock(actions: SelectionActions) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var editMenu by remember { mutableStateOf(false) }
-    if (editMenu) MenuEditDialog(actions.menuName, actions.everything, onDismiss = { editMenu = false })
+    if (editMenu) MenuEditDialog(actions.menuName, actions.everything, onDismiss = { editMenu = false }, dock = DEFAULT_DOCK)
     androidx.compose.material3.Surface(color = colors.bar, contentColor = colors.barText) {
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp)) {
             @Composable
@@ -1512,7 +1515,7 @@ private fun SelectionDock(actions: SelectionActions) {
                         MenuItem(entry.label, entry.icon) { menu = false; entry.onClick() }
                     }
                     HorizontalDivider(Modifier.padding(vertical = 2.dp))
-                    MenuItem("Edit menu…", Icons.Outlined.Tune) { menu = false; editMenu = true }
+                    MenuItem("Arrange bar and menu…", Icons.Outlined.Tune) { menu = false; editMenu = true }
                 }
             }
         }
@@ -1586,6 +1589,8 @@ private fun SelectionBar(
             // Every action the menu can hold, with the ones that fit this selection ready to run. The person
             // chooses which show and in what order (Edit menu…); Simple mode starts from a short list.
             val all: List<Pair<MenuEntry, Boolean>> = listOf(
+                MenuEntry("copy", "Copy", Icons.Filled.ContentCopy, 0) { onCopy() } to (true),
+                MenuEntry("cut", "Move", Icons.Filled.ContentCut, 0) { onCut() } to (true),
                 MenuEntry("selectAll", "Select all", Icons.Filled.SelectAll, 0) { onSelectAll() } to (true),
                 MenuEntry("invert", "Invert selection", Icons.Outlined.FlipToBack, 0) { onInvert() } to (true),
                 MenuEntry("selectByName", "Select by name", Icons.Outlined.Rule, 0) { onSelectByName() } to (true),
@@ -1615,6 +1620,7 @@ private fun SelectionBar(
                 MenuEntry("openLocked", "Unlock", Icons.Outlined.LockOpen, 5) { onOpenLocked?.invoke() } to (onOpenLocked != null),
                 MenuEntry("lock", "Lock", Icons.Outlined.Lock, 5) { onLock?.invoke() } to (onLock != null),
                 MenuEntry("vault", "Move to vault", Icons.Outlined.Shield, 5) { onVault?.invoke() } to (onVault != null),
+                MenuEntry("delete", "Delete", Icons.Filled.Delete, 5) { onDelete() } to (true),
                 MenuEntry("shred", "Shred", Icons.Outlined.DeleteForever, 5) { onShred?.invoke() } to (onShred != null),
                 MenuEntry("copyPath", if (count == 1) "Copy path" else "Copy paths", Icons.Outlined.ContentCopy, 6) { onCopyPath() } to (true),
                 MenuEntry("copyName", if (count == 1) "Copy name" else "Copy names", Icons.Outlined.ContentCopy, 6) { onCopyName() } to (true),
@@ -1626,14 +1632,22 @@ private fun SelectionBar(
             val menuName = if (app.strata.settings.AppSettings.power) "selection" else "selection.simple"
             val fits = all.filter { it.second }.map { it.first }
             fun fit(id: String) = fits.firstOrNull { it.id == id }
-            // Along the bottom: copy, move, rename, share (or details, for what can't be shared) and delete.
-            val quick = listOfNotNull(
-                MenuEntry("copy", "Copy", Icons.Filled.ContentCopy, 0) { onCopy() },
-                MenuEntry("cut", "Move", Icons.Filled.ContentCut, 0) { onCut() },
-                (fit("rename") ?: fit("renameAll"))?.let { MenuEntry(it.id, "Rename", it.icon, 0, it.onClick) },
-                fit("share") ?: fit("properties")?.let { MenuEntry(it.id, "Details", it.icon, 0, it.onClick) },
-                MenuEntry("delete", "Delete", Icons.Filled.Delete, 0) { onDelete() },
-            )
+            // Along the bottom: what the person placed on the bar (at first copy, move, rename, share and delete),
+            // in the menu's order. Rename stands in for Rename all with several files; Details for Share
+            // when nothing can be shared. Buttons that don't fit the selection are left out.
+            val selContext = androidx.compose.ui.platform.LocalContext.current
+            val onBar = MenuLayout.dock(selContext, menuName, DEFAULT_DOCK)
+            val quick = MenuLayout.arrange(selContext, menuName, all.map { it.first }, all = true)
+                .filter { it.id in onBar }
+                .mapNotNull { e ->
+                    when {
+                        fit(e.id) != null -> fit(e.id)
+                        e.id == "rename" && "renameAll" !in onBar -> fit("renameAll")
+                        e.id == "share" && "properties" !in onBar -> fit("properties")
+                        else -> null
+                    }
+                }
+                .map { MenuEntry(it.id, shortLabel(it), it.icon, 0, it.onClick) }
             val shown = quick.map { it.id }.toSet() + "selectAll"
             androidx.compose.runtime.SideEffect {
                 dock(SelectionActions(quick, fits.filter { it.id !in shown }, menuName, all.map { it.first }))
@@ -2120,4 +2134,28 @@ private fun FloatingBar(buttons: List<BarButton>) {
             }
         }
     }
+}
+
+/** A word or two for a button on the selection bar, where a menu's longer label would not fit. */
+private fun shortLabel(entry: MenuEntry): String = when (entry.id) {
+    "renameAll" -> "Rename"
+    "copyLink" -> "Link"
+    "nearby" -> "Quick Share"
+    "convertArchive" -> "Convert"
+    "testArchive" -> "Test"
+    "extract" -> "Extract"
+    "properties" -> "Details"
+    "toOther" -> "To other"
+    "moveOther" -> "Move other"
+    "copyPath" -> "Path"
+    "copyName" -> "Name"
+    "selectByName" -> "By name"
+    "invert" -> "Invert"
+    "joinPdfs" -> "Join PDF"
+    "resize" -> "Smaller"
+    "openLocked" -> "Unlock"
+    "vault" -> "Vault"
+    "editText" -> "Edit"
+    "offline" -> "Offline"
+    else -> entry.label
 }
