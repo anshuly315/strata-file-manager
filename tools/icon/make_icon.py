@@ -19,7 +19,7 @@ def tf(p):
 
 
 # ---- The S: a ribbon of three bars joined by two half circles ----
-def s_band(cx, cy, r, half, d, w, steps=60):
+def s_band(cx, cy, r, half, d, w, steps=60, caps=False):
     """One layer of an S centred on (cx, cy): arcs of radius r, bars reaching `half` past the arc centres."""
     lc, rc = (cx - half * 0.35, cy - r), (cx + half * 0.35, cy + r)
     x0, x1 = cx + half, cx - half
@@ -38,7 +38,17 @@ def s_band(cx, cy, r, half, d, w, steps=60):
         pts += [(rc[0], cy + 2 * r + off), (x1, cy + 2 * r + off)]
         return pts
     a, b = side(d - w / 2), side(d + w / 2)
-    return [tf(p) for p in a + b[::-1]]
+    if not caps:
+        return [tf(p) for p in a + b[::-1]]
+
+    def cap(p, q, outward):
+        mx, my = (p[0] + q[0]) / 2, (p[1] + q[1]) / 2
+        rr = math.hypot(p[0] - q[0], p[1] - q[1]) / 2
+        a0 = math.atan2(p[1] - my, p[0] - mx)
+        return [(mx + rr * math.cos(a0 + outward * math.pi * k / 16), my + rr * math.sin(a0 + outward * math.pi * k / 16)) for k in range(1, 16)]
+    end = cap(a[-1], b[-1], -1)     # the bottom bar ends on the left
+    start = cap(b[0], a[0], -1)     # the top bar starts on the right
+    return [tf(p) for p in a + end + b[::-1] + start]
 
 
 def letter_s(cx, cy, r, lean, w, steps=70, wide=1.38):
@@ -132,18 +142,74 @@ def shapes():
     warm = ("v", tf((0, 45))[1], tf((0, 87))[1], [(0, "#FFCB63"), (0.55, "#FF9450"), (1, "#F2665F")])
     out.append((T(rrect(*FRONT, 6.0)), warm))
     out.append((T(rrect(FRONT[0] + 3, FRONT[1] + 0.8, FRONT[2] - 3, FRONT[1] + 2.4, 0.8)), "#FFE3A3"))
-    # The S on the front: a soft shadow, then two layers like stacked sheets
-    cx, cy, r, lean, w = S_AT
-    out.append((letter_s(cx + 0.8, cy + 1.2, r, lean, w), "#CF4E3E"))
-    out.append((letter_s(cx, cy, r, lean, w), ("v", tf((0, cy - 2 * r))[1], tf((0, cy + 2 * r))[1], [(0, "#FFFFFF"), (1, "#FFEBD2")])))
+    out += front_s(S_STYLE)
     return out
+
+
+# Which S sits on the folder's front (see front_s). make_icon.py --sheet draws them all side by side.
+S_STYLE = "layered"
+S_STYLES = ["layered", "layered-bold", "layered-two"]
+RIBBON = (54.0, 66.5, 6.6, 12.5)   # centre x, y, arc radius, half width of the blocky S
+
+
+def dot(x, y, r, steps=24):
+    return [tf((x + r * math.cos(2 * math.pi * k / steps), y + r * math.sin(2 * math.pi * k / steps))) for k in range(steps)]
+
+
+def ribbon_layers(colours, width, gap, caps=False):
+    """The blocky S as stripes side by side, each its own colour, like layers of rock."""
+    cx, cy, r, half = RIBBON
+    n = len(colours)
+    stripe = (width - gap * (n - 1)) / n
+    out = []
+    for k, col in enumerate(colours):
+        d = -width / 2 + stripe / 2 + k * (stripe + gap)
+        out.append((s_band(cx, cy, r, half, d, stripe), col))
+        if caps:
+            out.append((dot(cx + half, cy - 2 * r + d, stripe / 2), col))
+            out.append((dot(cx - half, cy + 2 * r + d, stripe / 2), col))
+    return out
+
+
+def front_s(style):
+    cx, cy, r, half = RIBBON
+    white = ("v", tf((0, cy - 2 * r))[1], tf((0, cy + 2 * r))[1], [(0, "#FFFFFF"), (1, "#FFEBD2")])
+    shadow = [(s_band(cx + 0.8, cy + 1.1, r, half, 0.0, 7.6), "#D4513F")]
+    if style == "ribbon":      # the earlier blocky S: two layers, square ends
+        return shadow + ribbon_layers(["#FFFFFF", "#FFF0DA"], 7.6, 0.0)
+    if style == "rounded":     # the same S with round ends
+        return [(p, "#D4513F") for p, _ in ribbon_layers(["#000"], 7.6, 0, caps=True)] and \
+            [(tf_shift(p, 0.8, 1.1), "#D4513F") for p, _ in ribbon_layers(["#000"], 7.6, 0, caps=True)] + ribbon_layers([white], 7.6, 0, caps=True)
+    if style.startswith("layered"):   # the layers of 3 with the round ends of 2
+        width, gap, cols = {
+            "layered": (8.4, 0.6, ["#FFFFFF", "#FFEFD8", "#FFD9B5"]),
+            "layered-bold": (9.4, 0.5, ["#FFFFFF", "#FFEFD8", "#FFD9B5"]),
+            "layered-two": (8.6, 0.7, ["#FFFFFF", "#FFE2C2"]),
+        }[style]
+        under = [(tf_shift(p, 0.8, 1.1), "#D4513F") for p, _ in ribbon_layers(["#000"], width, 0, caps=True)]
+        return under + ribbon_layers(cols, width, gap, caps=True)
+    if style == "strata":      # three layers with thin gaps: white, cream, peach
+        return shadow + ribbon_layers(["#FFFFFF", "#FFEFD8", "#FFD9B5"], 8.4, 0.7)
+    if style == "cool":        # the S in option 3's cool layers
+        return [(tf_shift(p, 0.8, 1.1), "#C9483B") for p, _ in ribbon_layers(["#000"], 8.4, 0)] + \
+            ribbon_layers(["#45D0C4", "#3A8BEA", "#5B4BD6"], 8.4, 0.6)
+    if style == "navy":        # a dark S standing out on the orange
+        return ribbon_layers(["#1E2A40"], 7.8, 0.0, caps=True)
+    if style == "letter":      # the drawn letter
+        lx = S_AT
+        return [(letter_s(lx[0] + 0.8, lx[1] + 1.2, lx[2], lx[3], lx[4]), "#CF4E3E"), (letter_s(*lx), white)]
+    raise ValueError(style)
+
+
+def tf_shift(pts, dx, dy):
+    return [(x + dx * SCALE, y + dy * SCALE) for x, y in pts]
 
 
 def mono_shapes():
     """One colour: the folder's back strip and tab, and the front with the S cut out of it."""
-    cx, cy, r, lean, w = S_AT
+    cx, cy, r, half = RIBBON
     back = rrect(BACK[0], BACK[1], BACK[2], FRONT[1] - 2.5, 5.0)
-    return [(T(tab_shape()), None), (T(back), None), (T(rrect(*FRONT, 6.0)), letter_s(cx, cy, r, lean, w))]
+    return [(T(tab_shape()), None), (T(back), None), (T(rrect(*FRONT, 6.0)), s_band(cx, cy, r, half, 0.0, 8.4, caps=True))]
 
 
 BG = ("v", 0, 108, [(0, "#2B3C5C"), (1, "#141C30")])
@@ -249,8 +315,32 @@ def fit(safe=34.0):
     SCALE = safe / reach
 
 
+def sheet(path):
+    """Every S style on the folder, in a rounded square, large and at home-screen size."""
+    global S_STYLE
+    px = 10
+    vis = int(72 * px)
+    o = (108 * px - vis) // 2
+    img = Image.new("RGB", (len(S_STYLES) * 210 + 10, 300), (235, 235, 235))
+    d = ImageDraw.Draw(img)
+    for i, style in enumerate(S_STYLES):
+        S_STYLE = style
+        v = render(px).crop((o, o, o + vis, o + vis)).convert("RGBA")
+        m = Image.new("L", (vis, vis), 0)
+        ImageDraw.Draw(m).rounded_rectangle((0, 0, vis - 1, vis - 1), radius=int(vis * 0.3), fill=255)
+        v.putalpha(m)
+        big, small = v.resize((190, 190), Image.LANCZOS), v.resize((48, 48), Image.LANCZOS)
+        img.paste(big, (10 + i * 210, 10), big)
+        img.paste(small, (10 + i * 210 + 71, 215), small)
+        d.text((10 + i * 210 + 80, 275), "%d %s" % (i + 1, style), fill=(40, 40, 40))
+    img.save(path)
+
+
 if __name__ == "__main__":
     fit()
+    if sys.argv[1] == "--sheet":
+        sheet(sys.argv[2])
+        sys.exit()
     out, prev = sys.argv[1], sys.argv[2]
     with open(out + "/ic_launcher_background.xml", "w", encoding="utf-8", newline="\n") as f:
         f.write(vector([([(0, 0), (108, 0), (108, 108), (0, 108)], BG)], "Strata's icon background: deep navy."))
