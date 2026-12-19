@@ -12,3 +12,6 @@ captures/
 app/src/main/assets/iconpacks/windows/
 # MiXplorer theme icons (the theme authors'): built locally by tools/iconpacks/mixthemes.py, never committed.
 app/src/main/assets/iconpacks/mit-*/
+
+# The S-style options sheet that tools/icon/make_icon.py --sheet draws; only needed while choosing.
+tools/icon/s-styles.png
