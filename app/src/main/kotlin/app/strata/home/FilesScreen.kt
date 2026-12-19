@@ -106,7 +106,8 @@ fun FilesScreen(
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val cleanup = view == FilesView.CLEANUP
-    var sort by rememberSaveable { mutableStateOf(FileSort.NEWEST) }
+    // Clean up starts with the biggest first: that is where space is won back.
+    var sort by rememberSaveable { mutableStateOf(if (view == FilesView.CLEANUP) FileSort.LARGEST else FileSort.NEWEST) }
     var sortMenu by remember { mutableStateOf(false) }
     var selection by remember { mutableStateOf(emptySet<String>()) }
     var confirm by remember { mutableStateOf(false) }
@@ -125,14 +126,14 @@ fun FilesScreen(
             emptyList<Section>()
         } else if (cleanup) {
             listOf(
-                Section("largest", "Largest files", null, scan.largest.take(LARGEST_SHOWN)),
-                Section("old", "Old downloads", "In Download and not changed for 90 days", scan.oldDownloads),
+                Section("largest", "Largest files", null, sortFiles(scan.largest.take(LARGEST_SHOWN), sort)),
+                Section("old", "Old downloads", "In Download and not changed for 90 days", sortFiles(scan.oldDownloads, sort)),
                 Section(
                     "apks", "Installation files", "APK files are usually not needed once the app is installed",
-                    scan.byCategory[Category.APPS].orEmpty().sortedByDescending { it.size },
+                    sortFiles(scan.byCategory[Category.APPS].orEmpty(), sort),
                 ),
-                Section("leftovers", "Leftovers", "Empty files, unfinished downloads and temporary files", scan.leftovers),
-                Section("empty", "Empty folders", "Folders with nothing in them", scan.emptyFolders),
+                Section("leftovers", "Leftovers", "Empty files, unfinished downloads and temporary files", sortFiles(scan.leftovers, sort)),
+                Section("empty", "Empty folders", "Folders with nothing in them", sortFiles(scan.emptyFolders, sort)),
             ).filter { it.files.isNotEmpty() } + state.duplicates.orEmpty().mapIndexed { i, copies ->
                 Section(
                     "copies$i",
@@ -145,15 +146,7 @@ fun FilesScreen(
             val category = view.category
             val everything = category?.let { scan.byCategory[it].orEmpty() } ?: scan.recent
             val files = if (category != null && shownType != null) TypeGroups.filter(category, everything, types, shownType) else everything
-            val sorted = when (sort) {
-                FileSort.NEWEST -> files
-                FileSort.OLDEST -> files.sortedBy { it.lastModified }
-                FileSort.LARGEST -> files.sortedByDescending { it.size }
-                FileSort.SMALLEST -> files.sortedBy { it.size }
-                FileSort.NAME -> files.sortedBy { it.name.lowercase() }
-                FileSort.TYPE -> files.sortedWith(compareBy({ it.extension.lowercase() }, { it.name.lowercase() }))
-            }
-            listOf(Section("all", null, null, sorted))
+            listOf(Section("all", null, null, if (sort == FileSort.NEWEST) files else sortFiles(files, sort)))
         }
     }
     // What is still there after a delete or a new scan.
@@ -190,7 +183,7 @@ fun FilesScreen(
                         },
                         title = { AnimatedText(barTitle(if (selection.isEmpty()) view.title else "${chosen.size} selected")) },
                         actions = {
-                            if (!cleanup && view != FilesView.RECENT) {
+                            if (view != FilesView.RECENT && selection.isEmpty()) {
                                 IconButton(onClick = { sortMenu = true }) { PackIcon(IconRole.SORT, Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort") }
                                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                                     for (option in FileSort.entries) {
@@ -388,4 +381,14 @@ private fun DuplicatesCard(state: HomeState, onFind: () -> Unit, onCancel: () ->
             }
         }
     }
+}
+
+/** [files] in the chosen order. */
+private fun sortFiles(files: List<FileEntry>, sort: FileSort): List<FileEntry> = when (sort) {
+    FileSort.NEWEST -> files.sortedByDescending { it.lastModified }
+    FileSort.OLDEST -> files.sortedBy { it.lastModified }
+    FileSort.LARGEST -> files.sortedByDescending { it.size }
+    FileSort.SMALLEST -> files.sortedBy { it.size }
+    FileSort.NAME -> files.sortedBy { it.name.lowercase() }
+    FileSort.TYPE -> files.sortedWith(compareBy({ it.extension.lowercase() }, { it.name.lowercase() }))
 }
