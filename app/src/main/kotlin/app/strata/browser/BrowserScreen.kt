@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.ui.draw.shadow
@@ -251,6 +252,7 @@ fun BrowserScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var colourFolders by remember { mutableStateOf<List<String>?>(null) }
     var batchRename by remember { mutableStateOf(false) }
+    var searchOptions by remember { mutableStateOf(false) }
     // Password, split and shred questions for what is selected.
     var askLock by remember { mutableStateOf(false) }
     var askOpenLocked by remember { mutableStateOf(false) }
@@ -595,6 +597,23 @@ fun BrowserScreen(
                                         )
                                     }
                                 }
+                                // Recent searches, offered while the search field is empty.
+                                if (!tab.selecting && searching && tab.search == null && tab.filter.isBlank() && vm.searchHistory.isNotEmpty()) {
+                                    androidx.compose.foundation.layout.Row(
+                                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+                                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(Icons.Filled.History, contentDescription = "Recent searches", tint = LocalSkin.current.colors.barMuted)
+                                        for (past in vm.searchHistory) {
+                                            androidx.compose.material3.SuggestionChip(
+                                                onClick = { vm.setFilter(past); vm.searchDeep(past) },
+                                                label = { Text(past, maxLines = 1) },
+                                            )
+                                        }
+                                        TextButton(onClick = { vm.forgetSearches() }) { Text("Clear") }
+                                    }
+                                }
                                 // With one tab there is nothing to switch between, so the strip folds away and
                                 // the files get the room, as in Samsung's My Files. "New tab" in the menu brings it back.
                                 AnimatedVisibility(
@@ -730,8 +749,9 @@ fun BrowserScreen(
                             onOpenPath = { path -> vm.focus(t.id); vm.open(path, t.id) },
                             onSearchChange = { size, age, inside ->
                                 vm.focus(t.id)
-                                t.search?.let { vm.searchDeep(it.text, size, age, inside) }
+                                t.search?.let { vm.searchDeep(it.text, size, age, inside, it.options) }
                             },
+                            onSearchOptions = { vm.focus(t.id); searchOptions = true },
                             onCloseSearch = { vm.focus(t.id); vm.closeSearch(); searching = false },
                             modifier = modifier,
                             onStepNewTab = { path -> vm.newTab(path) },
@@ -893,6 +913,22 @@ fun BrowserScreen(
 
     properties?.let { entries ->
         PropertiesDialog(entries, onDismiss = { properties = null })
+    }
+
+    if (searchOptions) {
+        val current = tab.search
+        if (current == null) {
+            searchOptions = false
+        } else {
+            SearchOptionsDialog(
+                start = current.options,
+                onDismiss = { searchOptions = false },
+                onApply = { chosen ->
+                    searchOptions = false
+                    vm.searchDeep(current.text, current.size, current.age, current.inside, chosen)
+                },
+            )
+        }
     }
 
     colourFolders?.let { folders ->

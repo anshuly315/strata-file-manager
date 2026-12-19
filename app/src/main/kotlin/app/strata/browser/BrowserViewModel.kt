@@ -79,6 +79,42 @@ data class DeepSearch(
     val running: Boolean = true,
     /** What was understood of a search in everyday words, e.g. ["Videos", "Last week"]; empty for a plain name search. */
     val understood: List<String> = emptyList(),
+    /** The finer choices from the Options dialog. */
+    val options: SearchOptions = SearchOptions(),
+)
+
+/** A search's finer choices, as MiXplorer offers them. */
+data class SearchOptions(
+    /** Labels from [SEARCH_KINDS]; empty means every kind. */
+    val kinds: Set<String> = emptySet(),
+    val regex: Boolean = false,
+    val matchCase: Boolean = false,
+    val foldersOnly: Boolean = false,
+    /** Null follows "Show hidden files". */
+    val hidden: Boolean? = null,
+    /** From the top of the storage rather than the open folder. */
+    val everywhere: Boolean = false,
+    val skipNoSearch: Boolean = true,
+    /** Sizes in MB and ages in days; null leaves that end open. They override the quick chips. */
+    val minMb: Long? = null,
+    val maxMb: Long? = null,
+    val newerDays: Int? = null,
+    val olderDays: Int? = null,
+) {
+    /** How many choices differ from a plain search, for the chip's count. */
+    val count: Int get() = listOf(kinds.isNotEmpty(), regex, matchCase, foldersOnly, hidden != null, everywhere, !skipNoSearch,
+        minMb != null || maxMb != null, newerDays != null || olderDays != null).count { it }
+}
+
+val SEARCH_KINDS: List<Pair<String, Set<String>>> = listOf(
+    "Pictures" to app.strata.vfs.FileTypes.images,
+    "Videos" to app.strata.vfs.FileTypes.videos,
+    "Audio" to app.strata.vfs.FileTypes.audio,
+    "Documents" to app.strata.vfs.FileTypes.documents,
+    "PDFs" to setOf("pdf"),
+    "Archives" to app.strata.vfs.FileTypes.archives,
+    "Apps" to app.strata.vfs.FileTypes.apps,
+    "Code" to app.strata.vfs.FileTypes.code,
 )
 
 val SIZE_FILTERS: List<Pair<String, Long?>> = listOf(
@@ -614,19 +650,42 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Search in subfolders ----
 
-    fun searchDeep(text: String, size: Int = 0, age: Int = 0, inside: Boolean = false) {
+    /** Searches typed lately, newest first. */
+    val searchHistory = androidx.compose.runtime.mutableStateListOf<String>().apply {
+        addAll(prefsOf("search_history").getString("list", "").orEmpty().split('\n').filter { it.isNotBlank() })
+    }
+
+    private fun prefsOf(name: String) = getApplication<Application>().getSharedPreferences(name, android.content.Context.MODE_PRIVATE)
+
+    private fun rememberSearch(text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        searchHistory.remove(t)
+        searchHistory.add(0, t)
+        while (searchHistory.size > MAX_HISTORY) searchHistory.removeAt(searchHistory.lastIndex)
+        prefsOf("search_history").edit().putString("list", searchHistory.joinToString("\n")).apply()
+    }
+
+    fun forgetSearches() {
+        searchHistory.clear()
+        prefsOf("search_history").edit().clear().apply()
+    }
+
+    fun searchDeep(text: String, size: Int = 0, age: Int = 0, inside: Boolean = false, options: SearchOptions = SearchOptions()) {
         val s = _state.value
         val tabId = s.activeId
         val tab = s.active
         searchJobs.remove(tabId)?.cancel()
+        rememberSearch(text)
+        val now = System.currentTimeMillis()
         val chipSize = SIZE_FILTERS[size].second
-        val chipAge = AGE_FILTERS[age].second?.let { System.currentTimeMillis() - it * 86_400_000L }
-        // Words such as "big videos from last week" are read for kinds, sizes, times and folders.
-        val plain = if (inside) null else PlainSearch.parse(text)?.takeIf { it.understood }
+        val chipAge = AGE_FILTERS[age].second?.let { now - it * 86_400_000L }
+        // Words such as "big videos from last week" are read for kinds, sizes, times and folders; not a regular expression.
+        val plain = if (inside || options.regex) null else PlainSearch.parse(text)?.takeIf { it.understood }
         updateTab(tabId) {
-            it.copy(search = DeepSearch(text, size, age, inside, understood = plain?.let { p -> p.labels + p.words.map { "\"$it\"" } }.orEmpty()), selection = emptySet())
+            it.copy(search = DeepSearch(text, size, age, inside, understood = plain?.let { p -> p.labels + p.words.map { "\"$it\"" } }.orEmpty(), options = options), selection = emptySet())
         }
-        val query = plain?.toQuery(s.options.showHidden)?.let { q ->
+        val base = plain?.toQuery(s.options.showHidden)?.let { q ->
             q.copy(minSize = chipSize ?: q.minSize, modifiedAfter = chipAge ?: q.modifiedAfter)
         } ?: SearchQuery(
             name = if (inside) "" else text,
@@ -635,10 +694,29 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             modifiedAfter = chipAge,
             includeHidden = s.options.showHidden,
         )
+        val kindEndings = options.kinds.flatMap { k -> SEARCH_KINDS.firstOrNull { it.first == k }?.second.orEmpty() }.toSet()
+        val query = base.copy(
+            regex = options.regex,
+            matchCase = options.matchCase,
+            respectNoSearch = options.skipNoSearch,
+            includeHidden = options.hidden ?: base.includeHidden,
+            foldersOnly = options.foldersOnly || base.foldersOnly,
+            extensions = if (kindEndings.isNotEmpty()) (base.extensions?.intersect(kindEndings)?.ifEmpty { kindEndings } ?: kindEndings) else base.extensions,
+            minSize = options.minMb?.let { it shl 20 } ?: base.minSize,
+            maxSize = options.maxMb?.let { it shl 20 } ?: base.maxSize,
+            modifiedAfter = options.newerDays?.let { now - it * 86_400_000L } ?: base.modifiedAfter,
+            modifiedBefore = options.olderDays?.let { now - it * 86_400_000L } ?: base.modifiedBefore,
+        )
+        if (query.badPattern) {
+            updateTab(tabId) { t -> t.copy(search = t.search?.copy(running = false)) }
+            showMessage("That isn't a valid regular expression")
+            return
+        }
+        val from = if (options.everywhere) s.root else tab.path
         searchJobs[tabId] = viewModelScope.launch {
             val found = ArrayList<FileEntry>()
             var lastPublish = 0L
-            fs.search(tab.path, query, skip = { trash.contains(it) }).take(MAX_RESULTS).collect { entry ->
+            fs.search(from, query, skip = { trash.contains(it) }).take(MAX_RESULTS).collect { entry ->
                 found += entry
                 val now = System.nanoTime()
                 if (now - lastPublish > 150_000_000L) {
@@ -1456,6 +1534,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         const val TRASH_DIR = ".strata-recycle-bin"
         const val TRASH_DAYS = 30
         private const val MAX_RESULTS = 2000
+        private const val MAX_HISTORY = 15
         private const val MAX_RECENTS = 8
         private const val MAX_FOLDER_LOOKS = 200
         private const val MAX_SHELF = 6

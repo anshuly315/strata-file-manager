@@ -25,8 +25,21 @@ data class SearchQuery(
     val modifiedBefore: Long? = null,
     /** Only items somewhere inside a folder with this name, case ignored. */
     val inFolderNamed: String? = null,
+    /** [name] is a regular expression, found anywhere in the name. */
+    val regex: Boolean = false,
+    /** Names must match capitals too. */
+    val matchCase: Boolean = false,
+    /** Folders holding a file called ".nosearch" are passed over, with everything in them, as in MiXplorer. */
+    val respectNoSearch: Boolean = true,
 ) {
-    private val pattern: Regex? = name.trim().takeIf { it.contains('*') || it.contains('?') }?.let { glob ->
+    private val options = if (matchCase) emptySet() else setOf(RegexOption.IGNORE_CASE)
+
+    /** Null when [name] is a regular expression that doesn't make sense. */
+    val badPattern: Boolean get() = regex && name.isNotBlank() && runCatching { Regex(name.trim()) }.isFailure
+
+    private val pattern: Regex? = if (regex) {
+        name.trim().takeIf { it.isNotEmpty() }?.let { runCatching { Regex(it, options) }.getOrNull() }
+    } else name.trim().takeIf { it.contains('*') || it.contains('?') }?.let { glob ->
         val body = glob.map {
             when (it) {
                 '*' -> ".*"
@@ -34,7 +47,7 @@ data class SearchQuery(
                 else -> Regex.escape(it.toString())
             }
         }.joinToString("")
-        Regex(body, RegexOption.IGNORE_CASE)
+        Regex(body, options)
     }
 
     /** True when [entry] is a file worth opening to look for [contains] in it. */
@@ -46,10 +59,14 @@ data class SearchQuery(
         if (foldersOnly && !entry.isDirectory) return false
         val text = name.trim()
         if (text.isNotEmpty()) {
-            val ok = pattern?.matches(entry.name) ?: entry.name.contains(text, ignoreCase = true)
+            val ok = when {
+                regex -> pattern?.containsMatchIn(entry.name) ?: false
+                pattern != null -> pattern.matches(entry.name)
+                else -> entry.name.contains(text, ignoreCase = !matchCase)
+            }
             if (!ok) return false
         }
-        if (words.any { !entry.name.contains(it, ignoreCase = true) }) return false
+        if (words.any { !entry.name.contains(it, ignoreCase = !matchCase) }) return false
         if (extensions != null && (entry.isDirectory || entry.extension !in extensions)) return false
         if (inFolderNamed != null) {
             val parent = entry.path.substringBeforeLast('/', "")
@@ -96,6 +113,8 @@ fun FileSystem.search(root: String, query: SearchQuery, skip: (String) -> Boolea
         } catch (_: Exception) {
             continue
         }
+        // A ".nosearch" file keeps its folder out of searches, but the folder searched from is always looked in.
+        if (query.respectNoSearch && dir != root && children.any { !it.isDirectory && it.name == NO_SEARCH }) continue
         for (child in children) {
             if (child.isHidden && !query.includeHidden) continue
             if (skip(child.path)) continue
@@ -111,3 +130,6 @@ fun FileSystem.search(root: String, query: SearchQuery, skip: (String) -> Boolea
         }
     }
 }
+
+/** The file that keeps a folder out of searches. */
+const val NO_SEARCH = ".nosearch"

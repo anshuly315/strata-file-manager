@@ -54,4 +54,18 @@ class SearchTest {
         assertEquals(listOf("todo.md"), fs.search(root.path, SearchQuery("*.md", contains = "bank")).toList().map { it.name })
         assertEquals(emptyList<String>(), fs.search(root.path, SearchQuery(contains = "nowhere to be found")).toList())
     }
+
+    @Test fun regexMatchCaseAndNoSearch() = runTest {
+        val root = setup()
+        val fs = LocalFileSystem()
+        assertEquals(listOf("Report-final.PDF"), fs.search(root.path, SearchQuery("^R.*\\.PDF$", regex = true, matchCase = true)).toList().map { it.name })
+        assertEquals(listOf("Report-final.PDF", "report.pdf"), fs.search(root.path, SearchQuery("^r.*\\.pdf$", regex = true)).toList().map { it.name }.sorted())
+        assertEquals(listOf("report.pdf"), fs.search(root.path, SearchQuery("report", matchCase = true)).toList().map { it.name })
+        // A .nosearch file hides folder a (and a/b) from the search, unless switched off.
+        File(root, "a/.nosearch").writeText("")
+        assertEquals(listOf("report.pdf"), fs.search(root.path, SearchQuery("report")).toList().map { it.name })
+        assertEquals(2, fs.search(root.path, SearchQuery("report", respectNoSearch = false)).toList().size)
+        // Searching from inside such a folder still looks there.
+        assertEquals(listOf("Report-final.PDF"), fs.search(File(root, "a").path, SearchQuery("report")).toList().map { it.name })
+    }
 }

@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.unit.sp
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
@@ -181,6 +182,7 @@ fun PaneHeader(
     elevated: ElevatedState,
     onOpenPath: (String) -> Unit,
     onSearchChange: (size: Int, age: Int, inside: Boolean) -> Unit,
+    onSearchOptions: () -> Unit = {},
     onCloseSearch: () -> Unit,
     modifier: Modifier = Modifier,
     /** A step of the path held down: open it in a new tab, or copy its path. */
@@ -203,7 +205,7 @@ fun PaneHeader(
         if (search == null) {
             Breadcrumbs(tab.path, root, tab.id, onOpenPath, onStepNewTab, onStepCopy, onToTop)
         } else {
-            SearchHeader(tab, search, onSearchChange, onCloseSearch)
+            SearchHeader(tab, search, onSearchChange, onSearchOptions, onCloseSearch)
         }
         val served = needsHelper && elevated.connected
         // Keeps its words while it folds away after the helper stops.
@@ -464,7 +466,7 @@ private fun Breadcrumbs(
 }
 
 @Composable
-private fun SearchHeader(tab: TabState, search: DeepSearch, onChange: (Int, Int, Boolean) -> Unit, onClose: () -> Unit) {
+private fun SearchHeader(tab: TabState, search: DeepSearch, onChange: (Int, Int, Boolean) -> Unit, onOptions: () -> Unit, onClose: () -> Unit) {
     val colors = LocalSkin.current.colors
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -484,7 +486,11 @@ private fun SearchHeader(tab: TabState, search: DeepSearch, onChange: (Int, Int,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (search.title != null) "Select items to take them off the list" else "in ${Paths.name(tab.path).ifEmpty { "/" }} and its subfolders",
+                    when {
+                        search.title != null -> "Select items to take them off the list"
+                        search.options.everywhere -> "in all of the storage"
+                        else -> "in ${Paths.name(tab.path).ifEmpty { "/" }} and its subfolders"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary,
                     maxLines = 1,
@@ -495,7 +501,13 @@ private fun SearchHeader(tab: TabState, search: DeepSearch, onChange: (Int, Int,
             IconButton(onClick = onClose) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Close search") }
         }
         // A kept list, such as the favourites, has nothing to filter.
-        if (search.title == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (search.title == null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Kinds, ranges, regular expressions and where to look: MiXplorer's finer search choices.
+            AssistChip(
+                onClick = onOptions,
+                label = { Text(if (search.options.count > 0) "Options · ${search.options.count}" else "Options") },
+                leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            )
             AssistChip(
                 onClick = { onChange((search.size + 1) % SIZE_FILTERS.size, search.age, search.inside) },
                 label = { Text(SIZE_FILTERS[search.size].first) },
