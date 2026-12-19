@@ -225,7 +225,7 @@ private fun androidName(api: Int): String = when (api) {
 /** What is inside an APK and a button to install it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null, onViewFile: ((String) -> Unit)? = null, onViewTable: ((String) -> Unit)? = null) {
+fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null, onViewFile: ((String) -> Unit)? = null, onViewTable: ((String) -> Unit)? = null, onManageKeys: () -> Unit = {}, onOpenFile: (String) -> Unit = {}) {
     val colors = LocalSkin.current.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -237,6 +237,12 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
     var showPermissions by remember { mutableStateOf(false) }
     // For an app in parts, the file names ticked to install. Null until the person changes the choice.
     var picked by remember(path) { mutableStateOf<Set<String>?>(null) }
+    var signing by remember { mutableStateOf(false) }
+    var signedTo by remember(path) { mutableStateOf<File?>(null) }
+    var checked by remember(path) { mutableStateOf<List<Pair<String, app.strata.signing.SignatureCheck>>?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    // The file read (a cache copy when the original is behind the helper or on a server).
+    var localFile by remember(path) { mutableStateOf<File?>(null) }
     // Bumped to look again at what is installed: after an install, and when coming back from Settings.
     var checks by remember { mutableIntStateOf(0) }
 
@@ -253,6 +259,7 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
                         Operations.fs.openInput(path).use { input -> copy.outputStream().use { input.copyTo(it) } }
                     }
                 }
+                localFile = local
                 readApk(context, local)
             }
         } catch (e: Exception) {
@@ -410,6 +417,43 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
                     }
 
                     ApkSignatureCard(apk.facts, apk.signer, apk.signerFacts, installedKey)
+
+                    // Checking with Android's own rules, and signing a copy with one of Strata's keys.
+                    Column(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Check and sign", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalButton(enabled = !checking, onClick = {
+                                checking = true
+                                scope.launch {
+                                    checked = withContext(Dispatchers.IO) {
+                                        toInstall.map { f -> f.name to runCatching { app.strata.signing.SigningKeys.check(f) }.getOrElse { e ->
+                                            app.strata.signing.SignatureCheck(false, emptyList(), emptyList(), listOf(e.message ?: "Couldn't read it"), emptyList())
+                                        } }
+                                    }
+                                    checking = false
+                                }
+                            }) { Text("Check signature") }
+                            Button(enabled = toInstall.isNotEmpty() && localFile != null, onClick = { signing = true }) { Text("Sign with my key…") }
+                        }
+                        if (checking) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.progress, trackColor = colors.progressTrack)
+                        checked?.let { app.strata.signing.SignatureCheckResult(it) }
+                        signedTo?.let { out ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Saved ${out.name}", style = MaterialTheme.typography.bodyMedium, color = colors.accent, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { onOpenFile(out.path) }) { Text("Open") }
+                            }
+                        }
+                    }
+                    if (signing) {
+                        app.strata.signing.SignApkDialog(
+                            source = File(path).takeIf { !Operations.fs.needsCopyToOpen(path) } ?: localFile!!,
+                            files = toInstall,
+                            minSdk = apk.minSdk,
+                            onDismiss = { signing = false },
+                            onManageKeys = { signing = false; onManageKeys() },
+                            onSigned = { signing = false; signedTo = it },
+                        )
+                    }
                     apk.facts?.let { facts ->
                         ApkInsideCard(facts, apk.abis)
                         facts.manifest?.let { ApkComponentsCard(it.components) }

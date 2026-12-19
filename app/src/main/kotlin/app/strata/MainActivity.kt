@@ -82,7 +82,7 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { CUSTOMISE, SETTINGS, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, NEARBY, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT }
+private enum class Screen { KEYS, CUSTOMISE, SETTINGS, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, NEARBY, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT }
 
 class MainActivity : ComponentActivity() {
     /** The folder a home-screen shortcut asked for, until the screen has opened it. */
@@ -324,6 +324,8 @@ class MainActivity : ComponentActivity() {
                                     onExplore = if (Operations.fs.needsCopyToOpen(apkPath)) null else ({ openTool(BuiltIn.ARCHIVE, apkPath) }),
                                     onViewFile = { openTool(BuiltIn.TREE, it) },
                                     onViewTable = { openTool(BuiltIn.TABLE, it) },
+                                    onManageKeys = { go(Screen.KEYS) },
+                                    onOpenFile = { apkPath = it },
                                 )
                             }
                             Screen.PDF -> {
@@ -421,6 +423,10 @@ class MainActivity : ComponentActivity() {
                                     onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
                                 )
                             }
+                            Screen.KEYS -> {
+                                BackSwipe { back() }
+                                app.strata.signing.KeysScreen(onBack = { back() })
+                            }
                             Screen.CUSTOMISE -> {
                                 BackSwipe { back() }
                                 app.strata.settings.CustomiseScreen(onBack = { back() })
@@ -431,6 +437,7 @@ class MainActivity : ComponentActivity() {
                                     onBack = { back() },
                                     onOpenGestures = { go(Screen.FEEL) },
                                     onOpenCustomise = { go(Screen.CUSTOMISE) },
+                                    onOpenKeys = { go(Screen.KEYS) },
                                     onOpenSkins = { go(Screen.SKINS) },
                                 )
                             }

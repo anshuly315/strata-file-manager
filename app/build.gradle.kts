@@ -102,6 +102,8 @@ dependencies {
     implementation(libs.zxing.core)
     // Joining PDFs (Apache-2.0).
     implementation(libs.pdfbox.android)
+    // Signs and checks APKs (v1 to v3), from Android's own build tools. Apache-2.0.
+    implementation(libs.apksig)
     // Google's sign-in on the phone, for Google Drive (Apache 2.0 client library; uses Google Play services).
     implementation(libs.play.services.auth)
 }

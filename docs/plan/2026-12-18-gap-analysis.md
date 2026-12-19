@@ -20,7 +20,8 @@
 - **Checked on the phone since:** a theme's own icons in the browser, the Windows 11 pack in the icon picker, PDF find, the analyser's top line. Still unchecked: the real two-finger pinch.
 - **Phase 4 started (`core:apk`):** binary XML decoder, resource table reader, APK facts and install advice, all our own code with tests against a fixture APK. The APK screen shows what will stop an install, the signature and whether it matches the installed app, what is inside by kind, the app's parts, the manifest as XML and the resources as a table.
 - **Done, Phase 4 split bundles:** an .apks, .xapk or .apkm shows its parts sorted into main app, processor, screen size, language and feature; the parts this phone needs are ticked as the Play Store would choose them, each part left out says why, and only ticked parts are installed. Game data (.obb) in an .xapk is pointed out. Tested on the phone with a 20-part .xapk (4 parts chosen); the install itself was not run.
-- **Phase 4 still to do:** signing and a key manager; signer summary in the installed-apps list; DEX tree and smali; Java view; resource editing; clone; build log; 9-patch viewer. A treemap view for the analyser is added to Phase 6.
+- **Done, Phase 4 signing:** apksig 8.13.2 (Apache-2.0). Key manager (make RSA 2048/4096 keys, bring in .p12/.pfx/.bks or .pk8 + certificate, export as password-protected .p12, rename, remove); keys kept in a PKCS#12 file whose random password is sealed by the phone's keystore. The APK screen checks signatures with Android's rules and signs an APK, or a bundle's ticked parts into one .apks, with v1/v2/v3. Tested on the phone: made a key, signed an APK, the copy verified as v2 + v3; test key and copy removed.
+- **Phase 4 still to do:** signer summary in the installed-apps list; DEX tree and smali; Java view; resource editing; clone; build log; 9-patch viewer. A treemap view for the analyser is added to Phase 6.
 
 ## 1. How this was done, and its limits
 

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -66,7 +67,7 @@ import java.util.Locale
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: () -> Unit, onOpenCustomise: () -> Unit = {}) {
+fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: () -> Unit, onOpenCustomise: () -> Unit = {}, onOpenKeys: () -> Unit = {}) {
     val context = LocalContext.current
     val colors = LocalSkin.current.colors
     val scope = rememberCoroutineScope()
@@ -200,6 +201,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                             AppLock.setEnabled(activity, on) { message -> scope.launch { snackbar.showSnackbar(message) } }
                         }
                     }
+                    Link("Signing keys", "Keys for signing APKs: make, bring in, export", Icons.Filled.Key, onOpenKeys)
                     if (AppLock.enabled) {
                         Label("Lock again")
                         FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
