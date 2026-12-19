@@ -4,23 +4,47 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class LetterCase(val label: String) { KEEP("As it is"), LOWER("lower case"), UPPER("UPPER CASE"), TITLE("Title Case") }
+enum class LetterCase(val label: String) {
+    KEEP("As it is"), LOWER("lower case"), UPPER("UPPER CASE"), TITLE("Title Case"), SENTENCE("Sentence case")
+}
+
+/** The order the counter {n} counts in. */
+enum class RenameOrder(val label: String) { SHOWN("As shown"), NAME("Name"), DATE("Date"), SIZE("Size") }
 
 /**
- * How a group of files gets its new names. The [template] is filled in first, then the
- * find and replace runs, then the letter case changes. The extension is left alone unless
- * the template uses {ext}.
+ * How a group of files gets its new names, in this order: characters are cut from the old name,
+ * the [template] is filled in, text is inserted, find and replace runs, the letter case changes and
+ * spaces are tidied. The extension is left alone unless the template uses {ext} or [newExtension] is set.
+ *
+ * Placeholders: {name} old name without extension, {n} counter, {ext} extension, {parent} the folder
+ * it is in, {date} and {time} when it last changed, {date:yyyyMMdd} in any pattern, {size}; and from
+ * [facts]: {taken} (or {taken:pattern}) when a photo was taken, {artist}, {album}, {title}, {track},
+ * {year}, {width}, {height}.
  */
 data class RenameRule(
-    /** {name} = old name without extension, {n} = counter, {date} = last changed, {ext} = extension. */
     val template: String = "{name}",
     val find: String = "",
     val replace: String = "",
     val regex: Boolean = false,
+    /** Find tells capitals from small letters. */
+    val matchCase: Boolean = false,
     val case: LetterCase = LetterCase.KEEP,
     val start: Int = 1,
+    /** How much the counter goes up by each time. */
+    val step: Int = 1,
     /** Least number of digits in the counter; shorter numbers get leading zeros. */
     val digits: Int = 1,
+    /** Characters cut from the start and the end of the old name (without its extension). */
+    val removeFirst: Int = 0,
+    val removeLast: Int = 0,
+    /** Text put into the new name at [insertAt]: 0 is the start, negative counts from the end (-1 is after the last letter). */
+    val insertText: String = "",
+    val insertAt: Int = 0,
+    /** Null keeps each extension; empty takes it off; anything else replaces it. */
+    val newExtension: String? = null,
+    /** Runs of spaces become one, and spaces at the ends go. */
+    val tidySpaces: Boolean = false,
+    val order: RenameOrder = RenameOrder.SHOWN,
 )
 
 data class RenameStep(val entry: FileEntry, val newName: String) {
@@ -33,28 +57,84 @@ class RenamePlan(val steps: List<RenameStep>, /** What stops the rename, or null
 
 object BatchRename {
     /** Works out the new names for [entries] in the given order. [siblings] are all names in the folder. */
-    fun plan(entries: List<FileEntry>, rule: RenameRule, siblings: Collection<String> = emptyList()): RenamePlan {
+    /** Facts a rename can use that need the file opened, such as a photo's date: "taken" (epoch millis), "artist"… */
+    fun interface Facts { fun of(entry: FileEntry): Map<String, String> }
+
+    /** The placeholders that need [Facts]. */
+    val FACT_TOKENS = listOf("taken", "artist", "album", "title", "track", "year", "width", "height")
+
+    /** True when [rule] uses anything [Facts] must supply, so the files need reading first. */
+    fun needsFacts(rule: RenameRule): Boolean = FACT_TOKENS.any { "{$it" in rule.template }
+
+    /** [entries] in the order the counter goes: newest last for DATE, smallest first for SIZE. */
+    fun ordered(entries: List<FileEntry>, order: RenameOrder): List<FileEntry> = when (order) {
+        RenameOrder.SHOWN -> entries
+        RenameOrder.NAME -> entries.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        RenameOrder.DATE -> entries.sortedBy { it.lastModified }
+        RenameOrder.SIZE -> entries.sortedBy { it.size }
+    }
+
+    private val TOKEN = Regex("""\{(\w+)(?::([^\}]*))?\}""")
+
+    private fun shortSize(bytes: Long): String {
+        if (bytes < 1024) return "${bytes}B"
+        val units = listOf("KB", "MB", "GB", "TB")
+        var v = bytes / 1024.0
+        var i = 0
+        while (v >= 1024 && i < units.lastIndex) { v /= 1024; i++ }
+        return if (v >= 10) "${v.toLong()}${units[i]}" else String.format(Locale.US, "%.1f%s", v, units[i])
+    }
+
+    fun plan(entries: List<FileEntry>, rule: RenameRule, siblings: Collection<String> = emptyList(), facts: Facts? = null): RenamePlan {
+        @Suppress("NAME_SHADOWING") val entries = ordered(entries, rule.order)
         val pattern = if (rule.regex && rule.find.isNotEmpty()) {
             try {
-                Regex(rule.find)
+                if (rule.matchCase) Regex(rule.find) else Regex(rule.find, RegexOption.IGNORE_CASE)
             } catch (_: Exception) {
                 return RenamePlan(entries.map { RenameStep(it, it.name) }, "The search pattern isn't a valid regular expression")
             }
         } else {
             null
         }
-        val dates = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val formats = HashMap<String, SimpleDateFormat?>()
+        fun format(pattern: String, millis: Long): String {
+            val f = formats.getOrPut(pattern) { runCatching { SimpleDateFormat(pattern, Locale.US) }.getOrNull() } ?: return ""
+            return f.format(Date(millis))
+        }
         val steps = entries.mapIndexed { index, entry ->
             val dot = if (entry.isDirectory) -1 else entry.name.lastIndexOf('.')
-            val base = if (dot > 0) entry.name.substring(0, dot) else entry.name
+            var base = if (dot > 0) entry.name.substring(0, dot) else entry.name
             val ext = if (dot > 0) entry.name.substring(dot + 1) else ""
-            val counter = (rule.start + index).toString().padStart(rule.digits.coerceIn(1, 9), '0')
+            // Cut from the old name first, so {name} is what is left.
+            val cutFront = rule.removeFirst.coerceIn(0, base.length)
+            base = base.substring(cutFront)
+            base = base.substring(0, (base.length - rule.removeLast.coerceAtLeast(0)).coerceAtLeast(0))
+            val counter = (rule.start + index * rule.step).let { n ->
+                if (n < 0) "-" + (-n).toString().padStart(rule.digits.coerceIn(1, 9), '0') else n.toString().padStart(rule.digits.coerceIn(1, 9), '0')
+            }
             val usesExt = "{ext}" in rule.template
-            var name = rule.template
-                .replace("{name}", base)
-                .replace("{n}", counter)
-                .replace("{date}", dates.format(Date(entry.lastModified)))
-                .replace("{ext}", ext)
+            val known = if (facts != null && needsFacts(rule)) runCatching { facts.of(entry) }.getOrDefault(emptyMap()) else emptyMap()
+            val parent = entry.path.trimEnd('/').substringBeforeLast('/', "").substringAfterLast('/')
+            var name = TOKEN.replace(rule.template) { m ->
+                val key = m.groupValues[1]
+                val pattern = m.groups[2]?.value
+                when (key) {
+                    "name" -> base
+                    "n" -> counter
+                    "ext" -> ext
+                    "parent" -> parent
+                    "size" -> shortSize(entry.size)
+                    "date" -> format(pattern ?: "yyyy-MM-dd", entry.lastModified)
+                    "time" -> format(pattern ?: "HH.mm.ss", entry.lastModified)
+                    "taken" -> known["taken"]?.toLongOrNull()?.let { format(pattern ?: "yyyy-MM-dd", it) }.orEmpty()
+                    in FACT_TOKENS -> known[key].orEmpty().replace('/', '-')
+                    else -> m.value
+                }
+            }
+            if (rule.insertText.isNotEmpty()) {
+                val at = if (rule.insertAt >= 0) rule.insertAt.coerceAtMost(name.length) else (name.length + 1 + rule.insertAt).coerceIn(0, name.length)
+                name = name.substring(0, at) + rule.insertText + name.substring(at)
+            }
             name = when {
                 rule.find.isEmpty() -> name
                 pattern != null -> try {
@@ -62,7 +142,7 @@ object BatchRename {
                 } catch (_: Exception) {
                     return RenamePlan(entries.map { RenameStep(it, it.name) }, "The replacement text refers to a group the pattern doesn't have")
                 }
-                else -> name.replace(rule.find, rule.replace, ignoreCase = false)
+                else -> name.replace(rule.find, rule.replace, ignoreCase = !rule.matchCase)
             }
             name = when (rule.case) {
                 LetterCase.KEEP -> name
@@ -71,9 +151,17 @@ object BatchRename {
                 LetterCase.TITLE -> name.split(' ').joinToString(" ") { word ->
                     word.lowercase().replaceFirstChar { it.titlecase() }
                 }
+                LetterCase.SENTENCE -> name.lowercase().replaceFirstChar { it.titlecase() }
             }
+            if (rule.tidySpaces) name = name.replace(Regex(" {2,}"), " ")
             name = name.trim()
-            RenameStep(entry, if (usesExt || ext.isEmpty()) name else "$name.$ext")
+            val newExt = when {
+                entry.isDirectory -> ""
+                rule.newExtension != null -> rule.newExtension.trim().trimStart('.')
+                usesExt -> ""
+                else -> ext
+            }
+            RenameStep(entry, if (newExt.isEmpty()) name else "$name.$newExt")
         }
         return RenamePlan(steps, problem(steps, siblings))
     }
@@ -98,6 +186,16 @@ object BatchRename {
         }
         return null
     }
+
+    /** The plan that puts [plan]'s names back, once it has been carried out. */
+    fun reverse(plan: RenamePlan): RenamePlan = RenamePlan(
+        plan.steps.filter { it.changes }.map { step ->
+            val parent = step.entry.path.trimEnd('/').substringBeforeLast('/', "")
+            val renamed = "$parent/${step.newName}"
+            RenameStep(step.entry.copy(path = renamed, name = step.newName), step.entry.name)
+        },
+        null,
+    )
 
     /**
      * Carries out a plan. Names that are swapped or shifted within the group pass through a

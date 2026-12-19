@@ -294,8 +294,12 @@ fun BrowserScreen(
 
     LaunchedEffect(state.message) {
         state.message?.let { text ->
+            val undo = state.messageUndo
             vm.dismissMessage()
-            scope.launch { snackbar.showSnackbar(text) }
+            scope.launch {
+                val result = snackbar.showSnackbar(text, actionLabel = if (undo) "Undo" else null, duration = androidx.compose.material3.SnackbarDuration.Long.takeIf { undo } ?: androidx.compose.material3.SnackbarDuration.Short)
+                if (undo && result == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.undoBatchRename()
+            }
         }
     }
 

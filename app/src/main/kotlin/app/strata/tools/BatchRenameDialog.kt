@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -10,51 +12,107 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import app.strata.motion.MovingDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.strata.motion.MovingDialog
 import app.strata.skin.LocalSkin
 import app.strata.vfs.BatchRename
 import app.strata.vfs.FileEntry
 import app.strata.vfs.LetterCase
+import app.strata.vfs.RenameOrder
 import app.strata.vfs.RenamePlan
 import app.strata.vfs.RenameRule
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
-private const val PREVIEW_ROWS = 5
+private const val PREVIEW_ROWS = 6
+
+/** Placeholders offered as chips: what goes in, and what the chip says. */
+private val TOKENS = listOf(
+    "{name}" to "Old name", "{n}" to "Number", "{ext}" to "Extension", "{parent}" to "Folder",
+    "{date}" to "Date changed", "{time}" to "Time", "{taken}" to "Date taken", "{size}" to "Size",
+    "{artist}" to "Artist", "{album}" to "Album", "{title}" to "Title", "{track}" to "Track", "{year}" to "Year",
+    "{width}x{height}" to "Width×height",
+)
 
 /**
- * Renames several items at once: a name pattern with a counter, find and replace, and letter case,
- * with the new names shown before anything is changed.
+ * Renames several items at once, with MiXplorer's set of tools: a name pattern with placeholders
+ * (photo dates and music tags too), a counter with its start, step, digits and order, cutting and
+ * inserting characters, find and replace, letter case, the extension, and saved presets. The new
+ * names are shown before anything changes, and the rename can be undone afterwards.
  */
 @Composable
 fun BatchRenameDialog(entries: List<FileEntry>, siblings: Collection<String>, onDismiss: () -> Unit, onRename: (RenamePlan) -> Unit) {
     val colors = LocalSkin.current.colors
+    val context = LocalContext.current
     var rule by remember { mutableStateOf(RenameRule()) }
-    var start by remember { mutableStateOf("1") }
-    var digits by remember { mutableStateOf("1") }
-    val plan = remember(entries, rule, siblings) { BatchRename.plan(entries, rule, siblings) }
+    var open by remember { mutableStateOf(setOf<String>()) }
+    var presets by remember { mutableStateOf(RenamePresets.load(context)) }
+    var naming by remember { mutableStateOf(false) }
+    var presetName by remember { mutableStateOf("") }
+
+    // Photo dates and music tags are read once, off the main thread, when the pattern first asks for them.
+    val facts = remember { mutableStateMapOf<String, Map<String, String>>() }
+    var reading by remember { mutableStateOf(false) }
+    val needsFacts = BatchRename.needsFacts(rule)
+    LaunchedEffect(needsFacts) {
+        if (needsFacts && facts.isEmpty()) {
+            reading = true
+            val found = withContext(Dispatchers.IO) { entries.associate { it.path to RenameFacts.of(it) } }
+            facts.putAll(found)
+            reading = false
+        }
+    }
+    val plan = remember(entries, rule, siblings, facts.size) {
+        BatchRename.plan(entries, rule, siblings, facts = BatchRename.Facts { facts[it.path].orEmpty() })
+    }
+
+    fun section(key: String) { open = if (key in open) open - key else open + key }
 
     MovingDialog(
         onDismissRequest = onDismiss,
         title = { Text("Rename ${entries.size} items") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (presets.isNotEmpty()) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((name, saved) in presets) {
+                            InputChip(
+                                selected = rule == saved,
+                                onClick = { rule = saved },
+                                label = { Text(name) },
+                                trailingIcon = {
+                                    Text("×", modifier = Modifier.clickable { presets = RenamePresets.remove(context, name) }.padding(horizontal = 4.dp))
+                                },
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = rule.template,
                     onValueChange = { rule = rule.copy(template = it) },
@@ -64,62 +122,70 @@ fun BatchRenameDialog(entries: List<FileEntry>, siblings: Collection<String>, on
                 )
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Each chip adds a placeholder to the end of the pattern.
-                    for ((token, label) in listOf("{name}" to "Old name", "{n}" to "Number", "{date}" to "Date changed", "{ext}" to "Extension")) {
+                    for ((token, label) in TOKENS) {
                         AssistChip(onClick = { rule = rule.copy(template = rule.template + token) }, label = { Text(label) })
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = start,
-                        onValueChange = { text ->
-                            start = text.filter { it.isDigit() }.take(6)
-                            rule = rule.copy(start = start.toIntOrNull() ?: 1)
-                        },
-                        label = { Text("Numbers start at") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = digits,
-                        onValueChange = { text ->
-                            digits = text.filter { it.isDigit() }.take(1)
-                            rule = rule.copy(digits = digits.toIntOrNull()?.coerceIn(1, 9) ?: 1)
-                        },
-                        label = { Text("Digits") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = rule.find,
-                        onValueChange = { rule = rule.copy(find = it) },
-                        label = { Text("Find") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = rule.replace,
-                        onValueChange = { rule = rule.copy(replace = it) },
-                        label = { Text("Replace with") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Row(
-                    Modifier.fillMaxWidth().clickable { rule = rule.copy(regex = !rule.regex) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = rule.regex, onCheckedChange = { rule = rule.copy(regex = it) })
-                    Text("Find is a regular expression")
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (option in LetterCase.entries) {
-                        FilterChip(selected = rule.case == option, onClick = { rule = rule.copy(case = option) }, label = { Text(option.label) })
+                if (reading) Text("Reading dates and tags…", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+
+                Fold("Numbering", "number" in open, { section("number") }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NumberField("Start", rule.start, Modifier.weight(1f), signed = true) { rule = rule.copy(start = it) }
+                        NumberField("Step", rule.step, Modifier.weight(1f), signed = true) { rule = rule.copy(step = it) }
+                        NumberField("Digits", rule.digits, Modifier.weight(1f)) { rule = rule.copy(digits = it.coerceIn(1, 9)) }
+                    }
+                    Text("Count in the order of", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (order in RenameOrder.entries) {
+                            FilterChip(selected = rule.order == order, onClick = { rule = rule.copy(order = order) }, label = { Text(order.label) })
+                        }
                     }
                 }
+
+                Fold("Find and replace", "find" in open || rule.find.isNotEmpty(), { section("find") }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(rule.find, { rule = rule.copy(find = it) }, label = { Text("Find") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(rule.replace, { rule = rule.copy(replace = it) }, label = { Text("Replace with") }, singleLine = true, modifier = Modifier.weight(1f))
+                    }
+                    Tick("Regular expression", rule.regex) { rule = rule.copy(regex = it) }
+                    Tick("Match capitals", rule.matchCase) { rule = rule.copy(matchCase = it) }
+                }
+
+                Fold("Cut and insert", "cut" in open, { section("cut") }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NumberField("Cut from start", rule.removeFirst, Modifier.weight(1f)) { rule = rule.copy(removeFirst = it) }
+                        NumberField("Cut from end", rule.removeLast, Modifier.weight(1f)) { rule = rule.copy(removeLast = it) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            rule.insertText, { rule = rule.copy(insertText = it) },
+                            label = { Text("Insert") }, singleLine = true, modifier = Modifier.weight(2f),
+                        )
+                        NumberField("At", rule.insertAt, Modifier.weight(1f), signed = true) { rule = rule.copy(insertAt = it) }
+                    }
+                    Text("At 0 is the start; −1 is the end, −2 before the last letter.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                }
+
+                Fold("Letters and extension", "case" in open, { section("case") }) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (option in LetterCase.entries) {
+                            FilterChip(selected = rule.case == option, onClick = { rule = rule.copy(case = option) }, label = { Text(option.label) })
+                        }
+                    }
+                    Tick("Tidy spaces", rule.tidySpaces) { rule = rule.copy(tidySpaces = it) }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = rule.newExtension == null, onClick = { rule = rule.copy(newExtension = null) }, label = { Text("Keep extension") })
+                        FilterChip(selected = rule.newExtension == "", onClick = { rule = rule.copy(newExtension = "") }, label = { Text("Remove it") })
+                        FilterChip(selected = !rule.newExtension.isNullOrEmpty(), onClick = { rule = rule.copy(newExtension = rule.newExtension?.ifEmpty { null } ?: "txt") }, label = { Text("Change it") })
+                    }
+                    if (!rule.newExtension.isNullOrEmpty()) {
+                        OutlinedTextField(
+                            rule.newExtension.orEmpty(), { rule = rule.copy(newExtension = it.trim().trimStart('.').ifEmpty { "x" }) },
+                            label = { Text("New extension") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+
                 Text("Preview", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
                 for (step in plan.steps.take(PREVIEW_ROWS)) {
                     Column {
@@ -138,13 +204,118 @@ fun BatchRenameDialog(entries: List<FileEntry>, siblings: Collection<String>, on
                     Text("and ${plan.steps.size - PREVIEW_ROWS} more", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                 }
                 plan.problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.error) }
+
+                if (naming) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(presetName, { presetName = it.take(30) }, label = { Text("Preset name") }, singleLine = true, modifier = Modifier.weight(1f))
+                        TextButton(enabled = presetName.isNotBlank(), onClick = {
+                            presets = RenamePresets.save(context, presetName.trim(), rule)
+                            naming = false
+                            presetName = ""
+                        }) { Text("Save") }
+                    }
+                } else if (rule != RenameRule() && presets.none { it.second == rule }) {
+                    TextButton(onClick = { naming = true }) { Text("Save as a preset") }
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onRename(plan) }, enabled = plan.problem == null && plan.changed > 0) {
+            TextButton(onClick = { onRename(plan) }, enabled = plan.problem == null && plan.changed > 0 && !reading) {
                 Text(if (plan.changed > 0) "Rename ${plan.changed}" else "Rename")
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun Fold(title: String, open: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
+    Column {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = if (open) "Fold" else "Unfold")
+        }
+        AnimatedVisibility(open) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+        }
+    }
+}
+
+@Composable
+private fun Tick(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = checked, onCheckedChange = onChange)
+        Text(label)
+    }
+}
+
+/** A whole-number field that keeps what is typed while it is being typed (a lone "-", an empty box). */
+@Composable
+private fun NumberField(label: String, value: Int, modifier: Modifier, signed: Boolean = false, onChange: (Int) -> Unit) {
+    var text by remember { mutableStateOf(value.toString()) }
+    LaunchedEffect(value) { if (text.toIntOrNull() != value) text = value.toString() }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { typed ->
+            val clean = typed.filterIndexed { i, c -> c.isDigit() || (signed && c == '-' && i == 0) }.take(6)
+            text = clean
+            clean.toIntOrNull()?.let(onChange) ?: if (clean.isEmpty()) onChange(0) else Unit
+        },
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = if (signed) KeyboardType.Text else KeyboardType.Number),
+        modifier = modifier,
+    )
+}
+
+/** Rename patterns kept by name, in the order they were saved. */
+object RenamePresets {
+    private fun prefs(context: Context) = context.getSharedPreferences("rename_presets", Context.MODE_PRIVATE)
+
+    fun load(context: Context): List<Pair<String, RenameRule>> {
+        val text = prefs(context).getString("presets", null) ?: return emptyList()
+        return runCatching {
+            val root = JSONObject(text)
+            root.keys().asSequence().map { name -> name to decode(root.getJSONObject(name)) }.toList()
+        }.getOrDefault(emptyList())
+    }
+
+    fun save(context: Context, name: String, rule: RenameRule): List<Pair<String, RenameRule>> =
+        write(context, load(context).filter { it.first != name } + (name to rule))
+
+    fun remove(context: Context, name: String): List<Pair<String, RenameRule>> =
+        write(context, load(context).filter { it.first != name })
+
+    private fun write(context: Context, list: List<Pair<String, RenameRule>>): List<Pair<String, RenameRule>> {
+        val root = JSONObject()
+        for ((name, rule) in list) root.put(name, encode(rule))
+        prefs(context).edit().putString("presets", root.toString()).apply()
+        return list
+    }
+
+    private fun encode(r: RenameRule) = JSONObject()
+        .put("template", r.template).put("find", r.find).put("replace", r.replace).put("regex", r.regex)
+        .put("matchCase", r.matchCase).put("case", r.case.name).put("start", r.start).put("step", r.step)
+        .put("digits", r.digits).put("removeFirst", r.removeFirst).put("removeLast", r.removeLast)
+        .put("insertText", r.insertText).put("insertAt", r.insertAt).put("newExtension", r.newExtension ?: JSONObject.NULL)
+        .put("tidySpaces", r.tidySpaces).put("order", r.order.name)
+
+    private fun decode(o: JSONObject) = RenameRule(
+        template = o.optString("template", "{name}"),
+        find = o.optString("find"),
+        replace = o.optString("replace"),
+        regex = o.optBoolean("regex"),
+        matchCase = o.optBoolean("matchCase"),
+        case = runCatching { LetterCase.valueOf(o.optString("case")) }.getOrDefault(LetterCase.KEEP),
+        start = o.optInt("start", 1),
+        step = o.optInt("step", 1),
+        digits = o.optInt("digits", 1),
+        removeFirst = o.optInt("removeFirst"),
+        removeLast = o.optInt("removeLast"),
+        insertText = o.optString("insertText"),
+        insertAt = o.optInt("insertAt"),
+        newExtension = if (o.isNull("newExtension")) null else o.optString("newExtension"),
+        tidySpaces = o.optBoolean("tidySpaces"),
+        order = runCatching { RenameOrder.valueOf(o.optString("order")) }.getOrDefault(RenameOrder.SHOWN),
     )
 }

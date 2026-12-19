@@ -70,4 +70,30 @@ class BatchRenameTest {
         assertEquals("three", File(dir, "4.txt").readText())
         assertEquals(3, dir.list()!!.size)
     }
+
+    @Test
+    fun mixplorerExtras() {
+        val a = FileEntry("/trip/Paris/IMG_0001.JPG", "IMG_0001.JPG", false, 2_500_000, 1_700_000_000_000)
+        val b = FileEntry("/trip/Paris/IMG_0002.JPG", "IMG_0002.JPG", false, 100, 1_600_000_000_000)
+        // Cut "IMG_", count down by ten from 50, folder name in front, extension lower case.
+        val plan = BatchRename.plan(
+            listOf(a, b),
+            RenameRule(template = "{parent} {n} {name}", removeFirst = 4, start = 50, step = -10, digits = 2, newExtension = "jpg"),
+        )
+        assertEquals(listOf("Paris 50 0001.jpg", "Paris 40 0002.jpg"), plan.steps.map { it.newName })
+        // Numbered oldest first; inserting before the last two letters; sentence case; tidy spaces.
+        val ordered = BatchRename.plan(
+            listOf(a, b),
+            RenameRule(template = "{n}  HELLO world", order = RenameOrder.DATE, insertText = "-x", insertAt = -3, case = LetterCase.SENTENCE, tidySpaces = true),
+        )
+        assertEquals(listOf("1 hello wor-xld.JPG", "2 hello wor-xld.JPG").sorted(), ordered.steps.map { it.newName }.sorted())
+        assertEquals("IMG_0002.JPG", ordered.steps.first().entry.name)
+        // Match case off by default; on, "img" no longer matches.
+        assertEquals("photo_0001.JPG", BatchRename.plan(listOf(a), RenameRule(find = "img", replace = "photo")).steps[0].newName)
+        assertEquals("IMG_0001.JPG", BatchRename.plan(listOf(a), RenameRule(find = "img", replace = "photo", matchCase = true)).steps[0].newName)
+        // Facts from the file, and dates in any pattern; extension removed.
+        val facts = BatchRename.Facts { mapOf("taken" to "1700000000000", "artist" to "AC/DC") }
+        val withFacts = BatchRename.plan(listOf(a), RenameRule(template = "{taken:yyyy} {artist} {size}", newExtension = ""), facts = facts)
+        assertEquals("2023 AC-DC 2.4MB", withFacts.steps[0].newName)
+    }
 }

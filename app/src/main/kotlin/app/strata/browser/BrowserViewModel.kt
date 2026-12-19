@@ -140,6 +140,8 @@ data class BrowserState(
     val useTrash: Boolean = true,
     val panes: app.strata.ui.PaneChoice = app.strata.ui.PaneChoice.AUTO,
     val message: String? = null,
+    /** The message offers Undo, for the last batch rename. */
+    val messageUndo: Boolean = false,
 ) {
     val active: TabState get() = tabs.firstOrNull { it.id == activeId } ?: tabs.first()
     fun canGoUp(tab: TabState): Boolean = Paths.normalize(tab.path) != "/"
@@ -885,7 +887,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun dismissMessage() = _state.update { it.copy(message = null) }
+    fun dismissMessage() = _state.update { it.copy(message = null, messageUndo = false) }
 
     /** Sends the selected files to another app. Folders and files that aren't on the phone itself can't go. */
     fun shareSelection() {
@@ -1273,11 +1275,25 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The last batch rename, backwards: each item's new name and the name it had. */
+    private var undoRename: RenamePlan? = null
+
     fun batchRename(plan: RenamePlan) {
         clearSelection()
         simple {
             val done = BatchRename.apply(fs, plan)
-            showMessage("Renamed ${count(done)}")
+            undoRename = BatchRename.reverse(plan)
+            _state.update { it.copy(message = "Renamed ${count(done)}", messageUndo = true) }
+        }
+    }
+
+    /** Puts back the names from before the last batch rename. */
+    fun undoBatchRename() {
+        val back = undoRename ?: return
+        undoRename = null
+        simple {
+            val done = BatchRename.apply(fs, back)
+            showMessage("Put back ${count(done)} names")
         }
     }
 
