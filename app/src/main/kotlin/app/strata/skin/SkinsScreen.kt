@@ -319,6 +319,27 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                         ) { Text("Edit") }
                     }
                 }
+                item(key = "\u0000seed", span = { GridItemSpan(maxLineSpan) }) {
+                    var making by rememberSaveable { mutableStateOf(false) }
+                    Row(Modifier.fillMaxWidth().skinCard().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("A skin from one colour", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Pick a colour, or your wallpaper's, and a style. Strata works out the rest, light and dark.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LocalSkin.current.colors.textSecondary,
+                            )
+                        }
+                        FilledTonalButton(onClick = { making = true }, modifier = Modifier.padding(start = 12.dp)) { Text("Make") }
+                    }
+                    if (making) {
+                        SeedSkinDialog(onDismiss = { making = false }) { made ->
+                            making = false
+                            store.save(made, systemDark)
+                            scope.launch { snackbar.showSnackbar("${made.name} made and in use") }
+                        }
+                    }
+                }
                 item(key = "\u0000night", span = { GridItemSpan(maxLineSpan) }) {
                     NightSkinCard(
                         all = (BuiltInSkins.all + userSkins).filter { store.keyOf(it) !in hidden },
