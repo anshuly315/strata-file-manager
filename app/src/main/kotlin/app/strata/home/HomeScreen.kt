@@ -195,7 +195,6 @@ fun HomeScreen(
     onOpenApps: () -> Unit = {},
     onOpenAnalyzer: () -> Unit = {},
     onOpenVault: () -> Unit = {},
-    onOpenNearby: () -> Unit = {},
     /** Opens an app's folder (WhatsApp, Telegram…) sorted onto shelves. */
     onOpenSource: (AppSource) -> Unit = { },
     /** Opens a file in one of Strata's own screens. False if it belongs to another app. */
@@ -735,7 +734,7 @@ private fun AddSourceItem(tint: Color, modifier: Modifier = Modifier, onClick: (
 
 
 /** The shortcut tiles on Home, by their labels, for arranging them. */
-// Nearby share left Home at the owner's wish; it opens from Network and from a selection's Send nearby.
+// Nearby share left Home at the owner's wish: a selection's Quick Share uses the phone's own.
 private val SHORTCUTS = listOf("Clean up", "Installed apps", "Analyser", "Vault")
 
 private class Tile(

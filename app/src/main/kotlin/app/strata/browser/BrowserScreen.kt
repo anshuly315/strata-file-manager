@@ -267,8 +267,6 @@ fun BrowserScreen(
     onCompare: (FileEntry, FileEntry) -> Unit = { _, _ -> },
     /** Opens the storage analyser on a folder. */
     onAnalyze: (String) -> Unit = {},
-    /** Opens nearby sharing to send these paths to a LocalSend device. */
-    onSendNearby: (List<String>) -> Unit = {},
     /** Opens the vault to move these paths in. With none, just opens it. */
     onOpenVault: (List<String>) -> Unit = {},
 ) {
