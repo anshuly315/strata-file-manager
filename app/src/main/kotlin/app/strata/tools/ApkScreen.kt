@@ -276,8 +276,16 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
         }
     }
     LaunchedEffect(info) {
-        val files = info?.files ?: return@LaunchedEffect
-        val read = withContext(Dispatchers.IO) { runCatching { readCode(files) }.getOrNull() }
+        val given = info?.files ?: return@LaunchedEffect
+        val read = withContext(Dispatchers.IO) {
+            // An installed app's base.apk has its other parts (processor code, languages) beside it.
+            val installedParts = if (given.size == 1 && path.startsWith("/data/app/")) runCatching {
+                val app = context.packageManager.getApplicationInfo(info!!.packageName, 0)
+                (listOf(app.sourceDir) + app.splitSourceDirs.orEmpty()).map(::File).filter { it.canRead() }
+            }.getOrNull() else null
+            val files = installedParts?.takeIf { it.isNotEmpty() } ?: given
+            runCatching { readCode(files) }.getOrNull()
+        }
         if (read == null) codeFailed = true else code = read
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { checks++ }

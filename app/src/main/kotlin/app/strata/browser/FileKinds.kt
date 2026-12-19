@@ -165,7 +165,7 @@ fun extensionColor(extension: String): androidx.compose.ui.graphics.Color? = whe
     "epub", "mobi", "azw", "azw3", "fb2", "djvu" -> androidx.compose.ui.graphics.Color(0xFF9B6BDF)
     "txt", "md", "log", "yaml", "yml", "json", "xml", "ini" -> androidx.compose.ui.graphics.Color(0xFF8A9BAE)
     "apk", "xapk", "apks", "apkm" -> androidx.compose.ui.graphics.Color(0xFF3DDC84)
-    "zip", "rar", "7z", "tar", "gz", "xz", "bz2", "zst" -> androidx.compose.ui.graphics.Color(0xFFE0A93B)
+    "zip", "rar", "7z", "tar", "gz", "xz", "bz2", "zst", "tzst", "lz4", "deb", "cpio" -> androidx.compose.ui.graphics.Color(0xFFE0A93B)
     else -> null
 }
 

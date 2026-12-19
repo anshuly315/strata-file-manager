@@ -18,6 +18,7 @@ zxing = "3.5.4"
 playServicesAuth = "22.0.0"
 zip4j = "2.11.6"
 commonsCompress = "1.28.0"
+zstdJni = "1.6.0-2"
 xz = "1.12"
 commonsNet = "3.13.0"
 sshj = "0.41.2"
@@ -61,6 +62,7 @@ zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 zip4j = { module = "net.lingala.zip4j:zip4j", version.ref = "zip4j" }
 commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
+zstd-jni = { module = "com.github.luben:zstd-jni", version.ref = "zstdJni" }
 xz = { module = "org.tukaani:xz", version.ref = "xz" }
 commons-net = { module = "commons-net:commons-net", version.ref = "commonsNet" }
 sshj = { module = "com.hierynomus:sshj", version.ref = "sshj" }

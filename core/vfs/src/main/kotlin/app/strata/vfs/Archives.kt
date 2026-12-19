@@ -30,12 +30,15 @@ class ArchiveListing(
 }
 
 /**
- * Reads zip, 7z and tar archives, and files packed with gzip, bzip2 or xz. Writes zip, 7z, tar.gz and tar.xz.
+ * Reads zip, 7z, rar, tar, ar (.deb) and cpio archives, and files packed with gzip, bzip2, xz, zstd or lz4. Writes zip, 7z, tar.gz and tar.xz.
  * Password-protected zips (AES and the old zip encryption) and 7z archives open with their password,
  * and zips can be written protected with AES-256.
  */
 object Archives {
-    enum class Format { ZIP, SEVEN_Z, TAR, TAR_GZ, TAR_BZ2, TAR_XZ, GZ, BZ2, XZ, RAR }
+    enum class Format { ZIP, SEVEN_Z, TAR, TAR_GZ, TAR_BZ2, TAR_XZ, TAR_ZST, TAR_LZ4, GZ, BZ2, XZ, ZST, LZ4, RAR, AR, CPIO }
+
+    /** Formats that pack a single file, with no names or folders inside. */
+    private val SINGLE = setOf(Format.GZ, Format.BZ2, Format.XZ, Format.ZST, Format.LZ4)
 
     /** The kinds of archive Strata can make. Only zip can be protected with a password. */
     enum class PackFormat(val ending: String) {
@@ -51,6 +54,8 @@ object Archives {
             n.endsWith(".tar.gz") || n.endsWith(".tgz") -> Format.TAR_GZ
             n.endsWith(".tar.bz2") || n.endsWith(".tbz2") -> Format.TAR_BZ2
             n.endsWith(".tar.xz") || n.endsWith(".txz") -> Format.TAR_XZ
+            n.endsWith(".tar.zst") || n.endsWith(".tzst") -> Format.TAR_ZST
+            n.endsWith(".tar.lz4") -> Format.TAR_LZ4
             // An app package is a zip too, so its insides can be browsed and unpacked.
             n.endsWith(".zip") || n.endsWith(".jar") || n.endsWith(".apk") || n.endsWith(".apks") || n.endsWith(".xapk") ||
                 n.endsWith(".apkm") -> Format.ZIP
@@ -60,6 +65,11 @@ object Archives {
             n.endsWith(".gz") -> Format.GZ
             n.endsWith(".bz2") -> Format.BZ2
             n.endsWith(".xz") -> Format.XZ
+            n.endsWith(".zst") -> Format.ZST
+            n.endsWith(".lz4") -> Format.LZ4
+            // A Debian package is an ar archive of a control and a data tarball.
+            n.endsWith(".deb") || n.endsWith(".ar") -> Format.AR
+            n.endsWith(".cpio") -> Format.CPIO
             else -> null
         }
     }
@@ -92,8 +102,8 @@ object Archives {
         val format = format(entry.name) ?: return emptyList()
         val file = File(entry.path)
         if (!file.isFile) return emptyList()
-        val cheap = format == Format.ZIP || format == Format.SEVEN_Z || format == Format.RAR || format == Format.TAR
-        if (format == Format.GZ || format == Format.BZ2 || format == Format.XZ) return emptyList()
+        val cheap = format == Format.ZIP || format == Format.SEVEN_Z || format == Format.RAR || format == Format.TAR || format == Format.AR || format == Format.CPIO
+        if (format in SINGLE) return emptyList()
         if (!cheap && entry.size > 64L shl 20) return emptyList()
         val listing = runCatching { list(file) }.getOrNull() ?: return emptyList()
         return listing.children.values.flatten().map { inner ->
@@ -104,7 +114,7 @@ object Archives {
     /** The archive's name without its archive extension, used for the folder it unpacks into. */
     fun baseName(name: String): String {
         val n = name.lowercase()
-        val ending = listOf(".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".tbz2", ".txz", ".zip", ".jar", ".apk", ".apks", ".xapk", ".apkm", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz")
+        val ending = listOf(".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tar.lz4", ".tgz", ".tbz2", ".txz", ".tzst", ".zip", ".jar", ".apk", ".apks", ".xapk", ".apkm", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz", ".zst", ".lz4", ".deb", ".ar", ".cpio")
             .firstOrNull { n.endsWith(it) } ?: return name
         return name.dropLast(ending.length).ifEmpty { name }
     }
@@ -356,12 +366,14 @@ object Archives {
                         visit(Item(clean(entry.name), entry.isDirectory, entry.size, time) { current })
                     }
                 }
-                Format.TAR, Format.TAR_GZ, Format.TAR_BZ2, Format.TAR_XZ -> {
+                Format.TAR, Format.TAR_GZ, Format.TAR_BZ2, Format.TAR_XZ, Format.TAR_ZST, Format.TAR_LZ4 -> {
                     val raw = BufferedInputStream(file.inputStream(), 64 * 1024)
                     val unpacked = when (format) {
                         Format.TAR_GZ -> GZIPInputStream(raw, 64 * 1024)
                         Format.TAR_BZ2 -> BZip2CompressorInputStream(raw, true)
                         Format.TAR_XZ -> XZCompressorInputStream(raw, true)
+                        Format.TAR_ZST -> com.github.luben.zstd.ZstdInputStream(raw)
+                        Format.TAR_LZ4 -> org.apache.commons.compress.compressors.lz4.FramedLZ4CompressorInputStream(raw, true)
                         else -> raw
                     }
                     TarArchiveInputStream(unpacked).use { tar ->
@@ -399,11 +411,28 @@ object Archives {
                         scratch.deleteRecursively()
                     }
                 }
-                Format.GZ, Format.BZ2, Format.XZ -> {
+                Format.AR, Format.CPIO -> {
+                    val raw = BufferedInputStream(file.inputStream(), 64 * 1024)
+                    val stream: org.apache.commons.compress.archivers.ArchiveInputStream<*> =
+                        if (format == Format.AR) org.apache.commons.compress.archivers.ar.ArArchiveInputStream(raw)
+                        else org.apache.commons.compress.archivers.cpio.CpioArchiveInputStream(raw)
+                    stream.use { archive ->
+                        while (true) {
+                            if (isCancelled()) throw ArchiveException("Cancelled")
+                            if (stop()) break
+                            val entry = archive.nextEntry ?: break
+                            if (entry.name.isNullOrEmpty() || entry.name == "." || entry.name == "TRAILER!!!") continue
+                            visit(Item(clean(entry.name), entry.isDirectory, entry.size, entry.lastModifiedDate?.time ?: 0L) { archive })
+                        }
+                    }
+                }
+                Format.GZ, Format.BZ2, Format.XZ, Format.ZST, Format.LZ4 -> {
                     val raw = BufferedInputStream(file.inputStream(), 64 * 1024)
                     val unpacked = when (format) {
                         Format.GZ -> GZIPInputStream(raw, 64 * 1024)
                         Format.BZ2 -> BZip2CompressorInputStream(raw, true)
+                        Format.ZST -> com.github.luben.zstd.ZstdInputStream(raw)
+                        Format.LZ4 -> org.apache.commons.compress.compressors.lz4.FramedLZ4CompressorInputStream(raw, true)
                         else -> XZCompressorInputStream(raw, true)
                     }
                     // One packed file: its size isn't known until it has been unpacked.

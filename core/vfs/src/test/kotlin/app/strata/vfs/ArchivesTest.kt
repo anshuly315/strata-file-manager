@@ -246,4 +246,40 @@ class ArchivesTest {
         assertEquals(listOf("report-2024.pdf"), inside.map { it.name })
         assertTrue(inside[0].path.endsWith("pack.zip!/docs/report-2024.pdf"))
     }
+
+    @Test fun zstdLz4DebAndCpio() {
+        fun tarBytes(): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            TarArchiveOutputStream(out).use { tar ->
+                val data = "inside".toByteArray()
+                tar.putArchiveEntry(TarArchiveEntry("dir/hello.txt").apply { size = data.size.toLong() }); tar.write(data); tar.closeArchiveEntry()
+            }
+            return out.toByteArray()
+        }
+        val zst = File(tmp.root, "pack.tar.zst")
+        com.github.luben.zstd.ZstdOutputStream(zst.outputStream()).use { it.write(tarBytes()) }
+        assertEquals(listOf("hello.txt"), Archives.list(zst).list("/dir").map { it.name })
+        assertTrue(Archives.test(zst).ok)
+
+        val lz4 = File(tmp.root, "notes.txt.lz4")
+        org.apache.commons.compress.compressors.lz4.FramedLZ4CompressorOutputStream(lz4.outputStream()).use { it.write("four".toByteArray()) }
+        assertEquals("four", String(Archives.read(lz4, "/notes.txt", 100)!!))
+
+        val deb = File(tmp.root, "tool.deb")
+        org.apache.commons.compress.archivers.ar.ArArchiveOutputStream(deb.outputStream()).use { ar ->
+            for ((n, text) in listOf("debian-binary" to "2.0\n", "data.tar" to "x")) {
+                val b = text.toByteArray()
+                ar.putArchiveEntry(org.apache.commons.compress.archivers.ar.ArArchiveEntry(n, b.size.toLong())); ar.write(b); ar.closeArchiveEntry()
+            }
+        }
+        assertEquals(listOf("data.tar", "debian-binary"), Archives.list(deb).list("/").map { it.name }.sorted())
+
+        val cpio = File(tmp.root, "init.cpio")
+        org.apache.commons.compress.archivers.cpio.CpioArchiveOutputStream(cpio.outputStream()).use { c ->
+            val b = "boot".toByteArray()
+            c.putArchiveEntry(org.apache.commons.compress.archivers.cpio.CpioArchiveEntry("init.rc", b.size.toLong()).apply { mode = org.apache.commons.compress.archivers.cpio.CpioConstants.C_ISREG.toLong() or 420L })
+            c.write(b); c.closeArchiveEntry()
+        }
+        assertEquals(listOf("init.rc"), Archives.list(cpio).list("/").map { it.name })
+    }
 }

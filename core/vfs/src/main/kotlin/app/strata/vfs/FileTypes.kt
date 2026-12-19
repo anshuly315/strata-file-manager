@@ -16,7 +16,7 @@ object FileTypes {
     val videos = setOf("mp4", "mkv", "webm", "avi", "mov", "3gp", "m4v", "ts", "flv", "wmv")
     val audio = setOf("mp3", "flac", "ogg", "opus", "wav", "m4a", "aac", "wma", "mid", "amr")
     val documents = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "txt", "rtf", "epub", "md", "csv")
-    val archives = setOf("zip", "7z", "rar", "tar", "gz", "bz2", "xz", "zst", "tgz", "iso", "jar")
+    val archives = setOf("zip", "7z", "rar", "tar", "gz", "bz2", "xz", "zst", "tzst", "lz4", "deb", "cpio", "tgz", "iso", "jar")
     val apps = setOf("apk", "apks", "xapk", "apkm", "aab")
     val code = setOf(
         "kt", "kts", "java", "py", "js", "ts", "tsx", "jsx", "c", "h", "cpp", "hpp", "cs", "go", "rs", "rb", "php",

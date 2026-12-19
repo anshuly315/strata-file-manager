@@ -58,9 +58,11 @@ import java.io.File
 internal fun readCode(files: List<File>): ApkCode {
     val parts = files.filter { !it.name.startsWith("config.") && !it.name.startsWith("split_config.") }.ifEmpty { files }
     val read = parts.map { ApkCode.read(it) }
-    if (read.size == 1) return read[0]
+    // Native libraries usually sit in a part of their own (split_config.arm64_v8a.apk), so every part is looked in.
+    val libraries = files.flatMap { f -> runCatching { ApkCode.libraries(f) }.getOrDefault(emptyList()) }.distinctBy { it.abi + "/" + it.name }
+    if (read.size == 1 && files.size == 1) return read[0]
     val classes = read.flatMap { it.classes }
-    return ApkCode(classes, read.flatMap { it.unreadable }, app.strata.apk.Trackers.find(classes.map { it.name }), files.flatMap { f -> runCatching { ApkCode.libraries(f) }.getOrDefault(emptyList()) })
+    return ApkCode(classes, read.flatMap { it.unreadable }, app.strata.apk.Trackers.find(classes.map { it.name }), libraries)
 }
 
 private val KIND_COLOURS = mapOf(

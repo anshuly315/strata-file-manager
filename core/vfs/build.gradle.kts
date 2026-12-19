@@ -18,6 +18,10 @@ dependencies {
     implementation(libs.xz)
     // Zips protected by a password, read and written (Apache 2.0).
     implementation(libs.zip4j)
+    // Zstandard (BSD-2). Only compiled against here: the app brings the Android build with its native
+    // libraries, and the tests the desktop one.
+    compileOnly(libs.zstd.jni)
+    testImplementation(libs.zstd.jni)
     // Unpacking RAR 4 and RAR 5, written in plain Java from scratch (Apache 2.0, not RARLAB's own code).
     implementation(libs.unrar5j)
     testImplementation(libs.junit)
