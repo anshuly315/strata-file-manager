@@ -24,7 +24,7 @@ enum class TitleIcon(val label: String) {
  */
 object Customise {
     private const val PREFS = AppSettings.PREFS
-    const val MAX_TITLE_ICONS = 3
+    const val MAX_TITLE_ICONS = 2
     /** Always shown, always last. */
     const val SETTINGS_SECTION = "Settings"
     /** Every side-panel section, in the usual order. Some show only when they have something in them. */
