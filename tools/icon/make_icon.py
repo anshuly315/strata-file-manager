@@ -1,4 +1,4 @@
-"""Draws Strata's icon (the folder S) as vector shapes on a 108-unit adaptive-icon canvas.
+"""Draws Strata's icon (an open folder with an S on its front) as vector shapes on a 108-unit adaptive-icon canvas.
 
 Writes Android vector drawables for the background, foreground and monochrome layers, and a PNG
 preview drawn from the very same polygons, masked as a circle and a rounded square.
@@ -18,37 +18,71 @@ def tf(p):
     return (CX + (p[0] - CX) * SCALE, CY + (p[1] - CY) * SCALE)
 
 
-# ---- The S's centre line: three bars joined by two half circles ----
-R = 13.0
-TOP_Y, MID_Y, BOT_Y = 28.0, 54.0, 80.0
-LEFT_C = (44.0, 41.0)
-RIGHT_C = (64.0, 67.0)
-X_START, X_END = 72.0, 36.0
+# ---- The S: a ribbon of three bars joined by two half circles ----
+def s_band(cx, cy, r, half, d, w, steps=60):
+    """One layer of an S centred on (cx, cy): arcs of radius r, bars reaching `half` past the arc centres."""
+    lc, rc = (cx - half * 0.35, cy - r), (cx + half * 0.35, cy + r)
+    x0, x1 = cx + half, cx - half
 
-
-def band(d, w, steps=90):
-    """Outline of one layer of the ribbon, offset d from the centre line, w wide."""
     def side(off):
-        pts = []
-        # top bar, right to left
-        y = TOP_Y + off
-        pts += [(X_START, y), (LEFT_C[0], y)]
-        r = R - off
+        pts = [(x0, cy - 2 * r + off), (lc[0], cy - 2 * r + off)]
+        rr = r - off
         for i in range(1, steps):
             a = math.radians(270 - 180 * i / steps)
-            pts.append((LEFT_C[0] + r * math.cos(a), LEFT_C[1] + r * math.sin(a)))
-        y = MID_Y - off
-        pts += [(LEFT_C[0], y), (RIGHT_C[0], y)]
-        r = R + off
+            pts.append((lc[0] + rr * math.cos(a), lc[1] + rr * math.sin(a)))
+        pts += [(lc[0], cy - off), (rc[0], cy - off)]
+        rr = r + off
         for i in range(1, steps):
             a = math.radians(-90 + 180 * i / steps)
-            pts.append((RIGHT_C[0] + r * math.cos(a), RIGHT_C[1] + r * math.sin(a)))
-        y = BOT_Y + off
-        pts += [(RIGHT_C[0], y), (X_END, y)]
+            pts.append((rc[0] + rr * math.cos(a), rc[1] + rr * math.sin(a)))
+        pts += [(rc[0], cy + 2 * r + off), (x1, cy + 2 * r + off)]
         return pts
-    a = side(d - w / 2)
-    b = side(d + w / 2)
+    a, b = side(d - w / 2), side(d + w / 2)
     return [tf(p) for p in a + b[::-1]]
+
+
+def letter_s(cx, cy, r, lean, w, steps=70, wide=1.38):
+    """A drawn S: two round bowls joined by a slanted spine, thickest in the middle, round at both ends.
+
+    The bowls are circles of radius r centred above-left and below-right of (cx, cy); `lean` is how far
+    each sits off the centre line sideways, which slants the spine. w is the stroke at its thickest.
+    """
+    c1 = (cx - lean, cy - r * 1.02)
+    c2 = (cx + lean, cy + r * 1.02)
+    dx, dy = c2[0] - c1[0], c2[1] - c1[1]
+    d = math.hypot(dx, dy)
+    tn = math.atan2(dy, dx) + math.acos(min(1.0, 2 * r / d))   # where the spine leaves the upper bowl
+    line = []
+    a0, a1 = math.radians(328), tn                              # upper bowl: from its upper right, over the top
+    for i in range(steps + 1):
+        a = a0 + (a1 - a0) * i / steps
+        line.append((c1[0] + r * math.cos(a), c1[1] + r * math.sin(a)))
+    b0 = tn + math.pi                                           # lower bowl: from the spine round to its lower left
+    b1 = math.radians(148) + 2 * math.pi
+    for i in range(steps + 1):
+        a = b0 + (b1 - b0) * i / steps
+        line.append((c2[0] + r * math.cos(a), c2[1] + r * math.sin(a)))
+    # bowls wider than tall, as a letter's are
+    line = [(cx + (x - cx) * wide, y) for x, y in line]
+    # the stroke: thicker through the spine, finer toward the ends
+    n = len(line)
+    left, right = [], []
+    for i, (x, y) in enumerate(line):
+        px, py = line[max(i - 1, 0)]
+        qx, qy = line[min(i + 1, n - 1)]
+        tx, ty = qx - px, qy - py
+        L = math.hypot(tx, ty) or 1.0
+        nx, ny = -ty / L, tx / L
+        half = w / 2 * (0.78 + 0.22 * math.sin(math.pi * i / (n - 1)))
+        left.append((x + nx * half, y + ny * half))
+        right.append((x - nx * half, y - ny * half))
+
+    def cap(p, q, centre, half, flip):
+        a = math.atan2(p[1] - centre[1], p[0] - centre[0])
+        return [(centre[0] + half * math.cos(a + flip * math.pi * k / 12), centre[1] + half * math.sin(a + flip * math.pi * k / 12)) for k in range(1, 12)]
+    end_half = w / 2 * 0.78
+    outline = left + cap(left[-1], right[-1], line[-1], end_half, -1) + right[::-1] + cap(right[0], left[0], line[0], end_half, -1)
+    return [tf(p) for p in outline]
 
 
 def rrect(x0, y0, x1, y1, r, steps=8):
@@ -60,70 +94,56 @@ def rrect(x0, y0, x1, y1, r, steps=8):
     return pts
 
 
-def folder_back(x0, y0, x1, y1, tab_w, tab_h, r=1.6):
-    """A folder's back: a rounded body with a tab rising at its top left."""
-    body = rrect(x0, y0, x1, y1, r)
-    # tab: a sloped bump on the top edge
-    tab = [(x0 + r, y0), (x0 + r, y0 - tab_h + 1.0), (x0 + 1.8, y0 - tab_h),
-           (x0 + tab_w - 2.0, y0 - tab_h), (x0 + tab_w + 1.5, y0 + 0.01)]
-    return [tf(p) for p in body], [tf(p) for p in tab]
-
-
-def slanted_front(x0, y0, x1, y1, slant, r=1.4):
-    """A folder's front panel, its right side leaning in as in an open folder."""
-    pts = [(x0 + r, y0), (x1 - r, y0), (x1, y0 + r * 0.6), (x1 - slant, y1 - r), (x1 - slant - r, y1),
-           (x0 + r, y1), (x0, y1 - r), (x0, y0 + r)]
+def T(pts):
     return [tf(p) for p in pts]
 
 
-# Colours, top to bottom of the S
-WARM = ["#FFC45C", "#FF9A55", "#F2665F"]
-COOL = ["#36C9BC", "#3A8BEA", "#6A55E0"]
-
-# Four layers across the ribbon; the outer ones a shade lighter, like stacked folders
-LAYERS = [(-6.9, 4.2, 1.12), (-2.3, 4.2, 1.0), (2.3, 4.2, 0.88), (6.9, 4.2, 0.76)]
-
-
-def shade(hexc, k):
-    c = [int(hexc[i:i + 2], 16) for i in (1, 3, 5)]
-    if k >= 1:
-        c = [round(v + (255 - v) * (k - 1) * 1.2) for v in c]
-    else:
-        c = [round(v * k) for v in c]
-    return "#%02X%02X%02X" % tuple(max(0, min(255, v)) for v in c)
+# ---- The folder: back with its tab, papers, front panel ----
+BACK = (14.0, 27.0, 94.0, 84.0)      # x0, y0, x1, y1
+TAB = (14.0, 19.0, 46.0)             # x0, top, x1 (the tab's top edge before it slopes down)
+FRONT = (11.0, 45.0, 97.0, 88.0)
+S_AT = (54.0, 66.5, 7.4, 1.6, 8.2)  # centre x, y, arc radius, half width, stroke
 
 
-def solid():
-    """The ribbon as one solid shape, with the folders: for the one-colour layer."""
-    whole = band(0.0, LAYERS[-1][0] - LAYERS[0][0] + LAYERS[0][1])
-    return [whole] + [pts for pts, _ in shapes()[len(LAYERS):]]
+def tab_shape():
+    x0, top, x1 = TAB
+    r = 5.0
+    pts = [(x0, BACK[1] + 6)]
+    for i in range(9):                                     # rounded top-left corner
+        a = math.radians(180 + 90 * i / 8)
+        pts.append((x0 + r + r * math.cos(a), top + r + r * math.sin(a)))
+    pts += [(x1, top), (x1 + 6.0, BACK[1] + 0.5), (x1 + 8.0, BACK[1] + 6)]
+    return pts
 
 
 def shapes():
-    """(points, fill) where fill is a colour or ('v', y0, y1, [(offset, colour)...]) for a top-to-bottom gradient."""
+    """(points, fill): fill is a colour or ('v', y0, y1, [(offset, colour)...]), a top-to-bottom gradient."""
     out = []
-    y_top, y_bot = tf((0, 24))[1], tf((0, 86))[1]
-    for d, w, k in LAYERS:
-        stops = [(0.0, shade(WARM[0], k)), (0.22, shade(WARM[1], k)), (0.40, shade(WARM[2], k)),
-                 (0.52, shade(COOL[0], k)), (0.74, shade(COOL[1], k)), (1.0, shade(COOL[2], k))]
-        out.append((band(d, w), ("v", y_top, y_bot, stops)))
-    # Top end: an orange folder holding papers, where the ribbon starts
-    body, tab = folder_back(56.0, 18.0, 88.0, 40.0, 12.0, 4.0, r=2.2)
-    out.append((body, ("v", tf((0, 14))[1], tf((0, 40))[1], [(0, "#F9AE4C"), (1, "#E4704A")])))
-    out.append((tab, "#F9AE4C"))
-    for i, (dy, col) in enumerate([(0, "#E6DFD2"), (1.8, "#F5F0E6"), (3.6, "#FFFFFF")]):
-        out.append(([tf(p) for p in rrect(58.5 + i * 0.5, 17.5 + dy, 85.5 - i * 0.5, 32.0, 1.0)], col))
-    out.append((slanted_front(55.0, 25.5, 90.0, 41.0, 4.0, r=2.0), ("v", tf((0, 25))[1], tf((0, 41))[1], [(0, "#FFCB63"), (1, "#FF904E")])))
-    # Bottom end: a glassy blue folder where the ribbon finishes
-    body, tab = folder_back(18.0, 68.0, 50.0, 90.0, 11.0, 3.6, r=2.2)
-    out.append((body, ("v", tf((0, 64))[1], tf((0, 90))[1], [(0, "#62AEF7"), (1, "#4B5FD6")])))
-    out.append((tab, "#62AEF7"))
-    out.append((slanted_front(16.5, 75.0, 52.0, 91.0, -3.5, r=2.0), ("v", tf((0, 75))[1], tf((0, 91))[1], [(0, "#93D0FF"), (1, "#5A7CEB")])))
-    # The little folder mark on the glass front
-    mb, mt = folder_back(21.0, 79.0, 28.5, 84.0, 3.2, 1.2, r=0.8)
-    out.append((mb, "#E6F4FF"))
-    out.append((mt, "#E6F4FF"))
+    cool = ("v", tf((0, 19))[1], tf((0, 84))[1], [(0, "#45D0C4"), (0.5, "#3A8BEA"), (1, "#5B4BD6")])
+    out.append((T(tab_shape()), cool))
+    out.append((T(rrect(*BACK, 5.0)), cool))
+    # Papers, fanned a little, the front one with lines of text
+    for i, (dx, col) in enumerate([(-1.5, "#DCD6CB"), (0.8, "#EEE9E0"), (0.0, "#FFFFFF")]):
+        out.append((T(rrect(25.0 + dx + i, 24.0 + i * 2.2, 83.0 + dx - i, 60.0, 2.0)), col))
+    for k, (x0, x1) in enumerate([(33.0, 70.0), (33.0, 75.0), (33.0, 62.0)]):
+        y = 32.0 + k * 4.2
+        out.append((T(rrect(x0, y, x1, y + 1.6, 0.8)), "#C9CFDA"))
+    # Front panel, warm, with a light edge along its top
+    warm = ("v", tf((0, 45))[1], tf((0, 87))[1], [(0, "#FFCB63"), (0.55, "#FF9450"), (1, "#F2665F")])
+    out.append((T(rrect(*FRONT, 6.0)), warm))
+    out.append((T(rrect(FRONT[0] + 3, FRONT[1] + 0.8, FRONT[2] - 3, FRONT[1] + 2.4, 0.8)), "#FFE3A3"))
+    # The S on the front: a soft shadow, then two layers like stacked sheets
+    cx, cy, r, lean, w = S_AT
+    out.append((letter_s(cx + 0.8, cy + 1.2, r, lean, w), "#CF4E3E"))
+    out.append((letter_s(cx, cy, r, lean, w), ("v", tf((0, cy - 2 * r))[1], tf((0, cy + 2 * r))[1], [(0, "#FFFFFF"), (1, "#FFEBD2")])))
     return out
+
+
+def mono_shapes():
+    """One colour: the folder's back strip and tab, and the front with the S cut out of it."""
+    cx, cy, r, lean, w = S_AT
+    back = rrect(BACK[0], BACK[1], BACK[2], FRONT[1] - 2.5, 5.0)
+    return [(T(tab_shape()), None), (T(back), None), (T(rrect(*FRONT, 6.0)), letter_s(cx, cy, r, lean, w))]
 
 
 BG = ("v", 0, 108, [(0, "#2B3C5C"), (1, "#141C30")])
@@ -144,12 +164,17 @@ def fill_xml(fill, indent):
     return inner, ""
 
 
-def vector(paths, comment):
+def vector(paths, comment, holes=None):
     head = ('<?xml version="1.0" encoding="utf-8"?>\n<!-- %s Made by make_icon.py; edit that, not this. -->\n'
             '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    xmlns:aapt="http://schemas.android.com/aapt"\n'
             '    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">\n' % comment)
     body = ""
     for pts, fill in paths:
+        if isinstance(fill, list):      # a shape with another cut out of it
+            body += '    <path android:fillType="evenOdd" android:fillColor="#FFFFFFFF" android:pathData="%s %s" />\n' % (path_data(pts), path_data(fill))
+            continue
+        if fill is None:
+            fill = "#FFFFFFFF"
         inner, attr = fill_xml(fill, "    ")
         if inner is None:
             body += '    <path android:pathData="%s"%s />\n' % (path_data(pts), attr)
@@ -182,8 +207,10 @@ def render(px=10, mono=False):
     img = Image.new("RGB", (108 * px, 108 * px))
     if mono:
         img.paste((30, 60, 45), (0, 0, img.size[0], img.size[1]))
-        for pts in solid():
+        for pts, hole in mono_shapes():
             paint(img, pts, "#CDEBD7", px)
+            if isinstance(hole, list):
+                paint(img, hole, "#1E3C2D", px)
     else:
         paint(img, [(0, 0), (108, 0), (108, 108), (0, 108)], BG, px)
         for pts, fill in shapes():
@@ -215,7 +242,7 @@ def preview(path):
     return reach
 
 
-def fit(safe=33.0):
+def fit(safe=34.0):
     global SCALE
     SCALE = 1.0
     reach = max(math.hypot(x - CX, y - CY) for pts, _ in shapes() for x, y in pts)
@@ -228,7 +255,7 @@ if __name__ == "__main__":
     with open(out + "/ic_launcher_background.xml", "w", encoding="utf-8", newline="\n") as f:
         f.write(vector([([(0, 0), (108, 0), (108, 108), (0, 108)], BG)], "Strata's icon background: deep navy."))
     with open(out + "/ic_launcher_foreground.xml", "w", encoding="utf-8", newline="\n") as f:
-        f.write(vector(shapes(), "Strata's icon: an S of stacked folders, warm at the top, cool at the bottom."))
+        f.write(vector(shapes(), "Strata's icon: an open folder of papers with a layered S on its front."))
     with open(out + "/ic_launcher_monochrome.xml", "w", encoding="utf-8", newline="\n") as f:
-        f.write(vector([(pts, "#FFFFFFFF") for pts in solid()], "The icon's S in one colour, for themed icons."))
-    print("reach %.1f of 33 safe" % preview(prev))
+        f.write(vector(mono_shapes(), "The icon in one colour, for themed icons: a folder with the S cut out."))
+    print("reach %.1f units from the centre (visible area: 36)" % preview(prev))
