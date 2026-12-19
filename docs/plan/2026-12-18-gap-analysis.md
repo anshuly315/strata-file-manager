@@ -17,7 +17,9 @@
 - **Done since Phase 3 (the owner's requests, 19 December):** PDF find, contents, links and copy; the owner's theme files as built-in themes, each with a light and a dark mode, in one Skins list; grid sized by column count with sideways and up-down pinches; `/sdcard` opening under its real path; Home with colour badges, Arrange Home, a "From apps" card with the owner's own folders, kinds inside each category, and a Bookmarks card; the analyser as a ring with a key and breadcrumbs.
 - **Local-only icon packs:** the Windows 11 pack and the theme files' own icons are built by `tools/iconpacks/windows11.py` and `mixthemes.py` into git-ignored asset folders. They are not ours to share, so a build made with them must not be published.
 - **Still to check on a phone:** a theme's own icons in the browser, the Windows 11 pack in the icon picker, and the real two-finger pinch (touch injection is not permitted on the test phone, so only the View options buttons were exercised).
-- **Paused here** at the owner's request. Next is Phase 4. A treemap view for the analyser is added to Phase 6.
+- **Checked on the phone since:** a theme's own icons in the browser, the Windows 11 pack in the icon picker, PDF find, the analyser's top line. Still unchecked: the real two-finger pinch.
+- **Phase 4 started (`core:apk`):** binary XML decoder, resource table reader, APK facts and install advice, all our own code with tests against a fixture APK. The APK screen shows what will stop an install, the signature and whether it matches the installed app, what is inside by kind, the app's parts, the manifest as XML and the resources as a table.
+- **Phase 4 still to do:** choosing the parts of a split bundle that fit the phone; signing and a key manager; signer summary in the installed-apps list; DEX tree and smali; Java view; resource editing; clone; build log; 9-patch viewer. A treemap view for the analyser is added to Phase 6.
 
 ## 1. How this was done, and its limits
 
