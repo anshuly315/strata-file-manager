@@ -93,28 +93,27 @@ fun SkinShowcase(
                 }
                 IconButton(onClick = onClose) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Close preview") }
             }
-            // Tabs on the left, light or dark as a small sun and moon on the right: one line even with the Icons tab.
+            // The tabs share the line evenly, so all of them always fit; light or dark is one round sun/moon button.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    for (t in ShowcaseTab.entries.filter { it != ShowcaseTab.ICONS || skin.layout.iconSet.drawn }) {
-                        FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(t.label, maxLines = 1, softWrap = false) })
+                val tabs = ShowcaseTab.entries.filter { it != ShowcaseTab.ICONS || skin.layout.iconSet.drawn }
+                androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+                    tabs.forEachIndexed { i, t ->
+                        SegmentedButton(
+                            selected = tab == t,
+                            onClick = { tab = t },
+                            shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, tabs.size),
+                            icon = {},
+                            label = { Text(t.label, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                        )
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                androidx.compose.material3.SingleChoiceSegmentedButtonRow {
-                    listOf(false to Icons.Filled.LightMode, true to Icons.Filled.DarkMode)
-                        .forEachIndexed { i, (isDark, picture) ->
-                            SegmentedButton(
-                                selected = dark == isDark,
-                                onClick = { dark = isDark },
-                                shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 2),
-                                icon = {},
-                                label = { Icon(picture, contentDescription = if (isDark) "Dark" else "Light", modifier = Modifier.size(18.dp)) },
-                            )
-                        }
+                androidx.compose.material3.FilledTonalIconButton(onClick = { dark = !dark }) {
+                    Icon(
+                        if (dark) Icons.Filled.DarkMode else Icons.Filled.LightMode,
+                        contentDescription = if (dark) "Showing dark mode; tap for light" else "Showing light mode; tap for dark",
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
             when (tab) {
