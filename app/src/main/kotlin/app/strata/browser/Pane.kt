@@ -11,6 +11,10 @@ import androidx.compose.ui.layout.ContentScale
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
@@ -401,17 +405,21 @@ fun PaneBody(
                     },
                     middle,
                 )
-                viewMode == ViewMode.GRID || viewMode == ViewMode.GALLERY ->
-                    FileGrid(
-                        t, shown, gridStep, gridFill, sortKey, contentPadding, spots, onClick, onLongClick, onSelect, onCarry, toTop,
-                        gallery = viewMode == ViewMode.GALLERY, groups = rememberGroups(shown, grouped, sortKey, foldersFirst),
-                    )
-                else -> FileList(
-                    t, shown, viewMode == ViewMode.COMPACT, listScale, sortKey, contentPadding, spots, onClick, onLongClick,
-                    onSelect, onSwipe, onCarry, toTop,
-                    details = viewMode == ViewMode.DETAILS, descending = descending,
-                    groups = rememberGroups(shown, grouped, sortKey, foldersFirst),
-                )
+                else -> ViewMorph(viewMode) { mode ->
+                    if (mode == ViewMode.GRID || mode == ViewMode.GALLERY) {
+                        FileGrid(
+                            t, shown, gridStep, gridFill, sortKey, contentPadding, spots, onClick, onLongClick, onSelect, onCarry, toTop,
+                            gallery = mode == ViewMode.GALLERY, groups = rememberGroups(shown, grouped, sortKey, foldersFirst),
+                        )
+                    } else {
+                        FileList(
+                            t, shown, mode == ViewMode.COMPACT, listScale, sortKey, contentPadding, spots, onClick, onLongClick,
+                            onSelect, onSwipe, onCarry, toTop,
+                            details = mode == ViewMode.DETAILS, descending = descending,
+                            groups = rememberGroups(shown, grouped, sortKey, foldersFirst),
+                        )
+                    }
+                }
             }
         }
     }
@@ -988,6 +996,46 @@ private fun rowSwipe(
 
 private val NO_DOT = FolderDot()
 
+/** The two views on either side of a change between list and grid, so each file's icon can travel between them. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+internal class Morph(val shared: SharedTransitionScope, val side: AnimatedVisibilityScope)
+
+internal val LocalMorph = androidx.compose.runtime.staticCompositionLocalOf<Morph?> { null }
+
+/**
+ * Changing the view (list, compact, details, grid, gallery) morphs rather than jumps: the names and
+ * details cross-fade while every icon in sight moves and resizes from its old place to its new one.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun ViewMorph(mode: ViewMode, content: @Composable (ViewMode) -> Unit) {
+    val motion = LocalMotion.current
+    SharedTransitionLayout(Modifier.fillMaxSize()) {
+        AnimatedContent(targetState = mode, transitionSpec = { fadeSwitch(motion) }, label = "view") { shown ->
+            androidx.compose.runtime.CompositionLocalProvider(LocalMorph provides Morph(this@SharedTransitionLayout, this)) {
+                content(shown)
+            }
+        }
+    }
+}
+
+/** Ties a file's icon to the same file's icon in the other view while the view changes. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun Modifier.morphing(path: String): Modifier {
+    val morph = LocalMorph.current ?: return this
+    val motion = LocalMotion.current
+    if (!motion.enabled) return this
+    return with(morph.shared) {
+        this@morphing.sharedBounds(
+            rememberSharedContentState("icon\u0000$path"),
+            morph.side,
+            boundsTransform = { _, _ -> motion.spatial() },
+            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.Fit),
+        )
+    }
+}
+
 /** True for what is drawn inside the grid, where icons are sized to fill their cells. */
 internal val LocalInGrid = androidx.compose.runtime.staticCompositionLocalOf { false }
 
@@ -995,7 +1043,7 @@ internal val LocalInGrid = androidx.compose.runtime.staticCompositionLocalOf { f
 @Composable
 internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
     if (!entry.isDirectory) {
-        KindIconCore(entry, selected, base)
+        Box(Modifier.morphing(entry.path)) { KindIconCore(entry, selected, base) }
         return
     }
     val active = LocalSkin.current
@@ -1016,7 +1064,7 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
     val type = if (ViewTuning.folderTypes && !set.drawn) FolderTypes.of(entry.name, facts.mostly, set) else null
     val tint = chosen ?: type?.color ?: LocalFolderColors.current.all ?: active.colors.folder
     val plain = !own && !set.drawn && FolderDots.shownIcon(dot) == null && dot.cover == null
-    Box(contentAlignment = Alignment.Center) {
+    Box(Modifier.morphing(entry.path), contentAlignment = Alignment.Center) {
         // The symbol goes on the plain folder only: a folder showing its pictures already says what it holds.
         val stamp = if (!selected && ViewTuning.folderBadges && plain) type?.icon ?: facts.mostly?.icon(set) else null
         KindIconCore(entry, selected, base, folderTint = if (chosen == null) type?.color else null, stamp = stamp, stampTint = tint)
