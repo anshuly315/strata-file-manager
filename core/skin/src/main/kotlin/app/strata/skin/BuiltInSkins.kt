@@ -72,6 +72,36 @@ object BuiltInSkins {
         motion = Motion(MotionStyle.SPRINGY),
     )
 
+    /**
+     * Neumorphic: everything is the background's own soft grey, and cards, rows and buttons stand out of
+     * it by light from the top left and shade to the bottom right, like shapes pressed out of clay.
+     */
+    val clay = Skin(
+        id = "clay", name = "Clay", author = "Strata",
+        description = "Soft raised cards and buttons, pressed out of the background",
+        style = SkinStyle.SOFT,
+        light = lightBase.copy(
+            background = "#E3E8EF", card = "#E3E8EF", bar = "#E3E8EF", text = "#262D3A", textSecondary = "#545D6E",
+            line = "#CBD3DE", accent = "#5468E8", onAccent = "#FFFFFF", accent2 = "#9157D9", accent3 = "#16967F",
+            folder = "#EDAE45",
+            kindImage = "#2FAE66", kindVideo = "#E8554D", kindAudio = "#9B63E6", kindDocument = "#3B86F2",
+            kindArchive = "#E8982E", kindApp = "#12A9B8", kindCode = "#7D6E63", kindOther = "#6F7E8E",
+        ),
+        dark = darkBase.copy(
+            background = "#2A2E35", card = "#2A2E35", bar = "#2A2E35", text = "#E6E9EF", textSecondary = "#A3AAB7",
+            line = "#3A3F48", accent = "#8C9AFF", onAccent = "#121A5C", accent2 = "#C6A3FF", accent3 = "#6FD3C0",
+            folder = "#F2BA55",
+            kindImage = "#2FAE66", kindVideo = "#E8554D", kindAudio = "#9B63E6", kindDocument = "#3B86F2",
+            kindArchive = "#E8982E", kindApp = "#12A9B8", kindCode = "#7D6E63", kindOther = "#6F7E8E",
+        ),
+        shape = Shapes(card = 22, thumbnail = 14, dialog = 28, button = 24),
+        type = Typography(titleFont = FontChoice.GOOGLE_SANS, bodyFont = FontChoice.GOOGLE_SANS),
+        layout = Layout(
+            rowHeight = 68, rowCards = true, iconStyle = IconStyle.FILLED, iconSet = IconSet.ROUNDED, iconShape = IconShape.SQUIRCLE,
+            bareFolders = true,
+        ),
+    )
+
     val frost = Skin(
         id = "frost", name = "Frost", author = "Strata",
         description = "Frosted glass cards and bars over a soft glow",
@@ -432,7 +462,7 @@ object BuiltInSkins {
     )
 
     val all: List<Skin> = listOf(
-        slate, dynamic, expressive, frost, crystal, liquid, midnight, paper, pastel, arctic, neon, terminal, classic, highContrast,
+        slate, dynamic, expressive, clay, frost, crystal, liquid, midnight, paper, pastel, arctic, neon, terminal, classic, highContrast,
         northernLights, drafting, blossom, sunsetDrive, evergreen, pumpkinNight, dotMatrix,
     ) + OwnSkins.all + MixThemes.all
 

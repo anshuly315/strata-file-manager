@@ -233,6 +233,7 @@ import app.strata.skin.ColourDots
 import app.strata.skin.FolderColourChoices
 import app.strata.skin.LocalFolderColors
 import app.strata.skin.LocalSkin
+import app.strata.skin.softRaised
 import app.strata.skin.SkinBackdrop
 import app.strata.skin.skinBarColor
 import app.strata.vfs.FileEntry
@@ -1928,10 +1929,34 @@ private fun NewFolderButton(label: String, icon: androidx.compose.ui.graphics.ve
 }
 
 @Composable
+private fun softBar(shape: androidx.compose.ui.graphics.Shape): Modifier =
+    Modifier.softRaised(shape, 6.dp).clip(shape).background(LocalSkin.current.colors.bar)
+
+@Composable
 private fun NewFolderFace(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, showLabel: Boolean, press: PressFeel, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit) {
     val skin = LocalSkin.current
     val backdrop = GlassHost.backdrop
-    if (glassActive() && backdrop != null) {
+    if (app.strata.skin.softActive()) {
+        // Soft raised: a button pressed out of the background, the accent only in its symbol.
+        Row(
+            Modifier
+                .squeeze(press)
+                .softRaised(shape, 6.dp)
+                .clip(shape)
+                .background(skin.colors.background)
+                .clickable(interactionSource = press.interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
+                .height(56.dp)
+                .then(if (showLabel) Modifier.padding(horizontal = 20.dp) else Modifier.width(56.dp)),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+        ) {
+            Icon(icon, contentDescription = if (showLabel) null else label, tint = skin.colors.accent)
+            if (showLabel) {
+                Spacer(Modifier.width(12.dp))
+                Text(label, style = MaterialTheme.typography.labelLarge, color = skin.colors.text)
+            }
+        }
+    } else if (glassActive() && backdrop != null) {
         Row(
             Modifier
                 .squeeze(press)
@@ -2132,6 +2157,8 @@ private fun FloatingBar(buttons: List<BarButton>) {
     val backdrop = GlassHost.backdrop
     val look = if (glassActive() && backdrop != null) {
         Modifier.glass(backdrop, shape, overText = true)
+    } else if (app.strata.skin.softActive()) {
+        Modifier.padding(6.dp).then(softBar(shape))
     } else {
         Modifier.shadow(10.dp, shape).clip(shape).background(colors.bar)
     }

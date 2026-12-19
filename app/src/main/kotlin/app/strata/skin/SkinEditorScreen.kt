@@ -463,6 +463,7 @@ private fun styleLabel(style: SkinStyle) = when (style) {
     SkinStyle.EXPRESSIVE -> "Expressive"
     SkinStyle.GLASS -> "Glass"
     SkinStyle.FLAT -> "Flat"
+    SkinStyle.SOFT -> "Soft raised"
 }
 
 private fun backdropLabel(kind: BackdropKind) = when (kind) {

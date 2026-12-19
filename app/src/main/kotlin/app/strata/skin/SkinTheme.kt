@@ -30,6 +30,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -334,10 +340,39 @@ fun SkinBackdrop(modifier: Modifier = Modifier, content: @Composable () -> Unit)
 fun Modifier.skinCard(corner: Dp? = null): Modifier {
     val active = LocalSkin.current
     val shape = RoundedCornerShape(corner ?: active.skin.shape.card.dp)
+    if (active.skin.style == SkinStyle.SOFT) return softRaised(shape).clip(shape).background(active.colors.card)
     val fill = active.colors.card.copy(alpha = active.skin.surface.cardOpacity)
     val outline = active.skin.surface.outline
     val base = clip(shape).background(fill)
     return if (outline > 0f) base.border(outline.dp, active.colors.line.copy(alpha = 0.7f), shape) else base
+}
+
+/** Whether the soft raised (neumorphic) look is on. */
+@Composable
+fun softActive(): Boolean = LocalSkin.current.skin.style == SkinStyle.SOFT
+
+/**
+ * Raises a shape out of the background, neumorphic style: a light shadow up and to the left, a dark one
+ * down and to the right, both soft. Put it before the shape's own clip and fill; the shadows spill outside.
+ */
+@Composable
+fun Modifier.softRaised(shape: androidx.compose.ui.graphics.Shape, depth: Dp = 5.dp): Modifier {
+    val colors = LocalSkin.current.colors
+    val base = colors.background
+    val lit = if (colors.isDark) androidx.compose.ui.graphics.lerp(base, Color.White, 0.09f) else Color.White.copy(alpha = 0.9f)
+    val shade = if (colors.isDark) Color.Black.copy(alpha = 0.55f)
+        else androidx.compose.ui.graphics.lerp(base, Color(0xFF16202E), 0.30f).copy(alpha = 0.7f)
+    return drawBehind {
+        val d = depth.toPx()
+        val path = androidx.compose.ui.graphics.Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawBehind)) }.asAndroidPath()
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = base.toArgb() }
+        drawIntoCanvas { canvas ->
+            paint.setShadowLayer(d * 2f, d, d, shade.toArgb())
+            canvas.nativeCanvas.drawPath(path, paint)
+            paint.setShadowLayer(d * 2f, -d, -d, lit.toArgb())
+            canvas.nativeCanvas.drawPath(path, paint)
+        }
+    }
 }
 
 @Composable

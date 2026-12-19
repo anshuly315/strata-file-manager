@@ -44,7 +44,8 @@ data class Skin(
 }
 
 @Serializable
-enum class SkinStyle { MATERIAL, EXPRESSIVE, GLASS, FLAT }
+/** SOFT is neumorphic: cards and buttons in the background's own colour, raised by a light and a dark shadow. */
+enum class SkinStyle { MATERIAL, EXPRESSIVE, GLASS, FLAT, SOFT }
 
 /** Colours as "#RRGGBB" or "#AARRGGBB". */
 @Serializable
