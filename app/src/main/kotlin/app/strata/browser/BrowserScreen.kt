@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.ui.draw.shadow
 import androidx.compose.material.icons.outlined.ArrowUpward
@@ -527,6 +528,8 @@ fun BrowserScreen(
                                             onCopyPath = { vm.showMessage(copyText(context, "Path", picked.joinToString("\n") { it.path })) },
                                             onCopyName = { vm.showMessage(copyText(context, "Name", picked.joinToString("\n") { it.name })) },
                                             // One item on a cloud that makes links: a link others can open, copied.
+                                            onOffline = picked.takeIf { p -> p.isNotEmpty() && p.all { !it.isDirectory && app.strata.elevated.RoutingFileSystem.isRemote(it.path) } }
+                                                ?.let { files -> Pair(files.all { app.strata.net.OfflineFiles.isKept(it.path) }, { vm.toggleOffline() }) },
                                             onCopyLink = picked.singleOrNull()?.takeIf { vm.sharesLinks(it.path) }?.let { item ->
                                                 {
                                                     vm.clearSelection()
@@ -1279,6 +1282,8 @@ private fun SelectionBar(
     onSelectByName: () -> Unit = {},
     onCopyPath: () -> Unit = {},
     onCopyName: () -> Unit = {},
+    /** Null unless only cloud or server files are selected; true when all of them are kept already. */
+    onOffline: Pair<Boolean, () -> Unit>? = null,
     /** Null unless one item on a cloud that makes links is selected. */
     onCopyLink: (() -> Unit)? = null,
     /** Null unless one folder is selected. */
@@ -1396,6 +1401,13 @@ private fun SelectionBar(
                 }
                 DropdownMenuItem(text = { Text(if (count == 1) "Copy path" else "Copy paths") }, onClick = { menu = false; onCopyPath() })
                 DropdownMenuItem(text = { Text(if (count == 1) "Copy name" else "Copy names") }, onClick = { menu = false; onCopyName() })
+                if (onOffline != null) {
+                    DropdownMenuItem(
+                        text = { Text(if (onOffline.first) "Don't keep on this phone" else "Keep on this phone") },
+                        leadingIcon = { Icon(Icons.Filled.DownloadForOffline, contentDescription = null) },
+                        onClick = { menu = false; onOffline.second() },
+                    )
+                }
                 if (onCopyLink != null) {
                     DropdownMenuItem(
                         text = { Text("Copy link to share") },

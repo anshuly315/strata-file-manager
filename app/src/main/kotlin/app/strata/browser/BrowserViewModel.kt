@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import app.strata.net.OfflineFiles
 import kotlinx.coroutines.isActive
 import app.strata.vfs.FileSystemException
 import app.strata.vfs.RenamePlan
@@ -331,6 +332,27 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 if (companion == active) companion = null
             }
             s.copy(tabs = tabs, activeId = active, companionId = companion)
+        }
+    }
+
+    /** Keeps the selected cloud files on this phone, or stops keeping them when all of them already are. */
+    fun toggleOffline() {
+        val ctx = getApplication<Application>()
+        val files = selectedFiles()
+        if (files.isEmpty()) return
+        clearSelection()
+        if (files.all { OfflineFiles.isKept(it.path) }) {
+            files.forEach { OfflineFiles.forget(ctx, it.path) }
+            showMessage(if (files.size == 1) "${files[0].name} is no longer kept on this phone" else "${files.size} files are no longer kept on this phone")
+            return
+        }
+        val toFetch = files.filter { !OfflineFiles.isKept(it.path) }
+        Operations.enqueue(ctx, "Keeping ${if (toFetch.size == 1) toFetch[0].name else "${toFetch.size} files"} on this phone") {
+            toFetch.forEachIndexed { i, file ->
+                report(Progress(i, toFetch.size, i.toLong(), toFetch.size.toLong(), file.name))
+                OfflineFiles.keep(ctx, file)
+            }
+            if (toFetch.size == 1) "${toFetch[0].name} opens without a connection now" else "${toFetch.size} files open without a connection now"
         }
     }
 
@@ -829,6 +851,14 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         if (!fs.needsCopyToOpen(entry.path)) {
             openWithOtherApp(app, entry, asType, choose)?.let(::showMessage)
+            return
+        }
+        // Kept on this phone: opens at once, even with no connection, and is checked for a newer one meanwhile.
+        OfflineFiles.localFor(app, entry.path)?.let { copy ->
+            openWithOtherApp(app, entry.copy(path = copy.path), asType, choose)?.let(::showMessage)
+            viewModelScope.launch {
+                if (OfflineFiles.refresh(app, entry.path)) showMessage("A newer ${entry.name} was fetched for next time")
+            }
             return
         }
         if (entry.size > MAX_OPEN_COPY) {

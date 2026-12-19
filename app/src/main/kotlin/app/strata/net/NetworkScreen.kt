@@ -1,5 +1,9 @@
 package app.strata.net
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Storage
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.material.icons.filled.AddToDrive
@@ -267,6 +271,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit, onOpenNear
                         Spacer(Modifier.width(8.dp))
                         Text("Add connection")
                     }
+                    OfflineList()
                     OutlinedButton(onClick = { findingComputers = true }) {
                         Icon(Icons.Filled.Computer, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -920,3 +925,54 @@ private val WEBDAV_PRESETS = listOf(
     WebDavPreset("4shared", "webdav.4shared.com", "/"),
     WebDavPreset("Seafile", "", "/seafdav"),
 )
+
+/** Cloud and server files kept on this phone: they open here even with no connection. */
+@Composable
+private fun OfflineList() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val colors = LocalSkin.current.colors
+    val kept = OfflineFiles.kept.values.sortedBy { it.name.lowercase() }
+    if (kept.isEmpty()) return
+    val scope = rememberCoroutineScope()
+    var note by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Text("Kept on this phone", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "${kept.size} ${if (kept.size == 1) "file" else "files"} · ${android.text.format.Formatter.formatShortFileSize(context, OfflineFiles.bytes(context))}. They open without a connection.",
+            style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
+        )
+        for (file in kept) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+                    val copy = OfflineFiles.localFor(context, file.path)
+                    note = if (copy == null) "${file.name} is missing; keep it again" else
+                        app.strata.browser.openWithOtherApp(context, app.strata.vfs.FileEntry(copy.path, file.name, isDirectory = false, size = copy.length(), lastModified = file.modified))
+                }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.DownloadForOffline, contentDescription = null, tint = colors.accent)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(file.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                    Text(file.path.removePrefix(Net.ROOT + "/").substringBeforeLast('/'), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 1)
+                }
+                IconButton(onClick = { OfflineFiles.forget(context, file.path) }) {
+                    Icon(Icons.Filled.Close, contentDescription = "Don't keep ${file.name}")
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(enabled = !busy, onClick = {
+                busy = true
+                scope.launch {
+                    val n = OfflineFiles.refreshAll(context)
+                    note = if (n == 0) "All up to date" else "$n ${if (n == 1) "file" else "files"} fetched again"
+                    busy = false
+                }
+            }) { Text(if (busy) "Checking…" else "Check for newer") }
+            TextButton(onClick = { OfflineFiles.forgetAll(context); note = null }) { Text("Remove all") }
+        }
+        note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary) }
+    }
+}

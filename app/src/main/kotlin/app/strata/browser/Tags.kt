@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,9 +47,20 @@ fun tagTitle(colour: Int): String = "${TAG_COLOURS[colour].first} tag"
 /** Small coloured dots for a row's tags, or nothing when it has none. */
 @Composable
 fun TagDots(path: String, size: Dp = 8.dp) {
-    val bits = LocalTags.current[path] ?: return
-    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.padding(start = 6.dp)) {
-        TAG_COLOURS.forEachIndexed { i, (_, colour) ->
+    val kept = app.strata.net.OfflineFiles.kept.containsKey(path)
+    val bits = LocalTags.current[path]
+    if (bits == null && !kept) return
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.padding(start = 6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        // Kept on this phone: opens without a connection.
+        if (kept) {
+            androidx.compose.material3.Icon(
+                androidx.compose.material.icons.Icons.Filled.DownloadForOffline,
+                contentDescription = "Kept on this phone",
+                tint = app.strata.skin.LocalSkin.current.colors.accent,
+                modifier = Modifier.size(size * 2),
+            )
+        }
+        if (bits != null) TAG_COLOURS.forEachIndexed { i, (_, colour) ->
             if (bits and (1 shl i) != 0) Box(Modifier.size(size).background(colour, CircleShape))
         }
     }

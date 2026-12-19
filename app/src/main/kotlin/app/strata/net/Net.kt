@@ -39,6 +39,7 @@ object Net {
                 // Android ships a cut-down set of ciphers; SSH needs the full one.
                 runCatching { Remotes.useFullCrypto() }
                 app = context.applicationContext
+                OfflineFiles.load(context.applicationContext)
                 saved = NetStore(context.applicationContext)
             }
         }

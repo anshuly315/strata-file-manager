@@ -78,6 +78,7 @@ object Tools {
  */
 suspend fun localCopy(context: Context, path: String, limit: Long = 256L shl 20): File = withContext(Dispatchers.IO) {
     if (!Operations.fs.needsCopyToOpen(path)) return@withContext File(path)
+    app.strata.net.OfflineFiles.localFor(context, path)?.let { return@withContext it }
     val entry = Operations.fs.stat(path) ?: throw IllegalArgumentException("${Paths.name(path)} isn't there any more")
     if (entry.size > limit) throw IllegalArgumentException("${entry.name} is too big to fetch for a look")
     val dir = File(File(context.cacheDir, PEEK_DIR), System.nanoTime().toString()).apply { mkdirs() }
