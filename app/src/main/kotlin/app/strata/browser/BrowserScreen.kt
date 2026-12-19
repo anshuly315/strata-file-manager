@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.ui.draw.shadow
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.animation.slideOutVertically
@@ -525,6 +526,16 @@ fun BrowserScreen(
                                             onSelectByName = { nameDialog = NameDialog.SELECT },
                                             onCopyPath = { vm.showMessage(copyText(context, "Path", picked.joinToString("\n") { it.path })) },
                                             onCopyName = { vm.showMessage(copyText(context, "Name", picked.joinToString("\n") { it.name })) },
+                                            // One item on a cloud that makes links: a link others can open, copied.
+                                            onCopyLink = picked.singleOrNull()?.takeIf { vm.sharesLinks(it.path) }?.let { item ->
+                                                {
+                                                    vm.clearSelection()
+                                                    vm.makeLink(item.path) { link ->
+                                                        copyText(context, "Link", link.url)
+                                                        vm.showMessage(if (link.expires != null) "Link copied. It works for 7 days." else "Link copied. Anyone with it can open ${item.name}.")
+                                                    }
+                                                }
+                                            },
                                             onPin = picked.singleOrNull()?.takeIf { it.isDirectory }
                                                 ?.let { folder -> { vm.clearSelection(); vm.showMessage(pinFolder(context, folder.path)) } },
                                             count = lastCount[0],
@@ -1268,6 +1279,8 @@ private fun SelectionBar(
     onSelectByName: () -> Unit = {},
     onCopyPath: () -> Unit = {},
     onCopyName: () -> Unit = {},
+    /** Null unless one item on a cloud that makes links is selected. */
+    onCopyLink: (() -> Unit)? = null,
     /** Null unless one folder is selected. */
     onPin: (() -> Unit)? = null,
     /** These are null when they don't fit what is selected. */
@@ -1383,6 +1396,13 @@ private fun SelectionBar(
                 }
                 DropdownMenuItem(text = { Text(if (count == 1) "Copy path" else "Copy paths") }, onClick = { menu = false; onCopyPath() })
                 DropdownMenuItem(text = { Text(if (count == 1) "Copy name" else "Copy names") }, onClick = { menu = false; onCopyName() })
+                if (onCopyLink != null) {
+                    DropdownMenuItem(
+                        text = { Text("Copy link to share") },
+                        leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) },
+                        onClick = { menu = false; onCopyLink() },
+                    )
+                }
                 DropdownMenuItem(text = { Text("Properties") }, onClick = { menu = false; onProperties() })
                 if (hasOtherPane) {
                     DropdownMenuItem(text = { Text("Copy to other pane") }, onClick = { menu = false; onSendToOther(false) })

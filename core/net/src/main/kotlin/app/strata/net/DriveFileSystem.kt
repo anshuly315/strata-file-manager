@@ -177,6 +177,18 @@ class DriveFileSystem(
         app.strata.vfs.StorageSpace(used, quota.str("limit")?.toLongOrNull())
     }
 
+    override fun sharesLinks(path: String): Boolean = Paths.normalize(path) != "/"
+
+    /** Lets anyone with the link see it (as Drive's own "Anyone with the link" does), and gives that link. */
+    override suspend fun shareLink(path: String): app.strata.vfs.ShareLink? = io {
+        val item = need(Paths.normalize(path))
+        val body = buildJsonObject { put("role", "reader"); put("type", "anyone") }
+        json({ it.url(url("/drive/v3/files/${item.id}/permissions")).post(body.toString().toRequestBody(JSON)) }, "Couldn't share ${item.name}")
+        val link = json({ it.url(url("/drive/v3/files/${item.id}", "fields" to "webViewLink")) }, "Couldn't get the link to ${item.name}").str("webViewLink")
+            ?: throw FileSystemException("Google Drive gave no link for ${item.name}")
+        app.strata.vfs.ShareLink(link)
+    }
+
     override suspend fun list(path: String): List<FileEntry> = io {
         val p = Paths.normalize(path)
         val folder = need(p)

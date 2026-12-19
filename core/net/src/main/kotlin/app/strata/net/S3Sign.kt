@@ -61,6 +61,17 @@ object S3Sign {
         service: String = "s3",
     ): String {
         val signed = headers.entries.map { it.key.lowercase() to it.value.trim().replace(Regex("\\s+"), " ") }.sortedBy { it.first }
+        val day = amzDate.substring(0, 8)
+        val scope = "$day/$region/$service/aws4_request"
+        val signature = signature(method, encodedPath, query, signed, payloadHash, secretKey, region, amzDate, service)
+        return "AWS4-HMAC-SHA256 Credential=$accessKey/$scope, SignedHeaders=${signed.joinToString(";") { it.first }}, Signature=$signature"
+    }
+
+    /** The hex signature of a request, as [authorization] and [presign] both need. */
+    private fun signature(
+        method: String, encodedPath: String, query: String, signed: List<Pair<String, String>>, payloadHash: String,
+        secretKey: String, region: String, amzDate: String, service: String,
+    ): String {
         val canonical = listOf(
             method,
             encodedPath.ifEmpty { "/" },
@@ -70,13 +81,32 @@ object S3Sign {
             payloadHash,
         ).joinToString("\n")
         val day = amzDate.substring(0, 8)
-        val scope = "$day/$region/$service/aws4_request"
-        val toSign = "AWS4-HMAC-SHA256\n$amzDate\n$scope\n${sha256Hex(canonical.toByteArray(Charsets.UTF_8))}"
+        val toSign = "AWS4-HMAC-SHA256\n$amzDate\n$day/$region/$service/aws4_request\n${sha256Hex(canonical.toByteArray(Charsets.UTF_8))}"
         var key = hmac("AWS4$secretKey".toByteArray(Charsets.UTF_8), day)
         key = hmac(key, region)
         key = hmac(key, service)
         key = hmac(key, "aws4_request")
-        val signature = hmac(key, toSign).hex()
-        return "AWS4-HMAC-SHA256 Credential=$accessKey/$scope, SignedHeaders=${signed.joinToString(";") { it.first }}, Signature=$signature"
+        return hmac(key, toSign).hex()
+    }
+
+    /**
+     * The query string for a link that opens [encodedPath] on [host] with no keys, for [seconds]
+     * (at most 7 days): the signature travels in the link itself.
+     */
+    fun presign(
+        encodedPath: String, host: String, accessKey: String, secretKey: String, region: String, amzDate: String, seconds: Long,
+        service: String = "s3",
+    ): String {
+        val day = amzDate.substring(0, 8)
+        val params = listOf(
+            "X-Amz-Algorithm" to "AWS4-HMAC-SHA256",
+            "X-Amz-Credential" to "$accessKey/$day/$region/$service/aws4_request",
+            "X-Amz-Date" to amzDate,
+            "X-Amz-Expires" to seconds.toString(),
+            "X-Amz-SignedHeaders" to "host",
+        )
+        val query = canonicalQuery(params)
+        val sig = signature("GET", encodedPath, query, listOf("host" to host), "UNSIGNED-PAYLOAD", secretKey, region, amzDate, service)
+        return "$query&X-Amz-Signature=$sig"
     }
 }

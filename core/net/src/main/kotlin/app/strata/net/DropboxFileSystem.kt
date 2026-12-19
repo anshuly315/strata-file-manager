@@ -12,6 +12,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -119,6 +120,22 @@ class DropboxFileSystem(
         val used = (answer["used"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() ?: return@io null
         val allocation = answer["allocation"] as? kotlinx.serialization.json.JsonObject
         app.strata.vfs.StorageSpace(used, allocation?.let { (it["allocated"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() })
+    }
+
+    override fun sharesLinks(path: String): Boolean = Paths.normalize(path) != "/"
+
+    /** The item's public link, reusing one made before. */
+    override suspend fun shareLink(path: String): app.strata.vfs.ShareLink? = io {
+        val p = Paths.normalize(path)
+        val what = "Couldn't share ${Paths.name(p)}"
+        val old = rpc("sharing/list_shared_links", buildJsonObject { put("path", box(p)); put("direct_only", true) }, what)["links"]?.jsonArray
+            ?.firstOrNull()?.jsonObject?.str("url")
+        val url = old ?: rpc(
+            "sharing/create_shared_link_with_settings",
+            buildJsonObject { put("path", box(p)); putJsonObject("settings") { put("requested_visibility", "public") } },
+            what,
+        ).str("url") ?: throw FileSystemException("Dropbox gave no link for ${Paths.name(p)}")
+        app.strata.vfs.ShareLink(url)
     }
 
     override suspend fun list(path: String): List<FileEntry> = io {

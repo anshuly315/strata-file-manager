@@ -214,6 +214,26 @@ class S3FileSystem(config: NetConfig, private val clock: () -> Instant = Instant
         return if (inside.files.isNotEmpty() || inside.folders.isNotEmpty()) folderEntry(p) else null
     }
 
+    // ---- Links ----
+
+    override fun sharesLinks(path: String): Boolean = spot(path).let { it.bucket != null && it.key.isNotEmpty() }
+
+    /** A pre-signed link: anyone can download with it for a week, without the keys. Folders have none. */
+    override suspend fun shareLink(path: String): app.strata.vfs.ShareLink? = io {
+        val spot = spot(path)
+        val entry = statRaw(path) ?: throw FileSystemException("${Paths.name(path)} isn't there any more")
+        if (entry.isDirectory || spot.bucket == null) throw FileSystemException("S3 can only make links to files, not folders")
+        val virtual = config.virtualHost
+        val host = if (virtual) "${spot.bucket}.$endpoint" else endpoint
+        val encodedPath = "/" + buildList {
+            if (!virtual) add(S3Sign.encode(spot.bucket))
+            addAll(spot.key.split('/').map { S3Sign.encode(it) })
+        }.joinToString("/")
+        val now = clock()
+        val query = S3Sign.presign(encodedPath, host, config.user.trim(), config.password, region, S3Sign.stamp(now), WEEK)
+        app.strata.vfs.ShareLink("${if (config.secure) "https" else "http"}://$host$encodedPath?$query", now.plusSeconds(WEEK).toEpochMilli())
+    }
+
     // ---- Changes ----
 
     private fun put(bucket: String, key: String, what: String, body: RequestBody, hash: String, extra: Map<String, String> = emptyMap()) =
@@ -345,5 +365,6 @@ class S3FileSystem(config: NetConfig, private val clock: () -> Instant = Instant
     private companion object {
         val OCTET = "application/octet-stream".toMediaType()
         const val FIVE_GB = 5L * 1024 * 1024 * 1024
+        const val WEEK = 7L * 24 * 3600
     }
 }

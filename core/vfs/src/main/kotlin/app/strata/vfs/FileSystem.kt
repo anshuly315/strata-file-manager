@@ -51,7 +51,16 @@ interface FileSystem {
 
     /** How full the storage holding [path] is, or null if this place can't say. */
     suspend fun space(path: String = "/"): StorageSpace? = null
+
+    /** Whether [path] is somewhere that can make a link to share, e.g. a cloud drive. */
+    fun sharesLinks(path: String): Boolean = false
+
+    /** A web link to [path] that others can open, made on the service; null when this place can't. */
+    suspend fun shareLink(path: String): ShareLink? = null
 }
+
+/** A link made to share a file. [expires] is when it stops working, in epoch millis, or null for never. */
+data class ShareLink(val url: String, val expires: Long? = null)
 
 class FileSystemException(message: String, cause: Throwable? = null) : Exception(message, cause)
 

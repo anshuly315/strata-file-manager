@@ -805,6 +805,24 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     fun showMessage(text: String) = _state.update { it.copy(message = text) }
 
+    /** Whether the cloud holding [path] can make a link to share it. */
+    fun sharesLinks(path: String): Boolean = runCatching { fs.sharesLinks(path) }.getOrDefault(false)
+
+    /** Asks the cloud for a link to [path]; [done] gets it, or a message says why not. */
+    fun makeLink(path: String, done: (app.strata.vfs.ShareLink) -> Unit) {
+        showMessage("Making a link…")
+        viewModelScope.launch {
+            try {
+                val link = fs.shareLink(path)
+                if (link == null) showMessage("This place can't make links") else done(link)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showMessage(e.message ?: "Couldn't make a link")
+            }
+        }
+    }
+
     /** Opens a file in another app. Files behind the helper or on the network are copied to a private cache first. */
     /** Hands a file to another app. [asType] offers it as that kind of file, whatever its ending says. */
     fun openFile(entry: FileEntry, asType: String? = null, choose: Boolean = false) {

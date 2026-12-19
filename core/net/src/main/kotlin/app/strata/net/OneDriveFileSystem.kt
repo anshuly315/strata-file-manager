@@ -118,6 +118,17 @@ class OneDriveFileSystem(
         app.strata.vfs.StorageSpace(used, (quota["total"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull())
     }
 
+    override fun sharesLinks(path: String): Boolean = Paths.normalize(path) != "/"
+
+    /** A view-only link anyone can open; OneDrive gives back the same one when it already exists. */
+    override suspend fun shareLink(path: String): app.strata.vfs.ShareLink? = io {
+        val body = buildJsonObject { put("type", "view"); put("scope", "anonymous") }
+        val answer = json({ it.url(under(path, "createLink")).post(body.toString().toRequestBody(JSON)) }, "Couldn't share ${Paths.name(path)}")
+        val url = (answer["link"] as? kotlinx.serialization.json.JsonObject)?.let { (it["webUrl"] as? kotlinx.serialization.json.JsonPrimitive)?.content }
+            ?: throw FileSystemException("OneDrive gave no link for ${Paths.name(path)}")
+        app.strata.vfs.ShareLink(url)
+    }
+
     override suspend fun list(path: String): List<FileEntry> = io {
         val p = Paths.normalize(path)
         val out = ArrayList<FileEntry>()

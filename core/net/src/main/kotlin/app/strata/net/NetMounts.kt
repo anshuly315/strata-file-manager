@@ -139,6 +139,17 @@ class NetMounts(
         t.fs.delete(t.inner)
     }
 
+    override fun sharesLinks(path: String): Boolean {
+        if (mountName(path) == null || Paths.normalize(path).count { it == '/' } < 2) return false
+        return runCatching { target(path).let { it.fs.sharesLinks(it.inner) } }.getOrDefault(false)
+    }
+
+    override suspend fun shareLink(path: String): app.strata.vfs.ShareLink? {
+        if (mountName(path) == null) return null
+        val t = target(path)
+        return t.fs.shareLink(t.inner)
+    }
+
     override suspend fun space(path: String): StorageSpace? {
         if (mountName(path) == null) return null
         val t = target(path)
