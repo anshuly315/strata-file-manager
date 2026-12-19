@@ -965,9 +965,11 @@ private fun SkinTile(
                 if (choices.size > 1) {
                     // One dot per colour; the ring marks the one this tile shows. Each dot shows whichever of the
                     // theme's colours differs most between its choices (Dracula's choices share an accent).
-                    val sign: (Palette) -> String = remember(choices, systemDark) {
+                    // If the choices look alike in this mode (Windows Platinum's differ only by day), the dots use the other mode.
+                    val (sign, dotsDark) = remember(choices, systemDark) {
                         val parts = listOf<(Palette) -> String>({ it.accent }, { it.folder }, { it.bar }, { it.accent2 }, { it.background })
-                        parts.maxBy { part -> choices.map { part(it.palette(systemDark)) }.distinct().size }
+                        parts.flatMap { part -> listOf(systemDark, !systemDark).map { mode -> Triple(part, mode, choices.map { part(it.palette(mode)) }.distinct().size) } }
+                            .maxBy { it.third }.let { it.first to it.second }
                     }
                     androidx.compose.foundation.layout.FlowRow(
                         Modifier.padding(top = 6.dp),
@@ -979,7 +981,7 @@ private fun SkinTile(
                             Box(
                                 Modifier.size(if (on) 22.dp else 18.dp).clip(CircleShape)
                                     .border(if (on) 2.dp else 1.dp, if (on) LocalSkin.current.colors.text else LocalSkin.current.colors.line, CircleShape)
-                                    .padding(if (on) 3.dp else 1.dp).clip(CircleShape).background(sign(choice.palette(systemDark)).toColor())
+                                    .padding(if (on) 3.dp else 1.dp).clip(CircleShape).background(sign(choice.palette(dotsDark)).toColor())
                                     .clickable { onChoose(choice) }
                                     .semantics { contentDescription = "${choice.variant ?: choice.name}" + if (on) ", shown" else "" },
                             )
