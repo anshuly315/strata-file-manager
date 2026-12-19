@@ -235,7 +235,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                                     if (sync.chargingOnly) append(" · charging")
                                     append("\n")
                                     append(
-                                        if (sync.lastRun > 0) "Last run ${android.text.format.DateUtils.getRelativeTimeSpanString(sync.lastRun)}: ${sync.lastResult}"
+                                        if (sync.lastRun > 0) "Last run ${if (System.currentTimeMillis() - sync.lastRun < 60_000) "just now" else android.text.format.DateUtils.getRelativeTimeSpanString(sync.lastRun)}: ${sync.lastResult}"
                                         else "Not run by itself yet",
                                     )
                                 },
