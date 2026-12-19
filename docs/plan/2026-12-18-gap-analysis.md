@@ -19,7 +19,8 @@
 - **Still to check on a phone:** a theme's own icons in the browser, the Windows 11 pack in the icon picker, and the real two-finger pinch (touch injection is not permitted on the test phone, so only the View options buttons were exercised).
 - **Checked on the phone since:** a theme's own icons in the browser, the Windows 11 pack in the icon picker, PDF find, the analyser's top line. Still unchecked: the real two-finger pinch.
 - **Phase 4 started (`core:apk`):** binary XML decoder, resource table reader, APK facts and install advice, all our own code with tests against a fixture APK. The APK screen shows what will stop an install, the signature and whether it matches the installed app, what is inside by kind, the app's parts, the manifest as XML and the resources as a table.
-- **Phase 4 still to do:** choosing the parts of a split bundle that fit the phone; signing and a key manager; signer summary in the installed-apps list; DEX tree and smali; Java view; resource editing; clone; build log; 9-patch viewer. A treemap view for the analyser is added to Phase 6.
+- **Done, Phase 4 split bundles:** an .apks, .xapk or .apkm shows its parts sorted into main app, processor, screen size, language and feature; the parts this phone needs are ticked as the Play Store would choose them, each part left out says why, and only ticked parts are installed. Game data (.obb) in an .xapk is pointed out. Tested on the phone with a 20-part .xapk (4 parts chosen); the install itself was not run.
+- **Phase 4 still to do:** signing and a key manager; signer summary in the installed-apps list; DEX tree and smali; Java view; resource editing; clone; build log; 9-patch viewer. A treemap view for the analyser is added to Phase 6.
 
 ## 1. How this was done, and its limits
 

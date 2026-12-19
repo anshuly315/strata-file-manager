@@ -62,6 +62,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.strata.apk.ApkAdvice
 import app.strata.apk.ApkFacts
 import app.strata.apk.Device
+import app.strata.apk.SplitChoice
+import app.strata.apk.SplitDevice
+import app.strata.apk.SplitKind
+import app.strata.apk.SplitPart
+import app.strata.apk.Splits
 import app.strata.ops.Operations
 import app.strata.skin.LocalSkin
 import app.strata.skin.SkinBackdrop
@@ -96,7 +101,22 @@ private class ApkInfo(
     /** Processor kinds across every part of the app. */
     val abis: List<String> = emptyList(),
     val signerFacts: SignerFacts? = null,
+    /** For an app in parts: every part, sorted, and those this phone needs. */
+    val parts: List<SplitPart> = emptyList(),
+    val choice: SplitChoice? = null,
+    /** Game data files (.obb) inside an .xapk, which the installer doesn't take. */
+    val obbFiles: Int = 0,
 )
+
+/** This phone as the part chooser sees it: processors, screen density and the person's languages. */
+private fun splitDevice(context: Context): SplitDevice {
+    val locales = context.resources.configuration.locales
+    return SplitDevice(
+        abis = Build.SUPPORTED_ABIS.toList(),
+        dpi = context.resources.displayMetrics.densityDpi,
+        languages = (0 until locales.size()).map { locales[it].toLanguageTag() },
+    )
+}
 
 private class Installed(val versionName: String, val versionCode: Long)
 
@@ -126,6 +146,10 @@ private fun readApk(context: Context, source: File): ApkInfo {
         }
     }
     if (files.isEmpty()) throw IllegalArgumentException("${source.name} has no APK files inside")
+    val obbFiles = if (!bundle) 0 else runCatching {
+        ZipFile(source).use { zip -> zip.entries().asSequence().count { it.name.endsWith(".obb", ignoreCase = true) } }
+    }.getOrDefault(0)
+    val parts = if (files.size > 1) files.map { Splits.read(it) } else emptyList()
     // The base APK carries the name, icon and version; the others are add-ons for screens, languages or processors.
     val base = files.firstOrNull { it.name.equals("base.apk", ignoreCase = true) }
         ?: files.filter { !it.name.startsWith("config.") && !it.name.startsWith("split_config.") }.maxByOrNull { it.length() }
@@ -173,6 +197,9 @@ private fun readApk(context: Context, source: File): ApkInfo {
             runCatching { ZipFile(part).use { zip -> zip.entries().asSequence().map { it.name }.filter { it.startsWith("lib/") }.mapNotNull { it.split('/').getOrNull(1) }.toSet() } }.getOrDefault(emptySet())
         }.distinct().sorted(),
         signerFacts = certificate?.let { SignerFacts.from(it.toByteArray()) },
+        parts = parts,
+        choice = if (parts.isEmpty()) null else Splits.choose(parts, splitDevice(context)),
+        obbFiles = obbFiles,
     )
 }
 
@@ -208,6 +235,8 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
     var installed by remember(path) { mutableStateOf<Installed?>(null) }
     var installedKey by remember(path) { mutableStateOf<String?>(null) }
     var showPermissions by remember { mutableStateOf(false) }
+    // For an app in parts, the file names ticked to install. Null until the person changes the choice.
+    var picked by remember(path) { mutableStateOf<Set<String>?>(null) }
     // Bumped to look again at what is installed: after an install, and when coming back from Settings.
     var checks by remember { mutableIntStateOf(0) }
 
@@ -263,6 +292,9 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
                     LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.progress, trackColor = colors.progressTrack)
                 } else {
                     val now = installed
+                    val chosen = picked ?: apk.choice?.install?.map { it.fileName }?.toSet() ?: apk.files.map { it.name }.toSet()
+                    val toInstall = apk.files.filter { it.name in chosen }
+                    val hasBase = apk.parts.isEmpty() || apk.parts.any { it.kind == SplitKind.BASE && it.fileName in chosen }
                     Row(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         apk.icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(64.dp)) }
                         Spacer(Modifier.width(16.dp))
@@ -287,7 +319,7 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
                         val older = now != null && now.versionCode > apk.versionCode
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Button(
-                                enabled = !working,
+                                enabled = !working && hasBase,
                                 onClick = {
                                     if (!context.packageManager.canRequestPackageInstalls()) {
                                         // Android asks once per app that installs others. Its switch is in Settings.
@@ -299,7 +331,7 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
                                         } catch (_: ActivityNotFoundException) {
                                         }
                                     } else {
-                                        scope.launch { ApkInstaller.install(context.applicationContext, apk.files) }
+                                        scope.launch { ApkInstaller.install(context.applicationContext, toInstall) }
                                     }
                                 },
                             ) {
@@ -351,6 +383,10 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
                             is InstallState.Failed -> Text(state.reason, style = MaterialTheme.typography.bodyMedium, color = colors.error)
                             InstallState.Idle -> Unit
                         }
+                    }
+
+                    if (apk.parts.isNotEmpty()) {
+                        SplitPartsCard(apk.parts, apk.choice, chosen, apk.obbFiles) { name, on -> picked = if (on) chosen + name else chosen - name }
                     }
 
                     apk.facts?.let { facts ->
@@ -461,4 +497,103 @@ private fun Fact(label: String, value: String, mono: Boolean = false) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = LocalSkin.current.colors.textSecondary)
         Text(value, style = if (mono) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyLarge, fontFamily = if (mono) FontFamily.Monospace else null)
     }
+}
+
+/**
+ * The parts of an app that comes in several APK files. Those this phone needs are ticked, as the Play
+ * Store would choose them; the rest say why they were left out. The person can tick others.
+ */
+@Composable
+private fun SplitPartsCard(parts: List<SplitPart>, choice: SplitChoice?, chosen: Set<String>, obbFiles: Int, onToggle: (String, Boolean) -> Unit) {
+    val colors = LocalSkin.current.colors
+    val context = LocalContext.current
+    val why = choice?.leftOut.orEmpty().associate { it.first.fileName to it.second }
+    val ticked = parts.filter { it.fileName in chosen }
+    Column(Modifier.fillMaxWidth().skinCard().padding(vertical = 12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp)) {
+            Text("Parts", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text("Those this phone needs are ticked. Only ticked parts are installed.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+            Text(
+                "${ticked.size} of ${parts.size} parts ticked, ${Formatter.formatShortFileSize(context, ticked.sumOf { it.bytes })} " +
+                    "of ${Formatter.formatShortFileSize(context, parts.sumOf { it.bytes })}",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
+            choice?.problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.error) }
+            if (parts.none { it.kind == SplitKind.BASE && it.fileName in chosen }) {
+                Text("Tick the main app: Android can't install the other parts without it.", style = MaterialTheme.typography.bodyMedium, color = colors.error)
+            }
+            if (obbFiles > 0) {
+                Text(
+                    "This bundle also holds ${if (obbFiles == 1) "a game data file" else "$obbFiles game data files"} (.obb). " +
+                        "Android doesn't install those: open the bundle with Explore contents and copy them to Android/obb.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+        // Unticked languages are often a dozen or more: they stay folded until asked for.
+        var allLanguages by remember { mutableStateOf(false) }
+        for (kind in SplitKind.entries) {
+            val group = parts.filter { it.kind == kind }.sortedBy { it.fileName }
+            if (group.isEmpty()) continue
+            Text(kind.label, style = MaterialTheme.typography.labelLarge, color = colors.textSecondary, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+            val folded = if (kind == SplitKind.LANGUAGE && !allLanguages) group.filter { it.fileName !in chosen } else emptyList()
+            for (part in group) {
+                if (part in folded) continue
+                val on = part.fileName in chosen
+                Row(
+                    Modifier.fillMaxWidth().clickable { onToggle(part.fileName, !on) }.padding(start = 4.dp, end = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Checkbox(checked = on, onCheckedChange = null, modifier = Modifier.padding(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(partName(part), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(
+                            Formatter.formatShortFileSize(context, part.bytes) + (why[part.fileName]?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
+            }
+            if (folded.size > 1 || (folded.size == 1 && !allLanguages)) {
+                androidx.compose.material3.TextButton(onClick = { allLanguages = true }, modifier = Modifier.padding(start = 8.dp)) {
+                    Text(if (folded.size == 1) "Show 1 other language" else "Show ${folded.size} other languages")
+                }
+            }
+        }
+    }
+}
+
+/** A part's name in words: "ARM 64-bit", "Extra high density (xxhdpi)", "Hindi". */
+private fun partName(part: SplitPart): String {
+    val v = part.value.substringAfterLast("config.")
+    val owner = part.split.substringBefore("config.", "").trimEnd('.').takeIf { it.isNotEmpty() && part.kind != SplitKind.FEATURE }
+    val name = when (part.kind) {
+        SplitKind.BASE -> part.fileName
+        SplitKind.FEATURE -> part.split
+        SplitKind.ABI -> when (v) {
+            "arm64_v8a" -> "ARM 64-bit (arm64-v8a)"
+            "armeabi_v7a" -> "ARM 32-bit (armeabi-v7a)"
+            "armeabi" -> "Old ARM (armeabi)"
+            "x86_64" -> "Intel 64-bit (x86_64)"
+            "x86" -> "Intel 32-bit (x86)"
+            else -> v
+        }
+        SplitKind.DENSITY -> when (v) {
+            "ldpi" -> "Low density (ldpi)"
+            "mdpi" -> "Medium density (mdpi)"
+            "tvdpi" -> "TV density (tvdpi)"
+            "hdpi" -> "High density (hdpi)"
+            "xhdpi" -> "Extra high density (xhdpi)"
+            "xxhdpi" -> "Extra-extra high density (xxhdpi)"
+            "xxxhdpi" -> "Highest density (xxxhdpi)"
+            else -> v
+        }
+        SplitKind.LANGUAGE -> java.util.Locale.forLanguageTag(v.replace('_', '-')).let { l ->
+            l.getDisplayName(java.util.Locale.getDefault()).takeIf { it.isNotBlank() && it != v }?.let { "$it ($v)" } ?: v
+        }
+    }
+    return if (owner != null) "$name, for $owner" else name
 }
