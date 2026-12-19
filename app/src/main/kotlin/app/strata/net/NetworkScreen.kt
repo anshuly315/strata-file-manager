@@ -1,5 +1,6 @@
 package app.strata.net
 
+import androidx.compose.material.icons.filled.Storage
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.material.icons.filled.AddToDrive
 import androidx.compose.material.icons.filled.CloudCircle
@@ -419,6 +420,7 @@ private fun iconFor(kind: NetKind): ImageVector = when (kind) {
     NetKind.SFTP -> Icons.Filled.VpnKey
     NetKind.SMB -> Icons.Filled.Computer
     NetKind.WEBDAV -> Icons.Filled.Cloud
+    NetKind.S3 -> Icons.Filled.Storage
     NetKind.DOCUMENTS -> Icons.Filled.FolderShared
     NetKind.GDRIVE -> Icons.Filled.AddToDrive
     NetKind.DROPBOX -> Icons.Filled.CloudQueue
@@ -487,7 +489,7 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
                 FilterChip(
                     selected = draft.kind == kind,
                     onClick = {
-                        draft = draft.copy(kind = kind)
+                        draft = if (kind == NetKind.S3 && draft.kind != NetKind.S3) draft.copy(kind = kind, secure = true) else draft.copy(kind = kind)
                         result = null
                     },
                     label = { Text(kind.label) },
@@ -515,12 +517,51 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
                 }
             }
         }
-        Field("Name", draft.name, placeholder = "Home NAS") { draft = draft.copy(name = it) }
+        var s3Hint by remember { mutableStateOf<String?>(null) }
+        if (draft.kind == NetKind.S3) {
+            // Services that speak S3, with their usual endpoint and region filled in.
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (preset in S3_PRESETS) {
+                    AssistChip(
+                        onClick = {
+                            draft = draft.copy(
+                                name = draft.name.ifBlank { preset.name },
+                                host = preset.host,
+                                domain = preset.region,
+                                virtualHost = preset.virtualHost,
+                                secure = preset.secure,
+                            )
+                            port = ""
+                            s3Hint = preset.hint
+                            result = null
+                        },
+                        label = { Text(preset.name) },
+                    )
+                }
+            }
+            s3Hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary) }
+        }
+        Field("Name", draft.name, placeholder = if (draft.kind == NetKind.S3) "Backups" else "Home NAS") { draft = draft.copy(name = it) }
         Field(
-            "Server address", draft.host,
-            placeholder = if (draft.kind == NetKind.WEBDAV) "cloud.example.org" else "192.168.1.10",
+            if (draft.kind == NetKind.S3) "Endpoint" else "Server address", draft.host,
+            placeholder = when (draft.kind) {
+                NetKind.WEBDAV -> "cloud.example.org"
+                NetKind.S3 -> "s3.eu-central-1.amazonaws.com"
+                else -> "192.168.1.10"
+            },
             keyboard = KeyboardType.Uri,
         ) { draft = draft.copy(host = it) }
+        if (draft.kind == NetKind.S3) {
+            Field("Region", draft.domain, placeholder = "us-east-1") { text ->
+                // An AWS endpoint follows its region, so the two can't disagree.
+                val aws = Regex("^s3[.-]([a-z0-9-]+)\\.amazonaws\\.com$")
+                draft = draft.copy(
+                    domain = text.trim(),
+                    host = if (aws.matches(draft.host.trim()) && text.isNotBlank()) "s3.${text.trim()}.amazonaws.com" else draft.host,
+                )
+            }
+            Field("Bucket (optional)", draft.share, placeholder = "Leave empty to see every bucket") { draft = draft.copy(share = it.trim()) }
+        }
         Field(
             "Port", port,
             placeholder = "${if (draft.secure) draft.kind.securePort else draft.kind.defaultPort} (usual)",
@@ -531,7 +572,7 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
             Field("Shared folder", draft.share, placeholder = "Media") { draft = draft.copy(share = it) }
         }
         Field(
-            "User name", draft.user,
+            if (draft.kind == NetKind.S3) "Access key ID" else "User name", draft.user,
             placeholder = when (draft.kind) {
                 NetKind.FTP -> "Leave empty for anonymous"
                 NetKind.SMB -> "Leave empty for guest"
@@ -539,7 +580,11 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
             },
         ) { draft = draft.copy(user = it) }
         Field(
-            if (draft.kind == NetKind.SFTP && draft.privateKey.isNotBlank()) "Passphrase of the key (if it has one)" else "Password",
+            when {
+                draft.kind == NetKind.S3 -> "Secret access key"
+                draft.kind == NetKind.SFTP && draft.privateKey.isNotBlank() -> "Passphrase of the key (if it has one)"
+                else -> "Password"
+            },
             draft.password,
             secret = true,
         ) { draft = draft.copy(password = it) }
@@ -551,10 +596,19 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
             placeholder = when (draft.kind) {
                 NetKind.WEBDAV -> "/remote.php/dav/files/me"
                 NetKind.SMB -> "Films/Family"
+                NetKind.S3 -> "photos/2024"
                 else -> "/home/me"
             },
         ) { draft = draft.copy(path = it) }
 
+        if (draft.kind == NetKind.S3) {
+            Toggle("Use https", "Leave on, except for a MinIO server at home without a certificate.", draft.secure) { draft = draft.copy(secure = it) }
+            Toggle(
+                "Bucket in the address",
+                "bucket.endpoint rather than endpoint/bucket. AWS prefers it; MinIO and most others want it off.",
+                draft.virtualHost,
+            ) { draft = draft.copy(virtualHost = it) }
+        }
         if (draft.kind == NetKind.FTP || draft.kind == NetKind.WEBDAV) {
             Toggle(
                 if (draft.kind == NetKind.FTP) "Encrypt with TLS (FTPS)" else "Use https",
@@ -834,6 +888,17 @@ private fun Address(text: String) {
 }
 
 /** A cloud service reached over WebDAV: its address and the folder its files start in. An empty host is typed by hand. */
+private class S3Preset(val name: String, val host: String, val region: String, val virtualHost: Boolean = false, val secure: Boolean = true, val hint: String? = null)
+
+private val S3_PRESETS = listOf(
+    S3Preset("Amazon S3", "s3.us-east-1.amazonaws.com", "us-east-1", virtualHost = true, hint = "Change the region to your bucket's; the endpoint follows it."),
+    S3Preset("Backblaze B2", "s3.us-west-004.backblazeb2.com", "us-west-004", hint = "Copy the endpoint from the bucket's page in Backblaze; the region is its middle part. Use an application key."),
+    S3Preset("Cloudflare R2", "", "auto", hint = "Endpoint: <account id>.r2.cloudflarestorage.com, from R2's overview page. Make an R2 API token for the keys."),
+    S3Preset("Wasabi", "s3.wasabisys.com", "us-east-1", hint = "For buckets outside us-east-1 use s3.<region>.wasabisys.com and that region."),
+    S3Preset("DigitalOcean Spaces", "nyc3.digitaloceanspaces.com", "us-east-1", hint = "Put your Space's region first in the endpoint, e.g. fra1.digitaloceanspaces.com."),
+    S3Preset("MinIO", "", "us-east-1", secure = false, hint = "The server's address and port, e.g. 192.168.1.10:9000."),
+)
+
 private class WebDavPreset(val name: String, val host: String, val path: String)
 
 private val WEBDAV_PRESETS = listOf(

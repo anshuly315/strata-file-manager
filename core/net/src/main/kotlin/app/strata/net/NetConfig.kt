@@ -19,6 +19,12 @@ enum class NetKind(val label: String, val defaultPort: Int, val securePort: Int)
     DROPBOX("Dropbox", 443, 443),
     /** OneDrive, signed in on Microsoft's own page. [NetConfig.password] holds the sign-in's refresh token. */
     ONEDRIVE("OneDrive", 443, 443),
+    /**
+     * S3-compatible storage (AWS, Backblaze B2, Cloudflare R2, Wasabi, MinIO). [NetConfig.host] is the
+     * endpoint, user and password the access key and secret, share the bucket (empty lists them all),
+     * domain the region.
+     */
+    S3("S3-compatible", 80, 443),
     ;
 
     /** Cloud services signed in to on their own pages rather than typed in. */
@@ -68,6 +74,8 @@ data class NetConfig(
     val encoding: String = "",
     /** Seconds to wait for the server before giving up. 0 means Strata's usual wait. */
     val timeoutSeconds: Int = 0,
+    /** S3: the bucket in the host name (bucket.endpoint), as AWS prefers, rather than in the path. */
+    val virtualHost: Boolean = false,
 ) {
     val effectivePort: Int get() = if (port > 0) port else if (secure) kind.securePort else kind.defaultPort
 
@@ -81,12 +89,14 @@ data class NetConfig(
                 NetKind.SFTP -> "sftp"
                 NetKind.SMB -> "smb"
                 NetKind.WEBDAV -> if (secure) "https" else "http"
+                NetKind.S3 -> "s3"
                 NetKind.DOCUMENTS -> "content"
                 NetKind.GDRIVE, NetKind.DROPBOX, NetKind.ONEDRIVE -> "https"
             }
             val who = if (user.isEmpty()) "" else "$user@"
             val where = when (kind) {
                 NetKind.SMB -> "/" + share.trim('/') + cleanPath(path).let { if (it == "/") "" else it }
+                NetKind.S3 -> (if (share.isBlank()) "" else "/" + share.trim('/')) + cleanPath(path).let { if (it == "/") "" else it }
                 else -> cleanPath(path).let { if (it == "/") "" else it }
             }
             return "$scheme://$who$host:$effectivePort$where"
@@ -100,6 +110,8 @@ data class NetConfig(
         host.isBlank() && !kind.signsIn -> "Enter the server's address"
         port !in 0..65535 -> "The port must be between 1 and 65535"
         kind == NetKind.SMB && share.isBlank() -> "Enter the shared folder's name"
+        kind == NetKind.S3 && (user.isBlank() || password.isEmpty()) -> "Enter the access key and the secret key"
+        kind == NetKind.S3 && share.contains('/') -> "The bucket's name can't contain /"
         else -> null
     }
 
