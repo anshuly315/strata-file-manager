@@ -82,8 +82,32 @@ object MixThemes {
             )
         }
         // Every theme has a light and a dark side; a theme that came with one gets the other made for it.
-        (exports + themeFiles()).map(PaletteModes::bothModes)
+        // Plain colour themes that differ only in colour share one tile, with a dot for each colour.
+        val grouped = exports.map { skin ->
+            colourGroups[skin.id]?.let { (family, variant) -> skin.copy(family = family, variant = variant) } ?: skin
+        }
+        (grouped + themeFiles()).map(PaletteModes::bothModes)
     }
+
+    /** Colour themes shown as one skin with colour choices: id to (family, colour). Ids stay as they were. */
+    private val colourGroups = mapOf(
+        "theme-blue" to ("Colour bars" to "Blue"),
+        "theme-blue-grey" to ("Colour bars" to "Blue grey"),
+        "theme-bright-green" to ("Colour bars" to "Green"),
+        "theme-orange" to ("Colour bars" to "Orange"),
+        "theme-red" to ("Colour bars" to "Red"),
+        "theme-yellow" to ("Colour bars" to "Yellow"),
+        "theme-cinnamon" to ("Soft accents" to "Cinnamon"),
+        "theme-ocean" to ("Soft accents" to "Ocean"),
+        "theme-orchid" to ("Soft accents" to "Orchid"),
+        "theme-purple" to ("Soft accents" to "Purple"),
+        "theme-space" to ("Soft accents" to "Space"),
+        "theme-night-mode" to ("Night" to "Grey"),
+        "theme-mix-grey" to ("Night" to "Charcoal"),
+        "theme-mix-aztec" to ("Night" to "Aztec"),
+        "theme-windows-platinum" to ("Windows Platinum" to "Grey"),
+        "theme-windows-platinum-b-w" to ("Windows Platinum" to "Black and white"),
+    )
 
     private fun unpack(packed: String): Map<String, String> = packed.split(';').associate { pair ->
         pair.substringBefore('=').lowercase() to pair.substringAfter('=')
