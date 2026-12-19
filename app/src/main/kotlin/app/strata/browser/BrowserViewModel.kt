@@ -1490,6 +1490,37 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         Operations.transfer(getApplication(), clip.paths, target, move = clip.cut)
     }
 
+    /**
+     * Leaves a link to each copied item in the open folder instead of a copy. Shared storage refuses
+     * links, so this works in folders like /data (with root) and in the app's own space.
+     */
+    fun pasteAsLinks() {
+        val s = _state.value
+        val clip = s.clipboard ?: return
+        val target = s.active.path
+        viewModelScope.launch {
+            var made = 0
+            var problem: String? = null
+            for (path in clip.paths) {
+                try {
+                    app.strata.shell.Shell.symlink(Paths.real(path), Paths.join(Paths.real(target), Paths.name(path)))
+                    made++
+                } catch (e: Exception) {
+                    problem = e.message ?: "Couldn't make the link"
+                    break
+                }
+            }
+            showMessage(
+                when {
+                    problem == null -> if (made == 1) "Made a link to ${Paths.name(clip.paths[0])}" else "Made $made links"
+                    made == 0 -> problem
+                    else -> "Made $made links, then: $problem"
+                },
+            )
+            refresh()
+        }
+    }
+
     /** Copies or moves the selection straight into the other pane's folder. */
     fun sendToOtherPane(move: Boolean) {
         val s = _state.value

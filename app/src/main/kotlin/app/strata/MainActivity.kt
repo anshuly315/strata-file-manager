@@ -81,7 +81,7 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { SOURCE, KEYS, CUSTOMISE, SETTINGS, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT }
+private enum class Screen { SOURCE, KEYS, CUSTOMISE, SETTINGS, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT, TERMINAL, LOGCAT, LICENCES }
 
 class MainActivity : ComponentActivity() {
     /** The folder a home-screen shortcut asked for, until the screen has opened it. */
@@ -220,6 +220,18 @@ class MainActivity : ComponentActivity() {
                     val home: HomeViewModel = viewModel()
                     val motion = LocalMotion.current
                     AskForNotifications(prefs)
+                    // Terminal, Logcat and Licences can be asked for from any screen.
+                    var terminalDir by rememberSaveable { mutableStateOf("/storage/emulated/0") }
+                    val shellAsk = app.strata.shell.ShellNav.ask
+                    LaunchedEffect(shellAsk) {
+                        val ask = shellAsk ?: return@LaunchedEffect
+                        app.strata.shell.ShellNav.ask = null
+                        when (ask.kind) {
+                            app.strata.shell.ShellNav.Kind.TERMINAL -> { ask.dir?.let { terminalDir = it }; go(Screen.TERMINAL) }
+                            app.strata.shell.ShellNav.Kind.LOGCAT -> go(Screen.LOGCAT)
+                            app.strata.shell.ShellNav.Kind.LICENCES -> go(Screen.LICENCES)
+                        }
+                    }
                     val asked by askedFolder.collectAsStateWithLifecycle()
                     LaunchedEffect(asked) {
                         asked?.let { folder ->
@@ -388,6 +400,18 @@ class MainActivity : ComponentActivity() {
                                     onEditAsText = { file -> openTool(BuiltIn.EDITOR, file) },
                                     onOpenOther = { file -> vm.openPathElsewhere(file) },
                                 )
+                            }
+                            Screen.TERMINAL -> {
+                                BackSwipe { back() }
+                                app.strata.shell.TerminalScreen(startDir = terminalDir, onBack = { back() })
+                            }
+                            Screen.LOGCAT -> {
+                                BackSwipe { back() }
+                                app.strata.shell.LogcatScreen(onBack = { back() })
+                            }
+                            Screen.LICENCES -> {
+                                BackSwipe { back() }
+                                app.strata.shell.LicencesScreen(onBack = { back() })
                             }
                             Screen.FONT -> {
                                 BackSwipe { back() }

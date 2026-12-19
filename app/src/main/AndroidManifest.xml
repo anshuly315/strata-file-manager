@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Lets Strata open a Termux terminal in a folder or run a script there, once the person allows it. -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
@@ -36,6 +38,8 @@
     <!-- Lets the app see whether Shizuku is installed, to guide the setup. -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- To offer "Open in Termux" only when Termux is there. -->
+        <package android:name="com.termux" />
         <!-- To tell whether the OneDrive app is there, for the OneDrive steps on the Network screen. -->
         <package android:name="com.microsoft.skydrive" />
     </queries>

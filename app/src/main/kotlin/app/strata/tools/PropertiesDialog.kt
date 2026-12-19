@@ -150,6 +150,11 @@ fun PropertiesDialog(entries: List<FileEntry>, onDismiss: () -> Unit) {
                             },
                         )
                     }
+                    // The SELinux label, for people who look after the system (Power user).
+                    if (app.strata.settings.AppSettings.power && !RoutingFileSystem.isRemote(one.path)) {
+                        val label by androidx.compose.runtime.produceState("", one.path) { value = app.strata.shell.Shell.label(app.strata.vfs.Paths.real(one.path)) }
+                        if (label.isNotEmpty()) Fact("SELinux label", label, mono = true)
+                    }
                     val notes = listOfNotNull("Hidden".takeIf { one.isHidden }, "Link".takeIf { one.isSymlink })
                     if (notes.isNotEmpty()) Fact("Also", notes.joinToString(", "))
                 }

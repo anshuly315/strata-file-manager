@@ -15,7 +15,7 @@ import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicLong
 
 /** A [FileSystem] whose every call is carried out by the privileged helper. */
-class ElevatedFileSystem(private val helper: IFileHelper) : FileSystem {
+class ElevatedFileSystem(internal val helper: IFileHelper) : FileSystem {
     override val id: String = "elevated"
     private val nextId = AtomicLong(1)
 

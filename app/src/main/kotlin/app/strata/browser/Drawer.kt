@@ -47,6 +47,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
@@ -197,6 +199,8 @@ fun BrowserDrawer(
             if (aiNames) app.strata.ai.AiNamingDialog(onDismiss = { aiNames = false })
             if (app.strata.settings.AppSettings.power || elevatedOn) {
                 Item(if (elevatedOn) "Elevated access (on)" else "Elevated access", Icons.Filled.Security, false, role = IconRole.LOCK, chip = Chip.ELEVATED, onClick = onOpenElevated)
+                Item("Terminal", Icons.Filled.Terminal, false, onClick = { app.strata.shell.ShellNav.terminal(current) })
+                Item("Logcat", Icons.Filled.BugReport, false, onClick = { app.strata.shell.ShellNav.logcat() })
             }
             } }
 

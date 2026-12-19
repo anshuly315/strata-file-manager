@@ -48,6 +48,24 @@ interface IFileHelper {
     /** Hands the helper a token that dies with the app, so the helper knows when the app is gone. */
     void attachClient(IBinder client) = 14;
 
+    /**
+     * Runs a shell command (sh -c) in workDir and streams what it prints, errors included.
+     * Call waitFor(id) for its exit code and stop(id) to end it early.
+     */
+    ParcelFileDescriptor run(String command, String workDir, long id) = 17;
+
+    /** Waits for command id to end and returns its exit code (-1 if it was stopped or unknown). */
+    int waitFor(long id) = 18;
+
+    /** Ends command id and anything it started. */
+    void stop(long id) = 19;
+
+    /** Makes a symbolic link at link that points to target. */
+    void symlink(String target, String link) = 20;
+
+    /** The SELinux label of path, such as u:object_r:media_rw_data_file:s0, or "" if it has none. */
+    String context(String path) = 21;
+
     /** Required by Shizuku user services: asks the helper process to exit. */
     void destroy() = 16777114;
 }

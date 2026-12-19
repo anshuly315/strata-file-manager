@@ -279,6 +279,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                         context.packageManager.getPackageInfo(context.packageName, 0).versionName
                     }.getOrNull() ?: ""
                     Text("Strata $version", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp))
+                    Link("Open-source licences", "The libraries, icon sets and fonts Strata is built with", null) { app.strata.shell.ShellNav.licences() }
                 }
                 Spacer(Modifier.size(24.dp))
             }

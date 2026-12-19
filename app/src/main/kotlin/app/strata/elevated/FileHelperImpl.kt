@@ -24,6 +24,7 @@ class FileHelperImpl @Keep constructor() : IFileHelper.Stub() {
     }
 
     private val transfers = ConcurrentHashMap<Long, Transfer>()
+    private val commands = ConcurrentHashMap<Long, Process>()
 
     @Volatile
     private var client: IBinder? = null
@@ -63,6 +64,35 @@ class FileHelperImpl @Keep constructor() : IFileHelper.Stub() {
     }
 
     override fun stat(path: String): String = describe(path, File(path).name) ?: ""
+
+    override fun run(command: String, workDir: String, id: Long): ParcelFileDescriptor {
+        val (process, read) = ShellRunner.start(command, workDir)
+        commands[id] = process
+        return read
+    }
+
+    override fun waitFor(id: Long): Int {
+        val process = commands[id] ?: return -1
+        return try {
+            process.waitFor()
+        } finally {
+            commands.remove(id)
+        }
+    }
+
+    override fun stop(id: Long) {
+        commands.remove(id)?.let { ShellRunner.stop(it) }
+    }
+
+    override fun symlink(target: String, link: String) {
+        try {
+            Os.symlink(target, link)
+        } catch (e: Exception) {
+            fail("Couldn't make the link ${File(link).name}: ${ShellRunner.reason(e)}")
+        }
+    }
+
+    override fun context(path: String): String = ShellRunner.label(path)
 
     override fun createDirectory(path: String) {
         val f = File(path)

@@ -142,6 +142,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -799,7 +801,7 @@ fun BrowserScreen(
                             exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
                         ) {
                             lastClip[0]?.let { clip ->
-                                PasteBar(clip, state.shelf, onPaste = vm::paste, onCancel = vm::clearClipboard, onUseShelf = vm::useShelf, onClearAll = vm::clearShelf)
+                                PasteBar(clip, state.shelf, onPaste = vm::paste, onCancel = vm::clearClipboard, onUseShelf = vm::useShelf, onClearAll = vm::clearShelf, onPasteLinks = vm::pasteAsLinks)
                             }
                         }
                         }
@@ -1372,6 +1374,19 @@ private fun MainBar(
                 }
             }
             IconButton(onClick = { moreMenu = true }) { PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More") }
+            // Termux opens a terminal in this folder, once Strata may send it commands.
+            val menuContextOuter = androidx.compose.ui.platform.LocalContext.current
+            var termuxHelp by remember { mutableStateOf(false) }
+            var termuxDir by remember { mutableStateOf("") }
+            val termuxPermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+                if (granted) runCatching { app.strata.shell.Termux.openFolder(menuContextOuter, termuxDir) }.onFailure { termuxHelp = true } else termuxHelp = true
+            }
+            fun onTermux(dir: String) {
+                termuxDir = dir
+                if (app.strata.shell.Termux.permitted(menuContextOuter)) runCatching { app.strata.shell.Termux.openFolder(menuContextOuter, dir) }.onFailure { termuxHelp = true }
+                else termuxPermission.launch(app.strata.shell.Termux.PERMISSION)
+            }
+            if (termuxHelp) app.strata.shell.TermuxHelpDialog { termuxHelp = false }
             // What the menu can do here. The person can hide items and change their order (Edit menu), as in MiXplorer.
             val marked = Paths.normalize(tab.path) in state.bookmarks
             // Simple mode leaves the advanced items out (see AppSettings); Power shows them all.
@@ -1389,6 +1404,10 @@ private fun MainBar(
                     if (onAnalyze != null) add(MenuEntry("analyse", "What takes up space here", Icons.Outlined.DonutLarge, 2, onAnalyze))
                     if (onCompare != null && power) add(MenuEntry("compare", "Compare with the other pane", Icons.Outlined.Compare, 2, onCompare))
                     if (onSync != null && power) add(MenuEntry("sync", "Sync with the other pane", Icons.Outlined.Sync, 2, onSync))
+                    if (power && !RoutingFileSystem.isRemote(tab.path)) {
+                        add(MenuEntry("terminal", "Terminal here", Icons.Outlined.Terminal, 2) { app.strata.shell.ShellNav.terminal(Paths.real(tab.path)) })
+                        if (app.strata.shell.Termux.installed(menuContextOuter)) add(MenuEntry("termux", "Open in Termux", Icons.Outlined.Terminal, 2) { onTermux(Paths.real(tab.path)) })
+                    }
                 }
                 add(MenuEntry("refresh", "Refresh", Icons.Outlined.Refresh, 3, onRefresh))
             }
@@ -2046,6 +2065,7 @@ private fun PasteBar(
     onCancel: () -> Unit,
     onUseShelf: (Int) -> Unit,
     onClearAll: () -> Unit,
+    onPasteLinks: () -> Unit = {},
 ) {
     // A capsule floating over the files, not a slab across the bottom. Sharp-cornered skins keep their corners.
     val button = LocalSkin.current.skin.shape.button
@@ -2057,7 +2077,7 @@ private fun PasteBar(
             contentColor = LocalSkin.current.colors.barText,
             overText = true,
         ) {
-            PasteBarRow(clip, shelf, onPaste, onCancel, onUseShelf, onClearAll)
+            PasteBarRow(clip, shelf, onPaste, onCancel, onUseShelf, onClearAll, onPasteLinks)
         }
     }
 }
@@ -2070,8 +2090,10 @@ private fun PasteBarRow(
     onCancel: () -> Unit,
     onUseShelf: (Int) -> Unit,
     onClearAll: () -> Unit,
+    onPasteLinks: () -> Unit = {},
 ) {
     var shelfMenu by remember { mutableStateOf(false) }
+    var pasteMenu by remember { mutableStateOf(false) }
     fun describe(set: Clipboard): String {
         val n = set.paths.size
         return "${if (set.cut) "Move" else "Copy"} ${if (n == 1) Paths.name(set.paths[0]) else "$n items"}"
@@ -2106,6 +2128,19 @@ private fun PasteBarRow(
             PackIcon(IconRole.PASTE, Icons.Filled.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("Paste")
+        }
+        // Power users can leave links instead of copies (where the storage allows links).
+        if (!clip.cut && app.strata.settings.AppSettings.power) {
+            Box {
+                IconButton(onClick = { pasteMenu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More ways to paste", tint = LocalSkin.current.colors.barIcons) }
+                DropdownMenu(expanded = pasteMenu, onDismissRequest = { pasteMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Paste as links") },
+                        leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
+                        onClick = { pasteMenu = false; onPasteLinks() },
+                    )
+                }
+            }
         }
     }
 }
