@@ -381,4 +381,21 @@ class ArchivesTest {
         assertEquals("number 7 ".repeat(200), String(Archives.read(zip, "/photos/n7.txt", 10_000)!!))
         assertTrue(Archives.test(zip).ok)
     }
+
+    @Test
+    fun packsStraightIntoParts() {
+        val dir = sampleTree()
+        val big = File(dir, "big.bin").apply { writeBytes(java.util.Random(1).let { r -> ByteArray(300_000).also { r.nextBytes(it) } }) }
+        val parts = FileParts.Output(100_000) { n -> File(tmp.root, FileParts.partName("p.zip", n)).outputStream() }
+        parts.use { Archives.zipOnAllCores(listOf(dir), it, scratch = tmp.root) }
+        val sizes = (1..parts.parts).map { File(tmp.root, FileParts.partName("p.zip", it)).length() }
+        assertTrue(sizes.toString(), sizes.dropLast(1).all { it == 100_000L })
+        val first = File(tmp.root, "p.zip.001")
+        val joined = File(tmp.root, "joined.zip")
+        joined.outputStream().use { o -> (1..parts.parts).forEach { File(tmp.root, FileParts.partName("p.zip", it)).inputStream().use { i -> i.copyTo(o) } } }
+        assertTrue(parts.parts >= 3)
+        assertTrue("joined", Archives.list(joined).list("/photos").any { it.name == "big.bin" })
+        assertEquals(big.length(), Archives.list(first).list("/photos").first { it.name == "big.bin" }.size)
+        assertTrue(Archives.test(first).ok)
+    }
 }

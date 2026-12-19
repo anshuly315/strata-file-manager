@@ -308,7 +308,12 @@ object FileParts {
 
         override fun flush() { out?.flush() }
 
+        private var closed = false
+
         override fun close() {
+            // Writers often close what they were given, and the caller closes it again: only the first counts.
+            if (closed) return
+            closed = true
             // Nothing written still makes one empty part, so the archive is never missing.
             if (out == null) { parts = 1; open(1).close(); return }
             out?.close()
