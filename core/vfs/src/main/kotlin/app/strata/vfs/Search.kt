@@ -31,6 +31,8 @@ data class SearchQuery(
     val matchCase: Boolean = false,
     /** Folders holding a file called ".nosearch" are passed over, with everything in them, as in MiXplorer. */
     val respectNoSearch: Boolean = true,
+    /** Also look at the names inside archives on the phone (zip, 7z, rar, tar). Not with [contains]. */
+    val insideArchives: Boolean = false,
 ) {
     private val options = if (matchCase) emptySet() else setOf(RegexOption.IGNORE_CASE)
 
@@ -127,6 +129,12 @@ fun FileSystem.search(root: String, query: SearchQuery, skip: (String) -> Boolea
                 }
             }
             if (child.isDirectory && !child.isSymlink) pending.addLast(child.path)
+            if (query.insideArchives && query.contains.isEmpty() && !child.isDirectory) {
+                for (inner in Archives.searchable(child)) {
+                    currentCoroutineContext().ensureActive()
+                    if (query.matches(inner)) emit(inner)
+                }
+            }
         }
     }
 }

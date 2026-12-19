@@ -335,12 +335,20 @@ fun BrowserScreen(
     val onItemClick: (TabState, FileEntry) -> Unit = { t, entry ->
         vm.focus(t.id)
         when {
+            // A file or folder found inside an archive opens the archive at that place.
+            Archives.splitInside(entry.path) != null -> {
+                val (archive, inner) = Archives.splitInside(entry.path)!!
+                app.strata.tools.ArchiveStart.at(archive, if (entry.isDirectory) inner else Paths.parent(inner) ?: "/")
+                onOpenBuiltIn(FileEntry(archive, Paths.name(archive), false, 0, 0))
+            }
             t.selecting && t.id == state.activeId -> vm.toggle(entry)
             entry.isDirectory -> { searching = false; vm.open(entry.path, t.id) }
             else -> if (!onOpenBuiltIn(entry)) vm.openFile(entry)
         }
     }
-    val onItemLongClick: (TabState, FileEntry) -> Unit = { t, entry ->
+    val onItemLongClick: (TabState, FileEntry) -> Unit = longClick@{ t, entry ->
+        // What was found inside an archive isn't a file of its own to copy or delete.
+        if (Archives.splitInside(entry.path) != null) return@longClick
         if (t.id != state.activeId) {
             vm.clearSelection()
             vm.focus(t.id)

@@ -64,6 +64,7 @@ fun SearchOptionsDialog(start: SearchOptions, onDismiss: () -> Unit, onApply: (S
                     FilterChip(selected = o.hidden == false, onClick = { o = o.copy(hidden = false) }, label = { Text("Leave out") })
                 }
                 Tick("Skip folders with a .nosearch file", o.skipNoSearch) { o = o.copy(skipNoSearch = it) }
+                Tick("Look inside archives (zip, 7z, rar, tar)", o.insideArchives) { o = o.copy(insideArchives = it) }
 
                 Text("Names", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
                 Tick("Regular expression", o.regex) { o = o.copy(regex = it) }

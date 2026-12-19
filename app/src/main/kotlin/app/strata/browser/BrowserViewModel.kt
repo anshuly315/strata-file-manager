@@ -100,10 +100,12 @@ data class SearchOptions(
     val maxMb: Long? = null,
     val newerDays: Int? = null,
     val olderDays: Int? = null,
+    /** Also look at the names inside archives. */
+    val insideArchives: Boolean = false,
 ) {
     /** How many choices differ from a plain search, for the chip's count. */
     val count: Int get() = listOf(kinds.isNotEmpty(), regex, matchCase, foldersOnly, hidden != null, everywhere, !skipNoSearch,
-        minMb != null || maxMb != null, newerDays != null || olderDays != null).count { it }
+        minMb != null || maxMb != null, newerDays != null || olderDays != null, insideArchives).count { it }
 }
 
 val SEARCH_KINDS: List<Pair<String, Set<String>>> = listOf(
@@ -699,6 +701,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             regex = options.regex,
             matchCase = options.matchCase,
             respectNoSearch = options.skipNoSearch,
+            insideArchives = options.insideArchives,
             includeHidden = options.hidden ?: base.includeHidden,
             foldersOnly = options.foldersOnly || base.foldersOnly,
             extensions = if (kindEndings.isNotEmpty()) (base.extensions?.intersect(kindEndings)?.ifEmpty { kindEndings } ?: kindEndings) else base.extensions,

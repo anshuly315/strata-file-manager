@@ -89,7 +89,7 @@ fun ArchiveScreen(
     val archive = remember(path) { File(path) }
     var listing by remember(path) { mutableStateOf<ArchiveListing?>(null) }
     var problem by remember(path) { mutableStateOf<String?>(null) }
-    var inside by rememberSaveable(path) { mutableStateOf("/") }
+    var inside by rememberSaveable(path) { mutableStateOf(ArchiveStart.take(path) ?: "/") }
     var selection by remember(path) { mutableStateOf(emptySet<String>()) }
 
     // The password of a protected archive, once it has been given and found to fit.
@@ -345,3 +345,16 @@ const val PEEK_DIR = "peek"
 
 /** The largest file unpacked to the cache just to look at it. */
 private const val PEEK_LIMIT = 256L * 1024 * 1024
+
+/** The folder an archive should open at, set by a search result found inside it. Taken once. */
+object ArchiveStart {
+    private var archive: String? = null
+    private var folder: String? = null
+
+    fun at(archive: String, folder: String) {
+        this.archive = archive
+        this.folder = folder
+    }
+
+    fun take(path: String): String? = folder.takeIf { archive == path }.also { archive = null; folder = null }
+}

@@ -1,5 +1,6 @@
 package app.strata.vfs
 
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
@@ -222,5 +223,27 @@ class ArchivesTest {
         GZIPOutputStream(gz.outputStream()).use { it.write(ByteArray(50_000) { i -> (i * 7).toByte() }) }
         gz.writeBytes(gz.readBytes().copyOf(gz.length().toInt() - 20))
         assertTrue(!Archives.test(gz).ok)
+    }
+
+    @Test fun insidePathsSplitBack() {
+        val p = Archives.insidePath("/sdcard/Download/a b.zip", "/photos/x.jpg")
+        assertEquals("/sdcard/Download/a b.zip!/photos/x.jpg", p)
+        assertEquals("/sdcard/Download/a b.zip" to "/photos/x.jpg", Archives.splitInside(p))
+        assertNull(Archives.splitInside("/sdcard/Download/odd!/name.txt"))
+    }
+
+    @Test fun searchFindsNamesInsideArchives() = runTest {
+        val dir = tmp.newFolder("findme")
+        val zip = File(dir, "pack.zip")
+        ZipOutputStream(zip.outputStream()).use { z ->
+            z.putNextEntry(ZipEntry("docs/report-2024.pdf")); z.write(ByteArray(10)); z.closeEntry()
+            z.putNextEntry(ZipEntry("other.txt")); z.write(ByteArray(3)); z.closeEntry()
+        }
+        val fs = LocalFileSystem()
+        val plain = fs.search(dir.path.replace('\\', '/'), SearchQuery(name = "report")).toList()
+        assertTrue(plain.isEmpty())
+        val inside = fs.search(dir.path.replace('\\', '/'), SearchQuery(name = "report", insideArchives = true)).toList()
+        assertEquals(listOf("report-2024.pdf"), inside.map { it.name })
+        assertTrue(inside[0].path.endsWith("pack.zip!/docs/report-2024.pdf"))
     }
 }

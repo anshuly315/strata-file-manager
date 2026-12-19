@@ -66,6 +66,41 @@ object Archives {
 
     fun canOpen(name: String): Boolean = format(name) != null
 
+    /** Joins an archive's path and a path inside it, as search results inside archives carry them. */
+    fun insidePath(archive: String, inner: String): String = archive + INSIDE + inner.removePrefix("/")
+
+    /** The archive and the path inside it ("/" based), for a path made by [insidePath]; null for any other path. */
+    fun splitInside(path: String): Pair<String, String>? {
+        var at = path.indexOf(INSIDE)
+        while (at > 0) {
+            val archive = path.substring(0, at)
+            if (canOpen(archive.substringAfterLast('/'))) return archive to "/" + path.substring(at + INSIDE.length)
+            at = path.indexOf(INSIDE, at + 1)
+        }
+        return null
+    }
+
+    /** What marks the start of the path inside an archive. */
+    const val INSIDE = "!/"
+
+    /**
+     * Everything inside [entry], an archive on the phone, as entries whose paths are made by [insidePath].
+     * Only formats whose names can be read without unpacking it all are looked into, except small tars.
+     * Anything unreadable gives nothing.
+     */
+    fun searchable(entry: FileEntry): List<FileEntry> {
+        val format = format(entry.name) ?: return emptyList()
+        val file = File(entry.path)
+        if (!file.isFile) return emptyList()
+        val cheap = format == Format.ZIP || format == Format.SEVEN_Z || format == Format.RAR || format == Format.TAR
+        if (format == Format.GZ || format == Format.BZ2 || format == Format.XZ) return emptyList()
+        if (!cheap && entry.size > 64L shl 20) return emptyList()
+        val listing = runCatching { list(file) }.getOrNull() ?: return emptyList()
+        return listing.children.values.flatten().map { inner ->
+            inner.copy(path = insidePath(entry.path, inner.path), isHidden = false)
+        }
+    }
+
     /** The archive's name without its archive extension, used for the folder it unpacks into. */
     fun baseName(name: String): String {
         val n = name.lowercase()
