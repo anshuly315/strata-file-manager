@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Stop
@@ -155,6 +156,7 @@ fun TerminalScreen(startDir: String, onBack: () -> Unit) {
         onBack = onBack,
         snackbar = snackbar,
         actions = {
+            IconButton(onClick = { ShellNav.logcat() }) { Icon(Icons.Filled.BugReport, contentDescription = "Logcat") }
             if (Termux.installed(context)) {
                 IconButton(onClick = {
                     if (Termux.permitted(context)) Termux.openFolder(context, dir) else termuxPermission.launch(Termux.PERMISSION)
