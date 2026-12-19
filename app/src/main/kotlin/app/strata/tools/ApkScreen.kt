@@ -234,7 +234,10 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
     var problem by remember(path) { mutableStateOf<String?>(null) }
     var installed by remember(path) { mutableStateOf<Installed?>(null) }
     var installedKey by remember(path) { mutableStateOf<String?>(null) }
-    var showPermissions by remember { mutableStateOf(false) }
+    // The app's code, read after the rest so the screen shows at once: classes, trackers, native libraries.
+    var code by remember(path) { mutableStateOf<app.strata.apk.ApkCode?>(null) }
+    var codeFailed by remember(path) { mutableStateOf(false) }
+    var browsing by remember { mutableStateOf(false) }
     // For an app in parts, the file names ticked to install. Null until the person changes the choice.
     var picked by remember(path) { mutableStateOf<Set<String>?>(null) }
     var signing by remember { mutableStateOf(false) }
@@ -271,6 +274,11 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
             installed = withContext(Dispatchers.IO) { installedVersion(context, it.packageName) }
             installedKey = withContext(Dispatchers.IO) { installedSigner(context, it.packageName) }
         }
+    }
+    LaunchedEffect(info) {
+        val files = info?.files ?: return@LaunchedEffect
+        val read = withContext(Dispatchers.IO) { runCatching { readCode(files) }.getOrNull() }
+        if (read == null) codeFailed = true else code = read
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { checks++ }
     DisposableEffect(Unit) { onDispose { ApkInstaller.reset() } }
@@ -509,25 +517,11 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
                         }
                     }
 
-                    Column(Modifier.fillMaxWidth().skinCard().clickable { showPermissions = !showPermissions }.padding(16.dp)) {
-                        Text(
-                            if (apk.permissions.isEmpty()) "Asks for no permissions" else "Asks for ${apk.permissions.size} permissions",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        if (apk.permissions.isNotEmpty()) {
-                            Text(if (showPermissions) "Tap to hide" else "Tap to list them", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
-                        }
-                        if (showPermissions) {
-                            for (permission in apk.permissions) {
-                                Text(
-                                    permission.removePrefix("android.permission."),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace,
-                                    modifier = Modifier.padding(top = 4.dp),
-                                )
-                            }
-                        }
+                    ApkPrivacyCard(code, codeFailed, apk.permissions)
+                    code?.let { c ->
+                        ApkCodeCard(c, onBrowse = { browsing = true })
+                        ApkLibrariesCard(c)
+                        if (browsing) ApkCodeBrowser(c, apk.packageName, onDismiss = { browsing = false })
                     }
                 }
             }
