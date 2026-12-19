@@ -49,7 +49,53 @@ object Thumbnails {
         if (entry.isDirectory || entry.size <= 0) return false
         val type = entry.extension
         if (type !in Tools.photoTypes && type !in Tools.videoTypes && type != "apk" && type != "pdf") return false
-        return !Operations.fs.needsCopyToOpen(entry.path)
+        if (!Operations.fs.needsCopyToOpen(entry.path)) return true
+        // On a server or cloud: the service's own preview where it makes one, otherwise a small photo fetched whole.
+        return app.strata.elevated.RoutingFileSystem.isRemote(entry.path) && app.strata.settings.AppSettings.cloudPreviews && type != "apk"
+    }
+
+    /** Photos up to this size are fetched whole for a preview when the service makes none. */
+    private const val REMOTE_PHOTO_LIMIT = 10L shl 20
+
+    /** Remote previews are kept on disk too, so scrolling back or opening the folder again costs nothing. */
+    private fun diskFile(context: Context, key: String): File {
+        val name = java.security.MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
+        return File(File(context.cacheDir, "cloud-previews").apply { mkdirs() }, "$name.img")
+    }
+
+    private suspend fun remote(context: Context, entry: FileEntry, px: Int, key: String): Bitmap? {
+        val disk = diskFile(context, key)
+        if (disk.isFile) return decode(disk.readBytes(), px)
+        val made = runCatching { Operations.fs.thumbnail(entry.path, px) }.getOrNull()
+            ?.takeIf { it.isNotEmpty() }
+            ?: if (entry.extension in Tools.photoTypes && entry.size in 1..REMOTE_PHOTO_LIMIT) {
+                Operations.fs.openInput(entry.path).use { it.readBytes() }
+            } else {
+                null
+            }
+            ?: return null
+        val bitmap = decode(made, px) ?: return null
+        // A small copy on disk, whatever size came down.
+        runCatching { disk.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) } }
+        return bitmap
+    }
+
+    private fun decode(bytes: ByteArray, px: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= px) sample *= 2
+        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val turn = runCatching {
+            when (ExifInterface(java.io.ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        }.getOrDefault(0f)
+        return if (turn == 0f) raw else Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(turn) }, true)
     }
 
     /** Rows and tiles share a few sizes, so a picture made for one is reused by the next. */
@@ -69,7 +115,7 @@ object Thumbnails {
         return gate.withPermit {
             withContext(Dispatchers.IO) {
                 val made = try {
-                    when (entry.extension) {
+                    if (Operations.fs.needsCopyToOpen(entry.path)) remote(context, entry, px, key) else when (entry.extension) {
                         "apk" -> appIcon(context, entry.path, px)
                         "pdf" -> pdfPage(entry.path, px)
                         in Tools.videoTypes -> videoFrame(entry.path, px)

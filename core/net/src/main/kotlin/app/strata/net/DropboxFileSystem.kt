@@ -122,6 +122,25 @@ class DropboxFileSystem(
         app.strata.vfs.StorageSpace(used, allocation?.let { (it["allocated"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() })
     }
 
+    /** Dropbox's own preview, for photos and PDFs. */
+    override suspend fun thumbnail(path: String, px: Int): ByteArray? = io {
+        val p = Paths.normalize(path)
+        val size = when {
+            px <= 128 -> "w128h128"
+            px <= 256 -> "w256h256"
+            else -> "w480h320"
+        }
+        val arg = buildJsonObject {
+            putJsonObject("resource") { put(".tag", "path"); put("path", box(p)) }
+            put("format", "jpeg")
+            put("size", size)
+            put("mode", "bestfit")
+        }
+        send({ it.url("$contentBase/2/files/get_thumbnail_v2").header("Dropbox-API-Arg", headerJson(arg)).post(EMPTY) }).use { response ->
+            if (response.isSuccessful) response.body?.bytes() else null
+        }
+    }
+
     override fun sharesLinks(path: String): Boolean = Paths.normalize(path) != "/"
 
     /** The item's public link, reusing one made before. */

@@ -52,6 +52,12 @@ interface FileSystem {
     /** How full the storage holding [path] is, or null if this place can't say. */
     suspend fun space(path: String = "/"): StorageSpace? = null
 
+    /**
+     * A small picture of [path] (JPEG or PNG bytes) made by the service itself, about [px] across, or null
+     * when it has none. Cloud drives make these for photos, videos and documents without a download.
+     */
+    suspend fun thumbnail(path: String, px: Int): ByteArray? = null
+
     /** Whether [path] is somewhere that can make a link to share, e.g. a cloud drive. */
     fun sharesLinks(path: String): Boolean = false
 

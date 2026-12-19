@@ -118,6 +118,19 @@ class OneDriveFileSystem(
         app.strata.vfs.StorageSpace(used, (quota["total"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull())
     }
 
+    /** OneDrive's own preview: photos, videos and documents. */
+    override suspend fun thumbnail(path: String, px: Int): ByteArray? = io {
+        val size = if (px <= 176) "medium" else "large"
+        var response = send({ it.url(under(Paths.normalize(path), "thumbnails/0/$size/content")) }, client = noRedirects)
+        val location = response.header("Location")
+        if (response.isRedirect && location != null) {
+            response.close()
+            // As with downloads, the address carries its own permission.
+            response = http.newCall(Request.Builder().url(response.request.url.resolve(location) ?: location.toHttpUrl()).build()).execute()
+        }
+        response.use { if (it.isSuccessful) it.body?.bytes() else null }
+    }
+
     override fun sharesLinks(path: String): Boolean = Paths.normalize(path) != "/"
 
     /** A view-only link anyone can open; OneDrive gives back the same one when it already exists. */

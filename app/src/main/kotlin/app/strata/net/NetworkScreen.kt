@@ -250,6 +250,14 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit, onOpenNear
                             onRemove = { removing = config },
                         )
                     }
+                    if (data.connections.isNotEmpty()) {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        Toggle(
+                            "Show previews",
+                            "Small pictures of photos, videos and PDFs in cloud and network folders. They use some data; once fetched they are kept on the phone.",
+                            app.strata.settings.AppSettings.cloudPreviews,
+                        ) { app.strata.settings.AppSettings.setCloudPreviews(context, it) }
+                    }
                     FilledTonalButton(
                         onClick = {
                             editing = NetConfig(id = UUID.randomUUID().toString(), name = "", kind = NetKind.SMB, host = "")

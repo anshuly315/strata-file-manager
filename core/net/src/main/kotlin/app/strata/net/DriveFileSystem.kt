@@ -177,6 +177,18 @@ class DriveFileSystem(
         app.strata.vfs.StorageSpace(used, quota.str("limit")?.toLongOrNull())
     }
 
+    /** Drive's own preview, sized by changing the "=s220" at the end of its address. */
+    override suspend fun thumbnail(path: String, px: Int): ByteArray? = io {
+        val item = find(Paths.normalize(path))?.takeIf { !it.isFolder } ?: return@io null
+        val link = json({ it.url(url("/drive/v3/files/${item.id}", "fields" to "thumbnailLink")) }, "Couldn't get a preview").str("thumbnailLink")
+            ?: return@io null
+        val sized = link.replace(Regex("=s\\d+$"), "=s$px")
+        // The address works for a while on its own; if not, with the account's permission.
+        val plain = http.newCall(Request.Builder().url(sized).build()).execute()
+        val response = if (plain.isSuccessful) plain else { plain.close(); send({ it.url(sized) }) }
+        response.use { if (it.isSuccessful) it.body?.bytes() else null }
+    }
+
     override fun sharesLinks(path: String): Boolean = Paths.normalize(path) != "/"
 
     /** Lets anyone with the link see it (as Drive's own "Anyone with the link" does), and gives that link. */

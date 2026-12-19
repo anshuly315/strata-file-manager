@@ -139,6 +139,12 @@ class NetMounts(
         t.fs.delete(t.inner)
     }
 
+    override suspend fun thumbnail(path: String, px: Int): ByteArray? {
+        if (mountName(path) == null) return null
+        val t = target(path)
+        return t.fs.thumbnail(t.inner, px)
+    }
+
     override fun sharesLinks(path: String): Boolean {
         if (mountName(path) == null || Paths.normalize(path).count { it == '/' } < 2) return false
         return runCatching { target(path).let { it.fs.sharesLinks(it.inner) } }.getOrDefault(false)

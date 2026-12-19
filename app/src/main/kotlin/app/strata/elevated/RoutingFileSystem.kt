@@ -67,6 +67,7 @@ class RoutingFileSystem(
 
     override suspend fun space(path: String): app.strata.vfs.StorageSpace? = route(path).space(path)
     override fun sharesLinks(path: String): Boolean = route(path).sharesLinks(path)
+    override suspend fun thumbnail(path: String, px: Int): ByteArray? = route(path).thumbnail(path, px)
     override suspend fun shareLink(path: String): app.strata.vfs.ShareLink? = route(path).shareLink(path)
 
     override suspend fun setLastModified(path: String, time: Long) = route(path).setLastModified(path, time)

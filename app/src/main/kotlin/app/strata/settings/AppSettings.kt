@@ -46,6 +46,10 @@ object AppSettings {
     var floatingBar by mutableStateOf(false)
         private set
 
+    /** Pictures of photos, videos and PDFs on cloud drives and servers, fetched as the folder is shown. */
+    var cloudPreviews by mutableStateOf(true)
+        private set
+
     val power: Boolean get() = mode == UserMode.POWER
 
     fun load(context: Context) {
@@ -57,6 +61,7 @@ object AppSettings {
         hideThisYear = p.getBoolean("hideYear", false)
         bottomToolbar = p.getBoolean("bottomToolbar", false)
         floatingBar = !bottomToolbar && p.getBoolean("floatingBar", false)
+        cloudPreviews = p.getBoolean("cloudPreviews", true)
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -70,6 +75,8 @@ object AppSettings {
         if (on) floatingBar = false
         prefs(context).edit().putBoolean("bottomToolbar", on).putBoolean("floatingBar", floatingBar).apply()
     }
+
+    fun setCloudPreviews(context: Context, on: Boolean) { cloudPreviews = on; prefs(context).edit().putBoolean("cloudPreviews", on).apply() }
 
     fun setFloatingBar(context: Context, on: Boolean) {
         floatingBar = on
