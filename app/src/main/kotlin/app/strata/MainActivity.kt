@@ -82,7 +82,7 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { SETTINGS, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, NEARBY, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT }
+private enum class Screen { CUSTOMISE, SETTINGS, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, NEARBY, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT }
 
 class MainActivity : ComponentActivity() {
     /** The folder a home-screen shortcut asked for, until the screen has opened it. */
@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity() {
         app.strata.browser.ViewTuning.load(this)
         app.strata.settings.AppSettings.load(this)
         app.strata.settings.AppLock.load(this)
+        app.strata.settings.Customise.load(this)
         // Only a fresh start follows the shortcut; coming back after a turn of the phone stays where it was.
         if (savedInstanceState == null) intent?.getStringExtra(EXTRA_FOLDER)?.let { askedFolder.value = it }
         enableEdgeToEdge()
@@ -303,6 +304,8 @@ class MainActivity : ComponentActivity() {
                             )
                             Screen.EDITOR -> EditorScreen(
                                 path = toolPath,
+                                // An XML file from inside an APK is in binary form: the tree viewer decodes it, in the editor's place.
+                                onBinaryXml = { back(); openTool(BuiltIn.TREE, toolPath) },
                                 onBack = { back() },
                                 onOpenElsewhere = { vm.openPathElsewhere(toolPath) },
                                 onShowAs = when (toolPath.substringAfterLast('.', "").lowercase()) {
@@ -320,6 +323,7 @@ class MainActivity : ComponentActivity() {
                                     // Browsing needs the file itself, so not for packages behind the helper or on a server.
                                     onExplore = if (Operations.fs.needsCopyToOpen(apkPath)) null else ({ openTool(BuiltIn.ARCHIVE, apkPath) }),
                                     onViewFile = { openTool(BuiltIn.TREE, it) },
+                                    onViewTable = { openTool(BuiltIn.TABLE, it) },
                                 )
                             }
                             Screen.PDF -> {
@@ -417,11 +421,16 @@ class MainActivity : ComponentActivity() {
                                     onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
                                 )
                             }
+                            Screen.CUSTOMISE -> {
+                                BackSwipe { back() }
+                                app.strata.settings.CustomiseScreen(onBack = { back() })
+                            }
                             Screen.SETTINGS -> {
                                 BackSwipe { back() }
                                 app.strata.settings.SettingsScreen(
                                     onBack = { back() },
                                     onOpenGestures = { go(Screen.FEEL) },
+                                    onOpenCustomise = { go(Screen.CUSTOMISE) },
                                     onOpenSkins = { go(Screen.SKINS) },
                                 )
                             }

@@ -103,7 +103,12 @@ fun TreeScreen(path: String, onBack: () -> Unit, onEditAsText: () -> Unit) {
     val root by produceState<TreeNode?>(null, path) {
         value = withContext(Dispatchers.IO) {
             try {
-                val bytes = Operations.fs.openInput(path).use { TextFiles.readAll(it, TREE_BYTES) }
+                val read = Operations.fs.openInput(path).use { TextFiles.readAll(it, TREE_BYTES) }
+                // Android's binary XML (a file from inside an APK) is decoded to ordinary XML first.
+                val bytes = if (!app.strata.apk.Axml.isBinary(read)) read else {
+                    app.strata.apk.Axml.parse(read)?.let { app.strata.apk.Axml.text(it).toByteArray() }
+                        ?: throw DataFormatException("This is Android's binary XML, but it is damaged and can't be decoded.")
+                }
                 val text = TextFiles.decode(bytes).text
                 val kind = when (Paths.name(path).substringAfterLast('.', "").lowercase()) {
                     "json", "geojson", "webmanifest", "ipynb" -> "json"

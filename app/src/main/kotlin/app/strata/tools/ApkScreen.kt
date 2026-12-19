@@ -198,7 +198,7 @@ private fun androidName(api: Int): String = when (api) {
 /** What is inside an APK and a button to install it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null, onViewFile: ((String) -> Unit)? = null) {
+fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null, onViewFile: ((String) -> Unit)? = null, onViewTable: ((String) -> Unit)? = null) {
     val colors = LocalSkin.current.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -394,6 +394,35 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
                                 Column(Modifier.weight(1f)) {
                                     Text("Manifest", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                     Text("The app's own description of itself, decoded to readable XML", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                                }
+                                Text("Open", color = colors.accent, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                        // Every resource with its number, kind, name and value, as a table that can be searched.
+                        val resources = facts.resources
+                        if (resources != null && onViewTable != null) {
+                            Row(
+                                Modifier.fillMaxWidth().skinCard().clickable {
+                                    scope.launch {
+                                        val file = withContext(Dispatchers.IO) {
+                                            fun cell(text: String) = "\"" + text.replace("\"", "\"\"") + "\""
+                                            File(context.cacheDir, "apk-view/${apk.packageName}").apply { mkdirs() }.resolve("resources.csv").also { out ->
+                                                out.bufferedWriter().use { w ->
+                                                    w.write("Number,Kind,Name,Value\n")
+                                                    for (r in resources.all) {
+                                                        w.write("0x%08x,%s,%s,%s\n".format(r.id, cell(r.type), cell(r.name), cell(r.value ?: "")))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        onViewTable(file.path)
+                                    }
+                                }.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Resources  ·  %,d".format(remember(resources) { resources.all.size }), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text("Its texts, colours, sizes and the rest, as a table", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                                 }
                                 Text("Open", color = colors.accent, style = MaterialTheme.typography.labelLarge)
                             }

@@ -1,0 +1,207 @@
+package app.strata.settings
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.strata.feel.FeelStore
+import app.strata.feel.FeelSwitch
+import app.strata.feel.LocalFeel
+import app.strata.feel.SwipeChoice
+import app.strata.skin.IconRole
+import app.strata.skin.LocalSkin
+import app.strata.skin.PackIcon
+import app.strata.skin.SkinBackdrop
+import app.strata.skin.barTitle
+import app.strata.skin.skinCard
+import app.strata.skin.skinTopBarColors
+import kotlinx.coroutines.launch
+
+/**
+ * Where the bars and panels are arranged, as Refile's Customize screen: the title bar's shortcuts, the
+ * round button or a bottom toolbar, what a row swipe does, and the side panel's sections.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun CustomiseScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val colors = LocalSkin.current.colors
+    val feel = LocalFeel.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    fun say(text: String) { scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) } }
+
+    SkinBackdrop {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentColor = colors.text,
+            snackbarHost = { SnackbarHost(snackbar) },
+            topBar = {
+                TopAppBar(
+                    colors = skinTopBarColors(),
+                    navigationIcon = {
+                        IconButton(onClick = onBack) { PackIcon(IconRole.BACK, Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    },
+                    title = { Text(barTitle("Customise")) },
+                )
+            },
+        ) { padding ->
+            Column(
+                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Block("Title bar", "Up to ${Customise.MAX_TITLE_ICONS} shortcuts beside Search and Sort in every folder. The rest stay in ⋮.") {
+                    FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (icon in TitleIcon.entries) {
+                            FilterChip(
+                                selected = icon in Customise.titleIcons,
+                                onClick = {
+                                    if (!Customise.toggleTitleIcon(context, icon)) say("The title bar holds up to ${Customise.MAX_TITLE_ICONS} shortcuts")
+                                },
+                                label = { Text(icon.label) },
+                            )
+                        }
+                    }
+                }
+
+                Block("Bottom of a folder", "") {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Bottom folder toolbar", style = MaterialTheme.typography.bodyLarge)
+                            Text("New · Search · Refresh · View, in place of the round button", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                        }
+                        FeelSwitch(checked = AppSettings.bottomToolbar, onCheckedChange = { AppSettings.setBottomToolbar(context, it) }, modifier = Modifier.padding(start = 12.dp))
+                    }
+                    Text(
+                        if (AppSettings.bottomToolbar) "Round button (shown when the toolbar is off)" else "Round button",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(start = 16.dp, top = 10.dp),
+                    )
+                    for (choice in FabChoice.entries) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { Customise.setFab(context, choice) }.padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = Customise.fab == choice, onClick = null, modifier = Modifier.padding(12.dp))
+                            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(choice.label, style = MaterialTheme.typography.bodyLarge)
+                                Text(choice.note, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                            }
+                        }
+                    }
+                }
+
+                Block("Swipe a row", "In list views. Also under Gestures and touch.") {
+                    SwipePick("Swipe right", feel.swipeRight) { c -> FeelStore.update { it.copy(swipeRight = c) } }
+                    SwipePick("Swipe left", feel.swipeLeft) { c -> FeelStore.update { it.copy(swipeLeft = c) } }
+                }
+
+                Block("Side panel", "Untick a section to leave it out; the arrows change the order. Settings always stays at the bottom.") {
+                    val order = Customise.sectionOrder
+                    order.forEachIndexed { i, name ->
+                        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = name !in Customise.hiddenSections,
+                                onCheckedChange = { show ->
+                                    if (!Customise.setSectionHidden(context, name, !show)) say("Keep at least one section in the panel")
+                                },
+                            )
+                            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { Customise.moveSection(context, name, -1) }, enabled = i > 0) {
+                                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move $name up")
+                            }
+                            IconButton(onClick = { Customise.moveSection(context, name, 1) }, enabled = i < order.lastIndex) {
+                                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move $name down")
+                            }
+                        }
+                    }
+                    Text(
+                        "Bookmarks, Tags and Recent folders show only when they have something in them.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+
+                Block("A folder's ⋮ menu", "Open the menu in any folder and choose Edit menu at the bottom to hide items or change their order.") {}
+
+                OutlinedButton(
+                    onClick = { Customise.reset(context); say("Back to the usual layout") },
+                    enabled = !Customise.isDefault,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) { Text("Reset this layout") }
+                Spacer(Modifier.size(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Block(title: String, detail: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().skinCard().padding(vertical = 12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = LocalSkin.current.colors.textSecondary)
+        }
+        content()
+    }
+}
+
+@Composable
+private fun SwipePick(title: String, chosen: SwipeChoice, onPick: (SwipeChoice) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        FilledTonalButton(onClick = { menu = true }) {
+            Text(chosen.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                for (choice in SwipeChoice.entries) {
+                    DropdownMenuItem(text = { Text(choice.label) }, onClick = { menu = false; onPick(choice) })
+                }
+            }
+        }
+    }
+}

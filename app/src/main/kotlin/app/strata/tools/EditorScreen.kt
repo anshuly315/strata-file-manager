@@ -113,6 +113,8 @@ fun EditorScreen(
     onOpenElsewhere: () -> Unit,
     /** Another way to look at this kind of file, such as a tree for JSON: the menu's label and what it does. */
     onShowAs: Pair<String, () -> Unit>? = null,
+    /** Called instead of showing the file when it is Android's binary XML (as inside an APK), which a viewer decodes. */
+    onBinaryXml: (() -> Unit)? = null,
 ) {
     val colors = LocalSkin.current.colors
     val context = LocalContext.current
@@ -161,7 +163,12 @@ fun EditorScreen(
 
     LaunchedEffect(path) {
         try {
-            val doc = withContext(Dispatchers.IO) { fs.openInput(path).use { TextFiles.decode(TextFiles.readAll(it, MAX_BYTES)) } }
+            val bytes = withContext(Dispatchers.IO) { fs.openInput(path).use { TextFiles.readAll(it, MAX_BYTES) } }
+            if (onBinaryXml != null && app.strata.apk.Axml.isBinary(bytes)) {
+                onBinaryXml()
+                return@LaunchedEffect
+            }
+            val doc = withContext(Dispatchers.IO) { TextFiles.decode(bytes) }
             if (doc.binary) {
                 looksBinary = true
                 document = doc

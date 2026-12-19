@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -65,7 +66,7 @@ import java.util.Locale
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: () -> Unit, onOpenCustomise: () -> Unit = {}) {
     val context = LocalContext.current
     val colors = LocalSkin.current.colors
     val scope = rememberCoroutineScope()
@@ -178,17 +179,13 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                     }
                 }
 
-                Card("Toolbars", "") {
-                    Toggle(
-                        "Bottom folder toolbar",
-                        "New · Search · Refresh · View along the bottom of folders, in place of the round button",
-                        AppSettings.bottomToolbar,
-                    ) { AppSettings.setBottomToolbar(context, it) }
-                    Text(
-                        "To hide or reorder the items of a folder's ⋮ menu, open it and choose Edit menu at the bottom.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                Card("Toolbars and panels", "") {
+                    Link(
+                        "Customise",
+                        if (Customise.isDefault) "Title-bar shortcuts, round button or bottom toolbar, swipes, side panel"
+                        else "Changed from the usual layout",
+                        Icons.Filled.Dashboard,
+                        onOpenCustomise,
                     )
                 }
 

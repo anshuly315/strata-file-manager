@@ -614,17 +614,30 @@ fun BrowserScreen(
                     },
                     floatingActionButton = {
                         AnimatedVisibility(
-                            visible = !tab.selecting && state.clipboard == null && tab.search == null && !app.strata.settings.AppSettings.bottomToolbar,
+                            visible = !tab.selecting && state.clipboard == null && tab.search == null && !app.strata.settings.AppSettings.bottomToolbar &&
+                                app.strata.settings.Customise.fab != app.strata.settings.FabChoice.NONE,
                             enter = scaleIn(motion.spatial()) + fadeIn(motion.effect()),
                             exit = scaleOut(motion.effect()) + fadeOut(motion.effect()),
                         ) {
+                            val pasteText = {
+                                val text = clipboardText(context)
+                                if (text.isNullOrEmpty()) vm.showMessage("There is no text on the clipboard") else vm.createTextFile(text)
+                            }
+                            // What the round button does is chosen under Settings › Customise.
+                            val fab = app.strata.settings.Customise.fab
                             NewFolderButton(
-                                onClick = { haptics.tap(); nameDialog = NameDialog.NEW_FOLDER },
-                                onNewFile = { nameDialog = NameDialog.NEW_FILE },
-                                onPasteText = {
-                                    val text = clipboardText(context)
-                                    if (text.isNullOrEmpty()) vm.showMessage("There is no text on the clipboard") else vm.createTextFile(text)
+                                label = fab.label,
+                                onClick = {
+                                    haptics.tap()
+                                    when (fab) {
+                                        app.strata.settings.FabChoice.NEW_FILE -> nameDialog = NameDialog.NEW_FILE
+                                        app.strata.settings.FabChoice.PASTE_TEXT -> pasteText()
+                                        else -> nameDialog = NameDialog.NEW_FOLDER
+                                    }
                                 },
+                                onNewFolder = { nameDialog = NameDialog.NEW_FOLDER },
+                                onNewFile = { nameDialog = NameDialog.NEW_FILE },
+                                onPasteText = pasteText,
                             )
                         }
                     },
@@ -1051,6 +1064,21 @@ private fun MainBar(
                     if (searching || tab.search != null) Icons.Filled.Close else Icons.Filled.Search,
                     contentDescription = if (searching || tab.search != null) "Close search" else "Search",
                 )
+            }
+            // Shortcuts chosen under Settings › Customise sit before Sort.
+            if (!inSearchField) {
+                val marked = Paths.normalize(tab.path) in state.bookmarks
+                for (shortcut in app.strata.settings.Customise.titleIcons) {
+                    when (shortcut) {
+                        app.strata.settings.TitleIcon.REFRESH -> IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, contentDescription = "Refresh") }
+                        app.strata.settings.TitleIcon.NEW_TAB -> IconButton(onClick = onNewTab) { Icon(Icons.Outlined.Tab, contentDescription = "New tab") }
+                        app.strata.settings.TitleIcon.BOOKMARK -> IconButton(onClick = onToggleBookmark) {
+                            Icon(if (marked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, contentDescription = if (marked) "Remove bookmark" else "Bookmark this folder")
+                        }
+                        app.strata.settings.TitleIcon.GO_TO -> IconButton(onClick = onGoTo) { Icon(Icons.Outlined.FolderOpen, contentDescription = "Go to folder") }
+                        app.strata.settings.TitleIcon.NEW_FILE -> IconButton(onClick = onNewFile) { Icon(Icons.AutoMirrored.Outlined.NoteAdd, contentDescription = "New file") }
+                    }
+                }
             }
             if (!inSearchField) {
                 IconButton(onClick = { sortMenu = true }) {
@@ -1532,7 +1560,7 @@ private fun SplitDivider(stacked: Boolean = false, onDrag: (Float) -> Unit, onSw
 
 /** The New folder button: a glass pill in a glass skin, the usual floating button otherwise. It squeezes under a finger. */
 @Composable
-private fun NewFolderButton(onClick: () -> Unit, onNewFile: () -> Unit, onPasteText: () -> Unit) {
+private fun NewFolderButton(label: String, onClick: () -> Unit, onNewFolder: () -> Unit, onNewFile: () -> Unit, onPasteText: () -> Unit) {
     val skin = LocalSkin.current
     val corner = skin.skin.shape.button.dp
     val press = rememberPressFeel(rest = corner, held = corner * 0.7f, squeezeTo = 0.94f)
@@ -1561,9 +1589,9 @@ private fun NewFolderButton(onClick: () -> Unit, onNewFile: () -> Unit, onPasteT
         }
     }
     Box {
-        NewFolderFace(press, shape, tap)
+        NewFolderFace(label, press, shape, tap)
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text("New folder") }, onClick = { menu = false; onClick() })
+            DropdownMenuItem(text = { Text("New folder") }, onClick = { menu = false; onNewFolder() })
             DropdownMenuItem(text = { Text("New file") }, onClick = { menu = false; onNewFile() })
             DropdownMenuItem(text = { Text("New file from clipboard") }, onClick = { menu = false; onPasteText() })
         }
@@ -1571,7 +1599,7 @@ private fun NewFolderButton(onClick: () -> Unit, onNewFile: () -> Unit, onPasteT
 }
 
 @Composable
-private fun NewFolderFace(press: PressFeel, shape: RoundedCornerShape, onClick: () -> Unit) {
+private fun NewFolderFace(label: String, press: PressFeel, shape: RoundedCornerShape, onClick: () -> Unit) {
     val skin = LocalSkin.current
     val backdrop = GlassHost.backdrop
     if (glassActive() && backdrop != null) {
@@ -1592,13 +1620,13 @@ private fun NewFolderFace(press: PressFeel, shape: RoundedCornerShape, onClick: 
         ) {
             Icon(Icons.Filled.Add, contentDescription = null, tint = skin.colors.accent)
             Spacer(Modifier.width(12.dp))
-            Text("New folder", style = MaterialTheme.typography.labelLarge, color = skin.colors.text)
+            Text(label, style = MaterialTheme.typography.labelLarge, color = skin.colors.text)
         }
     } else {
         ExtendedFloatingActionButton(
             onClick = onClick,
             icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-            text = { Text("New folder") },
+            text = { Text(label) },
             modifier = Modifier.squeeze(press),
             shape = shape,
             interactionSource = press.interaction,

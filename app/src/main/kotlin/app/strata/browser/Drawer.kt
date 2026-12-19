@@ -132,7 +132,10 @@ fun BrowserDrawer(
                 modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 12.dp),
             )
             StorageStrip(state.root) { onOpen(state.root) }
-            Section("Places", first = true) {
+            // The sections in the order chosen under Settings › Customise, without those hidden there.
+            // Settings always stays at the bottom, as in Refile.
+            val blocks = mutableListOf<Pair<String, @Composable (Boolean) -> Unit>>()
+            blocks += "Places" to { first -> Section("Places", first) {
             Item("Home", Icons.Filled.Home, false, role = IconRole.HOME, chip = Chip.HOME, onClick = onOpenHome)
             Item("Internal storage", Icons.Filled.PhoneAndroid, current == Paths.normalize(state.root), role = IconRole.INTERNAL, chip = Chip.STORAGE) { onOpen(state.root) }
             // The usual folders as a grid of tiles, as Samsung's My Files and Refile show them: six rows in two.
@@ -152,14 +155,14 @@ fun BrowserDrawer(
                 Item("Device (/)", Icons.Filled.Storage, current == "/", role = IconRole.ROOT, chip = Chip.DEVICE) { onOpen("/") }
             }
             Item("Network", Icons.Filled.Router, current == "/net" || current.startsWith("/net/"), role = IconRole.SERVER, chip = Chip.NETWORK, onClick = onOpenNetwork)
-            }
-            Section("Collections") {
+            } }
+            blocks += "Collections" to { first -> Section("Collections", first) {
             Item(if (state.favourites.isEmpty()) "Favourites" else "Favourites (${state.favourites.size})", Icons.Filled.Star, false, chip = Chip.FAVOURITES, onClick = onShowFavourites)
             Item("Recycle bin", Icons.Filled.Delete, false, role = IconRole.TRASH, chip = Chip.TRASH, onClick = onOpenTrash)
             Item("Transfers", Icons.Filled.SwapVert, false, onClick = onOpenTransfers)
             Item("Vault", Icons.Filled.Lock, false, role = IconRole.LOCK, chip = Chip.VAULT, onClick = onOpenVault)
-            }
-            Section("Tools") {
+            } }
+            blocks += "Tools" to { first -> Section("Tools", first) {
             Item("Installed apps", Icons.Filled.Apps, false, chip = Chip.APPS, onClick = onOpenApps)
             Item("Storage analyser", Icons.Filled.DonutLarge, false, chip = Chip.ANALYSER, onClick = onAnalyze)
             Item("Skins", Icons.Filled.Palette, false, chip = Chip.SKINS, onClick = onOpenSkins)
@@ -169,27 +172,27 @@ fun BrowserDrawer(
             if (app.strata.settings.AppSettings.power || elevatedOn) {
                 Item(if (elevatedOn) "Elevated access (on)" else "Elevated access", Icons.Filled.Security, false, role = IconRole.LOCK, chip = Chip.ELEVATED, onClick = onOpenElevated)
             }
-            }
+            } }
 
             if (state.bookmarks.isNotEmpty()) {
-                Section("Bookmarks") {
+                blocks += "Bookmarks" to { first -> Section("Bookmarks", first) {
                 ReorderableBookmarks(state.bookmarks, onMoveBookmark) { path ->
                     Item(Paths.name(path).ifEmpty { "/" }, Icons.Filled.Bookmark, current == path, role = IconRole.FOLDER_FAVORITES, chip = Chip.FAVOURITES, onRemove = { onToggleBookmark(path) }) {
                         onOpen(path)
                     }
                 }
-                }
+                } }
             }
             // Only the tag colours in use, with how many items carry each.
             val tagCounts = TAG_COLOURS.indices.associateWith { i -> state.tags.values.count { it and (1 shl i) != 0 } }.filterValues { it > 0 }
             if (tagCounts.isNotEmpty()) {
-                Section("Tags") {
+                blocks += "Tags" to { first -> Section("Tags", first) {
                 for ((i, n) in tagCounts) {
                     Item("${TAG_COLOURS[i].first} ($n)", Icons.AutoMirrored.Filled.Label, false, tint = TAG_COLOURS[i].second) { onShowTag(i) }
                 }
-                }
+                } }
             }
-            Section("Workspaces") {
+            blocks += "Workspaces" to { first -> Section("Workspaces", first) {
             for (workspace in state.workspaces) {
                 Item(
                     "${workspace.name} (${workspace.paths.size})", Icons.Filled.Tab, false,
@@ -197,17 +200,21 @@ fun BrowserDrawer(
                 ) { onOpenWorkspace(workspace.name) }
             }
             Item(if (state.tabs.size == 1) "Save this tab as a workspace" else "Save these ${state.tabs.size} tabs as a workspace", Icons.Filled.Add, false, onClick = onSaveWorkspace)
-            }
+            } }
             // Folders that were deleted or moved since are left out.
             val recents = remember(state.recents) { state.recents.filter { it.startsWith("/net") || File(it).isDirectory }.take(6) }
             if (recents.isNotEmpty()) {
-                Section("Recent folders") {
+                blocks += "Recent folders" to { first -> Section("Recent folders", first) {
                 for (path in recents) {
                     Item(Paths.name(path).ifEmpty { "/" }, Icons.Filled.History, false, role = IconRole.FOLDER_RECENT) { onOpen(path) }
                 }
-                }
+                } }
             }
 
+            app.strata.settings.Customise.arrangeSections(blocks.map { it.first }).forEachIndexed { index, name ->
+                // Keyed, so what a section remembers stays with it when the order changes.
+                androidx.compose.runtime.key(name) { blocks.first { it.first == name }.second(index == 0) }
+            }
             Section("Settings") {
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp),
