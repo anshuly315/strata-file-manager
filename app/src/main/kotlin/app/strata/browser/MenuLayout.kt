@@ -134,10 +134,20 @@ fun MenuEditDialog(menu: String, entries: List<MenuEntry>, onDismiss: () -> Unit
                             MenuLayout.isHidden(context, menu, entry.id) -> Zone.OFF
                             else -> Zone.MENU
                         }
-                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(entry.icon, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Text(entry.label, Modifier.weight(1f).padding(start = 10.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                            SingleChoiceSegmentedButtonRow {
+                        fun move(by: Int) {
+                            val ids = shown.map { it.id }.toMutableList()
+                            ids.add(i + by, ids.removeAt(i))
+                            MenuLayout.setOrder(context, menu, ids)
+                        }
+                        // The name and the arrows on one line, where to put it underneath: the switch needs the width.
+                        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(entry.icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Text(entry.label, Modifier.weight(1f).padding(start = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                IconButton(onClick = { move(-1) }, enabled = i > 0, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${entry.label} up") }
+                                IconButton(onClick = { move(1) }, enabled = i < shown.lastIndex, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${entry.label} down") }
+                            }
+                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 30.dp, top = 2.dp)) {
                                 Zone.entries.forEachIndexed { z, choice ->
                                     SegmentedButton(
                                         selected = zone == choice,
@@ -145,19 +155,10 @@ fun MenuEditDialog(menu: String, entries: List<MenuEntry>, onDismiss: () -> Unit
                                         enabled = choice != Zone.BAR || zone == Zone.BAR || onBar.size < dockMax,
                                         shape = SegmentedButtonDefaults.itemShape(z, Zone.entries.size),
                                         icon = {},
-                                        label = { Text(choice.label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                                        modifier = Modifier.height(32.dp),
+                                        label = { Text(choice.label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                                        modifier = Modifier.height(34.dp),
                                     )
                                 }
-                            }
-                            fun move(by: Int) {
-                                val ids = shown.map { it.id }.toMutableList()
-                                ids.add(i + by, ids.removeAt(i))
-                                MenuLayout.setOrder(context, menu, ids)
-                            }
-                            Column {
-                                IconButton(onClick = { move(-1) }, enabled = i > 0, modifier = Modifier.size(28.dp)) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${entry.label} up") }
-                                IconButton(onClick = { move(1) }, enabled = i < shown.lastIndex, modifier = Modifier.size(28.dp)) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${entry.label} down") }
                             }
                         }
                     }
