@@ -50,6 +50,7 @@ import androidx.compose.material.icons.outlined.DonutLarge
 import androidx.compose.material.icons.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -743,6 +744,14 @@ fun BrowserScreen(
                     },
                     bottomBar = {
                         archiveTest?.let { a -> app.strata.tools.ArchiveTestDialog(a.path, a.name, onDismiss = { archiveTest = null }) }
+                        bookmarkGrouping?.let { path ->
+                            BookmarkGroupDialog(
+                                name = Paths.name(path).ifEmpty { "/" },
+                                current = state.bookmarkGroups[Paths.normalize(path)],
+                                groups = state.bookmarkGroups.values.distinct(),
+                                onDismiss = { bookmarkGrouping = null },
+                            ) { group -> vm.setBookmarkGroup(path, group); bookmarkGrouping = null }
+                        }
                         archiveConvert?.let { a ->
                             CompressDialog(Archives.baseName(a.name), onDismiss = { archiveConvert = null }, convertFrom = a.name) { name, format, password, partBytes, sourcePassword ->
                                 vm.convertArchive(a, name, format, password, sourcePassword, partBytes)
@@ -1362,6 +1371,7 @@ private fun MainBar(
                 if (tab.search == null && power) add(MenuEntry("pasteText", "New file from clipboard", Icons.Outlined.ContentPaste, 0, onPasteText))
                 if (power) add(MenuEntry("goTo", "Go to folder", Icons.Outlined.FolderOpen, 1, onGoTo))
                 add(MenuEntry("bookmark", if (marked) "Remove bookmark" else "Bookmark this folder", if (marked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, 1, onToggleBookmark))
+                if (marked) add(MenuEntry("bookmarkGroup", "Bookmark group…", Icons.Outlined.Bookmarks, 1) { bookmarkGrouping = tab.path })
                 if (tab.search == null) {
                     if (power) add(MenuEntry("copyPath", "Copy this folder's path", Icons.Outlined.ContentCopy, 1, onCopyPath))
                     add(MenuEntry("pin", "Home shortcut", Icons.Outlined.AddToHomeScreen, 1, onPinFolder))
@@ -1481,6 +1491,9 @@ private var archiveTest by mutableStateOf<FileEntry?>(null)
 
 /** The archive being converted to another format, asked about in [CompressDialog]. */
 private var archiveConvert by mutableStateOf<FileEntry?>(null)
+
+/** The bookmarked folder whose group is being chosen. */
+private var bookmarkGrouping by mutableStateOf<String?>(null)
 
 /** Filled by [SelectionBar], which knows what fits the selection, and drawn by [SelectionDock] at the bottom. */
 private var selectionActions by mutableStateOf<SelectionActions?>(null)
@@ -2158,4 +2171,38 @@ private fun shortLabel(entry: MenuEntry): String = when (entry.id) {
     "editText" -> "Edit"
     "offline" -> "Offline"
     else -> entry.label
+}
+
+/** Puts a bookmark in a named group: one already used, a new name, or none. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun BookmarkGroupDialog(name: String, current: String?, groups: List<String>, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
+    var typed by remember { mutableStateOf("") }
+    app.strata.motion.MovingDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Group for $name") },
+        text = {
+            Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Bookmarks in a group sit together under its name, in the side panel and on Home.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.FilterChip(selected = current == null, onClick = { onPick(null) }, label = { Text("No group") })
+                    for (g in groups.sorted()) {
+                        androidx.compose.material3.FilterChip(selected = current == g, onClick = { onPick(g) }, label = { Text(g) })
+                    }
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it.take(40) },
+                    label = { Text("New group, such as Work or Photos") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { TextButton(enabled = typed.isNotBlank(), onClick = { onPick(typed.trim()) }) { Text("Make group") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

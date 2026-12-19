@@ -178,6 +178,8 @@ data class BrowserState(
     /** Sets copied or cut earlier and not pasted yet, newest first. The paste bar can bring one back. */
     val shelf: List<Clipboard> = emptyList(),
     val bookmarks: List<String> = emptyList(),
+    /** Bookmarks put in named groups: path to group. */
+    val bookmarkGroups: Map<String, String> = emptyMap(),
     val recents: List<String> = emptyList(),
     val useTrash: Boolean = true,
     val panes: app.strata.ui.PaneChoice = app.strata.ui.PaneChoice.AUTO,
@@ -221,6 +223,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             favourites = prefs.favourites,
             tags = prefs.tags,
             bookmarks = prefs.bookmarks,
+            bookmarkGroups = prefs.bookmarkGroups,
             recents = prefs.recents,
             useTrash = prefs.useTrash,
             panes = prefs.panes,
@@ -1605,6 +1608,18 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         val list = _state.value.bookmarks.let { if (p in it) it - p else it + p }
         prefs.bookmarks = list
         _state.update { it.copy(bookmarks = list) }
+        if (p !in list && p in _state.value.bookmarkGroups) setBookmarkGroup(p, null)
+    }
+
+    /** Puts the bookmark at [path] in [group], or takes it out of any group with null. */
+    fun setBookmarkGroup(path: String, group: String?) {
+        val p = Paths.normalize(path)
+        val groups = _state.value.bookmarkGroups.toMutableMap().apply {
+            val name = group?.trim()
+            if (name.isNullOrEmpty()) remove(p) else put(p, name)
+        }
+        prefs.bookmarkGroups = groups
+        _state.update { it.copy(bookmarkGroups = groups) }
     }
 
     private fun remember(path: String) {

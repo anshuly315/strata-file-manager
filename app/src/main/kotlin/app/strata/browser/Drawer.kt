@@ -202,9 +202,25 @@ fun BrowserDrawer(
 
             if (state.bookmarks.isNotEmpty()) {
                 blocks += "Bookmarks" to { first -> Section("Bookmarks", first) {
-                ReorderableBookmarks(state.bookmarks, onMoveBookmark) { path ->
-                    Item(Paths.name(path).ifEmpty { "/" }, Icons.Filled.Bookmark, current == path, role = IconRole.FOLDER_FAVORITES, chip = Chip.FAVOURITES, onRemove = { onToggleBookmark(path) }) {
-                        onOpen(path)
+                // Loose bookmarks first, then each named group under its name, in the order groups were first used.
+                val byGroup = state.bookmarks.groupBy { state.bookmarkGroups[it] }
+                val order = listOf<String?>(null) + state.bookmarks.mapNotNull { state.bookmarkGroups[it] }.distinct()
+                for (group in order) {
+                    val paths = byGroup[group] ?: continue
+                    if (group != null) {
+                        Text(
+                            group,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = LocalSkin.current.colors.textSecondary,
+                            modifier = Modifier.padding(start = 28.dp, top = 8.dp, bottom = 2.dp),
+                        )
+                    }
+                    ReorderableBookmarks(paths, { from, to ->
+                        onMoveBookmark(state.bookmarks.indexOf(paths[from]), state.bookmarks.indexOf(paths[to]))
+                    }) { path ->
+                        Item(Paths.name(path).ifEmpty { "/" }, Icons.Filled.Bookmark, current == path, role = IconRole.FOLDER_FAVORITES, chip = Chip.FAVOURITES, onRemove = { onToggleBookmark(path) }) {
+                            onOpen(path)
+                        }
                     }
                 }
                 } }

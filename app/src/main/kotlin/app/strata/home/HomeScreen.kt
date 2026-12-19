@@ -252,6 +252,7 @@ fun HomeScreen(
     HomeArrange.load(context)
     HomeSources.load(context)
     val pinned = remember { app.strata.Prefs(context).bookmarks }
+    val pinnedGroups = remember { app.strata.Prefs(context).bookmarkGroups }
 
     DisposableEffect(Unit) {
         vm.setVisible(true)
@@ -588,11 +589,24 @@ fun HomeScreen(
                                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
                             )
                         } else {
+                            // Loose bookmarks on one row, then a row for each named group under its name.
+                            val byGroup = pinned.groupBy { pinnedGroups[it] }
+                            val order = listOf<String?>(null) + pinned.mapNotNull { pinnedGroups[it] }.distinct()
+                            for (group in order) {
+                            val paths = byGroup[group] ?: continue
+                            if (group != null) {
+                                Text(
+                                    group,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.textSecondary,
+                                    modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+                                )
+                            }
                             Row(
                                 Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                for (path in pinned) {
+                                for (path in paths) {
                                     AssistChip(
                                         onClick = { onOpenFolder(path) },
                                         label = { Text(Paths.name(path).ifEmpty { "Device" }, maxLines = 1) },
@@ -603,6 +617,7 @@ fun HomeScreen(
                                 }
                             }
                         }
+                            }
                     }
                 }
                 }

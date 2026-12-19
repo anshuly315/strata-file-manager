@@ -90,6 +90,13 @@ class Prefs(context: Context) {
         get() = readList("bookmarks")
         set(value) = writeList("bookmarks", value)
 
+    /** The named group each bookmark sits in; a bookmark without one is left out. */
+    var bookmarkGroups: Map<String, String>
+        get() = readList("bookmarkGroups").mapNotNull { line ->
+            line.split('\u0001').takeIf { it.size == 2 && it[1].isNotBlank() }?.let { it[0] to it[1] }
+        }.toMap()
+        set(value) = writeList("bookmarkGroups", value.map { (path, group) -> "$path\u0001$group" })
+
     var recents: List<String>
         get() = readList("recents")
         set(value) = writeList("recents", value)
