@@ -33,10 +33,8 @@ fun openWithOtherApp(context: Context, entry: FileEntry, asType: String? = null,
     }
 }
 
-/** Hands files to another app to send or post. Returns an error message, or null. */
-fun shareFiles(context: Context, entries: List<FileEntry>): String? {
-    if (entries.isEmpty()) return "Nothing to share"
-    return try {
+/** The send intent for [entries], with read permission for every file. */
+private fun sendIntent(context: Context, entries: List<FileEntry>): Intent {
         val uris = ArrayList(entries.map { FileProvider.getUriForFile(context, "${context.packageName}.files", File(it.path)) })
         val types = entries.map { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.extension) ?: "*/*" }.distinct()
         // One kind of file keeps its type; a mix shares its family ("image/*") or anything.
@@ -52,6 +50,14 @@ fun shareFiles(context: Context, entries: List<FileEntry>): String? {
             for (uri in uris.drop(1)) addItem(android.content.ClipData.Item(uri))
         }
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return intent
+}
+
+/** Hands files to another app to send or post. Returns an error message, or null. */
+fun shareFiles(context: Context, entries: List<FileEntry>): String? {
+    if (entries.isEmpty()) return "Nothing to share"
+    return try {
+        val intent = sendIntent(context, entries)
         val title = if (entries.size == 1) entries[0].name else "${entries.size} files"
         context.startActivity(Intent.createChooser(intent, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         null
@@ -59,6 +65,32 @@ fun shareFiles(context: Context, entries: List<FileEntry>): String? {
         "No app can share these"
     } catch (e: Exception) {
         "Couldn't share: ${e.message}"
+    }
+}
+
+/**
+ * Sends files to phones and PCs nearby with the phone's own Quick Share (Google's, or Samsung's), so
+ * nothing new has to be set up. Without either, the usual share sheet opens. Returns an error message, or null.
+ */
+fun sendNearby(context: Context, entries: List<FileEntry>): String? {
+    if (entries.isEmpty()) return "Nothing to send"
+    return try {
+        val intent = sendIntent(context, entries)
+        val pm = context.packageManager
+        val targets = pm.queryIntentActivities(intent, 0).map { it.activityInfo }
+        val quickShare = targets.firstOrNull { it.packageName == "com.google.android.gms" && "nearby.sharing" in it.name }
+            ?: targets.firstOrNull { it.packageName == "com.samsung.android.app.sharelive" }
+        if (quickShare != null) {
+            intent.setClassName(quickShare.packageName, quickShare.name)
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            null
+        } else {
+            shareFiles(context, entries)
+        }
+    } catch (_: ActivityNotFoundException) {
+        shareFiles(context, entries)
+    } catch (e: Exception) {
+        "Couldn't send: ${e.message}"
     }
 }
 

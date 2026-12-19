@@ -623,7 +623,10 @@ fun BrowserScreen(
                                             onCompress = { nameDialog = NameDialog.COMPRESS },
                                             onBatchRename = if (picked.size >= 2) ({ batchRename = true }) else null,
                                             onShare = if (picked.any { !it.isDirectory }) vm::shareSelection else null,
-                                            onNearby = if (picked.isNotEmpty()) ({ vm.clearSelection(); onSendNearby(picked.map { it.path }) }) else null,
+                                            // The phone's own Quick Share sends to phones and PCs nearby; nothing of Strata's to set up.
+                                            onNearby = if (picked.isNotEmpty() && picked.none { it.isDirectory } && picked.all { it.path.startsWith("/") && !RoutingFileSystem.isRemote(it.path) }) ({
+                                                sendNearby(context, picked)?.let(vm::showMessage); vm.clearSelection()
+                                            }) else null,
                                             onVault = if (picked.any { !it.isDirectory }) ({ vm.clearSelection(); onOpenVault(picked.filter { !it.isDirectory }.map { it.path }) }) else null,
                                             onProperties = { if (picked.isNotEmpty()) properties = picked },
                                             onInvert = { haptics.tick(); vm.invertSelection() },
@@ -1594,7 +1597,7 @@ private fun SelectionBar(
                 MenuEntry("openAs", "Open as", Icons.Outlined.Category, 1) { onOpenAs?.invoke() } to (onOpenAs != null),
                 MenuEntry("editText", "Edit as text", Icons.Outlined.EditNote, 1) { onEditText?.invoke() } to (onEditText != null),
                 MenuEntry("share", "Share", Icons.Outlined.Share, 2) { onShare?.invoke() } to (onShare != null),
-                MenuEntry("nearby", "Send nearby", Icons.Outlined.Devices, 2) { onNearby?.invoke() } to (onNearby != null),
+                MenuEntry("nearby", "Quick Share", Icons.Outlined.Devices, 2) { onNearby?.invoke() } to (onNearby != null),
                 MenuEntry("copyLink", "Share link", Icons.Filled.Link, 2) { onCopyLink?.invoke() } to (onCopyLink != null),
                 MenuEntry("offline", if (onOffline?.first == true) "Remove offline copy" else "Keep offline", Icons.Filled.DownloadForOffline, 2) { onOffline?.second?.invoke() } to (onOffline != null),
                 MenuEntry("favourite", if (allFavourites) "Unfavourite" else "Favourite", Icons.Outlined.StarBorder, 3) { onFavourite() } to (true),
