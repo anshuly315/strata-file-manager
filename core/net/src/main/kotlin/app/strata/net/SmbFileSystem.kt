@@ -116,6 +116,11 @@ class SmbFileSystem(config: NetConfig) : RemoteFileSystem(config) {
     private fun isHidden(attributes: Long): Boolean =
         EnumWithValue.EnumUtils.isSet(attributes, FileAttributes.FILE_ATTRIBUTE_HIDDEN)
 
+    override suspend fun space(path: String): app.strata.vfs.StorageSpace? = io {
+        val info = share().shareInformation
+        app.strata.vfs.StorageSpace(info.totalSpace - info.freeSpace, info.totalSpace)
+    }
+
     override suspend fun list(path: String): List<FileEntry> = io {
         val p = Paths.normalize(path)
         run { s ->

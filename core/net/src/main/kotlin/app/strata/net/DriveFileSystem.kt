@@ -169,6 +169,14 @@ class DriveFileSystem(
 
     // ---- FileSystem ----
 
+    override suspend fun space(path: String): app.strata.vfs.StorageSpace? = io {
+        val quota = json({ it.url(url("/drive/v3/about", "fields" to "storageQuota")) }, "Couldn't ask Google Drive how full it is")["storageQuota"] as? JsonObject
+            ?: return@io null
+        val used = quota.str("usage")?.toLongOrNull() ?: return@io null
+        // No limit means an unlimited (or organisation-pooled) account.
+        app.strata.vfs.StorageSpace(used, quota.str("limit")?.toLongOrNull())
+    }
+
     override suspend fun list(path: String): List<FileEntry> = io {
         val p = Paths.normalize(path)
         val folder = need(p)

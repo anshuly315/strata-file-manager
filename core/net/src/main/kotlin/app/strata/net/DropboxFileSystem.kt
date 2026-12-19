@@ -114,6 +114,13 @@ class DropboxFileSystem(
         }
     }
 
+    override suspend fun space(path: String): app.strata.vfs.StorageSpace? = io {
+        val answer = rpc("users/get_space_usage", null, "Couldn't ask Dropbox how full it is")
+        val used = (answer["used"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() ?: return@io null
+        val allocation = answer["allocation"] as? kotlinx.serialization.json.JsonObject
+        app.strata.vfs.StorageSpace(used, allocation?.let { (it["allocated"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() })
+    }
+
     override suspend fun list(path: String): List<FileEntry> = io {
         val p = Paths.normalize(path)
         val out = ArrayList<FileEntry>()

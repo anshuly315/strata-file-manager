@@ -48,6 +48,14 @@ interface FileSystem {
 
     /** Opens [path] to add to its end, so a stopped copy can go on where it left off. Null if this place can't. */
     fun openAppend(path: String): OutputStream? = null
+
+    /** How full the storage holding [path] is, or null if this place can't say. */
+    suspend fun space(path: String = "/"): StorageSpace? = null
 }
 
 class FileSystemException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** How full a storage is. [total] is null when the service sets no limit. */
+data class StorageSpace(val used: Long, val total: Long?) {
+    val free: Long? get() = total?.let { (it - used).coerceAtLeast(0) }
+}

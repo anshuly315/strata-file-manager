@@ -3,6 +3,7 @@ package app.strata.net
 import app.strata.vfs.FileEntry
 import app.strata.vfs.FileSystem
 import app.strata.vfs.FileSystemException
+import app.strata.vfs.StorageSpace
 import app.strata.vfs.Paths
 import java.io.InputStream
 import java.io.OutputStream
@@ -130,6 +131,12 @@ class NetMounts(
         val t = target(path)
         if (t.inner == "/") throw FileSystemException("Remove connections on the Network screen")
         t.fs.delete(t.inner)
+    }
+
+    override suspend fun space(path: String): StorageSpace? {
+        if (mountName(path) == null) return null
+        val t = target(path)
+        return t.fs.space(t.inner)
     }
 
     override fun openInput(path: String): InputStream = target(path).let { it.fs.openInput(it.inner) }

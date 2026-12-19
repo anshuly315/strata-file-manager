@@ -136,6 +136,23 @@ class WebDavFileSystem(config: NetConfig) : RemoteFileSystem(config) {
 
     private fun Element.first(local: String): Element? = getElementsByTagNameNS("*", local).item(0) as? Element
 
+    /** The standard WebDAV quota properties (RFC 4331), which Nextcloud, ownCloud and most servers give. */
+    override suspend fun space(path: String): app.strata.vfs.StorageSpace? = io {
+        val body = QUOTA.toRequestBody(XML)
+        val request = request("PROPFIND", url("/", true), body, mapOf("Depth" to "0"))
+        call(request, "Couldn't ask how full it is", ok = { it == 207 }) { response ->
+            val factory = DocumentBuilderFactory.newInstance()
+            factory.isNamespaceAware = true
+            runCatching { factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+            val doc = factory.newDocumentBuilder().parse(response.body?.byteStream() ?: return@call null)
+            fun value(local: String) = (doc.getElementsByTagNameNS("*", local).item(0) as? Element)?.textContent?.trim()?.toLongOrNull()
+            val used = value("quota-used-bytes") ?: return@call null
+            // A negative or missing free amount means the server sets no limit.
+            val free = value("quota-available-bytes")?.takeIf { it >= 0 }
+            app.strata.vfs.StorageSpace(used, free?.let { used + it })
+        }
+    }
+
     override suspend fun list(path: String): List<FileEntry> = io {
         val p = Paths.normalize(path)
         val all = propfind(p, 1, folder = true) ?: throw FileSystemException("That folder isn't there any more")
@@ -282,5 +299,8 @@ class WebDavFileSystem(config: NetConfig) : RemoteFileSystem(config) {
         const val PROPFIND =
             "<?xml version=\"1.0\" encoding=\"utf-8\"?><D:propfind xmlns:D=\"DAV:\"><D:prop>" +
                 "<D:resourcetype/><D:getcontentlength/><D:getlastmodified/></D:prop></D:propfind>"
+        const val QUOTA =
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><D:propfind xmlns:D=\"DAV:\"><D:prop>" +
+                "<D:quota-used-bytes/><D:quota-available-bytes/></D:prop></D:propfind>"
     }
 }

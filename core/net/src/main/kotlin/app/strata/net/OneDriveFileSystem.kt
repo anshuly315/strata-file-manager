@@ -111,6 +111,13 @@ class OneDriveFileSystem(
         Json.parseToJsonElement(response.body?.string().orEmpty()).jsonObject
     }
 
+    override suspend fun space(path: String): app.strata.vfs.StorageSpace? = io {
+        val quota = json({ it.url("$apiBase/me/drive?\$select=quota") }, "Couldn't ask OneDrive how full it is")["quota"] as? kotlinx.serialization.json.JsonObject
+            ?: return@io null
+        val used = (quota["used"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() ?: return@io null
+        app.strata.vfs.StorageSpace(used, (quota["total"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull())
+    }
+
     override suspend fun list(path: String): List<FileEntry> = io {
         val p = Paths.normalize(path)
         val out = ArrayList<FileEntry>()

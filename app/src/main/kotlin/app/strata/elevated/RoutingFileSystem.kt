@@ -65,6 +65,8 @@ class RoutingFileSystem(
 
     override fun openAppend(path: String): OutputStream? = route(path).openAppend(path)
 
+    override suspend fun space(path: String): app.strata.vfs.StorageSpace? = route(path).space(path)
+
     override suspend fun setLastModified(path: String, time: Long) = route(path).setLastModified(path, time)
 
     companion object {
