@@ -279,7 +279,6 @@ fun HomeScreen(
                         actions = {
                             IconButton(onClick = onOpenNetwork) { Icon(Icons.Filled.Router, contentDescription = "Network") }
                             // The recycle bin is among the categories below, so it has no button here.
-                            IconButton(onClick = onOpenSkins) { Icon(Icons.Filled.Palette, contentDescription = "Skins") }
                             // Elevated access is a Power user tool. In Simple mode it is only in the side panel's Tools (while it is on).
                             if (app.strata.settings.AppSettings.power) {
                                 IconButton(onClick = onOpenElevated) { Icon(Icons.Filled.Security, contentDescription = "Elevated access") }
@@ -300,6 +299,11 @@ fun HomeScreen(
                                     text = { Text("Arrange Home") },
                                     leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null) },
                                     onClick = { more = false; arranging = true },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Skins") },
+                                    leadingIcon = { Icon(Icons.Filled.Palette, contentDescription = null) },
+                                    onClick = { more = false; onOpenSkins() },
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Settings") },
