@@ -1020,35 +1020,92 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         Operations.enqueue(getApplication(), "Extracting ${entry.name}") { extractArchive(File(entry.path), folder) }
     }
 
-    /** Packs the selection into a zip in the folder that is open. */
-    fun compressSelection(name: String, password: String? = null, format: Archives.PackFormat = Archives.PackFormat.ZIP) {
+    /**
+     * Packs the selection into an archive in the folder that is open. A plain zip of files on the phone is
+     * packed on every core. With [partBytes] the archive is saved as numbered parts (.001, .002, ...).
+     */
+    fun compressSelection(name: String, password: String? = null, format: Archives.PackFormat = Archives.PackFormat.ZIP, partBytes: Long = 0) {
         val s = _state.value
         val sources = s.active.selection.toList()
-        val ending = ".${format.ending}"
-        val packName = name.trim().let { if (it.endsWith(ending, ignoreCase = true)) it else "$it$ending" }
-        val target = Paths.join(s.active.path, packName)
+        val packName = withEnding(name, format)
+        val folder = s.active.path
         clearSelection()
         Operations.enqueue(getApplication(), "Compressing ${count(sources.size)}") {
-            if (fs.stat(target) != null) throw FileSystemException("$packName already exists")
             val context = currentCoroutineContext()
-            try {
-                val packed = withContext(Dispatchers.IO) {
-                    fs.openOutput(target).use { out ->
-                        Archives.pack(
-                            fs, sources, format, out,
-                            scratch = getApplication<Application>().cacheDir,
-                            isCancelled = { !context.isActive },
-                            password = password,
-                            onProgress = report,
-                        )
-                    }
+            val cache = getApplication<Application>().cacheDir
+            // Files the app can read directly can be packed on several threads at once.
+            val local = sources.map { File(it) }.takeIf { files -> files.all { it.exists() && it.canRead() } }
+            val packed = writeArchive(folder, packName, partBytes) { out ->
+                if (format == Archives.PackFormat.ZIP && password == null && local != null) {
+                    Archives.zipOnAllCores(local, out, scratch = cache, isCancelled = { !context.isActive }, onProgress = report)
+                } else {
+                    Archives.pack(fs, sources, format, out, scratch = cache, isCancelled = { !context.isActive }, password = password, onProgress = report)
                 }
-                "Packed ${if (packed == 1) "1 file" else "$packed files"} into $packName"
-            } catch (e: Exception) {
-                // Don't leave half an archive behind.
-                runCatching { fs.delete(target) }
-                throw e
             }
+            "Packed ${if (packed.first == 1) "1 file" else "${packed.first} files"} into $packName" + parts(packed.second)
+        }
+    }
+
+    /** Writes [entry], an archive, as a new archive of [format] beside it. Nothing is unpacked to storage. */
+    fun convertArchive(entry: FileEntry, name: String, format: Archives.PackFormat, newPassword: String?, sourcePassword: String?, partBytes: Long) {
+        val folder = Paths.parent(entry.path) ?: return
+        if (fs.needsCopyToOpen(entry.path)) {
+            showMessage("Copy ${entry.name} to your storage first, then convert it there.")
+            return
+        }
+        val packName = withEnding(name, format)
+        clearSelection()
+        Operations.enqueue(getApplication(), "Converting ${entry.name}") {
+            val context = currentCoroutineContext()
+            val packed = try {
+                writeArchive(folder, packName, partBytes) { out ->
+                    Archives.convert(
+                        File(entry.path), format, out, scratch = getApplication<Application>().cacheDir,
+                        password = sourcePassword, newPassword = newPassword,
+                        isCancelled = { !context.isActive }, onProgress = report,
+                    )
+                }
+            } catch (e: app.strata.vfs.PasswordNeededException) {
+                throw FileSystemException("${entry.name} is protected. Convert it again and enter its password.")
+            } catch (e: app.strata.vfs.WrongPasswordException) {
+                throw FileSystemException("That password doesn't open ${entry.name}.")
+            }
+            "Converted ${if (packed.first == 1) "1 file" else "${packed.first} files"} into $packName" + parts(packed.second)
+        }
+    }
+
+    private fun withEnding(name: String, format: Archives.PackFormat): String {
+        val ending = ".${format.ending}"
+        return name.trim().let { if (it.endsWith(ending, ignoreCase = true)) it else "$it$ending" }
+    }
+
+    private fun parts(count: Int): String = if (count > 1) ", in $count parts" else ""
+
+    /**
+     * Runs [write] into [packName] in [folder], or into its numbered parts when [partBytes] is set.
+     * Gives what [write] returned and how many parts there are. Leaves nothing behind if it fails.
+     */
+    private suspend fun writeArchive(folder: String, packName: String, partBytes: Long, write: suspend (java.io.OutputStream) -> Int): Pair<Int, Int> {
+        val whole = Paths.join(folder, packName)
+        val partPath = { n: Int -> Paths.join(folder, app.strata.vfs.FileParts.partName(packName, n)) }
+        if (fs.stat(whole) != null) throw FileSystemException("$packName already exists")
+        if (partBytes > 0 && fs.stat(partPath(1)) != null) throw FileSystemException("${app.strata.vfs.FileParts.partName(packName, 1)} already exists")
+        var written = 0
+        try {
+            return withContext(Dispatchers.IO) {
+                if (partBytes <= 0) {
+                    fs.openOutput(whole).use { out -> write(out) to 1 }
+                } else {
+                    val out = app.strata.vfs.FileParts.Output(partBytes) { n -> written = n; fs.openOutput(partPath(n)) }
+                    val result = out.use { write(it) }
+                    result to out.parts
+                }
+            }
+        } catch (e: Exception) {
+            // Don't leave half an archive behind.
+            runCatching { fs.delete(whole) }
+            if (partBytes > 0) for (n in 1..written) runCatching { fs.delete(partPath(n)) }
+            throw e
         }
     }
 

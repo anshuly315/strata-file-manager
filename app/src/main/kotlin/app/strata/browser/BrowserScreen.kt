@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.outlined.Transform
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -612,6 +613,9 @@ fun BrowserScreen(
                                             onCompare = picked.takeIf { it.size == 2 && it.none(FileEntry::isDirectory) }?.let { two -> { vm.clearSelection(); onCompare(two[0], two[1]) } },
                                             onExtract = oneFile?.takeIf { Archives.canOpen(it.name) }?.let { file -> { vm.extract(file) } },
                                             onTestArchive = oneFile?.takeIf { Archives.canOpen(it.name) }?.let { file -> { vm.clearSelection(); archiveTest = file } },
+                                            // App packages are zips too, but converting one makes no sense.
+                                            onConvertArchive = oneFile?.takeIf { Archives.canOpen(it.name) && it.extension.lowercase() !in setOf("apk", "apks", "xapk", "apkm", "jar") }
+                                                ?.let { file -> { archiveConvert = file } },
                                             // A tap on an app package shows its details; this looks inside it instead.
                                             onExplore = oneFile
                                                 ?.takeIf { it.extension == "apk" && !Operations.fs.needsCopyToOpen(it.path) }
@@ -738,6 +742,12 @@ fun BrowserScreen(
                     },
                     bottomBar = {
                         archiveTest?.let { a -> app.strata.tools.ArchiveTestDialog(a.path, a.name, onDismiss = { archiveTest = null }) }
+                        archiveConvert?.let { a ->
+                            CompressDialog(Archives.baseName(a.name), onDismiss = { archiveConvert = null }, convertFrom = a.name) { name, format, password, partBytes, sourcePassword ->
+                                vm.convertArchive(a, name, format, password, sourcePassword, partBytes)
+                                archiveConvert = null
+                            }
+                        }
                         Column {
                         // With files selected, what is done most sits along the bottom under the thumb.
                         AnimatedVisibility(
@@ -971,8 +981,8 @@ fun BrowserScreen(
             // Suggest the item's own name for one item, the folder's name for several.
             val suggested = tab.selection.singleOrNull()?.let { Paths.name(it).substringBeforeLast('.') }
                 ?: Paths.name(tab.path).ifEmpty { "Archive" }
-            CompressDialog(suggested, onDismiss = { nameDialog = null }) { name, format, password ->
-                vm.compressSelection(name, password, format); nameDialog = null
+            CompressDialog(suggested, onDismiss = { nameDialog = null }) { name, format, password, partBytes, _ ->
+                vm.compressSelection(name, password, format, partBytes); nameDialog = null
             }
         }
         NameDialog.WORKSPACE -> NameInputDialog(
@@ -1452,6 +1462,9 @@ private class SelectionActions(val quick: List<MenuEntry>, val more: List<MenuEn
 /** The archive being tested, shown in [app.strata.tools.ArchiveTestDialog]. */
 private var archiveTest by mutableStateOf<FileEntry?>(null)
 
+/** The archive being converted to another format, asked about in [CompressDialog]. */
+private var archiveConvert by mutableStateOf<FileEntry?>(null)
+
 /** Filled by [SelectionBar], which knows what fits the selection, and drawn by [SelectionDock] at the bottom. */
 private var selectionActions by mutableStateOf<SelectionActions?>(null)
 
@@ -1513,6 +1526,7 @@ private fun SelectionBar(
     onExtract: (() -> Unit)?,
     /** Null unless one archive is selected. */
     onTestArchive: (() -> Unit)? = null,
+    onConvertArchive: (() -> Unit)? = null,
     onExplore: (() -> Unit)? = null,
     /** Null unless exactly two files are selected. */
     onCompare: (() -> Unit)? = null,
@@ -1577,6 +1591,7 @@ private fun SelectionBar(
                 MenuEntry("explore", "Explore contents", Icons.Outlined.FolderOpen, 4) { onExplore?.invoke() } to (onExplore != null),
                 MenuEntry("extract", "Extract here", Icons.Outlined.Unarchive, 4) { onExtract?.invoke() } to (onExtract != null),
                 MenuEntry("testArchive", "Test archive", Icons.Outlined.FactCheck, 4) { onTestArchive?.invoke() } to (onTestArchive != null),
+                MenuEntry("convertArchive", "Convert archive", Icons.Outlined.Transform, 4) { onConvertArchive?.invoke() } to (onConvertArchive != null),
                 MenuEntry("compress", "Compress", Icons.Outlined.Archive, 4) { onCompress() } to (true),
                 MenuEntry("compare", "Compare the two", Icons.Outlined.Compare, 4) { onCompare?.invoke() } to (onCompare != null),
                 MenuEntry("resize", "Smaller copies", Icons.Outlined.PhotoSizeSelectLarge, 4) { onResize?.invoke() } to (onResize != null),

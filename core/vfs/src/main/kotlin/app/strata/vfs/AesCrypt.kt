@@ -268,6 +268,54 @@ object FileParts {
         return part
     }
 
+    /**
+     * A stream that writes what it is given as parts of [partBytes] each, opening part n (from 1) with
+     * [open] only when there is something to put in it. [parts] says how many were written.
+     */
+    class Output(private val partBytes: Long, private val open: (Int) -> OutputStream) : OutputStream() {
+        init { require(partBytes > 0) }
+        var parts = 0
+            private set
+        private var out: OutputStream? = null
+        private var room = 0L
+
+        private fun ready() {
+            if (room > 0 && out != null) return
+            out?.close()
+            parts++
+            out = open(parts)
+            room = partBytes
+        }
+
+        override fun write(b: Int) {
+            ready()
+            out!!.write(b)
+            room--
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            var at = off
+            var left = len
+            while (left > 0) {
+                ready()
+                val n = minOf(left.toLong(), room).toInt()
+                out!!.write(b, at, n)
+                room -= n
+                at += n
+                left -= n
+            }
+        }
+
+        override fun flush() { out?.flush() }
+
+        override fun close() {
+            // Nothing written still makes one empty part, so the archive is never missing.
+            if (out == null) { parts = 1; open(1).close(); return }
+            out?.close()
+            out = null
+        }
+    }
+
     /** Writes the parts given by [open] (null when there are no more), in order, to [output]. Returns how many there were. */
     fun join(output: OutputStream, isCancelled: () -> Boolean = { false }, onBytes: (Long) -> Unit = {}, open: (Int) -> InputStream?): Int {
         val buffer = ByteArray(256 * 1024)

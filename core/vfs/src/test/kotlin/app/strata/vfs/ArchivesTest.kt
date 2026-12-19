@@ -282,4 +282,103 @@ class ArchivesTest {
         }
         assertEquals(listOf("init.rc"), Archives.list(cpio).list("/").map { it.name })
     }
+
+    /** A tiny ISO 9660 image with one folder and one file, built by hand. */
+    private fun tinyIso(): File {
+        val sector = 2048
+        val img = ByteArray(sector * 21)
+        fun le32(at: Int, v: Int) { for (i in 0..3) img[at + i] = (v shr (8 * i)).toByte() }
+        fun be32(at: Int, v: Int) { for (i in 0..3) img[at + 3 - i] = (v shr (8 * i)).toByte() }
+        fun record(at: Int, name: ByteArray, lba: Int, size: Int, dir: Boolean): Int {
+            val len = 33 + name.size + (if (name.size % 2 == 0) 1 else 0)
+            img[at] = len.toByte()
+            le32(at + 2, lba); be32(at + 6, lba); le32(at + 10, size); be32(at + 14, size)
+            img[at + 18] = 126; img[at + 19] = 5; img[at + 20] = 4
+            img[at + 25] = if (dir) 2 else 0
+            img[at + 32] = name.size.toByte()
+            name.copyInto(img, at + 33)
+            return len
+        }
+        val pvd = 16 * sector
+        img[pvd] = 1; "CD001".toByteArray().copyInto(img, pvd + 1); img[pvd + 6] = 1
+        record(pvd + 156, byteArrayOf(0), 18, sector, true)
+        val term = 17 * sector
+        img[term] = 255.toByte(); "CD001".toByteArray().copyInto(img, term + 1)
+        // Root: ".", "..", DOCS (folder at 19).
+        var at = 18 * sector
+        at += record(at, byteArrayOf(0), 18, sector, true)
+        at += record(at, byteArrayOf(1), 18, sector, true)
+        record(at, "DOCS".toByteArray(), 19, sector, true)
+        // DOCS: ".", "..", HELLO.TXT;1 (at 20).
+        val text = "hello from a disc".toByteArray()
+        at = 19 * sector
+        at += record(at, byteArrayOf(0), 19, sector, true)
+        at += record(at, byteArrayOf(1), 18, sector, true)
+        record(at, "HELLO.TXT;1".toByteArray(), 20, text.size, false)
+        text.copyInto(img, 20 * sector)
+        return File(tmp.root, "disc.iso").apply { writeBytes(img) }
+    }
+
+    @Test
+    fun readsIsoImages() {
+        val iso = tinyIso()
+        val listing = Archives.list(iso)
+        assertEquals(listOf("DOCS"), listing.list("/").map { it.name })
+        assertEquals(listOf("HELLO.TXT"), listing.list("/DOCS").map { it.name })
+        assertEquals("hello from a disc", String(Archives.read(iso, "/DOCS/HELLO.TXT", 1000)!!))
+        val out = tmp.newFolder("iso-out")
+        assertEquals(1, Archives.extract(iso, out))
+        assertEquals("hello from a disc", File(out, "DOCS/HELLO.TXT").readText())
+    }
+
+    @Test
+    fun opensArchivesSplitIntoParts() = runTest {
+        val dir = sampleTree()
+        val whole = File(tmp.root, "set.zip")
+        whole.outputStream().use { Archives.zip(LocalFileSystem(), listOf(dir.path), it) }
+        whole.inputStream().use { input ->
+            FileParts.split(input, 100) { n -> File(tmp.root, FileParts.partName("set.zip", n)).outputStream() }
+        }
+        whole.delete()
+        val first = File(tmp.root, "set.zip.001")
+        assertTrue(File(tmp.root, "set.zip.002").exists())
+        assertEquals(Archives.Format.ZIP, Archives.format(first.name))
+        assertEquals("set", Archives.baseName(first.name))
+        assertEquals(setOf("a.txt", "sub", "empty"), Archives.list(first).list("/photos").map { it.name }.toSet())
+        assertEquals("bravo bravo", String(Archives.read(first, "/photos/sub/b.txt", 100)!!))
+        assertNull(Archives.format("set.rar.001"))
+    }
+
+    @Test
+    fun convertsBetweenFormats() = runTest {
+        val dir = sampleTree()
+        val zip = File(tmp.root, "c.zip")
+        zip.outputStream().use { Archives.zip(LocalFileSystem(), listOf(dir.path), it) }
+        for (format in listOf(Archives.PackFormat.TAR_GZ, Archives.PackFormat.SEVEN_Z, Archives.PackFormat.TAR_ZST)) {
+            val out = File(tmp.root, "c.${format.ending}")
+            val n = out.outputStream().use { Archives.convert(zip, format, it, scratch = tmp.root) }
+            assertEquals(format.name, 2, n)
+            assertEquals(format.name, "bravo bravo", String(Archives.read(out, "/photos/sub/b.txt", 100)!!))
+            assertTrue(format.name, Archives.list(out).list("/photos").any { it.name == "empty" && it.isDirectory })
+        }
+        // A single packed file has no size ahead; it still goes into a tar.
+        val gz = File(tmp.root, "note.txt.gz")
+        GZIPOutputStream(gz.outputStream()).use { it.write("just one".toByteArray()) }
+        val tar = File(tmp.root, "note.tar.gz")
+        tar.outputStream().use { Archives.convert(gz, Archives.PackFormat.TAR_GZ, it, scratch = tmp.root) }
+        assertEquals("just one", String(Archives.read(tar, "/note.txt", 100)!!))
+    }
+
+    @Test
+    fun zipsOnAllCores() {
+        val dir = sampleTree()
+        repeat(20) { File(dir, "n$it.txt").writeText("number $it ".repeat(200)) }
+        val zip = File(tmp.root, "fast.zip")
+        val n = zip.outputStream().use { Archives.zipOnAllCores(listOf(dir), it, scratch = tmp.root) }
+        assertEquals(22, n)
+        val listing = Archives.list(zip)
+        assertEquals(22, listing.fileCount)
+        assertEquals("number 7 ".repeat(200), String(Archives.read(zip, "/photos/n7.txt", 10_000)!!))
+        assertTrue(Archives.test(zip).ok)
+    }
 }

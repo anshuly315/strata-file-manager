@@ -30,19 +30,58 @@ class ArchiveListing(
 }
 
 /**
- * Reads zip, 7z, rar, tar, ar (.deb) and cpio archives, and files packed with gzip, bzip2, xz, zstd or lz4. Writes zip, 7z, tar.gz and tar.xz.
+ * Reads zip, 7z, rar, tar, ar (.deb), cpio and ISO 9660 disc images, and files packed with gzip, bzip2, xz, zstd or lz4;
+ * zip, 7z and tar archives split into numbered parts or WinZip sets open without joining them first.
+ * Writes zip (plain zips on every core), 7z, tar.gz, tar.xz and tar.zst, and converts between them.
  * Password-protected zips (AES and the old zip encryption) and 7z archives open with their password,
  * and zips can be written protected with AES-256.
  */
 object Archives {
-    enum class Format { ZIP, SEVEN_Z, TAR, TAR_GZ, TAR_BZ2, TAR_XZ, TAR_ZST, TAR_LZ4, GZ, BZ2, XZ, ZST, LZ4, RAR, AR, CPIO }
+    enum class Format { ZIP, SEVEN_Z, TAR, TAR_GZ, TAR_BZ2, TAR_XZ, TAR_ZST, TAR_LZ4, GZ, BZ2, XZ, ZST, LZ4, RAR, AR, CPIO, ISO }
 
     /** Formats that pack a single file, with no names or folders inside. */
     private val SINGLE = setOf(Format.GZ, Format.BZ2, Format.XZ, Format.ZST, Format.LZ4)
 
+    /**
+     * The files an archive is spread over, in order: its numbered parts (".001", ".002", ...) or a WinZip
+     * set (".z01", ".z02", ..., then the ".zip" itself). Null when the archive is one file.
+     */
+    fun partsOf(file: File): List<File>? {
+        val name = file.name
+        val dir = file.absoluteFile.parentFile ?: return null
+        if (name.endsWith(".001")) {
+            val stem = name.dropLast(3)
+            return generateSequence(1) { it + 1 }.map { File(dir, stem + it.toString().padStart(3, '0')) }.takeWhile { it.isFile }.toList()
+        }
+        if (name.lowercase().endsWith(".zip")) {
+            val stem = name.dropLast(4)
+            val first = File(dir, "$stem.z01")
+            if (!first.isFile) return null
+            val pieces = generateSequence(1) { it + 1 }.map { File(dir, "$stem.z" + it.toString().padStart(2, '0')) }.takeWhile { it.isFile }.toList()
+            return pieces + file
+        }
+        return null
+    }
+
+    /** The archive as one channel, its parts joined end to end when it has them. */
+    private fun channel(file: File): java.nio.channels.SeekableByteChannel {
+        val parts = partsOf(file)
+        return when {
+            parts == null -> java.nio.file.Files.newByteChannel(file.toPath())
+            file.name.endsWith(".001") -> org.apache.commons.compress.utils.MultiReadOnlySeekableByteChannel.forFiles(*parts.toTypedArray())
+            else -> org.apache.commons.compress.archivers.zip.ZipSplitReadOnlySeekableByteChannel.buildFromLastSplitSegment(file)
+        }
+    }
+
+    /** The archive's bytes from the start, across its parts when it has them. */
+    private fun input(file: File): InputStream =
+        if (partsOf(file) == null) file.inputStream() else java.nio.channels.Channels.newInputStream(channel(file))
+
     /** The kinds of archive Strata can make. Only zip can be protected with a password. */
     enum class PackFormat(val ending: String) {
-        ZIP("zip"), SEVEN_Z("7z"), TAR_GZ("tar.gz"), TAR_XZ("tar.xz");
+        ZIP("zip"), SEVEN_Z("7z"), TAR_GZ("tar.gz"), TAR_XZ("tar.xz"),
+        /** Zstandard: about as small as tar.xz for many files, and much faster, as it packs on every core. */
+        TAR_ZST("tar.zst");
 
         val takesPassword: Boolean get() = this == ZIP
     }
@@ -50,6 +89,9 @@ object Archives {
     /** The archive format a file name stands for, or null if Strata can't open it. */
     fun format(name: String): Format? {
         val n = name.lowercase()
+        // The first of an archive's numbered parts (7-Zip's "name.zip.001") opens as the whole archive.
+        // RAR keeps its own kind of parts, which its library can't follow from here.
+        if (n.endsWith(".001")) return format(name.dropLast(4))?.takeIf { it != Format.RAR }
         return when {
             n.endsWith(".tar.gz") || n.endsWith(".tgz") -> Format.TAR_GZ
             n.endsWith(".tar.bz2") || n.endsWith(".tbz2") -> Format.TAR_BZ2
@@ -70,6 +112,7 @@ object Archives {
             // A Debian package is an ar archive of a control and a data tarball.
             n.endsWith(".deb") || n.endsWith(".ar") -> Format.AR
             n.endsWith(".cpio") -> Format.CPIO
+            n.endsWith(".iso") -> Format.ISO
             else -> null
         }
     }
@@ -102,7 +145,7 @@ object Archives {
         val format = format(entry.name) ?: return emptyList()
         val file = File(entry.path)
         if (!file.isFile) return emptyList()
-        val cheap = format == Format.ZIP || format == Format.SEVEN_Z || format == Format.RAR || format == Format.TAR || format == Format.AR || format == Format.CPIO
+        val cheap = format == Format.ZIP || format == Format.SEVEN_Z || format == Format.RAR || format == Format.TAR || format == Format.AR || format == Format.CPIO || format == Format.ISO
         if (format in SINGLE) return emptyList()
         if (!cheap && entry.size > 64L shl 20) return emptyList()
         val listing = runCatching { list(file) }.getOrNull() ?: return emptyList()
@@ -114,7 +157,8 @@ object Archives {
     /** The archive's name without its archive extension, used for the folder it unpacks into. */
     fun baseName(name: String): String {
         val n = name.lowercase()
-        val ending = listOf(".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tar.lz4", ".tgz", ".tbz2", ".txz", ".tzst", ".zip", ".jar", ".apk", ".apks", ".xapk", ".apkm", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz", ".zst", ".lz4", ".deb", ".ar", ".cpio")
+        if (name.endsWith(".001")) return baseName(name.dropLast(4))
+        val ending = listOf(".iso", ".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tar.lz4", ".tgz", ".tbz2", ".txz", ".tzst", ".zip", ".jar", ".apk", ".apks", ".xapk", ".apkm", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz", ".zst", ".lz4", ".deb", ".ar", ".cpio")
             .firstOrNull { n.endsWith(it) } ?: return name
         return name.dropLast(ending.length).ifEmpty { name }
     }
@@ -325,7 +369,7 @@ object Archives {
         val secret = password?.takeIf { it.isNotEmpty() }
         try {
             when (format) {
-                Format.ZIP -> ZipFile.builder().setFile(file).get().use { zip ->
+                Format.ZIP -> (if (partsOf(file) == null) ZipFile.builder().setFile(file) else ZipFile.builder().setSeekableByteChannel(channel(file))).get().use { zip ->
                     // Protected entries are read through zip4j, opened only when one is met.
                     var protectedZip: net.lingala.zip4j.ZipFile? = null
                     try {
@@ -340,6 +384,7 @@ object Archives {
                                         zip.getInputStream(entry)
                                     } else {
                                         if (secret == null) throw PasswordNeededException(file.name)
+                                        if (file.name.endsWith(".001")) throw ArchiveException("Protected files in an archive split into parts can't be read here. Join the parts first (Join parts on the .001 file).")
                                         val opened = protectedZip ?: net.lingala.zip4j.ZipFile(file, secret.toCharArray()).also { protectedZip = it }
                                         val header = opened.getFileHeader(entry.name) ?: throw ArchiveException("${entry.name} can't be found in ${file.name}")
                                         opened.getInputStream(header)
@@ -351,7 +396,8 @@ object Archives {
                         protectedZip?.close()
                     }
                 }
-                Format.SEVEN_Z -> SevenZFile.builder().setFile(file).setPassword(secret?.toCharArray()).get().use { archive ->
+                Format.SEVEN_Z -> (if (partsOf(file) == null) SevenZFile.builder().setFile(file) else SevenZFile.builder().setSeekableByteChannel(channel(file)))
+                    .setPassword(secret?.toCharArray()).get().use { archive ->
                     // Reads the entry the archive is standing on, which is the fast way through a 7z.
                     val current = object : InputStream() {
                         override fun read(): Int = archive.read()
@@ -367,7 +413,7 @@ object Archives {
                     }
                 }
                 Format.TAR, Format.TAR_GZ, Format.TAR_BZ2, Format.TAR_XZ, Format.TAR_ZST, Format.TAR_LZ4 -> {
-                    val raw = BufferedInputStream(file.inputStream(), 64 * 1024)
+                    val raw = BufferedInputStream(input(file), 64 * 1024)
                     val unpacked = when (format) {
                         Format.TAR_GZ -> GZIPInputStream(raw, 64 * 1024)
                         Format.TAR_BZ2 -> BZip2CompressorInputStream(raw, true)
@@ -411,8 +457,15 @@ object Archives {
                         scratch.deleteRecursively()
                     }
                 }
+                Format.ISO -> channel(file).use { ch ->
+                    for (entry in Iso9660.list(ch, isCancelled)) {
+                        if (isCancelled()) throw ArchiveException("Cancelled")
+                        if (stop()) break
+                        visit(Item(entry.path, entry.isDirectory, entry.size, entry.time, ownStream = true) { Iso9660.open(ch, entry) })
+                    }
+                }
                 Format.AR, Format.CPIO -> {
-                    val raw = BufferedInputStream(file.inputStream(), 64 * 1024)
+                    val raw = BufferedInputStream(input(file), 64 * 1024)
                     val stream: org.apache.commons.compress.archivers.ArchiveInputStream<*> =
                         if (format == Format.AR) org.apache.commons.compress.archivers.ar.ArArchiveInputStream(raw)
                         else org.apache.commons.compress.archivers.cpio.CpioArchiveInputStream(raw)
@@ -427,7 +480,7 @@ object Archives {
                     }
                 }
                 Format.GZ, Format.BZ2, Format.XZ, Format.ZST, Format.LZ4 -> {
-                    val raw = BufferedInputStream(file.inputStream(), 64 * 1024)
+                    val raw = BufferedInputStream(input(file), 64 * 1024)
                     val unpacked = when (format) {
                         Format.GZ -> GZIPInputStream(raw, 64 * 1024)
                         Format.BZ2 -> BZip2CompressorInputStream(raw, true)
@@ -513,10 +566,16 @@ object Archives {
     }
 
     /** Writes a tar, packed with gzip or xz. A tar needs each file's size before its bytes. */
-    private class TarSink(out: OutputStream, xz: Boolean) : ZipSink {
+    private class TarSink(out: OutputStream, kind: PackFormat) : ZipSink {
         private val packed = out.buffered(64 * 1024).let {
-            if (xz) org.apache.commons.compress.compressors.xz.XZCompressorOutputStream(it)
-            else org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream(it)
+            when (kind) {
+                PackFormat.TAR_XZ -> org.apache.commons.compress.compressors.xz.XZCompressorOutputStream(it)
+                // Zstandard at its default level, with a worker for each core.
+                PackFormat.TAR_ZST -> com.github.luben.zstd.ZstdOutputStream(it, 3).apply {
+                    setWorkers(Runtime.getRuntime().availableProcessors().coerceIn(1, 8))
+                }
+                else -> org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream(it)
+            }
         }
         private val tar = org.apache.commons.compress.archivers.tar.TarArchiveOutputStream(packed).apply {
             setLongFileMode(org.apache.commons.compress.archivers.tar.TarArchiveOutputStream.LONGFILE_POSIX)
@@ -573,7 +632,7 @@ object Archives {
         onProgress: (Progress) -> Unit = {},
     ): Int = when (format) {
         PackFormat.ZIP -> zip(fs, sources, out, isCancelled, password, onProgress)
-        PackFormat.TAR_GZ, PackFormat.TAR_XZ -> fill(fs, sources, TarSink(out, format == PackFormat.TAR_XZ), isCancelled, onProgress)
+        PackFormat.TAR_GZ, PackFormat.TAR_XZ, PackFormat.TAR_ZST -> fill(fs, sources, TarSink(out, format), isCancelled, onProgress)
         PackFormat.SEVEN_Z -> {
             val temp = File.createTempFile("pack", ".7z", scratch)
             try {
@@ -601,6 +660,160 @@ object Archives {
     ): Int {
         val zip: ZipSink = if (password.isNullOrEmpty()) PlainSink(out) else LockedSink(out, password)
         return fill(fs, sources, zip, isCancelled, onProgress)
+    }
+
+    /**
+     * Writes everything in [file] into a new archive of [format] on [out], without unpacking it to storage.
+     * [password] opens a protected source; [newPassword] protects the new zip with AES-256. Files whose
+     * size isn't known ahead (single-file formats) pass through a temporary file in [scratch].
+     * Returns the number of files written.
+     */
+    fun convert(
+        file: File,
+        format: PackFormat,
+        out: OutputStream,
+        scratch: File? = null,
+        password: String? = null,
+        newPassword: String? = null,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (Progress) -> Unit = {},
+    ): Int {
+        val temp7z = if (format == PackFormat.SEVEN_Z) File.createTempFile("convert", ".7z", scratch) else null
+        try {
+            val sink: ZipSink = when (format) {
+                PackFormat.ZIP -> if (newPassword.isNullOrEmpty()) PlainSink(out) else LockedSink(out, newPassword)
+                PackFormat.TAR_GZ, PackFormat.TAR_XZ, PackFormat.TAR_ZST -> TarSink(out, format)
+                PackFormat.SEVEN_Z -> SevenZSink(temp7z!!)
+            }
+            var done = 0
+            var bytes = 0L
+            val buffer = ByteArray(64 * 1024)
+            fun pour(input: InputStream) {
+                while (true) {
+                    if (isCancelled()) throw ArchiveException("Cancelled")
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    sink.write(buffer, n)
+                    bytes += n
+                }
+            }
+            try {
+                walk(file, isCancelled, password = password) { item ->
+                    val name = item.path.removePrefix("/")
+                    if (name.isEmpty()) return@walk
+                    if (item.isDirectory) {
+                        sink.folder(name, item.time)
+                        return@walk
+                    }
+                    onProgress(Progress(done, 0, bytes, 0, Paths.name(item.path)))
+                    val input = item.open()
+                    try {
+                        if (item.size >= 0) {
+                            sink.file(name, item.time, item.size)
+                            pour(input)
+                        } else {
+                            val held = File.createTempFile("convert", null, scratch)
+                            try {
+                                held.outputStream().use { input.copyTo(it, 64 * 1024) }
+                                sink.file(name, item.time, held.length())
+                                held.inputStream().use { pour(it) }
+                            } finally {
+                                held.delete()
+                            }
+                        }
+                    } finally {
+                        if (item.ownStream) input.close()
+                    }
+                    sink.endFile()
+                    done++
+                }
+            } finally {
+                sink.close()
+            }
+            temp7z?.inputStream()?.use { it.copyTo(out, 64 * 1024) }
+            return done
+        } finally {
+            temp7z?.delete()
+        }
+    }
+
+    /**
+     * Packs [sources], files and folders on the phone, into a zip on [out] using every core: each file is
+     * compressed on its own thread into [scratch], then the pieces are written out in order (XFiles'
+     * approach, through commons-compress). Only for plain zips; a protected zip is packed by [zip].
+     * Returns the number of files packed.
+     */
+    fun zipOnAllCores(
+        sources: List<File>,
+        out: OutputStream,
+        scratch: File? = null,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (Progress) -> Unit = {},
+    ): Int {
+        val items = ArrayList<Pair<File, String>>()
+        fun collect(f: File, name: String) {
+            if (java.nio.file.Files.isSymbolicLink(f.toPath())) return
+            items += f to name
+            if (f.isDirectory) f.listFiles().orEmpty().sortedBy { it.name }.forEach { collect(it, "$name/${it.name}") }
+        }
+        for (source in sources) {
+            if (!source.exists()) throw ArchiveException("${source.name} isn't there any more")
+            collect(source, source.name)
+        }
+        val files = items.count { it.first.isFile }
+        val total = items.sumOf { if (it.first.isFile) it.first.length() else 0L }
+        val bytes = java.util.concurrent.atomic.AtomicLong()
+        val done = java.util.concurrent.atomic.AtomicInteger()
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 8)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(threads)
+        val store = org.apache.commons.compress.parallel.ScatterGatherBackingStoreSupplier {
+            org.apache.commons.compress.parallel.FileBasedScatterGatherBackingStore(File.createTempFile("zip-part", null, scratch).toPath())
+        }
+        val creator = org.apache.commons.compress.archivers.zip.ParallelScatterZipCreator(pool, store)
+        for ((f, name) in items) {
+            if (f.isDirectory) {
+                val entry = org.apache.commons.compress.archivers.zip.ZipArchiveEntry("$name/").apply {
+                    method = ZipEntry.STORED
+                    size = 0
+                    crc = 0
+                    time = f.lastModified()
+                }
+                creator.addArchiveEntry(entry) { InputStream.nullInputStream() }
+            } else {
+                val entry = org.apache.commons.compress.archivers.zip.ZipArchiveEntry(name).apply {
+                    method = ZipEntry.DEFLATED
+                    time = f.lastModified()
+                }
+                creator.addArchiveEntry(entry) {
+                    object : java.io.FilterInputStream(f.inputStream().buffered(64 * 1024)) {
+                        override fun read(b: ByteArray, off: Int, len: Int): Int {
+                            if (isCancelled()) throw java.io.IOException("Cancelled")
+                            val n = super.read(b, off, len)
+                            if (n > 0) onProgress(Progress(done.get(), files, bytes.addAndGet(n.toLong()), total, f.name))
+                            return n
+                        }
+                        override fun close() {
+                            super.close()
+                            done.incrementAndGet()
+                        }
+                    }
+                }
+            }
+        }
+        try {
+            org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream(out.buffered(256 * 1024)).use { zip ->
+                zip.setUseZip64(org.apache.commons.compress.archivers.zip.Zip64Mode.AsNeeded)
+                creator.writeTo(zip)
+            }
+        } catch (e: java.util.concurrent.ExecutionException) {
+            if (isCancelled()) throw ArchiveException("Cancelled")
+            throw ArchiveException("Couldn't pack: ${e.cause?.message ?: e.message}", e.cause ?: e)
+        } catch (e: InterruptedException) {
+            throw ArchiveException("Cancelled")
+        } finally {
+            pool.shutdownNow()
+        }
+        return files
     }
 
     /** The loop every archive writer shares: folders first as entries, then each file's bytes. Closes [zip]. */

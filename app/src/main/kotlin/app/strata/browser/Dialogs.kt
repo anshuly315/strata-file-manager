@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.runtime.LaunchedEffect
@@ -372,26 +373,45 @@ fun OpenAsDialog(name: String, builtIn: List<Pair<String, () -> Unit>>, onOther:
     )
 }
 
-/** Asks for the name of a new zip and, if wanted, a password to protect what goes into it. */
+/** How big each part of a split archive is: none, or sizes that suit e-mail, discs and FAT32 cards. */
+val PART_SIZES: List<Pair<String, Long>> = listOf(
+    "One file" to 0L, "25 MB" to (25L shl 20), "100 MB" to (100L shl 20), "700 MB" to (700L shl 20),
+    "1 GB" to (1L shl 30), "4 GB" to ((4L shl 30) - (1L shl 20)),
+)
+
+/**
+ * Asks for the name of a new archive, its format, a password for a zip and whether to split it into parts.
+ * With [convertFrom] (an archive's name) it converts that archive instead, and can take the password the
+ * archive is protected with.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun CompressDialog(
     suggested: String,
     onDismiss: () -> Unit,
-    onConfirm: (name: String, format: app.strata.vfs.Archives.PackFormat, password: String?) -> Unit,
+    convertFrom: String? = null,
+    onConfirm: (name: String, format: app.strata.vfs.Archives.PackFormat, password: String?, partBytes: Long, sourcePassword: String?) -> Unit,
 ) {
-    var format by remember { mutableStateOf(app.strata.vfs.Archives.PackFormat.ZIP) }
+    val start = remember(convertFrom) {
+        // Converting suggests a format other than the one the archive already has.
+        val from = convertFrom?.lowercase()
+        if (from != null && from.endsWith(".zip")) app.strata.vfs.Archives.PackFormat.SEVEN_Z else app.strata.vfs.Archives.PackFormat.ZIP
+    }
+    var format by remember { mutableStateOf(start) }
     var name by remember { mutableStateOf(suggested) }
     var password by remember { mutableStateOf("") }
+    var sourcePassword by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
+    var partBytes by remember { mutableStateOf(0L) }
     var problem by remember { mutableStateOf<String?>(null) }
     var shakes by remember { mutableIntStateOf(0) }
     MovingDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Compress") },
+        title = { Text(if (convertFrom == null) "Compress" else "Convert $convertFrom") },
         text = {
-            Column {
-                // zip opens everywhere; 7z and tar.xz are smaller; tar.gz suits Linux and servers.
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                // zip opens everywhere; 7z and tar.xz are smaller; tar.zst is quick on every core; tar.gz suits Linux and servers.
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (kind in app.strata.vfs.Archives.PackFormat.entries) {
                         androidx.compose.material3.FilterChip(
                             selected = format == kind,
@@ -414,17 +434,36 @@ fun CompressDialog(
                     value = password,
                     onValueChange = { password = it },
                     singleLine = true,
-                    label = { Text("Password (leave empty for none)") },
+                    label = { Text(if (convertFrom == null) "Password (leave empty for none)" else "Password for the new zip (optional)") },
                     visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     supportingText = if (password.isEmpty()) null else ({ Text("Protected with AES-256. File names stay readable.") }),
                 )
-                if (format.takesPassword && password.isNotEmpty()) {
+                if (convertFrom != null) OutlinedTextField(
+                    value = sourcePassword,
+                    onValueChange = { sourcePassword = it },
+                    singleLine = true,
+                    label = { Text("Its password, if it has one") },
+                    visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                )
+                if ((format.takesPassword && password.isNotEmpty()) || sourcePassword.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth().clickable { show = !show }, verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = show, onCheckedChange = { show = it })
-                        Text("Show the password")
+                        Text("Show the passwords")
                     }
                 }
+                Text("Split into parts", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for ((label, bytes) in PART_SIZES) {
+                        androidx.compose.material3.FilterChip(selected = partBytes == bytes, onClick = { partBytes = bytes }, label = { Text(label) })
+                    }
+                }
+                if (partBytes > 0) Text(
+                    "Saved as numbered parts (.001, .002, …). Strata and 7-Zip open the .001 part as the whole archive.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
         confirmButton = {
@@ -433,13 +472,13 @@ fun CompressDialog(
                 onClick = {
                     val found = nameProblem(name)
                     if (found == null) {
-                        onConfirm(name, format, password.takeIf { it.isNotEmpty() && format.takesPassword })
+                        onConfirm(name, format, password.takeIf { it.isNotEmpty() && format.takesPassword }, partBytes, sourcePassword.ifEmpty { null })
                     } else {
                         problem = found
                         shakes++
                     }
                 },
-            ) { Text("Compress") }
+            ) { Text(if (convertFrom == null) "Compress" else "Convert") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
