@@ -1,5 +1,8 @@
 package app.strata.browser
 
+import app.strata.skin.IconSet
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.material3.Icon
 import android.content.Context
 import android.util.LruCache
 import androidx.compose.foundation.Canvas
@@ -106,74 +109,83 @@ private fun rememberFolderPictures(entry: FileEntry, px: Int): List<ImageBitmap>
 
 /**
  * A folder drawn in [tint] with what is inside peeking out of it, or null when there is nothing to
- * show, so the caller draws its usual folder.
+ * show, so the caller draws its usual folder. [set] is the skin's icon set, whose folder shape it keeps.
  */
 @Composable
-internal fun FolderWithPreview(entry: FileEntry, tint: Color, box: Dp, fade: Float): Boolean {
+internal fun FolderWithPreview(entry: FileEntry, tint: Color, box: Dp, set: IconSet, fade: Float): Boolean {
     if (!FolderPreviews.supports(entry) || box < 32.dp) return false
     val px = with(LocalDensity.current) { (box * 0.62f).roundToPx() }
     val pictures = rememberFolderPictures(entry, px)
     if (pictures.isEmpty()) return false
-    FolderWithPictures(pictures, tint, box, fade)
+    FolderWithPictures(pictures, tint, box, set, fade)
     return true
 }
 
-/** A folder drawn in [tint] with [pictures] (one or two, newest last) sticking out of it. */
+/**
+ * A folder with [pictures] (one or two, newest last) tucked into it. It is the very folder shape every
+ * other folder in the list is drawn with, the same size and colour, so a folder with pictures differs from
+ * its neighbours only by what is inside: nothing rises above the row, and there is no shine of its own.
+ */
 @Composable
-internal fun FolderWithPictures(pictures: List<ImageBitmap>, tint: Color, box: Dp, fade: Float = 1f) {
-    val back = lerp(tint, Color.Black, 0.22f)
-    val front = tint
-    val shine = lerp(tint, Color.White, 0.25f)
-    Box(Modifier.size(box), contentAlignment = Alignment.Center) {
-        // The back of the folder, with its tab.
-        Canvas(Modifier.size(box)) {
-            val w = size.width
-            val h = size.height
-            val top = h * 0.16f
-            val r = w * 0.07f
-            val tab = Path().apply {
-                moveTo(w * 0.09f, top + r)
-                lineTo(w * 0.09f, top)
-                quadraticTo(w * 0.09f, top - h * 0.06f, w * 0.15f, top - h * 0.06f)
-                lineTo(w * 0.36f, top - h * 0.06f)
-                lineTo(w * 0.44f, top)
-                close()
-            }
-            drawPath(tab, back.copy(alpha = fade))
-            drawRoundRect(back.copy(alpha = fade), Offset(w * 0.09f, top), Size(w * 0.82f, h * 0.68f), CornerRadius(r, r))
-        }
-        // What is inside, tilted like papers dropped in. The newest is in front.
-        val one = pictures.size == 1
-        val paper = box * (if (one) 0.62f else 0.5f)
-        pictures.take(2).reversed().forEachIndexed { i, picture ->
-            val last = i == pictures.take(2).lastIndex
+internal fun FolderWithPictures(pictures: List<ImageBitmap>, tint: Color, box: Dp, set: IconSet, fade: Float = 1f) {
+    val glyph = FileKind.FOLDER.icon(set)
+    // Outlined sets draw their folders as lines, so the pocket in front is a line too.
+    val lines = set == IconSet.OUTLINED || set == IconSet.WINDOWS || set == IconSet.ELEVEN_FLAT || set == IconSet.WINDOWS_11
+    val twoTone = set == IconSet.TWO_TONE
+    val corner = when (set) {
+        IconSet.SHARP -> 0f
+        else -> 2f / 24f
+    }
+    Box(Modifier.size(box)) {
+        // The back: the same folder as its neighbours, a shade deeper so the pocket in front reads.
+        Icon(glyph, contentDescription = null, tint = (if (lines) tint else lerp(tint, Color.Black, 0.16f)).copy(alpha = fade), modifier = Modifier.matchParentSize())
+        // The pictures stand inside the folder's body (in the 24-unit glyph: x 2 to 22, y 6 to 20), tilted a little.
+        val shown = pictures.take(2)
+        val one = shown.size == 1
+        shown.reversed().forEachIndexed { i, picture ->
+            val newest = i == shown.lastIndex
+            val w = box * (if (one) 0.58f else 0.46f)
             Image(
                 bitmap = picture,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alpha = fade,
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .offset(x = if (one) 0.dp else if (last) box * 0.06f else -box * 0.1f, y = -box * (if (one) 0.12f else 0.17f))
-                    .rotate(if (one) 0f else if (last) 6f else -8f)
-                    .size(paper, paper * 0.78f)
-                    .shadow(2.dp, RoundedCornerShape(4.dp))
-                    .clip(RoundedCornerShape(4.dp))
-                    .border(1.5.dp, Color.White.copy(alpha = 0.9f * fade), RoundedCornerShape(4.dp)),
+                    .align(Alignment.TopCenter)
+                    .offset(
+                        x = if (one) 0.dp else if (newest) box * 0.09f else -box * 0.09f,
+                        y = box * (if (one || newest) 0.29f else 0.27f),
+                    )
+                    .rotate(if (one) 0f else if (newest) 5f else -6f)
+                    .size(w, w * 0.8f)
+                    .shadow(1.dp, RoundedCornerShape(3.dp))
+                    .clip(RoundedCornerShape(3.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.9f * fade), RoundedCornerShape(3.dp)),
             )
         }
-        // The front of the folder over the lower half, lit a little at its top edge.
-        Canvas(Modifier.size(box)) {
-            val w = size.width
-            val h = size.height
-            val top = h * 0.47f
-            val r = w * 0.07f
-            drawRoundRect(
-                Brush.verticalGradient(listOf(shine.copy(alpha = fade), front.copy(alpha = fade)), startY = top, endY = top + h * 0.2f),
-                Offset(w * 0.08f, top),
-                Size(w * 0.84f, h * 0.41f),
-                CornerRadius(r, r),
-            )
+        // The front of the folder over the lower part of its body, with the glyph's own corners.
+        Canvas(Modifier.matchParentSize()) {
+            val u = size.width / 24f
+            val left = 2f * u
+            val top = 12.5f * u
+            val width = 20f * u
+            val height = 7.5f * u
+            val r = CornerRadius(corner * size.width, corner * size.width)
+            when {
+                lines -> {
+                    drawRoundRect(Color.White.copy(alpha = 0.92f * fade), Offset(left, top), Size(width, height), r)
+                    drawRoundRect(tint.copy(alpha = fade), Offset(left, top), Size(width, height), r, style = Stroke(width = 2f * u))
+                }
+                twoTone -> {
+                    drawRoundRect(lerp(tint, Color.White, 0.7f).copy(alpha = fade), Offset(left, top), Size(width, height), r)
+                    drawRoundRect(tint.copy(alpha = fade), Offset(left, top), Size(width, height), r, style = Stroke(width = 2f * u))
+                }
+                else -> {
+                    drawRoundRect(tint.copy(alpha = fade), Offset(left, top), Size(width, height), r)
+                    // A hairline of light along the pocket's top edge, the only depth it is given.
+                    drawLine(lerp(tint, Color.White, 0.35f).copy(alpha = fade), Offset(left + r.x, top), Offset(left + width - r.x, top), strokeWidth = 0.6f * u)
+                }
+            }
         }
     }
 }

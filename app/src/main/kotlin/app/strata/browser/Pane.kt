@@ -885,16 +885,18 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
     val tint = chosen ?: type?.color ?: LocalFolderColors.current.all ?: active.colors.folder
     val plain = !own && !set.drawn && FolderDots.shownIcon(dot) == null && dot.cover == null
     Box(contentAlignment = Alignment.Center) {
-        KindIconCore(entry, selected, base, folderTint = if (chosen == null) type?.color else null)
+        // The symbol goes on the plain folder only: a folder showing its pictures already says what it holds.
+        val stamp = if (!selected && ViewTuning.folderBadges && plain) type?.icon ?: facts.mostly?.icon(set) else null
+        KindIconCore(entry, selected, base, folderTint = if (chosen == null) type?.color else null, stamp = stamp, stampTint = tint)
         if (!selected && ViewTuning.folderBadges) {
-            FolderMarks(facts, box, tint, symbol = if (plain) type?.icon ?: facts.mostly?.icon(set) else null)
+            FolderMarks(facts, box, tint, symbol = null)
         }
     }
 }
 
 /** The coloured icon for a file, drawn in the skin's icon style. */
 @Composable
-private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTint: Color? = null) {
+private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTint: Color? = null, stamp: androidx.compose.ui.graphics.vector.ImageVector? = null, stampTint: Color = Color.Unspecified) {
     val active = LocalSkin.current
     val colors = active.colors
     // The skin can make every file icon a little larger or smaller.
@@ -962,7 +964,7 @@ private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTi
     val dotCover = dotCoverEntry?.let { rememberThumbnail(it, box) }
     // A picture named folder.jpg or cover.jpg (or one named in .strata) sits inside the folder, as in Windows.
     if (isFolder && ownCover == null && dotIcon == null && symbol == null && !set.drawn && tick < 0.01f && dotCover != null) {
-        FolderWithPictures(listOf(dotCover), tint, box)
+        FolderWithPictures(listOf(dotCover), tint, box, set)
         return
     }
     val cover = ownCover ?: dotIcon ?: dotCover
@@ -970,7 +972,8 @@ private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTi
     // unless the person or the folder's .strata file turned that off. Packs keep their own folder
     // pictures, and picking a folder shows the tick instead.
     val previewOn = remember(dot, looks) { dot?.let { FolderDots.previewOn(context, entry.path, it) } ?: false }
-    if (isFolder && previewOn && cover == null && symbol == null && !set.drawn && tick < 0.01f && FolderWithPreview(entry, tint, box, 1f)) return
+    // Only where folders are drawn as the whole folder shape: on a small badge the pictures could not be made out.
+    if (isFolder && previewOn && style == IconStyle.PLAIN && cover == null && symbol == null && !set.drawn && tick < 0.01f && FolderWithPreview(entry, tint, box, set, 1f)) return
     val thumb = rememberThumbnail(entry, box)
     val thumbnail = cover ?: thumb
     if (thumbnail != null) {
@@ -1059,6 +1062,7 @@ private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTi
                     scaleY = pop
                 },
         )
+        if (stamp != null && tick < 0.01f) FolderStamp(stamp, box, stampTint)
         // The type, written on a tag across the foot of the icon, so a PDF, an EPUB and a TXT are told
         // apart without reading the name, as Samsung's My Files and MiXplorer do.
         val label = remember(entry.path, kind) { if (kind == FileKind.FOLDER || kind == FileKind.IMAGE || kind == FileKind.VIDEO) null else entry.typeLabel() }
