@@ -948,19 +948,20 @@ private fun SkinTile(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
+                // The theme's name comes first and largest; what kind of skin it is sits smaller beneath.
+                Text(
+                    if (choices.size > 1) skin.family ?: skin.name else skin.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = skin.type.titleFont.family(),
+                    maxLines = if (compact) 1 else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Text(
                     tag.uppercase(),
                     style = MaterialTheme.typography.labelSmall,
                     color = LocalSkin.current.colors.accent,
                     maxLines = 1,
-                )
-                Text(
-                    if (choices.size > 1) skin.family ?: skin.name else skin.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = skin.type.titleFont.family(),
-                    maxLines = if (compact) 1 else Int.MAX_VALUE,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 if (choices.size > 1) {
                     // One dot per colour; the ring marks the one this tile shows. Each dot shows whichever of the
