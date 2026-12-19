@@ -1,9 +1,7 @@
 name: Build
 
+# Builds run only when asked (Actions › Build › Run workflow): the app is built on the laptop day to day.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
     inputs:
       publish:
@@ -41,8 +39,8 @@ jobs:
       # One fixed download link for the newest build:
       # https://github.com/anshuly315/strata-file-manager/releases/download/latest/strata.apk
       - name: Publish the APK as the "latest" release
-        # Pushes to main always publish; a manual run only when asked, so test builds of wip don't replace the download.
-        if: github.event_name == 'push' || inputs.publish
+        # Only when the run was asked to publish, so a test build doesn't replace the download.
+        if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

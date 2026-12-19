@@ -4,9 +4,10 @@ A file manager for Android that is pleasant to look at and deep when you need it
 handling, a skin engine with glass and motion, archives, network and cloud storage, and real root,
 Shizuku and wireless-debugging access.
 
-**Download:** the newest build is always at
+**Download:** the newest published build is at
 [releases/latest](https://github.com/anshuly315/strata-file-manager/releases/download/latest/strata.apk)
-(Android 8.0 and later; it installs over the previous build).
+(Android 8.0 and later; it installs over the previous build). It is updated only when a build is published
+by hand, so it can be older than `main`; for the newest app, build it yourself (below).
 
 <p align="center">
   <img src="docs/screenshots/home.png" width="24%" alt="Home">
@@ -108,7 +109,8 @@ Needs JDK 17 or later and the Android SDK.
 ./gradlew -PjvmOnly=true test    # core module tests only, no Android SDK needed
 ```
 
-Every push to `main` builds a debug APK on GitHub Actions and publishes it as the `latest` release.
+GitHub Actions builds only when asked: Actions › Build › Run workflow, with "Publish the APK" ticked to replace
+the `latest` release. Pushes do not start a build.
 
 Two icon packs are not in this repository because they are not ours to share: the Windows 11 icons and the MiXplorer
 theme authors' icons. `tools/iconpacks/windows11.py` and `tools/iconpacks/mixthemes.py` build them into git-ignored
