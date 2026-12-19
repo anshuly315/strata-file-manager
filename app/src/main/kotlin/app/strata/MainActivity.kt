@@ -82,7 +82,7 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, NEARBY, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT }
+private enum class Screen { SETTINGS, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, NEARBY, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT }
 
 class MainActivity : ComponentActivity() {
     /** The folder a home-screen shortcut asked for, until the screen has opened it. */
@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
         // Transfers that were running when Strata last stopped show as interrupted from now on.
         app.strata.ops.TransferLog.open(applicationContext)
         app.strata.browser.ViewTuning.load(this)
+        app.strata.settings.AppSettings.load(this)
         // Only a fresh start follows the shortcut; coming back after a turn of the phone stays where it was.
         if (savedInstanceState == null) intent?.getStringExtra(EXTRA_FOLDER)?.let { askedFolder.value = it }
         enableEdgeToEdge()
@@ -230,7 +231,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenTransfers = { go(Screen.TRANSFERS) },
                                 onOpenElevated = { go(Screen.ELEVATED) },
                                 onOpenNetwork = { go(Screen.NETWORK) },
-                                onOpenFeel = { go(Screen.FEEL) },
+                                onOpenFeel = { go(Screen.SETTINGS) },
                                 onOpenApps = { go(Screen.APPS) },
                                 onOpenAnalyzer = { analyze(storage) },
                                 onOpenVault = { vaultPaths = emptyList(); go(Screen.VAULT) },
@@ -258,7 +259,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenTransfers = { go(Screen.TRANSFERS) },
                                     onOpenElevated = { go(Screen.ELEVATED) },
                                     onOpenNetwork = { go(Screen.NETWORK) },
-                                    onOpenFeel = { go(Screen.FEEL) },
+                                    onOpenFeel = { go(Screen.SETTINGS) },
                                     onOpenBuiltIn = ::openBuiltIn,
                                     onEditAsText = { entry -> openTool(if (entry.size > Tools.EDITOR_LIMIT) BuiltIn.BIGTEXT else BuiltIn.EDITOR, entry.path) },
                                     onOpenTool = { tool, entry -> openTool(tool, entry.path) },
@@ -394,6 +395,14 @@ class MainActivity : ComponentActivity() {
                                     root = analyzePath,
                                     onBack = { back() },
                                     onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                )
+                            }
+                            Screen.SETTINGS -> {
+                                BackSwipe { back() }
+                                app.strata.settings.SettingsScreen(
+                                    onBack = { back() },
+                                    onOpenGestures = { go(Screen.FEEL) },
+                                    onOpenSkins = { go(Screen.SKINS) },
                                 )
                             }
                             Screen.FEEL -> {

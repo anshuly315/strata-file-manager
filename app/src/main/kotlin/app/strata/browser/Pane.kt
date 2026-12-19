@@ -1124,7 +1124,7 @@ private fun FileRow(
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FileNameText(
-                    entry.name,
+                    app.strata.settings.AppSettings.shownName(entry.name, entry.isDirectory),
                     style = if (scale >= 1.4f) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
                     color = nameColor,
                     fontWeight = if (layout.boldNames) FontWeight.SemiBold else null,
@@ -1175,7 +1175,7 @@ private fun CompactRow(
         KindIcon(entry, selected, 24.dp)
         Spacer(Modifier.width(12.dp))
         FileNameText(
-            entry.name,
+            app.strata.settings.AppSettings.shownName(entry.name, entry.isDirectory),
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
             color = nameColor,
@@ -1236,7 +1236,7 @@ private fun GridCell(
         }
         Spacer(Modifier.height(4.dp))
         FileNameText(
-            entry.name,
+            app.strata.settings.AppSettings.shownName(entry.name, entry.isDirectory),
             style = when {
                 tile >= 108 -> MaterialTheme.typography.bodyMedium
                 tile >= 72 -> MaterialTheme.typography.bodySmall

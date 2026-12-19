@@ -146,7 +146,10 @@ fun BrowserDrawer(
                 }
                 Place(label, icon, role, chip, current == path) { onOpen(path) }
             })
-            Item("Device (/)", Icons.Filled.Storage, current == "/", role = IconRole.ROOT, chip = Chip.DEVICE) { onOpen("/") }
+            // Simple mode keeps the phone's system folders and root tools out of sight (see AppSettings).
+            if (app.strata.settings.AppSettings.power) {
+                Item("Device (/)", Icons.Filled.Storage, current == "/", role = IconRole.ROOT, chip = Chip.DEVICE) { onOpen("/") }
+            }
             Item("Network", Icons.Filled.Router, current == "/net" || current.startsWith("/net/"), role = IconRole.SERVER, chip = Chip.NETWORK, onClick = onOpenNetwork)
             }
             Section("Collections") {
@@ -162,7 +165,9 @@ fun BrowserDrawer(
             var aiNames by remember { mutableStateOf(false) }
             Item("AI names", Icons.Filled.AutoAwesome, false, chip = Chip.AI, onClick = { aiNames = true })
             if (aiNames) app.strata.ai.AiNamingDialog(onDismiss = { aiNames = false })
-            Item(if (elevatedOn) "Elevated access (on)" else "Elevated access", Icons.Filled.Security, false, role = IconRole.LOCK, chip = Chip.ELEVATED, onClick = onOpenElevated)
+            if (app.strata.settings.AppSettings.power || elevatedOn) {
+                Item(if (elevatedOn) "Elevated access (on)" else "Elevated access", Icons.Filled.Security, false, role = IconRole.LOCK, chip = Chip.ELEVATED, onClick = onOpenElevated)
+            }
             }
 
             if (state.bookmarks.isNotEmpty()) {
@@ -228,7 +233,7 @@ fun BrowserDrawer(
                 }
                 Text(state.panes.label, style = MaterialTheme.typography.labelLarge, color = colors.accent)
             }
-            Item("Gestures and touch", Icons.Filled.TouchApp, false, role = IconRole.SETTINGS, chip = Chip.DEVICE, onClick = onOpenFeel)
+            Item("All settings", Icons.Filled.TouchApp, false, role = IconRole.SETTINGS, chip = Chip.DEVICE, onClick = onOpenFeel)
             }
             Spacer(Modifier.height(24.dp))
         }

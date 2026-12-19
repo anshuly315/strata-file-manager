@@ -53,8 +53,9 @@ object ViewTuning {
         private set
     private var loaded = false
 
-    fun load(context: Context) {
-        if (loaded) return
+    /** Reads the settings; [force] reads them again, as after restoring a settings backup. */
+    fun load(context: Context, force: Boolean = false) {
+        if (loaded && !force) return
         loaded = true
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         textScale = p.getFloat("text", 1f)

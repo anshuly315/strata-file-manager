@@ -214,7 +214,7 @@ object CustomIconPacks {
         appendLine("Strata icon pack. Replace any picture with your own (PNG, WebP or JPEG, square, 144 px or more),")
         appendLine("keeping its name, then zip the files and import the zip in Strata: Skins > Make it yours > Icons.")
         appendLine("Pictures you leave out fall back to a plainer one. Buttons (a_*) are drawn in one colour from their shape.")
-        appendLine("Names also accepted: MiXplorer's file_icon_* names. Only share pictures you are allowed to share.")
+        appendLine("Names also accepted: file_icon_* names. Only share pictures you are allowed to share.")
         appendLine()
         for (role in IconRole.entries) appendLine("${role.asset}${if (role.button) "   (button)" else ""}")
     }
@@ -271,7 +271,7 @@ fun CustomIconPackRow(set: IconSet, onUseCustom: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Your own icon packs", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         Text(
-            "Import a zip of pictures named like folder.png or pdf.png (MiXplorer's file_icon names work too). " +
+            "Import a zip of pictures named like folder.png or pdf.png (file_icon_… names work too). " +
                 "Save a pack as a template to see every name.",
             style = MaterialTheme.typography.bodySmall,
             color = LocalSkin.current.colors.textSecondary,

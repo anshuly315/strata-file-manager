@@ -48,6 +48,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -450,6 +451,9 @@ private fun PdfFindBar(
     onPick: (Int) -> Unit,
 ) {
     val colors = app.strata.skin.LocalSkin.current.colors
+    // The bar opens ready to type in.
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     androidx.compose.material3.Surface(color = colors.card, contentColor = colors.text) {
         androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
             androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -457,7 +461,7 @@ private fun PdfFindBar(
                     value = query, onValueChange = onQuery, singleLine = true, placeholder = { Text("Words to find") },
                     keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch() }),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).focusRequester(focus),
                 )
                 TextButton(enabled = query.isNotBlank(), onClick = onSearch) { Text("Find") }
             }

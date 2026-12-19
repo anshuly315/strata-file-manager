@@ -148,10 +148,8 @@ fun FileKind.color(c: SkinColors): Color = when (this) {
 fun FileEntry.details(context: Context): String {
     // Items inside archives don't always carry a date.
     if (lastModified <= 0) return if (isDirectory) "Folder" else Formatter.formatShortFileSize(context, size)
-    val date = DateUtils.formatDateTime(
-        context, lastModified,
-        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_YEAR,
-    )
+    // Written as chosen in Settings: automatic, numeric or ISO.
+    val date = app.strata.settings.AppSettings.date(context, lastModified)
     return if (isDirectory) date else "${Formatter.formatShortFileSize(context, size)}  ·  $date"
 }
 

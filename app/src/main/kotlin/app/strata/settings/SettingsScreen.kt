@@ -1,0 +1,269 @@
+package app.strata.settings
+
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.strata.browser.ViewTuning
+import app.strata.feel.FeelSwitch
+import app.strata.skin.IconRole
+import app.strata.skin.LocalSkin
+import app.strata.skin.PackIcon
+import app.strata.skin.SkinBackdrop
+import app.strata.skin.barTitle
+import app.strata.skin.skinCard
+import app.strata.skin.skinTopBarColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Strata's settings in one place, grouped as Refile groups its own: how much of the app shows,
+ * names and dates, toolbars, the look, and a backup of it all.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: () -> Unit) {
+    val context = LocalContext.current
+    val colors = LocalSkin.current.colors
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val message = runCatching {
+                withContext(Dispatchers.IO) {
+                    val text = SettingsBackup.export(context)
+                    context.contentResolver.openOutputStream(uri)!!.use { it.write(text.toByteArray()) }
+                }
+                "Settings saved"
+            }.getOrElse { "Couldn't save the settings: ${it.message}" }
+            snackbar.showSnackbar(message)
+        }
+    }
+    val restorer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val text = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                    SettingsBackup.restore(context, text)
+                }
+            }
+            result.onSuccess { count ->
+                AppSettings.load(context)
+                ViewTuning.load(context, force = true)
+                snackbar.showSnackbar("Restored $count settings")
+                // The skin, home and browser read their settings when the screen is made, so it is made again.
+                (context as? Activity)?.recreate()
+            }.onFailure { snackbar.showSnackbar(it.message ?: "Couldn't read that file") }
+        }
+    }
+
+    SkinBackdrop {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentColor = colors.text,
+            snackbarHost = { SnackbarHost(snackbar) },
+            topBar = {
+                TopAppBar(
+                    colors = skinTopBarColors(),
+                    navigationIcon = {
+                        IconButton(onClick = onBack) { PackIcon(IconRole.BACK, Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    },
+                    title = { Text(barTitle("Settings")) },
+                )
+            },
+        ) { padding ->
+            Column(
+                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Card("Experience", "How much of Strata shows. Switch at any time; nothing is lost.") {
+                    for (mode in UserMode.entries) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { AppSettings.setMode(context, mode) }.padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = AppSettings.mode == mode, onClick = null, modifier = Modifier.padding(12.dp))
+                            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(mode.label, style = MaterialTheme.typography.bodyLarge)
+                                Text(mode.note, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                            }
+                        }
+                    }
+                }
+
+                Card("Names and details", "") {
+                    Toggle("Show file extensions", "Off: report.pdf shows as report. Its icon still says what it is.", AppSettings.showExtensions) {
+                        AppSettings.setShowExtensions(context, it)
+                    }
+                    Label("Date format")
+                    FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (style in DateStyle.entries) {
+                            FilterChip(
+                                selected = AppSettings.dateStyle == style,
+                                onClick = { AppSettings.setDateStyle(context, style) },
+                                label = { Text(style.label) },
+                            )
+                        }
+                    }
+                    Text(
+                        "Looks like " + AppSettings.date(context, System.currentTimeMillis()),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    Toggle("Leave out this year", "Dates from this year show without the year", AppSettings.hideThisYear) {
+                        AppSettings.setHideThisYear(context, it)
+                    }
+                    Label("Lines for a name")
+                    FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (n in 1..3) {
+                            FilterChip(
+                                selected = ViewTuning.nameLines == n,
+                                onClick = { ViewTuning.set(context, lines = n) },
+                                label = { Text(if (n == 1) "1 line" else "$n lines") },
+                            )
+                        }
+                    }
+                    Toggle("Marks on folders", "The app a folder belongs to, and what it mostly holds", ViewTuning.folderBadges) {
+                        ViewTuning.setFolderBadges(context, it)
+                    }
+                    Toggle("Folders coloured by type", "Downloads green, Pictures blue, Music orange…", ViewTuning.folderTypes) {
+                        ViewTuning.setFolderTypes(context, it)
+                    }
+                }
+
+                Card("Toolbars", "") {
+                    Toggle(
+                        "Bottom folder toolbar",
+                        "New · Search · Refresh · View along the bottom of folders, in place of the round button",
+                        AppSettings.bottomToolbar,
+                    ) { AppSettings.setBottomToolbar(context, it) }
+                    Text(
+                        "To hide or reorder the items of a folder's ⋮ menu, open it and choose Edit menu at the bottom.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+
+                Card("Look and feel", "") {
+                    Link("Skins", "Colours, glass, icons and fonts", Icons.Filled.Palette, onOpenSkins)
+                    Link("Gestures and touch", "Vibration, swipes, dragging and pinching", Icons.Filled.TouchApp, onOpenGestures)
+                }
+
+                Card("Backup and restore", "Keeps the look, layouts, menus, bookmarks and sorting in one file.") {
+                    Link("Save settings to a file…", "Never included: AI keys, the vault, servers and their passwords", null) {
+                        exporter.launch("Strata settings " + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) + ".json")
+                    }
+                    Link("Restore from a file…", "Replaces the settings the file holds", null) {
+                        restorer.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                    }
+                }
+
+                Card("About", "") {
+                    val version = runCatching {
+                        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                    }.getOrNull() ?: ""
+                    Text("Strata $version", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp))
+                }
+                Spacer(Modifier.size(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Card(title: String, detail: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().skinCard().padding(vertical = 12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = LocalSkin.current.colors.textSecondary)
+        }
+        content()
+    }
+}
+
+@Composable
+private fun Label(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = LocalSkin.current.colors.textSecondary,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
+    )
+}
+
+@Composable
+private fun Toggle(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary)
+        }
+        FeelSwitch(checked = checked, onCheckedChange = onChange, modifier = Modifier.padding(start = 12.dp))
+    }
+}
+
+@Composable
+private fun Link(title: String, detail: String, icon: ImageVector?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = LocalSkin.current.colors.accent, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(16.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = LocalSkin.current.colors.textSecondary)
+    }
+}

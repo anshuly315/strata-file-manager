@@ -78,6 +78,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -289,8 +290,8 @@ fun HomeScreen(
                                     onClick = { more = false; arranging = true },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Gestures and touch") },
-                                    leadingIcon = { Icon(Icons.Filled.TouchApp, contentDescription = null) },
+                                    text = { Text("Settings") },
+                                    leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
                                     onClick = { more = false; onOpenFeel() },
                                 )
                             }

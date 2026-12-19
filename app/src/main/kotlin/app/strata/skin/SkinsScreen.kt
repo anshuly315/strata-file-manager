@@ -70,6 +70,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -154,8 +156,8 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                     return@rememberLauncherForActivityResult
                 }
                 val text = when {
-                    MixSkin.isZip(bytes) -> SkinJson.encode(MixSkin.fromMit(bytes, "MiXplorer skin"))
-                    MixSkin.isProperties(bytes.decodeToString()) -> SkinJson.encode(MixSkin.fromProperties(bytes.decodeToString(), "MiXplorer skin"))
+                    MixSkin.isZip(bytes) -> SkinJson.encode(MixSkin.fromMit(bytes, "My skin"))
+                    MixSkin.isProperties(bytes.decodeToString()) -> SkinJson.encode(MixSkin.fromProperties(bytes.decodeToString(), "My skin"))
                     else -> bytes.decodeToString()
                 }
                 val skin = store.import(text)
@@ -230,7 +232,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                     title = { Text(barTitle("Skins")) },
                     actions = {
                         IconButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
-                            Icon(Icons.Filled.FileDownload, contentDescription = "Import a skin file (Strata or MiXplorer)")
+                            Icon(Icons.Filled.FileDownload, contentDescription = "Import a skin file")
                         }
                         IconButton(onClick = { share(current) }) {
                             PackIcon(IconRole.SHARE, Icons.Filled.Share, contentDescription = "Share the current skin")
@@ -266,7 +268,16 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                 )
             },
         ) { padding ->
+            // Searching brings the search box to the top, so the matches show above the keyboard.
+            val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+            var searching by remember { mutableStateOf(false) }
+            LaunchedEffect(searching, query) {
+                if (searching) {
+                    gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "\u0000search" }?.let { gridState.animateScrollToItem(it.index) }
+                }
+            }
             LazyVerticalGrid(
+                state = gridState,
                 columns = GridCells.Adaptive(160.dp),
                 // The grid stops at the title bar: a see-through bar would let the cards show through and collide with its title.
                 modifier = Modifier.padding(top = padding.calculateTopPadding()),
@@ -317,7 +328,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                         singleLine = true,
                         placeholder = { Text("Search skins") },
                         leadingIcon = { PackIcon(IconRole.SEARCH, Icons.Filled.Search, contentDescription = null) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { searching = it.isFocused },
                         shape = RoundedCornerShape(LocalSkin.current.skin.shape.button.dp),
                     )
                 }
@@ -405,7 +416,7 @@ private enum class SkinKind(val label: String, val tag: String) {
     ALL("All", ""),
     FULL("Full looks", "Full look"),
     COLOURS("Colours", "Colours"),
-    ICONS("With own icons", "Colours and icons"),
+    ICONS("With own icons", "Colours + icons"),
     YOURS("Yours", "Yours"),
 }
 
@@ -555,7 +566,7 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
                 }
                 ChoiceRow(
                     title = "Icons",
-                    note = "The drawing of each file icon. Big Sur (Mac-like), Eleven (Windows 11, 3D folders), Eleven flat, Yaru (Ubuntu), Papirus, Windows 11 (when this build has it) and Material colour are full icon packs: their own folders, file types and buttons.",
+                    note = "The drawing of each file icon. Big Sur (Mac-like), Eleven (Windows 11, 3D folders), Eleven flat, Yaru (Ubuntu), Papirus and Material colour are full icon packs: their own folders, file types and buttons.",
                     options = listOf<IconSet?>(null) + IconSet.entries.filter { IconPacks.available(LocalContext.current, it) },
                     selected = tweaks.iconSet,
                     label = { it?.label ?: "From the skin" },

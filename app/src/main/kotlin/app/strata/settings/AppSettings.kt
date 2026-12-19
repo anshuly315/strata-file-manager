@@ -1,0 +1,93 @@
+package app.strata.settings
+
+import android.content.Context
+import android.text.format.DateUtils
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+/** How much of Strata shows: everything, or only what most people use (as Refile's two modes). */
+enum class UserMode(val label: String, val note: String) {
+    SIMPLE("Simple", "The everyday things. Advanced tools stay out of the menus."),
+    POWER("Power user", "Every tool and setting, including root, compare and sync."),
+}
+
+/** How dates are written in lists and details. */
+enum class DateStyle(val label: String, val sample: String) {
+    AUTO("Automatic", "14 Dec 2026, 21:40"),
+    NUMERIC("Numeric", "14/12/2026 21:40"),
+    ISO("ISO", "2026-12-14 21:40"),
+}
+
+/**
+ * Settings that change how the whole app behaves, kept in one place and read as Compose state so
+ * every screen follows a change at once.
+ */
+object AppSettings {
+    const val PREFS = "appsettings"
+
+    var mode by mutableStateOf(UserMode.POWER)
+        private set
+    var showExtensions by mutableStateOf(true)
+        private set
+    var dateStyle by mutableStateOf(DateStyle.AUTO)
+        private set
+    /** Leave the year out of dates in the current year, as Refile's "Hide this year". */
+    var hideThisYear by mutableStateOf(false)
+        private set
+    /** New · Search · Refresh · View along the bottom of folders, in place of the round button. */
+    var bottomToolbar by mutableStateOf(false)
+        private set
+
+    val power: Boolean get() = mode == UserMode.POWER
+
+    fun load(context: Context) {
+        val p = prefs(context)
+        // Someone who already used Strata keeps every tool; Simple is a choice, not a surprise.
+        mode = runCatching { UserMode.valueOf(p.getString("mode", null) ?: "POWER") }.getOrDefault(UserMode.POWER)
+        showExtensions = p.getBoolean("extensions", true)
+        dateStyle = runCatching { DateStyle.valueOf(p.getString("dates", null) ?: "AUTO") }.getOrDefault(DateStyle.AUTO)
+        hideThisYear = p.getBoolean("hideYear", false)
+        bottomToolbar = p.getBoolean("bottomToolbar", false)
+    }
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun setMode(context: Context, value: UserMode) { mode = value; prefs(context).edit().putString("mode", value.name).apply() }
+    fun setShowExtensions(context: Context, on: Boolean) { showExtensions = on; prefs(context).edit().putBoolean("extensions", on).apply() }
+    fun setDateStyle(context: Context, value: DateStyle) { dateStyle = value; prefs(context).edit().putString("dates", value.name).apply() }
+    fun setHideThisYear(context: Context, on: Boolean) { hideThisYear = on; prefs(context).edit().putBoolean("hideYear", on).apply() }
+    fun setBottomToolbar(context: Context, on: Boolean) { bottomToolbar = on; prefs(context).edit().putBoolean("bottomToolbar", on).apply() }
+
+    /** A file's name as lists show it: without its extension when extensions are hidden. Folders keep theirs. */
+    fun shownName(name: String, isDirectory: Boolean): String {
+        if (showExtensions || isDirectory) return name
+        val dot = name.lastIndexOf('.')
+        // A name that is only an extension (".nomedia") or has none stays as it is.
+        return if (dot <= 0) name else name.substring(0, dot)
+    }
+
+    /** [millis] written in the chosen date style, with the time when [withTime]. */
+    fun date(context: Context, millis: Long, withTime: Boolean = true): String {
+        val thisYear = Calendar.getInstance().get(Calendar.YEAR) ==
+            Calendar.getInstance().apply { timeInMillis = millis }.get(Calendar.YEAR)
+        val dropYear = hideThisYear && thisYear
+        return when (dateStyle) {
+            DateStyle.AUTO -> {
+                var flags = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
+                flags = flags or if (dropYear) DateUtils.FORMAT_NO_YEAR else DateUtils.FORMAT_SHOW_YEAR
+                if (withTime) flags = flags or DateUtils.FORMAT_SHOW_TIME
+                DateUtils.formatDateTime(context, millis, flags)
+            }
+            DateStyle.NUMERIC -> pattern(if (dropYear) "dd/MM" else "dd/MM/yyyy", withTime, millis)
+            DateStyle.ISO -> pattern(if (dropYear) "MM-dd" else "yyyy-MM-dd", withTime, millis)
+        }
+    }
+
+    private fun pattern(day: String, withTime: Boolean, millis: Long): String =
+        SimpleDateFormat(if (withTime) "$day HH:mm" else day, Locale.getDefault()).format(Date(millis))
+}
