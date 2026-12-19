@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.statusBarsPadding
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.width
@@ -491,22 +492,38 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
     val share = if (total > 0L) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
     val ink = colors.onAccent
     val deep = androidx.compose.ui.graphics.lerp(colors.accent, androidx.compose.ui.graphics.Color.Black, 0.35f)
+    val dark = app.strata.settings.AppSettings.darkChoice
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .clip(RoundedCornerShape(bottomEnd = 44.dp))
             .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(colors.accent, deep)))
+            // Strata means layers: three soft bands of rock lie along the bottom of the banner.
+            .drawBehind {
+                for (layer in 0 until 3) {
+                    val top = size.height * (0.52f + layer * 0.17f)
+                    val band = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(0f, top + size.height * 0.10f)
+                        cubicTo(size.width * 0.30f, top - size.height * 0.10f, size.width * 0.62f, top + size.height * 0.20f, size.width, top - size.height * 0.04f)
+                        lineTo(size.width, size.height)
+                        lineTo(0f, size.height)
+                        close()
+                    }
+                    drawPath(band, ink.copy(alpha = 0.07f))
+                }
+            }
             .clickable(onClickLabel = "Open internal storage", onClick = onClick)
             .statusBarsPadding()
-            .padding(start = 24.dp, end = 12.dp, top = 10.dp, bottom = 18.dp),
+            .padding(start = 24.dp, end = 14.dp, top = 10.dp, bottom = 20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Strata", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = ink, modifier = Modifier.weight(1f))
-            // Light, dark or as the phone: one tap steps to the next, as Refile's moon in its panel.
-            val dark = app.strata.settings.AppSettings.darkChoice
-            androidx.compose.material3.TextButton(
-                onClick = { app.strata.settings.AppSettings.setDarkChoice(context, dark.next()) },
-                colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = ink),
+            // Light, dark or as the phone: one tap steps to the next.
+            Row(
+                Modifier.clip(CircleShape).background(ink.copy(alpha = 0.16f))
+                    .clickable(onClickLabel = "Light or dark: ${dark.label}") { app.strata.settings.AppSettings.setDarkChoice(context, dark.next()) }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     when (dark) {
@@ -514,21 +531,34 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
                         app.strata.settings.DarkChoice.LIGHT -> Icons.Filled.LightMode
                         app.strata.settings.DarkChoice.DARK -> Icons.Filled.DarkMode
                     },
-                    contentDescription = "Light or dark",
-                    modifier = Modifier.size(20.dp),
+                    contentDescription = null, tint = ink, modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(dark.label, style = MaterialTheme.typography.labelLarge)
+                Text(dark.label, style = MaterialTheme.typography.labelLarge, color = ink)
             }
         }
         if (total > 0L) {
-            Text("Internal storage", style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f))
-            Row(Modifier.padding(top = 6.dp, end = 12.dp), verticalAlignment = Alignment.Bottom) {
-                Text(Formatter.formatShortFileSize(context, total - used), style = MaterialTheme.typography.headlineMedium, color = ink, modifier = Modifier.alignByBaseline())
-                Text("  free of ${Formatter.formatShortFileSize(context, total)}", style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f), modifier = Modifier.alignByBaseline())
-            }
-            Box(Modifier.padding(top = 12.dp, end = 12.dp).fillMaxWidth().height(5.dp).clip(CircleShape).background(ink.copy(alpha = 0.25f))) {
-                Box(Modifier.fillMaxWidth(share).fillMaxHeight().clip(CircleShape).background(ink))
+            Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                // How full the phone is, as a ring with the share used in its middle.
+                Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                    androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                        val w = 7.dp.toPx()
+                        val arc = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
+                        val at = androidx.compose.ui.geometry.Offset(w / 2, w / 2)
+                        drawArc(ink.copy(alpha = 0.22f), 0f, 360f, false, at, arc, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+                        drawArc(ink, -90f, 360f * share, false, at, arc, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                    }
+                    Text("${(share * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = ink)
+                }
+                Spacer(Modifier.width(16.dp))
+                Column {
+                    Text("Internal storage", style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f))
+                    Text("${Formatter.formatShortFileSize(context, total - used)} free", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = ink)
+                    Text(
+                        "${Formatter.formatShortFileSize(context, used)} of ${Formatter.formatShortFileSize(context, total)} used",
+                        style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.85f),
+                    )
+                }
             }
         }
     }
