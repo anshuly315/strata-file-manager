@@ -64,6 +64,10 @@ object AppSettings {
     var startInFolders by mutableStateOf(false)
     fun setStartInFolders(context: Context, on: Boolean) { startInFolders = on; prefs(context).edit().putBoolean("startInFolders", on).apply() }
 
+    /** How many copies, moves and deletes may run at once (1 to 4), when they don't touch the same files. */
+    var transfersAtOnce by mutableStateOf(2)
+    fun setTransfersAtOnce(context: Context, n: Int) { transfersAtOnce = n.coerceIn(1, 4); prefs(context).edit().putInt("transfersAtOnce", transfersAtOnce).apply() }
+
     val power: Boolean get() = mode == UserMode.POWER
 
     fun load(context: Context) {
@@ -78,6 +82,7 @@ object AppSettings {
         cloudPreviews = p.getBoolean("cloudPreviews", true)
         binarySizes = p.getBoolean("binarySizes", false)
         startInFolders = p.getBoolean("startInFolders", false)
+        transfersAtOnce = p.getInt("transfersAtOnce", 2).coerceIn(1, 4)
         darkChoice = runCatching { DarkChoice.valueOf(p.getString("darkChoice", null) ?: "PHONE") }.getOrDefault(DarkChoice.PHONE)
     }
 

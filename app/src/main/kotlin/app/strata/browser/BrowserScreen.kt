@@ -277,6 +277,7 @@ fun BrowserScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val elevated by Elevated.state.collectAsStateWithLifecycle()
     val operation by Operations.running.collectAsStateWithLifecycle()
+    val activeOps by Operations.active.collectAsStateWithLifecycle()
     val pending by Operations.pending.collectAsStateWithLifecycle()
     val conflict by Operations.conflict.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -745,10 +746,10 @@ fun BrowserScreen(
                                 // the files get the room, as in Samsung's My Files. "New tab" in the menu brings it back.
                                 if (!tabsBelow) tabStrip()
                                 // Folds open when a copy or move starts, and keeps its last words while it folds shut.
-                                val lastOperation = remember { arrayOfNulls<RunningOperation>(1) }
-                                operation?.let { lastOperation[0] = it }
+                                val lastOperations = remember { arrayOfNulls<List<RunningOperation>>(1) }
+                                if (activeOps.isNotEmpty()) lastOperations[0] = activeOps
                                 AnimatedVisibility(visible = operation != null) {
-                                    lastOperation[0]?.let { OperationStrip(it, (pending - 1).coerceAtLeast(0), Operations::cancelCurrent) }
+                                    lastOperations[0]?.let { ops -> OperationStrip(ops, (pending - ops.size).coerceAtLeast(0)) }
                                 }
                             }
                         }
@@ -1107,7 +1108,8 @@ fun BrowserScreen(
         )
     }
 
-    conflict?.let { ConflictDialog(it.existing, Operations::answerConflict) }
+    // One question at a time; each job's clash is asked afresh (its own "for all" tick).
+    conflict?.let { c -> androidx.compose.runtime.key(c) { ConflictDialog(c.existing, Operations::answerConflict, job = if (activeOps.size > 1) c.title else "") } }
 
     if (askLock) {
         PasswordDialog(
@@ -2019,8 +2021,15 @@ private fun NewFolderFace(label: String, icon: androidx.compose.ui.graphics.vect
 }
 
 @Composable
-private fun OperationStrip(op: RunningOperation, waiting: Int, onCancel: () -> Unit) {
-    val p = op.progress
+private fun OperationStrip(ops: List<RunningOperation>, waiting: Int) {
+    val op = ops.first()
+    val several = ops.size > 1
+    // Several jobs share one bar: their bytes added up where each knows its total.
+    val p = if (several) null else op.progress
+    val fraction = if (several) {
+        val known = ops.mapNotNull { it.progress }.filter { it.bytesTotal > 0 }
+        if (known.size == ops.size) known.sumOf { it.bytesDone }.toFloat() / known.sumOf { it.bytesTotal }.coerceAtLeast(1) else null
+    } else if (p == null || p.bytesTotal <= 0) null else p.fraction
     val skinColors = LocalSkin.current.colors
     // The strip sits on the title bar, so its bar takes the bar's standout colour unless the skin names one.
     val barProgress = skinColors.parts[Part.PROGRESS] ?: skinColors.barAccent
@@ -2028,16 +2037,25 @@ private fun OperationStrip(op: RunningOperation, waiting: Int, onCancel: () -> U
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
+                val head = if (several) "${ops.size} running at once" else op.title
                 Text(
-                    if (waiting > 0) "${op.title}  ·  $waiting more queued" else op.title,
+                    if (waiting > 0) "$head  ·  $waiting more queued" else head,
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (p != null && p.currentName.isNotEmpty()) {
+                val detail = when {
+                    several -> ops.joinToString("  ·  ") { o ->
+                        o.title + (o.progress?.takeIf { it.bytesTotal > 0 }?.let { "  ${(it.fraction * 100).toInt()}%" } ?: "")
+                    }
+                    // Packing and unpacking don't know the number of files ahead.
+                    p != null && p.currentName.isNotEmpty() ->
+                        (if (p.filesTotal > 0) "${p.filesDone} of ${p.filesTotal}" else "${p.filesDone} done") + "  ·  ${p.currentName}"
+                    else -> null
+                }
+                if (detail != null) {
                     Text(
-                        // Packing and unpacking don't know the number of files ahead.
-                        (if (p.filesTotal > 0) "${p.filesDone} of ${p.filesTotal}" else "${p.filesDone} done") + "  ·  ${p.currentName}",
+                        detail,
                         style = MaterialTheme.typography.bodySmall,
                         color = LocalSkin.current.colors.barMuted,
                         maxLines = 1,
@@ -2045,11 +2063,16 @@ private fun OperationStrip(op: RunningOperation, waiting: Int, onCancel: () -> U
                     )
                 }
             }
-            if (op.pausable) TextButton(onClick = Operations::pauseCurrent, colors = barTextButtonColors()) { Text("Pause") }
-            TextButton(onClick = onCancel, colors = barTextButtonColors()) { Text("Cancel") }
+            if (several) {
+                // Each one can be paused or stopped on its own in Transfers.
+                TextButton(onClick = Operations::cancelAll, colors = barTextButtonColors()) { Text("Cancel all") }
+            } else {
+                if (op.pausable) TextButton(onClick = { Operations.pause(op.id) }, colors = barTextButtonColors()) { Text("Pause") }
+                TextButton(onClick = { Operations.cancel(op.id) }, colors = barTextButtonColors()) { Text("Cancel") }
+            }
         }
         ProgressLine(
-            fraction = if (p == null || p.bytesTotal <= 0) null else p.fraction,
+            fraction = fraction,
             color = barProgress,
             trackColor = barTrack,
             modifier = Modifier.fillMaxWidth().padding(end = 12.dp),

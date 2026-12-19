@@ -26,13 +26,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** [pausable] is true for copies and moves, which can be stopped and gone on with later. */
-data class RunningOperation(val title: String, val progress: Progress?, val pausable: Boolean = false)
+/**
+ * A job that is running now. [id] tells it apart from the others running beside it (a copy or move uses the id
+ * of its Transfers record). [pausable] is true for copies and moves, which can be stopped and gone on with later.
+ */
+data class RunningOperation(val title: String, val progress: Progress?, val pausable: Boolean = false, val id: Long = 0)
 
-data class ConflictPrompt(val existing: FileEntry, val answer: CompletableDeferred<Pair<ConflictChoice, Boolean>>)
+/** A name clash waiting for an answer, and the job ([title]) that ran into it. */
+data class ConflictPrompt(val existing: FileEntry, val answer: CompletableDeferred<Pair<ConflictChoice, Boolean>>, val title: String = "")
 
 /** What an operation can use while it runs. */
 class OperationScope internal constructor(
@@ -42,8 +48,10 @@ class OperationScope internal constructor(
 )
 
 /**
- * The app-wide queue of file operations. Operations run one at a time and outlive
- * the screen that started them; [OperationService] keeps the app alive meanwhile.
+ * The app-wide queue of file operations. They outlive the screen that started them; [OperationService] keeps
+ * the app alive meanwhile. Copies, moves and deletes say which files they touch, and several of them run at
+ * once (up to [AppSettings.transfersAtOnce]) as long as none touches another's files. Every other job runs
+ * alone, as before, because what it touches isn't known.
  */
 object Operations {
     /** Normal storage access, the privileged helper for the paths that need it, and network connections. */
@@ -51,16 +59,64 @@ object Operations {
     val engine = FileOperations()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val lock = Mutex()
-    private var currentJob: Job? = null
+
+    /** A job holding a place: what it touches (null: it must run alone) and its coroutine. */
+    private class Slot(val id: Long, val touches: List<String>?, val job: Job)
+
+    /** The jobs running now; a waiting job looks here for its turn. Changed only under [gate]. */
+    private val slots = MutableStateFlow<List<Slot>>(emptyList())
+    private val gate = Mutex()
+    private val ids = java.util.concurrent.atomic.AtomicLong(1)
+
+    private val _active = MutableStateFlow<List<RunningOperation>>(emptyList())
+    /** Every job running now, in the order they started. */
+    val active: StateFlow<List<RunningOperation>> = _active.asStateFlow()
 
     private val _running = MutableStateFlow<RunningOperation?>(null)
+    /** The first job running, for places that show one at a time. */
     val running: StateFlow<RunningOperation?> = _running.asStateFlow()
+
+    private fun publish(update: (List<RunningOperation>) -> List<RunningOperation>) {
+        val list = _active.updateAndGet(update)
+        _running.value = list.firstOrNull()
+    }
+
+    /** Whether two jobs may run side by side: neither runs alone and their files don't overlap. */
+    private fun apart(a: List<String>?, b: List<String>?): Boolean {
+        if (a == null || b == null) return false
+        return a.none { x -> b.any { y -> app.strata.vfs.Paths.isInside(x, y) || app.strata.vfs.Paths.isInside(y, x) } }
+    }
+
+    /** Waits until [touches] may run beside what is running and there is a free place, then takes it. */
+    private suspend fun takePlace(id: Long, touches: List<String>?, job: Job) {
+        while (true) {
+            var seen: List<Slot>? = null
+            val got = gate.withLock {
+                val now = slots.value
+                seen = now
+                val limit = app.strata.settings.AppSettings.transfersAtOnce.coerceIn(1, 4)
+                if (now.size < limit && now.all { apart(it.touches, touches) }) {
+                    slots.value = now + Slot(id, touches, job)
+                    true
+                } else false
+            }
+            if (got) return
+            // Sleep until a job ends (or the limit is raised), then look again.
+            val before = seen
+            kotlinx.coroutines.withTimeoutOrNull(1000) { slots.first { it !== before } }
+        }
+    }
+
+    private suspend fun leavePlace(id: Long) {
+        gate.withLock { slots.value = slots.value.filter { it.id != id } }
+    }
 
     /** Operations running or waiting their turn. */
     private val _pending = MutableStateFlow(0)
     val pending: StateFlow<Int> = _pending.asStateFlow()
 
+    /** Name clashes waiting for an answer, one per job that ran into one; the first is asked. */
+    private val prompts = MutableStateFlow<List<ConflictPrompt>>(emptyList())
     private val _conflict = MutableStateFlow<ConflictPrompt?>(null)
     val conflict: StateFlow<ConflictPrompt?> = _conflict.asStateFlow()
 
@@ -68,8 +124,8 @@ object Operations {
     /** One message per finished operation, e.g. "Copied 3 items". */
     val finished: SharedFlow<String> = _finished.asSharedFlow()
 
-    /** Set when the running copy or move was asked to pause, not to stop for good. */
-    @Volatile private var pausing = false
+    /** The copies and moves asked to pause, not to stop for good. */
+    private val pausing: MutableSet<Long> = java.util.Collections.synchronizedSet(HashSet())
 
     /**
      * Copies or moves [sources] into [target] through the queue, remembered in [TransferLog]. [resumeOf] goes
@@ -86,10 +142,10 @@ object Operations {
         }
         val n = sources.size
         val title = "${if (move) "Moving" else "Copying"} ${if (n == 1) "1 item" else "$n items"}"
-        enqueue(context, title, pausable = true) {
+        enqueue(context, title, pausable = true, id = id, touches = sources + target) {
             TransferLog.update(id) { it.copy(state = TransferState.RUNNING) }
-            pausing = false
-            val options = app.strata.vfs.TransferOptions(resume = resumeOf != null, keepParts = { pausing })
+            pausing -= id
+            val options = app.strata.vfs.TransferOptions(resume = resumeOf != null, keepParts = { id in pausing })
             val pairs = sources.map { fs to it }
             try {
                 val result = if (move) engine.move(pairs, fs, target, onConflict, options, report)
@@ -111,8 +167,8 @@ object Operations {
                     if (result.failed.isNotEmpty()) append(", ${result.failed.size} failed: ${result.failed.first().second}")
                 }
             } catch (e: CancellationException) {
-                val paused = pausing
-                pausing = false
+                val paused = id in pausing
+                pausing -= id
                 TransferLog.update(id) {
                     it.copy(state = if (paused) TransferState.PAUSED else TransferState.CANCELLED, endedAt = System.currentTimeMillis())
                 }
@@ -133,60 +189,89 @@ object Operations {
         transfer(context, record.sources, record.target, record.move, resumeOf = record)
     }
 
-    /** Stops the running copy or move but keeps what it has written, so it can be gone on with. */
-    fun pauseCurrent() {
-        if (_running.value?.pausable != true) return
-        pausing = true
-        currentJob?.cancel()
+    /** Stops a running copy or move ([id], or the first one) but keeps what it has written, so it can be gone on with. */
+    fun pause(id: Long? = null) {
+        val op = (if (id == null) _active.value.firstOrNull() else _active.value.firstOrNull { it.id == id }) ?: return
+        if (!op.pausable) return
+        pausing += op.id
+        slots.value.firstOrNull { it.id == op.id }?.job?.cancel()
     }
 
-    fun enqueue(context: Context, title: String, pausable: Boolean = false, block: suspend OperationScope.() -> String) {
+    /** The first running copy or move, paused. Kept for places that show one job. */
+    fun pauseCurrent() = pause(null)
+
+    /**
+     * Runs [block] as a job. [touches] are the paths it reads or writes; with them it may run beside other jobs
+     * whose paths don't overlap. Without them (null) it runs alone. [id] names it, for pause and cancel.
+     */
+    fun enqueue(
+        context: Context,
+        title: String,
+        pausable: Boolean = false,
+        id: Long = ids.getAndIncrement(),
+        touches: List<String>? = null,
+        block: suspend OperationScope.() -> String,
+    ) {
         _pending.update { it + 1 }
         startService(context)
         scope.launch {
+            var placed = false
             val message = try {
-                lock.withLock {
-                    currentJob = coroutineContext.job
-                    _running.value = RunningOperation(title, null, pausable)
-                    var forAll: ConflictChoice? = null
-                    val opScope = OperationScope(
-                        report = { p -> _running.value = RunningOperation(title, p, pausable) },
-                        onConflict = { existing ->
-                            forAll ?: run {
-                                val answer = CompletableDeferred<Pair<ConflictChoice, Boolean>>()
-                                _conflict.value = ConflictPrompt(existing, answer)
-                                val (choice, all) = try {
-                                    answer.await()
-                                } finally {
-                                    _conflict.value = null
-                                }
-                                if (all) forAll = choice
-                                choice
+                takePlace(id, touches?.map { app.strata.vfs.Paths.normalize(it) }, coroutineContext.job)
+                placed = true
+                publish { it + RunningOperation(title, null, pausable, id) }
+                var forAll: ConflictChoice? = null
+                val opScope = OperationScope(
+                    report = { p -> publish { list -> list.map { if (it.id == id) it.copy(progress = p) else it } } },
+                    onConflict = { existing ->
+                        forAll ?: run {
+                            val answer = CompletableDeferred<Pair<ConflictChoice, Boolean>>()
+                            val prompt = ConflictPrompt(existing, answer, title)
+                            prompts.update { it + prompt }
+                            _conflict.value = prompts.value.firstOrNull()
+                            val (choice, all) = try {
+                                answer.await()
+                            } finally {
+                                prompts.update { list -> list.filter { it !== prompt } }
+                                _conflict.value = prompts.value.firstOrNull()
                             }
-                        },
-                    )
-                    opScope.block()
-                }
+                            if (all) forAll = choice
+                            choice
+                        }
+                    },
+                )
+                opScope.block()
             } catch (_: CancellationException) {
                 "Cancelled: $title"
             } catch (e: Exception) {
                 e.message ?: "Something went wrong"
             } finally {
-                _running.value = null
-                _conflict.value = null
+                publish { list -> list.filter { it.id != id } }
+                if (placed) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { leavePlace(id) }
                 _pending.update { it - 1 }
             }
             _finished.tryEmit(message)
         }
     }
 
+    /** Answers the name clash being asked about now; another job's question, if any, comes next. */
     fun answerConflict(choice: ConflictChoice, forAll: Boolean) {
         _conflict.value?.answer?.complete(choice to forAll)
     }
 
-    /** Stops the operation that is running now; queued ones still run. */
+    /** Stops the running job [id]; the others and those waiting go on. */
+    fun cancel(id: Long) {
+        slots.value.firstOrNull { it.id == id }?.job?.cancel()
+    }
+
+    /** Stops the first running job. Kept for places that show one job. */
     fun cancelCurrent() {
-        currentJob?.cancel()
+        _active.value.firstOrNull()?.let { cancel(it.id) }
+    }
+
+    /** Stops every running job; waiting ones still run. */
+    fun cancelAll() {
+        slots.value.forEach { it.job.cancel() }
     }
 
     private fun startService(context: Context) {

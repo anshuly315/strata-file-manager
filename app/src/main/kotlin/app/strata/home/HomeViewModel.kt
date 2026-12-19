@@ -167,7 +167,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (files.isEmpty()) return
         val toBin = prefs.useTrash
         val count = if (files.size == 1) "1 item" else "${files.size} items"
-        Operations.enqueue(getApplication(), "${if (toBin) "Moving to recycle bin" else "Deleting"} $count") {
+        val touches = files.map { it.path } + (if (toBin) listOf(Paths.join(root.absolutePath, BrowserViewModel.TRASH_DIR)) else emptyList())
+        Operations.enqueue(getApplication(), "${if (toBin) "Moving to recycle bin" else "Deleting"} $count", touches = touches) {
             var done = 0
             var failed = 0
             files.forEachIndexed { i, file ->

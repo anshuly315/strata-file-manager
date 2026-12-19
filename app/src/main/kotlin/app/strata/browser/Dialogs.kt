@@ -166,13 +166,15 @@ fun DeleteDialog(count: Int, useTrash: Boolean, onDismiss: () -> Unit, onConfirm
 }
 
 @Composable
-fun ConflictDialog(existing: FileEntry, onAnswer: (ConflictChoice, Boolean) -> Unit) {
+fun ConflictDialog(existing: FileEntry, onAnswer: (ConflictChoice, Boolean) -> Unit, job: String = "") {
     var forAll by remember { mutableStateOf(false) }
     MovingDialog(
         onDismissRequest = { onAnswer(ConflictChoice.SKIP, false) },
         title = { Text("${existing.name} already exists") },
         text = {
             Column {
+                // With several jobs running, say which one is asking.
+                if (job.isNotEmpty()) Text("While ${job.replaceFirstChar { it.lowercase() }}", style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
                 Text("Choose what to do with the ${if (existing.isDirectory) "folder" else "file"} that is already here.")
                 Spacer(Modifier.height(8.dp))
                 Row(

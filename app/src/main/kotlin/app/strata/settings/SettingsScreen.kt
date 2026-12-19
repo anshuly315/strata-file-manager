@@ -193,6 +193,18 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                     }
                 }
 
+                Card("Transfers", "Copies, moves and deletes of different files can run side by side. Ones that touch the same files always wait their turn.") {
+                    Label("At once")
+                    FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (n in 1..4) {
+                            FilterChip(
+                                selected = AppSettings.transfersAtOnce == n,
+                                onClick = { AppSettings.setTransfersAtOnce(context, n) },
+                                label = { Text(if (n == 1) "One at a time" else "$n") },
+                            )
+                        }
+                    }
+                }
                 Card("Toolbars and panels", "") {
                     Link(
                         "Customise",

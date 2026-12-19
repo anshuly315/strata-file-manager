@@ -59,7 +59,7 @@ fun TransfersScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { TransferLog.open(context) }
     val records by TransferLog.records.collectAsStateWithLifecycle()
-    val running by Operations.running.collectAsStateWithLifecycle()
+    val active by Operations.active.collectAsStateWithLifecycle()
     val colors = LocalSkin.current.colors
     var open by remember { mutableStateOf<Long?>(null) }
 
@@ -130,7 +130,7 @@ fun TransfersScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                                         )
                                     }
                                     if (r.state == TransferState.RUNNING) {
-                                        val p = running?.progress
+                                        val p = active.firstOrNull { it.id == r.id }?.progress
                                         ProgressLine(
                                             fraction = p?.takeIf { it.bytesTotal > 0 }?.fraction,
                                             color = colors.progress,
@@ -176,8 +176,8 @@ fun TransfersScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
                                         when {
                                             r.state == TransferState.RUNNING -> {
-                                                TextButton(onClick = { Operations.pauseCurrent() }) { Text("Pause") }
-                                                TextButton(onClick = { Operations.cancelCurrent() }) { Text("Cancel") }
+                                                TextButton(onClick = { Operations.pause(r.id) }) { Text("Pause") }
+                                                TextButton(onClick = { Operations.cancel(r.id) }) { Text("Cancel") }
                                             }
                                             r.state == TransferState.WAITING -> Unit
                                             else -> {

@@ -30,12 +30,12 @@ class OperationService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
-            Operations.cancelCurrent()
+            Operations.cancelAll()
         }
         createChannel()
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
         try {
-            ServiceCompat.startForeground(this, NOTIFICATION_ID, build(Operations.running.value, Operations.conflict.value != null), type)
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, build(Operations.active.value, Operations.conflict.value != null), type)
         } catch (_: Exception) {
             stopSelf()
             return START_NOT_STICKY
@@ -43,7 +43,7 @@ class OperationService : Service() {
         if (!watching) {
             watching = true
             scope.launch {
-                combine(Operations.running, Operations.pending, Operations.conflict) { running, pending, conflict ->
+                combine(Operations.active, Operations.pending, Operations.conflict) { running, pending, conflict ->
                     Triple(running, pending, conflict != null)
                 }.collect { (running, pending, waiting) ->
                     if (pending <= 0) {
@@ -67,7 +67,9 @@ class OperationService : Service() {
         super.onDestroy()
     }
 
-    private fun build(op: RunningOperation?, waiting: Boolean): Notification {
+    private fun build(ops: List<RunningOperation>, waiting: Boolean): Notification {
+        val op = ops.firstOrNull()
+        val several = ops.size > 1
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -76,17 +78,26 @@ class OperationService : Service() {
             this, 1, Intent(this, OperationService::class.java).setAction(ACTION_CANCEL),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val p = op?.progress
+        val p = if (several) null else op?.progress
         val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_strata)
-            .setContentTitle(op?.title ?: "Working…")
+            .setContentTitle(if (several) "${ops.size} running at once" else op?.title ?: "Working…")
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
-            .addAction(0, "Cancel", cancel)
+            .addAction(0, if (several) "Cancel all" else "Cancel", cancel)
         when {
             waiting -> builder.setContentText("Waiting for your answer. Tap to choose.").setProgress(0, 0, true)
+            several -> {
+                // One line per job; the bar is their bytes added up, when each knows its total.
+                val style = NotificationCompat.InboxStyle()
+                ops.forEach { o -> style.addLine(o.title + (o.progress?.takeIf { it.bytesTotal > 0 }?.let { "  ·  ${(it.fraction * 100).toInt()}%" } ?: "")) }
+                val known = ops.mapNotNull { it.progress }.filter { it.bytesTotal > 0 }
+                builder.setStyle(style).setContentText(ops.joinToString(", ") { it.title })
+                if (known.size == ops.size) builder.setProgress(1000, (known.sumOf { it.bytesDone } * 1000 / known.sumOf { it.bytesTotal }.coerceAtLeast(1)).toInt(), false)
+                else builder.setProgress(0, 0, true)
+            }
             p == null || p.bytesTotal <= 0 -> builder.setProgress(0, 0, true)
             else -> builder
                 .setContentText("${p.filesDone} of ${p.filesTotal}  ·  ${p.currentName}")

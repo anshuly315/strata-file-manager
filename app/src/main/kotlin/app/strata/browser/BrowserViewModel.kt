@@ -1541,7 +1541,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         clearSelection()
         // The recycle bin lives on shared storage, so files behind the helper or on the network are deleted outright.
         val toBin = !permanently && _state.value.useTrash && paths.none { RoutingFileSystem.skipsTrash(it) }
-        Operations.enqueue(getApplication(), "${if (toBin) "Moving to recycle bin" else "Deleting"} ${count(paths.size)}") {
+        // Deletes run beside copies of other files; two that use the recycle bin take turns.
+        val touches = if (toBin) paths + Paths.join(root, TRASH_DIR) else paths
+        Operations.enqueue(getApplication(), "${if (toBin) "Moving to recycle bin" else "Deleting"} ${count(paths.size)}", touches = touches) {
             var done = 0
             val failed = mutableListOf<Pair<String, String>>()
             paths.forEachIndexed { i, path ->
