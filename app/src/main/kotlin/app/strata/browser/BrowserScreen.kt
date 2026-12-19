@@ -1,5 +1,10 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.outlined.NearMe
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.DeleteForever
@@ -483,6 +488,9 @@ fun BrowserScreen(
 
                 // The floating bar slides away while the files scroll down and comes back at the first scroll up.
                 val floating = app.strata.settings.AppSettings.floatingBar
+                val docked = app.strata.settings.AppSettings.bottomToolbar
+                val topHides = app.strata.settings.Customise.topBarHides
+                val tabsBelow = app.strata.settings.Customise.tabsAtBottom
                 var barShown by remember { mutableStateOf(true) }
                 LaunchedEffect(tab.path) { barShown = true }
                 val barScroll = remember {
@@ -493,13 +501,76 @@ fun BrowserScreen(
                         }
                     }
                 }
+                // The bottom bar's buttons, in the person's order (Settings › Customise).
+                val barButtons: List<BarButton> = app.strata.settings.Customise.barActions.map { action ->
+                    val viewNow = state.viewFor(tab)
+                    val nextView = ViewMode.entries[(viewNow.ordinal + 1) % ViewMode.entries.size]
+                    when (action) {
+                        app.strata.settings.BarAction.UP -> BarButton(action, Icons.Outlined.ArrowUpward, enabled = Paths.parent(tab.path) != null && tab.search == null) { haptics.tick(); vm.up() }
+                        app.strata.settings.BarAction.BACK -> BarButton(action, Icons.AutoMirrored.Outlined.ArrowBack) { haptics.tick(); vm.back() }
+                        app.strata.settings.BarAction.HOME -> BarButton(action, Icons.Outlined.Home) { onOpenHome() }
+                        app.strata.settings.BarAction.SEARCH -> BarButton(action, Icons.Outlined.Search) {
+                            if (tab.search != null) { vm.closeSearch(); searching = false } else searching = !searching
+                        }
+                        app.strata.settings.BarAction.NEW -> BarButton(action, Icons.Filled.Add, onLong = { nameDialog = NameDialog.NEW_FILE }) { haptics.tap(); nameDialog = NameDialog.NEW_FOLDER }
+                        app.strata.settings.BarAction.NEW_FILE -> BarButton(action, Icons.AutoMirrored.Outlined.NoteAdd) { nameDialog = NameDialog.NEW_FILE }
+                        app.strata.settings.BarAction.PASTE_TEXT -> BarButton(action, Icons.Filled.ContentPaste) {
+                            val text = clipboardText(context)
+                            if (text.isNullOrEmpty()) vm.showMessage("There is no text on the clipboard") else vm.createTextFile(text)
+                        }
+                        app.strata.settings.BarAction.VIEW -> BarButton(
+                            action,
+                            when (viewNow) {
+                                ViewMode.GRID -> Icons.Outlined.GridView
+                                ViewMode.COMPACT -> Icons.AutoMirrored.Outlined.ViewList
+                                ViewMode.LIST -> Icons.AutoMirrored.Outlined.List
+                            },
+                        ) { haptics.tick(); vm.setViewMode(nextView) }
+                        app.strata.settings.BarAction.REFRESH -> BarButton(action, Icons.Outlined.Refresh) { haptics.tick(); vm.refresh() }
+                        app.strata.settings.BarAction.SELECT_ALL -> BarButton(action, Icons.Filled.SelectAll) { haptics.tick(); vm.selectAll() }
+                        app.strata.settings.BarAction.HIDDEN -> BarButton(action, if (state.options.showHidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff) {
+                            haptics.tick(); vm.setOptions(state.options.copy(showHidden = !state.options.showHidden))
+                        }
+                        app.strata.settings.BarAction.NEW_TAB -> BarButton(action, Icons.Outlined.Tab) { vm.newTab() }
+                        app.strata.settings.BarAction.BOOKMARK -> BarButton(action, if (tab.path in state.bookmarks) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder) { vm.toggleBookmark(tab.path) }
+                        app.strata.settings.BarAction.GO_TO -> BarButton(action, Icons.Outlined.NearMe) { nameDialog = NameDialog.GO_TO }
+                        app.strata.settings.BarAction.MENU -> BarButton(action, Icons.Filled.Menu) { scope.launch { drawer.open() } }
+                    }
+                }
+                // The tab strip, placed under the title or above the bottom bar.
+                val tabStrip: @Composable () -> Unit = {
+                    AnimatedVisibility(
+                        visible = state.tabs.size > 1,
+                        enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
+                        exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
+                    ) {
+                        TabStrip(
+                            state, companion?.id,
+                            // A tap on the open tab takes its list back to the top.
+                            onFocus = { id -> if (id == state.activeId) vm.scrollToTop(id) else { haptics.tick(); vm.focus(id) } },
+                            onClose = vm::closeTab,
+                            onNew = { vm.newTab() },
+                            onDuplicate = { id -> state.tabs.firstOrNull { it.id == id }?.let { vm.newTab(it.path) } },
+                            onCloseOthers = vm::closeOtherTabs,
+                            onMove = { id, by -> haptics.tick(); vm.moveTab(id, by) },
+                        )
+                    }
+                }
                 Scaffold(
-                    modifier = if (floating) Modifier.nestedScroll(barScroll) else Modifier,
+                    modifier = if (floating || topHides) Modifier.nestedScroll(barScroll) else Modifier,
                     containerColor = Color.Transparent,
                     contentColor = LocalSkin.current.colors.text,
                     snackbarHost = { SnackbarHost(snackbar) },
                     floatingActionButtonPosition = if (floating) androidx.compose.material3.FabPosition.Center else androidx.compose.material3.FabPosition.End,
                     topBar = {
+                        // Chosen in Customise: the bar slides away while scrolling down. It stays for a selection, a search
+                        // being typed and a running copy, which all need it.
+                        val topShown = !topHides || barShown || tab.selecting || searching || operation != null
+                        AnimatedVisibility(
+                            visible = topShown,
+                            enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
+                            exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
+                        ) {
                         // Glass in a glass skin (the files scroll under it); the skin's bar colour otherwise.
                         GlassOrSurface(
                             shape = RectangleShape,
@@ -637,22 +708,7 @@ fun BrowserScreen(
                                 }
                                 // With one tab there is nothing to switch between, so the strip folds away and
                                 // the files get the room, as in Samsung's My Files. "New tab" in the menu brings it back.
-                                AnimatedVisibility(
-                                    visible = state.tabs.size > 1,
-                                    enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
-                                    exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
-                                ) {
-                                TabStrip(
-                                    state, companion?.id,
-                                    // A tap on the open tab takes its list back to the top.
-                                    onFocus = { id -> if (id == state.activeId) vm.scrollToTop(id) else { haptics.tick(); vm.focus(id) } },
-                                    onClose = vm::closeTab,
-                                    onNew = { vm.newTab() },
-                                    onDuplicate = { id -> state.tabs.firstOrNull { it.id == id }?.let { vm.newTab(it.path) } },
-                                    onCloseOthers = vm::closeOtherTabs,
-                                    onMove = { id, by -> haptics.tick(); vm.moveTab(id, by) },
-                                )
-                                }
+                                if (!tabsBelow) tabStrip()
                                 // Folds open when a copy or move starts, and keeps its last words while it folds shut.
                                 val lastOperation = remember { arrayOfNulls<RunningOperation>(1) }
                                 operation?.let { lastOperation[0] = it }
@@ -661,23 +717,23 @@ fun BrowserScreen(
                                 }
                             }
                         }
+                        }
                     },
                     bottomBar = {
-                        // Refile's bottom folder toolbar, when chosen in Settings: it gives way to the paste bar.
+                        Column {
+                        // Tabs in reach of the thumb, when chosen in Customise.
+                        if (tabsBelow) {
+                            GlassOrSurface(shape = RectangleShape, color = skinBarColor(), contentColor = LocalSkin.current.colors.barText, overText = true) {
+                                Box(if (!docked && state.clipboard == null) Modifier.navigationBarsPadding() else Modifier) { tabStrip() }
+                            }
+                        }
+                        // The docked bottom bar, when chosen in Settings: it gives way to the paste bar.
                         AnimatedVisibility(
-                            visible = app.strata.settings.AppSettings.bottomToolbar && state.clipboard == null && !tab.selecting,
+                            visible = docked && state.clipboard == null && !tab.selecting,
                             enter = expandVertically(motion.spatial()) + fadeIn(motion.effect()),
                             exit = shrinkVertically(motion.effect()) + fadeOut(motion.effect()),
                         ) {
-                            FolderToolbar(
-                                viewMode = state.viewFor(tab),
-                                onNew = { haptics.tap(); nameDialog = NameDialog.NEW_FOLDER },
-                                onSearch = {
-                                    if (tab.search != null) { vm.closeSearch(); searching = false } else searching = !searching
-                                },
-                                onRefresh = { haptics.tick(); vm.refresh() },
-                                onView = { mode -> haptics.tick(); vm.setViewMode(mode) },
-                            )
+                            FolderToolbar(barButtons)
                         }
                         val lastClip = remember { arrayOfNulls<Clipboard>(1) }
                         state.clipboard?.let { lastClip[0] = it }
@@ -690,6 +746,7 @@ fun BrowserScreen(
                                 PasteBar(clip, state.shelf, onPaste = vm::paste, onCancel = vm::clearClipboard, onUseShelf = vm::useShelf, onClearAll = vm::clearShelf)
                             }
                         }
+                        }
                     },
                     floatingActionButton = {
                         AnimatedVisibility(
@@ -697,16 +754,7 @@ fun BrowserScreen(
                             enter = slideInVertically(motion.spatial()) { it * 2 } + fadeIn(motion.effect()),
                             exit = slideOutVertically(motion.effect()) { it * 2 } + fadeOut(motion.effect()),
                         ) {
-                            FloatingBar(
-                                viewMode = state.viewFor(tab),
-                                canGoUp = Paths.parent(tab.path) != null && tab.search == null,
-                                onUp = { haptics.tick(); vm.up() },
-                                onSearch = { if (tab.search != null) { vm.closeSearch(); searching = false } else searching = !searching },
-                                onNew = { haptics.tap(); nameDialog = NameDialog.NEW_FOLDER },
-                                onNewFile = { nameDialog = NameDialog.NEW_FILE },
-                                onView = { mode -> haptics.tick(); vm.setViewMode(mode) },
-                                onRefresh = { haptics.tick(); vm.refresh() },
-                            )
+                            FloatingBar(barButtons)
                         }
                         AnimatedVisibility(
                             visible = !floating && !tab.selecting && state.clipboard == null && tab.search == null && !app.strata.settings.AppSettings.bottomToolbar &&
@@ -1837,68 +1885,50 @@ private fun PasteBarRow(
     }
 }
 
-/** New, Search, Refresh and View along the bottom of a folder, as Refile's bottom folder toolbar. */
+/** One button of the bottom bar: what it is, how it looks now, and what it does. */
+private class BarButton(
+    val action: app.strata.settings.BarAction,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val enabled: Boolean = true,
+    val onLong: (() -> Unit)? = null,
+    val onClick: () -> Unit,
+)
+
+/** The docked bottom bar: the chosen buttons with their names, evenly spread, as Refile's and MiXplorer's tool bars. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FolderToolbar(
-    viewMode: ViewMode,
-    onNew: () -> Unit,
-    onSearch: () -> Unit,
-    onRefresh: () -> Unit,
-    onView: (ViewMode) -> Unit,
-) {
+private fun FolderToolbar(buttons: List<BarButton>) {
     val colors = LocalSkin.current.colors
-    // The next view in turn: list, then compact, then grid.
-    val next = ViewMode.entries[(viewMode.ordinal + 1) % ViewMode.entries.size]
-    androidx.compose.material3.Surface(color = colors.bar, contentColor = colors.text) {
+    androidx.compose.material3.Surface(color = colors.bar, contentColor = colors.barText) {
         Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
         ) {
-            ToolbarButton("New", Icons.Outlined.CreateNewFolder, onNew)
-            ToolbarButton("Search", Icons.Outlined.Search, onSearch)
-            ToolbarButton("Refresh", Icons.Outlined.Refresh, onRefresh)
-            ToolbarButton(
-                "View",
-                when (viewMode) {
-                    ViewMode.GRID -> Icons.Outlined.GridView
-                    ViewMode.COMPACT -> Icons.AutoMirrored.Outlined.ViewList
-                    ViewMode.LIST -> Icons.AutoMirrored.Outlined.List
-                },
-            ) { onView(next) }
+            for (b in buttons) {
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                        .combinedClickable(enabled = b.enabled, onClickLabel = b.action.label, onLongClick = b.onLong, onClick = b.onClick)
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val tint = if (b.enabled) colors.barText else colors.barText.copy(alpha = 0.35f)
+                    Icon(b.icon, contentDescription = b.action.label, tint = tint)
+                    Text(b.action.short, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
+                }
+            }
         }
     }
 }
 
-@Composable
-private fun ToolbarButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Column(
-        Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(icon, contentDescription = label)
-        Text(label, style = MaterialTheme.typography.labelSmall)
-    }
-}
-
 /**
- * A floating pill of the folder's everyday buttons, with New raised in the middle. Glass in a glass
- * skin; the skin's bar colour with a soft shadow otherwise. Holding New offers a new file instead.
+ * The floating bottom bar: a pill of the chosen buttons, with New raised in the accent colour when it is
+ * among them. Glass in a glass skin; the skin's bar colour with a soft shadow otherwise.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FloatingBar(
-    viewMode: ViewMode,
-    canGoUp: Boolean,
-    onUp: () -> Unit,
-    onSearch: () -> Unit,
-    onNew: () -> Unit,
-    onNewFile: () -> Unit,
-    onView: (ViewMode) -> Unit,
-    onRefresh: () -> Unit,
-) {
+private fun FloatingBar(buttons: List<BarButton>) {
     val colors = LocalSkin.current.colors
     val shape = RoundedCornerShape(50)
-    val next = ViewMode.entries[(viewMode.ordinal + 1) % ViewMode.entries.size]
     val backdrop = GlassHost.backdrop
     val look = if (glassActive() && backdrop != null) {
         Modifier.glass(backdrop, shape, overText = true)
@@ -1910,31 +1940,21 @@ private fun FloatingBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
     ) {
-        BarIcon(Icons.Outlined.ArrowUpward, "Up a folder", colors.barText, enabled = canGoUp, onClick = onUp)
-        BarIcon(Icons.Outlined.Search, "Search", colors.barText, onClick = onSearch)
-        // New, raised: the accent colour in a circle.
-        Box(
-            Modifier.padding(horizontal = 6.dp).size(48.dp).clip(CircleShape).background(colors.accent)
-                .combinedClickable(onClickLabel = "New folder", onLongClickLabel = "New file", onLongClick = onNewFile, onClick = onNew),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = "New folder", tint = colors.onAccent)
+        for (b in buttons) {
+            if (b.action == app.strata.settings.BarAction.NEW) {
+                // New, raised: the accent colour in a circle. Holding it makes a file instead.
+                Box(
+                    Modifier.padding(horizontal = 6.dp).size(48.dp).clip(CircleShape).background(colors.accent)
+                        .combinedClickable(onClickLabel = b.action.label, onLongClickLabel = "New file", onLongClick = b.onLong, onClick = b.onClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(b.icon, contentDescription = b.action.label, tint = colors.onAccent)
+                }
+            } else {
+                IconButton(onClick = b.onClick, enabled = b.enabled) {
+                    Icon(b.icon, contentDescription = b.action.label, tint = if (b.enabled) colors.barText else colors.barText.copy(alpha = 0.35f))
+                }
+            }
         }
-        BarIcon(
-            when (viewMode) {
-                ViewMode.GRID -> Icons.Outlined.GridView
-                ViewMode.COMPACT -> Icons.AutoMirrored.Outlined.ViewList
-                ViewMode.LIST -> Icons.AutoMirrored.Outlined.List
-            },
-            "View: ${next.name.lowercase()} next", colors.barText,
-        ) { onView(next) }
-        BarIcon(Icons.Outlined.Refresh, "Refresh", colors.barText, onClick = onRefresh)
-    }
-}
-
-@Composable
-private fun BarIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, enabled: Boolean = true, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled) {
-        Icon(icon, contentDescription = label, tint = if (enabled) tint else tint.copy(alpha = 0.35f))
     }
 }

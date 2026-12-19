@@ -106,12 +106,29 @@ fun CustomiseScreen(onBack: () -> Unit) {
                     }
                 }
 
+                Block("Top of a folder", "") {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Hide the top bar while scrolling", style = MaterialTheme.typography.bodyLarge)
+                            Text("It slides away as you scroll down and returns when you scroll up", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                        }
+                        FeelSwitch(checked = Customise.topBarHides, onCheckedChange = { Customise.setTopBarHides(context, it) }, modifier = Modifier.padding(start = 12.dp))
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Tabs at the bottom", style = MaterialTheme.typography.bodyLarge)
+                            Text("Above the bottom bar, in reach of your thumb, instead of under the title", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                        }
+                        FeelSwitch(checked = Customise.tabsAtBottom, onCheckedChange = { Customise.setTabsAtBottom(context, it) }, modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+
                 Block("Bottom of a folder", "") {
                     Text("Bottom bar", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
                     Text(
                         when {
-                            AppSettings.floatingBar -> "Up · Search · New · View · Refresh in a floating bar that slides away while you scroll down"
-                            AppSettings.bottomToolbar -> "New · Search · Refresh · View along the bottom, always there"
+                            AppSettings.floatingBar -> "Your buttons in a floating bar that slides away while you scroll down"
+                            AppSettings.bottomToolbar -> "Your buttons with their names along the bottom, always there"
                             else -> "None: the round button in the corner instead"
                         },
                         style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
@@ -123,6 +140,41 @@ fun CustomiseScreen(onBack: () -> Unit) {
                         }, label = { Text("None") })
                         FilterChip(selected = AppSettings.bottomToolbar, onClick = { AppSettings.setBottomToolbar(context, true) }, label = { Text("Docked") })
                         FilterChip(selected = AppSettings.floatingBar, onClick = { AppSettings.setFloatingBar(context, true) }, label = { Text("Floating") })
+                    }
+                    if (AppSettings.bottomToolbar || AppSettings.floatingBar) {
+                        Text(
+                            "Its buttons: ${Customise.MIN_BAR} to ${Customise.MAX_BAR}, in this order",
+                            style = MaterialTheme.typography.labelLarge, color = colors.textSecondary,
+                            modifier = Modifier.padding(start = 16.dp, top = 10.dp),
+                        )
+                        // The chosen ones first, in their order, then the rest.
+                        val chosen = Customise.barActions
+                        for (action in chosen + app.strata.settings.BarAction.entries.filter { it !in chosen }) {
+                            val on = action in chosen
+                            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.Checkbox(
+                                    checked = on,
+                                    onCheckedChange = {
+                                        if (!Customise.toggleBarAction(context, action)) {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                if (on) "The bar needs at least ${Customise.MIN_BAR} buttons" else "The bar holds ${Customise.MAX_BAR} buttons at most",
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    },
+                                )
+                                Text(action.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), color = if (on) colors.text else colors.textSecondary)
+                                if (on) {
+                                    IconButton(onClick = { Customise.moveBarAction(context, action, -1) }, enabled = chosen.first() != action) {
+                                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${action.label} earlier")
+                                    }
+                                    IconButton(onClick = { Customise.moveBarAction(context, action, 1) }, enabled = chosen.last() != action) {
+                                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${action.label} later")
+                                    }
+                                }
+                            }
+                        }
                     }
                     Text(
                         if (AppSettings.bottomToolbar || AppSettings.floatingBar) "Round button (shown when there is no bottom bar)" else "Round button",

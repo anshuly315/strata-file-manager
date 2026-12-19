@@ -18,6 +18,15 @@ enum class TitleIcon(val label: String) {
     REFRESH("Refresh"), NEW_TAB("New tab"), BOOKMARK("Bookmark"), GO_TO("Go to folder"), NEW_FILE("New file"),
 }
 
+/** What a button on the bottom bar can do. The person picks which show and in what order, as in MiXplorer's tool bar. */
+enum class BarAction(val label: String, val short: String) {
+    UP("Up a folder", "Up"), BACK("Back", "Back"), HOME("Home screen", "Home"), SEARCH("Search", "Search"),
+    NEW("New folder", "New"), NEW_FILE("New file", "File"), PASTE_TEXT("Paste text as a file", "Paste"),
+    VIEW("Change view", "View"), REFRESH("Refresh", "Refresh"), SELECT_ALL("Select all", "Select"),
+    HIDDEN("Show or hide hidden files", "Hidden"), NEW_TAB("New tab", "Tab"), BOOKMARK("Bookmark this folder", "Bookmark"),
+    GO_TO("Go to folder", "Go to"), MENU("Side panel", "Menu"),
+}
+
 /**
  * How Strata's bars and panels are arranged, as Refile's Customize screen sets them: title-bar
  * shortcuts, the floating button, and which side-panel sections show and in what order.
@@ -42,10 +51,50 @@ object Customise {
     var hiddenSections by mutableStateOf(setOf<String>())
         private set
 
+    val DEFAULT_BAR = listOf(BarAction.UP, BarAction.SEARCH, BarAction.NEW, BarAction.VIEW, BarAction.REFRESH)
+    const val MIN_BAR = 2
+    const val MAX_BAR = 6
+
+    /** The bottom bar's buttons, left to right. */
+    var barActions by mutableStateOf(DEFAULT_BAR)
+        private set
+    /** Tabs sit above the bottom bar instead of under the title, in reach of the thumb. */
+    var tabsAtBottom by mutableStateOf(false)
+        private set
+    /** The title bar slides away while the files scroll down and returns on a scroll up. */
+    var topBarHides by mutableStateOf(false)
+        private set
+
+    private fun saveBar(context: Context) = prefs(context).edit().putString("barActions", barActions.joinToString("|") { it.name }).apply()
+
+    /** Adds or removes a button. False when that would leave too few or too many. */
+    fun toggleBarAction(context: Context, action: BarAction): Boolean {
+        val now = if (action in barActions) barActions - action else barActions + action
+        if (now.size !in MIN_BAR..MAX_BAR) return false
+        barActions = now
+        saveBar(context)
+        return true
+    }
+
+    fun moveBarAction(context: Context, action: BarAction, by: Int) {
+        val i = barActions.indexOf(action)
+        val j = i + by
+        if (i < 0 || j !in barActions.indices) return
+        barActions = barActions.toMutableList().apply { add(j, removeAt(i)) }
+        saveBar(context)
+    }
+
+    fun setTabsAtBottom(context: Context, on: Boolean) { tabsAtBottom = on; prefs(context).edit().putBoolean("tabsAtBottom", on).apply() }
+    fun setTopBarHides(context: Context, on: Boolean) { topBarHides = on; prefs(context).edit().putBoolean("topBarHides", on).apply() }
+
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun load(context: Context) {
         val p = prefs(context)
+        barActions = p.getString("barActions", null)?.split('|')?.mapNotNull { n -> BarAction.entries.firstOrNull { it.name == n } }
+            ?.distinct()?.takeIf { it.size in MIN_BAR..MAX_BAR } ?: DEFAULT_BAR
+        tabsAtBottom = p.getBoolean("tabsAtBottom", false)
+        topBarHides = p.getBoolean("topBarHides", false)
         fabLabel = p.getBoolean("fabLabel", false)
         fab = runCatching { FabChoice.valueOf(p.getString("fab", null) ?: "NEW_FOLDER") }.getOrDefault(FabChoice.NEW_FOLDER)
         titleIcons = p.getString("titleIcons", "").orEmpty().split('|').mapNotNull { n -> TitleIcon.entries.firstOrNull { it.name == n } }
@@ -96,10 +145,11 @@ object Customise {
 
     val isDefault: Boolean
         get() = fab == FabChoice.NEW_FOLDER && !fabLabel && titleIcons.isEmpty() && sectionOrder == SECTIONS && hiddenSections.isEmpty() &&
-            !AppSettings.bottomToolbar && !AppSettings.floatingBar
+            !AppSettings.bottomToolbar && !AppSettings.floatingBar && barActions == DEFAULT_BAR && !tabsAtBottom && !topBarHides
 
     fun reset(context: Context) {
-        prefs(context).edit().remove("fab").remove("fabLabel").remove("titleIcons").remove("sectionOrder").remove("hiddenSections").apply()
+        prefs(context).edit().remove("fab").remove("fabLabel").remove("titleIcons").remove("sectionOrder").remove("hiddenSections")
+            .remove("barActions").remove("tabsAtBottom").remove("topBarHides").apply()
         AppSettings.setBottomToolbar(context, false)
         AppSettings.setFloatingBar(context, false)
         load(context)
