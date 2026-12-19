@@ -654,7 +654,7 @@ private fun FileList(
         info.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }?.let { (it.key as? String)?.let(pathIndex::get) }
     }
     val starts = remember(groups, shown.size) { if (groups.isEmpty()) listOf(0) else groups.keys.sorted() }
-    val lead = if (details) 1 else 0
+    val lead = if (details && groups.isEmpty()) 1 else 0
     // A row's place among the list's items, headings counted, and the other way round, for the fast scroller.
     fun lazyOf(row: Int): Int = row + lead + if (groups.isEmpty()) 0 else starts.count { it <= row }
     fun rowOf(item: Int): Int {
@@ -686,10 +686,15 @@ private fun FileList(
         ),
         verticalArrangement = Arrangement.spacedBy(if (cards) 8.dp else if (joined) Joined.Gap else 0.dp),
     ) {
-        if (details) stickyHeader(key = "\u0000details") { DetailsHeader(wide, sortKey, descending) }
+        // Only one heading stays on top at a time, so in groups each group's heading carries the column titles.
+        if (details && groups.isEmpty()) stickyHeader(key = "\u0000details") { DetailsHeader(wide, sortKey, descending) }
         starts.forEachIndexed { g, start ->
         val part = shown.subList(start, starts.getOrNull(g + 1) ?: shown.size)
-        groups[start]?.let { label -> stickyHeader(key = "\u0000g$start") { GroupHeading(label, part.size) } }
+        groups[start]?.let { label ->
+            stickyHeader(key = "\u0000g$start") {
+                GroupHeading(label, part.size, if (details) ({ DetailsHeader(wide, sortKey, descending) }) else null)
+            }
+        }
         itemsIndexed(part, key = { _, entry -> entry.path }) { local, entry ->
             val index = start + local
             val selected = entry.path in tab.selection

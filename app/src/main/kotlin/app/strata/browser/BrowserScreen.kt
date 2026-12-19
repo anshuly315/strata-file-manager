@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.TableRows
 import androidx.compose.material.icons.outlined.FactCheck
@@ -1283,31 +1285,33 @@ private fun MainBar(
             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                 val options = state.optionsFor(tab)
                 val view = state.viewFor(tab)
-                for (mode in ViewMode.entries) {
-                    CheckItem(mode.label, view == mode) { onViewMode(mode); sortMenu = false }
+                // Kept short: the views and the sort keys are rows of small buttons, the switches slim lines.
+                MenuLabel("View")
+                Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
+                    for (mode in ViewMode.entries) {
+                        MenuChoice(viewIcon(mode), mode.label, view == mode) { onViewMode(mode); sortMenu = false }
+                    }
+                    // Icon size, text size, spacing, thumbnails and more, as in Finder's View Options.
+                    MenuChoice(Icons.Outlined.Tune, "View options", false) { sortMenu = false; viewOptions = true }
                 }
-                // The same as pinching with two fingers. The menu stays open, so each can be tapped more than once.
-                // Icon size (the same as pinching), text size, spacing and name lines, as in Finder's View Options.
-                DropdownMenuItem(text = { Text("View options…") }, onClick = { sortMenu = false; viewOptions = true })
-                HorizontalDivider()
-                for ((key, label) in listOf(
-                    SortKey.NAME to "By name", SortKey.SIZE to "By size", SortKey.DATE to "By date", SortKey.TYPE to "By type",
-                )) {
-                    CheckItem(label, options.sortKey == key) {
-                        onOptions(options.copy(sortKey = key)); sortMenu = false
+                MenuLabel("Sort")
+                Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
+                    for ((key, label) in listOf(SortKey.NAME to "Name", SortKey.DATE to "Date", SortKey.SIZE to "Size", SortKey.TYPE to "Type")) {
+                        val on = options.sortKey == key
+                        // A second tap on the chosen key turns the order round, as on a table's column title.
+                        SortChip(label, on, options.descending) {
+                            onOptions(if (on) options.copy(descending = !options.descending) else options.copy(sortKey = key))
+                        }
                     }
                 }
-                HorizontalDivider()
-                CheckItem("Descending", options.descending) {
-                    onOptions(options.copy(descending = !options.descending)); sortMenu = false
-                }
+                HorizontalDivider(Modifier.padding(top = 6.dp, bottom = 2.dp))
                 CheckItem("Group by ${when (options.sortKey) { SortKey.NAME -> "first letter"; SortKey.SIZE -> "size"; SortKey.TYPE -> "type"; else -> "day" }}", options.grouped) {
                     onOptions(options.copy(grouped = !options.grouped)); sortMenu = false
                 }
                 CheckItem("Folders first", options.foldersFirst) {
                     onOptions(options.copy(foldersFirst = !options.foldersFirst)); sortMenu = false
                 }
-                CheckItem("Show hidden files", options.showHidden) {
+                CheckItem("Hidden files", options.showHidden) {
                     onOptions(options.copy(showHidden = !options.showHidden)); sortMenu = false
                 }
                 // Folders that show what is inside them. Single folders can differ: Folder look, or a .strata file.
@@ -1317,7 +1321,6 @@ private fun MainBar(
                     PreviewChoice.setEverywhere(ctx, !previews); sortMenu = false
                 }
                 if (tab.search == null) {
-                    HorizontalDivider()
                     // Ticked: view, sort key and direction chosen here stay with this folder.
                     CheckItem("Only for this folder", state.lookOf(tab) != null) {
                         onOwnLook(state.lookOf(tab) == null); sortMenu = false
@@ -1384,11 +1387,63 @@ private fun MenuItem(label: String, icon: ImageVector, onClick: () -> Unit) {
 
 @Composable
 private fun CheckItem(label: String, checked: Boolean, onClick: () -> Unit) {
+    // Slim, like the other menus.
     DropdownMenuItem(
-        text = { Text(label) },
+        text = { Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1) },
         onClick = onClick,
-        trailingIcon = { if (checked) Icon(Icons.Filled.Check, contentDescription = "On") },
+        trailingIcon = { if (checked) Icon(Icons.Filled.Check, contentDescription = "On", modifier = Modifier.size(18.dp)) },
+        contentPadding = PaddingValues(horizontal = 14.dp),
+        modifier = Modifier.height(40.dp).widthIn(min = 200.dp, max = 250.dp),
     )
+}
+
+/** A small heading inside a menu. */
+@Composable
+private fun MenuLabel(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 4.dp),
+    )
+}
+
+/** One of a row of icon buttons in a menu, lit when chosen. A long press says what it is. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun MenuChoice(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
+    val accent = LocalSkin.current.colors.accent
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Box(
+        Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (on) accent.copy(alpha = 0.18f) else Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = { android.widget.Toast.makeText(context, label, android.widget.Toast.LENGTH_SHORT).show() })
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = if (on) accent else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** A sort key in the menu's row: lit when chosen, with an arrow for the order. */
+@Composable
+private fun SortChip(label: String, on: Boolean, descending: Boolean, onClick: () -> Unit) {
+    val accent = LocalSkin.current.colors.accent
+    Row(
+        Modifier.height(32.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (on) accent.copy(alpha = 0.18f) else Color.Transparent)
+            .clickable(onClick = onClick).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) accent else MaterialTheme.colorScheme.onSurface)
+        if (on) Text(if (descending) " ↓" else " ↑", style = MaterialTheme.typography.labelLarge, color = accent)
+    }
+}
+
+private fun viewIcon(mode: ViewMode): ImageVector = when (mode) {
+    ViewMode.LIST -> Icons.AutoMirrored.Outlined.List
+    ViewMode.COMPACT -> Icons.AutoMirrored.Outlined.ViewList
+    ViewMode.DETAILS -> Icons.Outlined.TableRows
+    ViewMode.GRID -> Icons.Outlined.GridView
+    ViewMode.GALLERY -> Icons.Outlined.PhotoLibrary
 }
 
 /** What the bottom bar offers while files are selected: the common actions as buttons, the rest under More. */

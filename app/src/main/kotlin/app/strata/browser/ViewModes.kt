@@ -99,15 +99,18 @@ private fun dayGroup(time: Long, now: Calendar, context: Context): String {
 
 /** A group's heading in a list or grid. */
 @Composable
-internal fun GroupHeading(label: String, count: Int) {
+internal fun GroupHeading(label: String, count: Int, columns: (@Composable () -> Unit)? = null) {
     val colors = LocalSkin.current.colors
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().background(colors.background)) {
     Row(
-        Modifier.fillMaxWidth().background(colors.background.copy(alpha = 0.94f)).padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().background(colors.background).padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = colors.accent)
         Spacer(Modifier.width(8.dp))
         Text("$count", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+    }
+    columns?.invoke()
     }
 }
 
@@ -129,7 +132,7 @@ internal fun DetailsHeader(wide: Boolean, sortKey: SortKey, descending: Boolean)
         )
     }
     Row(
-        Modifier.fillMaxWidth().background(colors.background.copy(alpha = 0.94f)).padding(start = 48.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().background(colors.background).padding(start = 48.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         title("Name", SortKey.NAME, Modifier.weight(1f))
@@ -185,6 +188,7 @@ internal fun DetailRow(
             maxLines = 1,
         )
         TagDots(entry.path, 6.dp)
+        Spacer(Modifier.width(6.dp))
         val small = MaterialTheme.typography.bodySmall
         if (wide) Text(if (entry.isDirectory) "Folder" else entry.typeLabel() ?: "", style = small, color = detailColor, maxLines = 1, modifier = Modifier.width(DETAIL_TYPE).padding(start = 6.dp))
         Text(date, style = small, color = detailColor, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.width(if (wide) DETAIL_DATE_WIDE else DETAIL_DATE).padding(start = 6.dp))
