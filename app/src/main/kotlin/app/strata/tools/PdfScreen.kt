@@ -280,7 +280,7 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
                     val page = current - 1
                     scope.launch {
                         val text = withContext(Dispatchers.IO) { runCatching { e.pageText(page) }.getOrDefault("") }
-                        note = if (text.isBlank()) "Page $current has no text to copy; it may be a scan" else app.strata.browser.copyText(context, "Page $current", text)
+                        note = if (text.isBlank()) "Page $current has no text to copy; it may be a scan" else app.strata.browser.copyText(context, "Page $current", text).let { if (it.endsWith("copied")) "Copied the text of page $current" else it }
                     }
                 })
                 androidx.compose.material3.DropdownMenuItem(text = { Text("Open in another app") }, onClick = { menu = false; onOpenElsewhere() })
@@ -392,7 +392,13 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
                 selection?.let { sel ->
                     PdfSelectionBar(
                         chars = selectedText()?.length ?: 0,
-                        onCopy = { selectedText()?.let { note = app.strata.browser.copyText(context, "From page ${sel.page + 1}", it) }; selection = null },
+                        onCopy = {
+                            selectedText()?.let { text ->
+                                val said = app.strata.browser.copyText(context, "From page ${sel.page + 1}", text)
+                                note = if (said.endsWith("copied")) "Copied %,d characters from page ${sel.page + 1}".format(text.length) else said
+                            }
+                            selection = null
+                        },
                         onShare = {
                             selectedText()?.let { text ->
                                 runCatching {

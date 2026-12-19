@@ -95,11 +95,14 @@ fun PdfSelectionLayer(glyphs: PageGlyphs, selection: PdfSelection, onMove: (star
         val h = constraints.maxHeight.toFloat()
         Canvas(Modifier.fillMaxSize()) {
             for (b in lines) {
-                drawRect(accent.copy(alpha = 0.32f), topLeft = Offset(b.left * w - 1f, b.top * h - 1f), size = Size((b.right - b.left) * w + 2f, (b.bottom - b.top) * h + 2f))
+                // A character's box ends at the baseline; reach down for the tails of g, p and q.
+                val tail = (b.bottom - b.top) * h * 0.28f
+                drawRect(accent.copy(alpha = 0.32f), topLeft = Offset(b.left * w - 1f, b.top * h - 1f), size = Size((b.right - b.left) * w + 2f, (b.bottom - b.top) * h + tail + 2f))
             }
         }
-        if (first != null) Handle(first.left * w, first.bottom * h, w, h, glyphs) { onMove(true, it) }
-        if (last != null) Handle(last.right * w, last.bottom * h, w, h, glyphs) { onMove(false, it) }
+        // The handles hang just under the letters' tails, so they don't hide the line below more than they must.
+        if (first != null) Handle(first.left * w, (first.bottom + (first.bottom - first.top) * 0.28f) * h, w, h, glyphs) { onMove(true, it) }
+        if (last != null) Handle(last.right * w, (last.bottom + (last.bottom - last.top) * 0.28f) * h, w, h, glyphs) { onMove(false, it) }
     }
 }
 
@@ -107,19 +110,19 @@ fun PdfSelectionLayer(glyphs: PageGlyphs, selection: PdfSelection, onMove: (star
 @Composable
 private fun Handle(x: Float, y: Float, w: Float, h: Float, glyphs: PageGlyphs, onMove: (Int) -> Unit) {
     val accent = LocalSkin.current.colors.accent
-    val half = with(LocalDensity.current) { 11.dp.toPx() }
+    val half = with(LocalDensity.current) { 7.dp.toPx() }
     val move by rememberUpdatedState(onMove)
     // Where the finger is, followed from the start of a drag so the handle tracks it smoothly.
     var at by remember { mutableStateOf(Offset.Zero) }
     Box(
         Modifier
             .offset { IntOffset((x - half).roundToInt(), y.roundToInt()) }
-            .size(22.dp)
+            .size(14.dp)
             .clip(CircleShape)
             .background(accent)
             .pointerInput(glyphs) {
                 detectDragGestures(
-                    onDragStart = { at = Offset(x, y - half) },
+                    onDragStart = { at = Offset(x, y - half * 3) },
                     onDrag = { change, drag ->
                         change.consume()
                         at += drag
