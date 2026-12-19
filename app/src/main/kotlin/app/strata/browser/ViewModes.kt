@@ -116,7 +116,7 @@ internal fun GroupHeading(label: String, count: Int, columns: (@Composable () ->
 
 /** The column titles over the Details view. */
 @Composable
-internal fun DetailsHeader(wide: Boolean, sortKey: SortKey, descending: Boolean) {
+internal fun DetailsHeader(wide: Boolean, sortKey: SortKey, descending: Boolean, scale: Float = 1f) {
     val colors = LocalSkin.current.colors
     @Composable
     fun title(text: String, key: SortKey, modifier: Modifier, end: Boolean = false) {
@@ -132,7 +132,7 @@ internal fun DetailsHeader(wide: Boolean, sortKey: SortKey, descending: Boolean)
         )
     }
     Row(
-        Modifier.fillMaxWidth().background(colors.background).padding(start = 48.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().background(colors.background).padding(start = 12.dp + 24.dp * scale + 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         title("Name", SortKey.NAME, Modifier.weight(1f))
@@ -158,6 +158,8 @@ internal fun DetailRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Bigger rows from pinching, as in List: 1, 1.22 or 1.5. */
+    scale: Float = 1f,
 ) {
     val context = LocalContext.current
     val (nameColor, detailColor) = rowTextColors(selected)
@@ -174,16 +176,16 @@ internal fun DetailRow(
             .then(if (join != null) Modifier.joinedRow(join) else Modifier.clip(shape))
             .selectedLook(selected, shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .height(42.dp)
+            .height(42.dp * scale)
             .padding(start = 12.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        KindIcon(entry, selected, 24.dp)
+        KindIcon(entry, selected, 24.dp * scale)
         Spacer(Modifier.width(12.dp))
         FileNameText(
             app.strata.settings.AppSettings.shownName(entry.name, entry.isDirectory),
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
+            style = if (scale >= 1.4f) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
             color = nameColor,
             maxLines = 1,
         )

@@ -1281,7 +1281,7 @@ private fun MainBar(
                 }
             }
             var viewOptions by remember { mutableStateOf(false) }
-            if (viewOptions) ViewOptionsDialog(onResize = onResize, onDismiss = { viewOptions = false })
+            if (viewOptions) ViewOptionsDialog(state.viewFor(tab), onResize = onResize, onDismiss = { viewOptions = false })
             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                 val options = state.optionsFor(tab)
                 val view = state.viewFor(tab)

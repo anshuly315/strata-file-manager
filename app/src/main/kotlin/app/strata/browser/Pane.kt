@@ -687,12 +687,12 @@ private fun FileList(
         verticalArrangement = Arrangement.spacedBy(if (cards) 8.dp else if (joined) Joined.Gap else 0.dp),
     ) {
         // Only one heading stays on top at a time, so in groups each group's heading carries the column titles.
-        if (details && groups.isEmpty()) stickyHeader(key = "\u0000details") { DetailsHeader(wide, sortKey, descending) }
+        if (details && groups.isEmpty()) stickyHeader(key = "\u0000details") { DetailsHeader(wide, sortKey, descending, scale) }
         starts.forEachIndexed { g, start ->
         val part = shown.subList(start, starts.getOrNull(g + 1) ?: shown.size)
         groups[start]?.let { label ->
             stickyHeader(key = "\u0000g$start") {
-                GroupHeading(label, part.size, if (details) ({ DetailsHeader(wide, sortKey, descending) }) else null)
+                GroupHeading(label, part.size, if (details) ({ DetailsHeader(wide, sortKey, descending, scale) }) else null)
             }
         }
         itemsIndexed(part, key = { _, entry -> entry.path }) { local, entry ->
@@ -709,7 +709,7 @@ private fun FileList(
             val right = rowSwipe(feel.swipeRight, tab.selecting, entry, onSwipe)
             val left = rowSwipe(feel.swipeLeft, tab.selecting, entry, onSwipe)
             if (details) {
-                SwipeRow(right, left, place, rowShape) { DetailRow(entry, selected, wide, join, click, longClick) }
+                SwipeRow(right, left, place, rowShape) { DetailRow(entry, selected, wide, join, click, longClick, scale = scale) }
             } else if (compact) {
                 SwipeRow(right, left, place, rowShape) { CompactRow(entry, selected, join, click, longClick) }
             } else if (active.skin.layout.dividers && !cards) {

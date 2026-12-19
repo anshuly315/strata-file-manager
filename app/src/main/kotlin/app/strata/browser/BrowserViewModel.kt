@@ -757,7 +757,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun resize(step: Int, vertical: Boolean = false): Boolean {
         val s = _state.value
         when (s.viewFor(s.active)) {
-            ViewMode.GRID, ViewMode.GALLERY -> if (vertical) {
+            // A gallery's squares are always full, so either pinch changes how many there are across.
+            ViewMode.GRID, ViewMode.GALLERY -> if (vertical && s.viewFor(s.active) == ViewMode.GRID) {
                 val next = (s.gridFill + step).coerceIn(0, GRID_FILLS.lastIndex)
                 if (next == s.gridFill) return false
                 prefs.gridFill = next
@@ -768,7 +769,14 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 prefs.gridSize = next
                 _state.update { it.copy(gridSize = next) }
             }
-            ViewMode.COMPACT, ViewMode.DETAILS -> {
+            // Details stays a table: a pinch makes its rows bigger or smaller, never another view.
+            ViewMode.DETAILS -> {
+                val next = (s.listSize + step).coerceIn(0, LIST_SCALES.lastIndex)
+                if (next == s.listSize) return false
+                prefs.listSize = next
+                _state.update { it.copy(listSize = next) }
+            }
+            ViewMode.COMPACT -> {
                 if (step < 0) return false
                 prefs.listSize = 0
                 _state.update { it.copy(listSize = 0) }

@@ -116,25 +116,35 @@ object ViewTuning {
 /** The choices of [ViewTuning]. They apply as they are tapped, so the list behind shows the result. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun ViewOptionsDialog(onResize: (step: Int, vertical: Boolean) -> Unit, onDismiss: () -> Unit) {
+fun ViewOptionsDialog(view: app.strata.ViewMode, onResize: (step: Int, vertical: Boolean) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     MovingDialog(
         onDismissRequest = onDismiss,
         title = { Text("View options") },
         text = {
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Label("Columns (grid) or row size (list)")
+                // The same steps as pinching, named for the view that is open.
+                val grid = view == app.strata.ViewMode.GRID || view == app.strata.ViewMode.GALLERY
+                Label(if (grid) "Columns" else "Row size")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = false, onClick = { onResize(-1, false) }, label = { Text("More, smaller") })
-                    FilterChip(selected = false, onClick = { onResize(1, false) }, label = { Text("Fewer, bigger") })
+                    FilterChip(selected = false, onClick = { onResize(-1, false) }, label = { Text(if (grid) "More, smaller" else "Smaller") })
+                    FilterChip(selected = false, onClick = { onResize(1, false) }, label = { Text(if (grid) "Fewer, bigger" else "Bigger") })
                 }
-                Label("Icon size in the grid")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = false, onClick = { onResize(-1, true) }, label = { Text("Smaller") })
-                    FilterChip(selected = false, onClick = { onResize(1, true) }, label = { Text("Bigger") })
+                if (view == app.strata.ViewMode.GRID) {
+                    Label("Icon size in each tile")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = false, onClick = { onResize(-1, true) }, label = { Text("Smaller") })
+                        FilterChip(selected = false, onClick = { onResize(1, true) }, label = { Text("Bigger") })
+                    }
                 }
                 Text(
-                    "Or pinch with two fingers in any folder: sideways for columns, up and down for icon size.",
+                    when (view) {
+                        app.strata.ViewMode.GRID -> "Or pinch with two fingers: sideways for columns, up and down for icon size."
+                        app.strata.ViewMode.GALLERY -> "Or pinch with two fingers, either way, for more or fewer pictures across."
+                        app.strata.ViewMode.DETAILS -> "Or pinch with two fingers. The table stays a table."
+                        app.strata.ViewMode.COMPACT -> "Or pinch with two fingers: spreading them goes to the bigger List view."
+                        app.strata.ViewMode.LIST -> "Or pinch with two fingers. Pinching in past the smallest size goes to Compact."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
