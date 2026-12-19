@@ -244,23 +244,38 @@ class MainActivity : ComponentActivity() {
                         label = "screen",
                     ) { shown ->
                         when (shown) {
-                            Screen.HOME -> HomeScreen(
-                                vm = home,
+                            Screen.HOME -> app.strata.browser.HomePanel(
+                                vm = vm,
                                 onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
-                                onOpenFiles = { view -> files = view; go(Screen.FILES) },
-                                onOpenSource = { source -> sourceLabel = source.label; sourcePath = source.path; go(Screen.SOURCE) },
-                                onOpenSkins = { go(Screen.SKINS) },
+                                onOpenTabs = { go(Screen.BROWSER) },
                                 onOpenTrash = { go(Screen.TRASH) },
                                 onOpenTransfers = { go(Screen.TRANSFERS) },
+                                onOpenSkins = { go(Screen.SKINS) },
                                 onOpenElevated = { go(Screen.ELEVATED) },
                                 onOpenNetwork = { go(Screen.NETWORK) },
                                 onOpenFeel = { go(Screen.SETTINGS) },
                                 onOpenApps = { go(Screen.APPS) },
-                                onOpenAnalyzer = { analyze(storage) },
+                                onAnalyze = { path -> analyze(path) },
                                 onOpenVault = { vaultPaths = emptyList(); go(Screen.VAULT) },
-                                onOpenNearby = { nearbyPaths = emptyList(); go(Screen.NEARBY) },
-                                onOpenFile = ::openBuiltIn,
-                            )
+                            ) {
+                                HomeScreen(
+                                    vm = home,
+                                    onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                    onOpenFiles = { view -> files = view; go(Screen.FILES) },
+                                    onOpenSource = { source -> sourceLabel = source.label; sourcePath = source.path; go(Screen.SOURCE) },
+                                    onOpenSkins = { go(Screen.SKINS) },
+                                    onOpenTrash = { go(Screen.TRASH) },
+                                    onOpenTransfers = { go(Screen.TRANSFERS) },
+                                    onOpenElevated = { go(Screen.ELEVATED) },
+                                    onOpenNetwork = { go(Screen.NETWORK) },
+                                    onOpenFeel = { go(Screen.SETTINGS) },
+                                    onOpenApps = { go(Screen.APPS) },
+                                    onOpenAnalyzer = { analyze(storage) },
+                                    onOpenVault = { vaultPaths = emptyList(); go(Screen.VAULT) },
+                                    onOpenNearby = { nearbyPaths = emptyList(); go(Screen.NEARBY) },
+                                    onOpenFile = ::openBuiltIn,
+                                )
+                            }
                             Screen.SOURCE -> {
                                 BackSwipe { back() }
                                 app.strata.home.SourceScreen(

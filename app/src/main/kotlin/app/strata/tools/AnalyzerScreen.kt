@@ -1,5 +1,9 @@
 package app.strata.tools
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import app.strata.vfs.Treemap
@@ -297,9 +301,10 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth().aspectRatio(0.95f),
+                                    onUp = { if (vm.up()) haptics.tap() },
                                 )
                                 Text(
-                                    "${Formatter.formatShortFileSize(context, shown.bytes)} · ${count(shown.files)}. Tap a folder to go in.",
+                                    "${Formatter.formatShortFileSize(context, shown.bytes)} · ${count(shown.files)}. Tap a folder, or spread two fingers on it, to go in; pinch to come back out.",
                                     style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
                                     modifier = Modifier.padding(top = 10.dp).fillMaxWidth(),
                                 )
@@ -479,7 +484,16 @@ private fun mapPrefs(context: android.content.Context) = context.getSharedPrefer
  * enough folder showing its own biggest items inside it. A tap on a box opens it.
  */
 @Composable
-private fun SizeMap(node: SizeNode, tones: List<Color>, restTone: Color, grow: Float, onOpen: (SizeNode) -> Unit, modifier: Modifier = Modifier) {
+private fun SizeMap(
+    node: SizeNode,
+    tones: List<Color>,
+    restTone: Color,
+    grow: Float,
+    onOpen: (SizeNode) -> Unit,
+    modifier: Modifier = Modifier,
+    /** Pinching in: back to the folder this one is in. */
+    onUp: () -> Unit = {},
+) {
     val context = LocalContext.current
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -522,9 +536,56 @@ private fun SizeMap(node: SizeNode, tones: List<Color>, restTone: Color, grow: F
     val corner = with(density) { 8.dp.toPx() }
     val label = MaterialTheme.typography.labelMedium.copy(color = Color.White, fontWeight = FontWeight.SemiBold)
     val small = MaterialTheme.typography.labelSmall.copy(color = Color.White.copy(alpha = 0.86f))
+    // A pinch grows the map under the fingers; spread far enough, the folder there opens, as if zooming in.
+    var zoom by remember(node) { mutableStateOf(1f) }
+    var focus by remember(node) { mutableStateOf(Offset.Zero) }
+    val openNow by androidx.compose.runtime.rememberUpdatedState(onOpen)
+    val upNow by androidx.compose.runtime.rememberUpdatedState(onUp)
+    fun under(p: Offset): SizeNode? {
+        val i = boxes.indexOfFirst { (p.x to p.y) in it }
+        val item = items.getOrNull(i) ?: return null
+        val deeper = inner.getOrNull(i)?.firstOrNull { (p.x to p.y) in it.second }?.first
+        return when {
+            deeper != null && deeper.isDirectory -> deeper
+            item.isDirectory && !item.isRest -> item
+            else -> null
+        }
+    }
     Canvas(
         modifier
             .onSizeChanged { canvas = it }
+            .clipToBounds()
+            .pointerInput(items, boxes) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var start = 0f
+                    var acted = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val fingers = event.changes.filter { it.pressed }
+                        if (fingers.isEmpty()) break
+                        if (fingers.size < 2 || acted) continue
+                        val a = fingers[0].position
+                        val b = fingers[1].position
+                        val span = (a - b).getDistance()
+                        val middle = (a + b) / 2f
+                        if (start == 0f) { start = span; focus = middle }
+                        val ratio = span / start
+                        zoom = ratio.coerceIn(0.7f, 1.8f)
+                        event.changes.forEach { it.consume() }
+                        when {
+                            ratio > 1.5f -> under(focus)?.let { acted = true; openNow(it) }
+                            ratio < 0.7f -> { acted = true; upNow() }
+                        }
+                    }
+                    zoom = 1f
+                }
+            }
+            .graphicsLayer {
+                scaleX = zoom
+                scaleY = zoom
+                transformOrigin = if (size.width > 0) androidx.compose.ui.graphics.TransformOrigin(focus.x / size.width, focus.y / size.height) else androidx.compose.ui.graphics.TransformOrigin.Center
+            }
             .pointerInput(items, boxes) {
                 detectTapGestures { p ->
                     val i = boxes.indexOfFirst { (p.x to p.y) in it }
