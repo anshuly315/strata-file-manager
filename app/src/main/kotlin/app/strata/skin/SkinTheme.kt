@@ -154,6 +154,24 @@ private fun SkinColors.withParts(given: Map<Part, String>, bars: Bars, glass: Bo
     return copy(bar = barFill, parts = all)
 }
 
+/**
+ * The last word on every skin, whoever made it: text, marks and the accent are nudged darker or lighter,
+ * hue kept, until they read on whatever they sit on, gradients and see-through cards included.
+ */
+private fun SkinColors.readableIn(skin: Skin): SkinColors {
+    val before = Readability.Set(
+        background.toArgbInt(), card.toArgbInt(), bar.toArgbInt(), text.toArgbInt(), textSecondary.toArgbInt(),
+        accent.toArgbInt(), onAccent.toArgbInt(), parts.mapValues { it.value.toArgbInt() },
+    )
+    val after = Readability.repair(skin, before, isDark)
+    if (after == before) return this
+    return copy(
+        text = Color(after.text), textSecondary = Color(after.textSecondary),
+        accent = Color(after.accent), onAccent = Color(after.onAccent),
+        parts = after.parts.mapValues { Color(it.value) },
+    )
+}
+
 private fun SkinColors.toScheme(): ColorScheme {
     val container = Color(Colors.mix(card.toArgbInt(), accent.toArgbInt(), 0.22f))
     val base = if (isDark) darkColorScheme() else lightColorScheme()
@@ -285,8 +303,8 @@ fun SkinTheme(
     }
     val morphed = target.morphing(motion)
     val given = skin.palette(systemDark).parts
-    val colors = remember(morphed, given, skin.bars, skin.style) {
-        morphed.withParts(given, skin.bars, glass = skin.style == SkinStyle.GLASS)
+    val colors = remember(morphed, given, skin) {
+        morphed.withParts(given, skin.bars, glass = skin.style == SkinStyle.GLASS).readableIn(skin)
     }
     val scheme = remember(colors) { colors.toScheme() }
     val shapes = remember(skin.shape) {
