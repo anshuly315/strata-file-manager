@@ -1,5 +1,13 @@
 package app.strata.browser
 
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
@@ -124,13 +132,27 @@ fun BrowserDrawer(
         ).map { Triple(it.first, Paths.join(state.root, it.second), it.third) }.filter { File(it.second).isDirectory }
     }
     ModalDrawerSheet(drawerContainerColor = colors.card, drawerContentColor = colors.text) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-            Text(
-                "Strata",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 12.dp),
-            )
+        val drawerContext = LocalContext.current
+        Column(Modifier.fillMaxHeight()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+            Row(Modifier.padding(start = 16.dp, top = 20.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Strata", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                // Light, dark or as the phone: one tap steps to the next, as Refile's moon in its panel.
+                val dark = app.strata.settings.AppSettings.darkChoice
+                androidx.compose.material3.TextButton(onClick = { app.strata.settings.AppSettings.setDarkChoice(drawerContext, dark.next()) }) {
+                    Icon(
+                        when (dark) {
+                            app.strata.settings.DarkChoice.PHONE -> Icons.Filled.BrightnessAuto
+                            app.strata.settings.DarkChoice.LIGHT -> Icons.Filled.LightMode
+                            app.strata.settings.DarkChoice.DARK -> Icons.Filled.DarkMode
+                        },
+                        contentDescription = "Light or dark",
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(dark.label, style = MaterialTheme.typography.labelLarge)
+                }
+            }
             StorageStrip(state.root) { onOpen(state.root) }
             // The sections in the order chosen under Settings › Customise, without those hidden there.
             // Settings always stays at the bottom, as in Refile.
@@ -155,6 +177,21 @@ fun BrowserDrawer(
                 Item("Device (/)", Icons.Filled.Storage, current == "/", role = IconRole.ROOT, chip = Chip.DEVICE) { onOpen("/") }
             }
             Item("Network", Icons.Filled.Router, current == "/net" || current.startsWith("/net/"), role = IconRole.SERVER, chip = Chip.NETWORK, onClick = onOpenNetwork)
+            // Saved clouds and servers, each with how full it is where the service says, as Refile lists them.
+            for (config in app.strata.net.Net.store.connections) {
+                val folder = app.strata.net.Net.folderOf(config)
+                val space = DrawerSpace.of(folder)
+                Item(
+                    config.name, Icons.Filled.Cloud, current == folder || current.startsWith("$folder/"), chip = Chip.NETWORK,
+                    note = space?.let { sp ->
+                        val used = Formatter.formatShortFileSize(drawerContext, sp.used)
+                        sp.total?.let { "$used of ${Formatter.formatShortFileSize(drawerContext, it)} used" } ?: "$used used"
+                    } ?: config.kind.label,
+                ) { onOpen(folder) }
+            }
+            } }
+            blocks += "Folder tree" to { first -> Section("Folder tree", first) {
+                FolderTree(state.root, current, state.options.showHidden, onOpen)
             } }
             blocks += "Collections" to { first -> Section("Collections", first) {
             Item(if (state.favourites.isEmpty()) "Favourites" else "Favourites (${state.favourites.size})", Icons.Filled.Star, false, chip = Chip.FAVOURITES, onClick = onShowFavourites)
@@ -165,7 +202,6 @@ fun BrowserDrawer(
             blocks += "Tools" to { first -> Section("Tools", first) {
             Item("Installed apps", Icons.Filled.Apps, false, chip = Chip.APPS, onClick = onOpenApps)
             Item("Storage analyser", Icons.Filled.DonutLarge, false, chip = Chip.ANALYSER, onClick = onAnalyze)
-            Item("Skins", Icons.Filled.Palette, false, chip = Chip.SKINS, onClick = onOpenSkins)
             var aiNames by remember { mutableStateOf(false) }
             Item("AI names", Icons.Filled.AutoAwesome, false, chip = Chip.AI, onClick = { aiNames = true })
             if (aiNames) app.strata.ai.AiNamingDialog(onDismiss = { aiNames = false })
@@ -241,11 +277,99 @@ fun BrowserDrawer(
                 }
                 Text(state.panes.label, style = MaterialTheme.typography.labelLarge, color = colors.accent)
             }
-            Item("All settings", Icons.Filled.Settings, false, role = IconRole.SETTINGS, chip = Chip.DEVICE, onClick = onOpenFeel)
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
+        }
+        // Always in reach, however long the panel grows: the look and the settings, as Refile pins them.
+        HorizontalDivider(color = colors.line)
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FooterButton("Skins", Icons.Filled.Palette, Chip.SKINS, Modifier.weight(1f), onOpenSkins)
+            FooterButton("Settings", Icons.Filled.Settings, Chip.DEVICE, Modifier.weight(1f), onOpenFeel)
+        }
         }
     }
+}
+
+@Composable
+private fun FooterButton(label: String, icon: ImageVector, chip: Chip, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.clip(RoundedCornerShape(16.dp)).background(LocalSkin.current.colors.text.copy(alpha = 0.06f)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(chip.color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = chip.color, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    }
+}
+
+/** How full each cloud is, asked once while the app runs so opening the panel costs nothing. */
+private object DrawerSpace {
+    private val known = androidx.compose.runtime.mutableStateMapOf<String, app.strata.vfs.StorageSpace>()
+    private val asked = HashSet<String>()
+
+    @Composable
+    fun of(folder: String): app.strata.vfs.StorageSpace? {
+        androidx.compose.runtime.LaunchedEffect(folder) {
+            if (asked.add(folder)) {
+                runCatching { app.strata.ops.Operations.fs.space(folder) }.getOrNull()?.let { known[folder] = it }
+            }
+        }
+        return known[folder]
+    }
+}
+
+/**
+ * The phone's folders as a tree that opens in place, as in Refile's panel and a desktop file manager:
+ * the arrow unfolds a folder, a tap on its name opens it.
+ */
+@Composable
+private fun FolderTree(root: String, current: String, showHidden: Boolean, onOpen: (String) -> Unit) {
+    val open = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    val children = remember { androidx.compose.runtime.mutableStateMapOf<String, List<String>>() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val colors = LocalSkin.current.colors
+
+    fun load(path: String) {
+        scope.launch {
+            children[path] = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                File(path).listFiles { f -> f.isDirectory && (showHidden || !f.name.startsWith(".")) }
+                    ?.map { it.path }?.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { Paths.name(it) }).orEmpty()
+            }
+        }
+    }
+
+    @Composable
+    fun Node(path: String, label: String, depth: Int) {
+        val isOpen = open[path] == true
+        val here = Paths.normalize(path) == current
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .background(if (here) colors.accent.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
+                .clickable { onOpen(path) }
+                .padding(start = (8 + depth * 16).dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val turn by androidx.compose.animation.core.animateFloatAsState(if (isOpen) 0f else -90f, label = "tree fold")
+            IconButton(onClick = { open[path] = !isOpen; if (!isOpen) load(path) }, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Filled.ExpandMore, contentDescription = if (isOpen) "Fold $label" else "Unfold $label", modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn }, tint = colors.textSecondary)
+            }
+            Icon(Icons.Filled.Folder, contentDescription = null, tint = if (here) colors.accent else colors.folder, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (here) colors.accent else colors.text, modifier = Modifier.padding(vertical = 10.dp))
+        }
+        if (isOpen) {
+            val kids = children[path]
+            when {
+                kids == null -> Text("…", color = colors.textSecondary, modifier = Modifier.padding(start = (60 + depth * 16).dp))
+                kids.isEmpty() -> Text("No folders inside", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, modifier = Modifier.padding(start = (60 + depth * 16).dp, bottom = 6.dp))
+                // Deep trees stay readable: past eight levels the name opens the folder instead.
+                depth < 8 -> for (kid in kids) Node(kid, Paths.name(kid), depth + 1)
+            }
+        }
+    }
+    Node(root, "Internal storage", 0)
 }
 
 /** Bookmarks that can be put in another order: hold one, then drag it up or down. */
@@ -327,7 +451,11 @@ private fun Section(title: String, first: Boolean = false, content: @Composable 
     remember { Folded.load(context) }
     val shut = Folded.isShut(title)
     val turn by androidx.compose.animation.core.animateFloatAsState(if (shut) -90f else 0f, label = "fold")
-    if (!first) HorizontalDivider(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp), color = LocalSkin.current.colors.line)
+    // Each section is a soft rounded card of its own, as in Refile's panel.
+    Column(
+        Modifier.padding(top = if (first) 10.dp else 8.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(LocalSkin.current.colors.text.copy(alpha = 0.04f)).padding(vertical = 4.dp),
+    ) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -352,6 +480,7 @@ private fun Section(title: String, first: Boolean = false, content: @Composable 
         )
     }
     androidx.compose.animation.AnimatedVisibility(visible = !shut) { Column { content() } }
+    }
 }
 
 /** The colour each place and tool is known by in the drawer, as on Home's tiles. */
@@ -416,11 +545,18 @@ private fun Item(
     tint: androidx.compose.ui.graphics.Color? = null,
     /** Draws the icon in its colour on a soft square of the same colour, unless the skin uses an icon pack. */
     chip: Chip? = null,
+    /** A second, smaller line, such as how full a cloud is. */
+    note: String? = null,
     onClick: () -> Unit,
 ) {
     val pack = LocalSkin.current.skin.layout.iconSet.drawn
     NavigationDrawerItem(
-        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        label = {
+            if (note == null) Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) else Column {
+                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(note, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
         icon = {
             // Every row's icon sits on the same soft square, so all the labels line up. A tag keeps its own colour.
             val square = tint ?: chip?.color ?: Chip.DEVICE.color
@@ -439,7 +575,7 @@ private fun Item(
             IconButton(onClick = onRemove) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Remove $label") }
         }),
         colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = androidx.compose.ui.graphics.Color.Transparent),
-        modifier = Modifier.height(50.dp),
+        modifier = Modifier.height(if (note == null) 50.dp else 58.dp),
     )
 }
 

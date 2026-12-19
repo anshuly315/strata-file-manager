@@ -37,7 +37,7 @@ object Customise {
     /** Always shown, always last. */
     const val SETTINGS_SECTION = "Settings"
     /** Every side-panel section, in the usual order. Some show only when they have something in them. */
-    val SECTIONS = listOf("Places", "Collections", "Tools", "Bookmarks", "Tags", "Workspaces", "Recent folders")
+    val SECTIONS = listOf("Places", "Folder tree", "Collections", "Tools", "Bookmarks", "Tags", "Workspaces", "Recent folders")
 
     var fab by mutableStateOf(FabChoice.NEW_FOLDER)
         private set

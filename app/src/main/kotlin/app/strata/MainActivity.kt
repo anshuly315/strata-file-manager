@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val daySkin by store.current.collectAsStateWithLifecycle()
             val nightSkin by store.night.collectAsStateWithLifecycle()
-            val systemDark = isSystemInDarkTheme()
+            val systemDark = app.strata.settings.wantsDark()
             // Dark mode can have a skin of its own.
             val skin = if (systemDark) nightSkin ?: daySkin else daySkin
             val dark = skin.isDark(systemDark)

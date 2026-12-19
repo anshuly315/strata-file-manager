@@ -244,7 +244,7 @@ fun SkinTheme(
     accent: String? = null,
     content: @Composable () -> Unit,
 ) {
-    val systemDark = isSystemInDarkTheme()
+    val systemDark = app.strata.settings.wantsDark()
     val isDark = skin.isDark(systemDark)
     val context = LocalContext.current
     // Android's own "Remove animations" wins over the skin and over the choice on the Skins screen.

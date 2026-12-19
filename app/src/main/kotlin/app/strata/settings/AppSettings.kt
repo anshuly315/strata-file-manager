@@ -50,6 +50,12 @@ object AppSettings {
     var cloudPreviews by mutableStateOf(true)
         private set
 
+    /** Light or dark: as the phone is set, or always one of them. Changed from the side panel's header. */
+    var darkChoice by mutableStateOf(DarkChoice.PHONE)
+        private set
+
+    fun setDarkChoice(context: Context, value: DarkChoice) { darkChoice = value; prefs(context).edit().putString("darkChoice", value.name).apply() }
+
     val power: Boolean get() = mode == UserMode.POWER
 
     fun load(context: Context) {
@@ -62,6 +68,7 @@ object AppSettings {
         bottomToolbar = p.getBoolean("bottomToolbar", false)
         floatingBar = !bottomToolbar && p.getBoolean("floatingBar", false)
         cloudPreviews = p.getBoolean("cloudPreviews", true)
+        darkChoice = runCatching { DarkChoice.valueOf(p.getString("darkChoice", null) ?: "PHONE") }.getOrDefault(DarkChoice.PHONE)
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -111,4 +118,19 @@ object AppSettings {
 
     private fun pattern(day: String, withTime: Boolean, millis: Long): String =
         SimpleDateFormat(if (withTime) "$day HH:mm" else day, Locale.getDefault()).format(Date(millis))
+}
+
+/** Whether Strata is light or dark. */
+enum class DarkChoice(val label: String) {
+    PHONE("As the phone"), LIGHT("Light"), DARK("Dark");
+
+    fun next(): DarkChoice = entries[(ordinal + 1) % entries.size]
+}
+
+/** Dark or not, by the person's choice and otherwise the phone's setting. Use in place of isSystemInDarkTheme(). */
+@androidx.compose.runtime.Composable
+fun wantsDark(): Boolean = when (AppSettings.darkChoice) {
+    DarkChoice.PHONE -> androidx.compose.foundation.isSystemInDarkTheme()
+    DarkChoice.LIGHT -> false
+    DarkChoice.DARK -> true
 }
