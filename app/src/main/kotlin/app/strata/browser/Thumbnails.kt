@@ -198,7 +198,7 @@ object Thumbnails {
 /** The thumbnail for [entry] at about [size], or null while it is being made or when there is none. */
 @Composable
 fun rememberThumbnail(entry: FileEntry, size: Dp): ImageBitmap? {
-    if (!Thumbnails.supports(entry)) return null
+    if (!Thumbnails.supports(entry) || !ViewTuning.thumbnails) return null
     val context = LocalContext.current
     val px = Thumbnails.bucket(with(LocalDensity.current) { size.roundToPx() })
     val key = Thumbnails.key(entry, px)

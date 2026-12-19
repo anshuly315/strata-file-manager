@@ -6,7 +6,8 @@ import app.strata.browser.Workspace
 import app.strata.vfs.ListOptions
 import app.strata.vfs.SortKey
 
-enum class ViewMode { LIST, COMPACT, GRID }
+/** How a folder is shown. Details and Gallery follow MiXplorer's Columned and Gallery views. */
+enum class ViewMode(val label: String) { LIST("List"), COMPACT("Compact"), DETAILS("Details"), GRID("Grid"), GALLERY("Gallery") }
 
 /**
  * How many columns a grid has on a phone held upright (a pane about 400 dp wide), from many small tiles
@@ -65,12 +66,14 @@ class Prefs(context: Context) {
             descending = p.getBoolean("descending", false),
             foldersFirst = p.getBoolean("foldersFirst", true),
             showHidden = p.getBoolean("showHidden", false),
+            grouped = p.getBoolean("grouped", false),
         )
         set(value) = p.edit()
             .putString("sortKey", value.sortKey.name)
             .putBoolean("descending", value.descending)
             .putBoolean("foldersFirst", value.foldersFirst)
             .putBoolean("showHidden", value.showHidden)
+            .putBoolean("grouped", value.grouped)
             .apply()
 
     /** When the browser shows two panes. */

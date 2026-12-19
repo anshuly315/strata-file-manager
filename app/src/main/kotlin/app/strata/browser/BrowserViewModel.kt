@@ -606,7 +606,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(options = options).rearranged() }
         } else {
             // Sort key and direction belong to this folder; the other switches stay general.
-            val general = s.options.copy(foldersFirst = options.foldersFirst, showHidden = options.showHidden)
+            val general = s.options.copy(foldersFirst = options.foldersFirst, showHidden = options.showHidden, grouped = options.grouped)
             val looks = s.folderLooks + (Paths.normalize(s.active.path) to own.copy(sortKey = options.sortKey, descending = options.descending))
             prefs.listOptions = general
             prefs.folderLooks = looks
@@ -757,7 +757,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun resize(step: Int, vertical: Boolean = false): Boolean {
         val s = _state.value
         when (s.viewFor(s.active)) {
-            ViewMode.GRID -> if (vertical) {
+            ViewMode.GRID, ViewMode.GALLERY -> if (vertical) {
                 val next = (s.gridFill + step).coerceIn(0, GRID_FILLS.lastIndex)
                 if (next == s.gridFill) return false
                 prefs.gridFill = next
@@ -768,7 +768,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 prefs.gridSize = next
                 _state.update { it.copy(gridSize = next) }
             }
-            ViewMode.COMPACT -> {
+            ViewMode.COMPACT, ViewMode.DETAILS -> {
                 if (step < 0) return false
                 prefs.listSize = 0
                 _state.update { it.copy(listSize = 0) }

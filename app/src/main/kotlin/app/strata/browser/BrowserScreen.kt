@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.TableRows
 import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -533,6 +535,8 @@ fun BrowserScreen(
                                 ViewMode.GRID -> Icons.Outlined.GridView
                                 ViewMode.COMPACT -> Icons.AutoMirrored.Outlined.ViewList
                                 ViewMode.LIST -> Icons.AutoMirrored.Outlined.List
+                                ViewMode.DETAILS -> Icons.Outlined.TableRows
+                                ViewMode.GALLERY -> Icons.Outlined.PhotoLibrary
                             },
                         ) { haptics.tick(); vm.setViewMode(nextView) }
                         app.strata.settings.BarAction.REFRESH -> BarButton(action, Icons.Outlined.Refresh) { haptics.tick(); vm.refresh() }
@@ -856,6 +860,9 @@ fun BrowserScreen(
                             gridFill = GRID_FILLS[state.gridFill.coerceIn(0, GRID_FILLS.lastIndex)],
                             listScale = LIST_SCALES[state.listSize.coerceIn(0, LIST_SCALES.lastIndex)],
                             sortKey = state.optionsFor(t).sortKey,
+                            descending = state.optionsFor(t).descending,
+                            grouped = state.optionsFor(t).grouped,
+                            foldersFirst = state.optionsFor(t).foldersFirst,
                             elevated = elevated,
                             onClick = { entry -> onItemClick(t, entry) },
                             onLongClick = { entry -> onItemLongClick(t, entry) },
@@ -1276,8 +1283,8 @@ private fun MainBar(
             DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                 val options = state.optionsFor(tab)
                 val view = state.viewFor(tab)
-                for ((mode, label) in listOf(ViewMode.LIST to "List", ViewMode.COMPACT to "Compact", ViewMode.GRID to "Grid")) {
-                    CheckItem(label, view == mode) { onViewMode(mode); sortMenu = false }
+                for (mode in ViewMode.entries) {
+                    CheckItem(mode.label, view == mode) { onViewMode(mode); sortMenu = false }
                 }
                 // The same as pinching with two fingers. The menu stays open, so each can be tapped more than once.
                 // Icon size (the same as pinching), text size, spacing and name lines, as in Finder's View Options.
@@ -1293,6 +1300,9 @@ private fun MainBar(
                 HorizontalDivider()
                 CheckItem("Descending", options.descending) {
                     onOptions(options.copy(descending = !options.descending)); sortMenu = false
+                }
+                CheckItem("Group by ${when (options.sortKey) { SortKey.NAME -> "first letter"; SortKey.SIZE -> "size"; SortKey.TYPE -> "type"; else -> "day" }}", options.grouped) {
+                    onOptions(options.copy(grouped = !options.grouped)); sortMenu = false
                 }
                 CheckItem("Folders first", options.foldersFirst) {
                     onOptions(options.copy(foldersFirst = !options.foldersFirst)); sortMenu = false

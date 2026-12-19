@@ -254,6 +254,10 @@ fun PaneBody(
     onDropFromApp: (DragAndDropEvent) -> Boolean = { false },
     /** Bumped to send the list back to its top. */
     toTop: Int = 0,
+    /** Headings split the list by what it is sorted by (day, type, size, first letter). */
+    grouped: Boolean = false,
+    descending: Boolean = false,
+    foldersFirst: Boolean = true,
 ) {
     val motion = LocalMotion.current
     val feel = LocalFeel.current
@@ -386,11 +390,16 @@ fun PaneBody(
                     },
                     middle,
                 )
-                viewMode == ViewMode.GRID ->
-                    FileGrid(t, shown, gridStep, gridFill, sortKey, contentPadding, spots, onClick, onLongClick, onSelect, onCarry, toTop)
+                viewMode == ViewMode.GRID || viewMode == ViewMode.GALLERY ->
+                    FileGrid(
+                        t, shown, gridStep, gridFill, sortKey, contentPadding, spots, onClick, onLongClick, onSelect, onCarry, toTop,
+                        gallery = viewMode == ViewMode.GALLERY, groups = rememberGroups(shown, grouped, sortKey, foldersFirst),
+                    )
                 else -> FileList(
                     t, shown, viewMode == ViewMode.COMPACT, listScale, sortKey, contentPadding, spots, onClick, onLongClick,
                     onSelect, onSwipe, onCarry, toTop,
+                    details = viewMode == ViewMode.DETAILS, descending = descending,
+                    groups = rememberGroups(shown, grouped, sortKey, foldersFirst),
                 )
             }
         }
@@ -610,6 +619,9 @@ private fun FileList(
     onSwipe: (FileEntry, SwipeChoice) -> Unit,
     onCarry: (CarryStep, Offset, Set<String>) -> Unit,
     toTop: Int,
+    details: Boolean = false,
+    descending: Boolean = false,
+    groups: Map<Int, String> = emptyMap(),
 ) {
     val active = LocalSkin.current
     val carry = LocalCarry.current
@@ -633,13 +645,25 @@ private fun FileList(
     val paths = remember(shown) { shown.map { it.path } }
     val swipeShape = RoundedCornerShape(if (cards) active.skin.shape.card.dp else rowCorner(active.skin.shape.card, compact))
     val context = LocalContext.current
+    // Headings sit between the rows, so a row is found by its key rather than its place in the list.
+    val pathIndex = remember(shown) { HashMap<String, Int>(shown.size * 2).apply { shown.forEachIndexed { i, e -> put(e.path, i) } } }
     val rowAt: (Offset) -> Int? = { point ->
         // Rows are measured from under the top padding, the finger from the top of the list.
         val info = listState.layoutInfo
         val y = point.y + info.viewportStartOffset
-        info.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }?.index
+        info.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }?.let { (it.key as? String)?.let(pathIndex::get) }
     }
-    Box(Modifier.fillMaxSize()) {
+    val starts = remember(groups, shown.size) { if (groups.isEmpty()) listOf(0) else groups.keys.sorted() }
+    val lead = if (details) 1 else 0
+    // A row's place among the list's items, headings counted, and the other way round, for the fast scroller.
+    fun lazyOf(row: Int): Int = row + lead + if (groups.isEmpty()) 0 else starts.count { it <= row }
+    fun rowOf(item: Int): Int {
+        var row = item - lead
+        if (groups.isNotEmpty()) for (st in starts) { if (lazyOf(st) - 1 <= item) row-- else break }
+        return row.coerceIn(0, (shown.size - 1).coerceAtLeast(0))
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    val wide = maxWidth >= 560.dp
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().dragSelect(
@@ -662,9 +686,14 @@ private fun FileList(
         ),
         verticalArrangement = Arrangement.spacedBy(if (cards) 8.dp else if (joined) Joined.Gap else 0.dp),
     ) {
-        itemsIndexed(shown, key = { _, entry -> entry.path }) { index, entry ->
+        if (details) stickyHeader(key = "\u0000details") { DetailsHeader(wide, sortKey, descending) }
+        starts.forEachIndexed { g, start ->
+        val part = shown.subList(start, starts.getOrNull(g + 1) ?: shown.size)
+        groups[start]?.let { label -> stickyHeader(key = "\u0000g$start") { GroupHeading(label, part.size) } }
+        itemsIndexed(part, key = { _, entry -> entry.path }) { local, entry ->
+            val index = start + local
             val selected = entry.path in tab.selection
-            val join = if (joined) Joined.shape(index, shown.size, active.skin.shape.card, small = compact) else null
+            val join = if (joined) Joined.shape(local, part.size, active.skin.shape.card, small = compact || details) else null
             val rowShape = join ?: swipeShape
             val place = moving(motion).entrance(entrance, index).carryLook(carry, entry, rowShape)
             val click = {
@@ -674,7 +703,9 @@ private fun FileList(
             val longClick = { onLongClick(entry) }
             val right = rowSwipe(feel.swipeRight, tab.selecting, entry, onSwipe)
             val left = rowSwipe(feel.swipeLeft, tab.selecting, entry, onSwipe)
-            if (compact) {
+            if (details) {
+                SwipeRow(right, left, place, rowShape) { DetailRow(entry, selected, wide, join, click, longClick) }
+            } else if (compact) {
                 SwipeRow(right, left, place, rowShape) { CompactRow(entry, selected, join, click, longClick) }
             } else if (active.skin.layout.dividers && !cards) {
                 Column(place) {
@@ -685,17 +716,18 @@ private fun FileList(
                 SwipeRow(right, left, place, rowShape) { FileRow(entry, selected, tab.search != null, scale, join, click, longClick) }
             }
         }
+        }
     }
     FastScroller(
         count = shown.size,
-        first = { listState.firstVisibleItemIndex },
+        first = { rowOf(listState.firstVisibleItemIndex) },
         visible = { listState.layoutInfo.visibleItemsInfo.size },
         moving = listState.isScrollInProgress,
         topRoom = contentPadding.calculateTopPadding(),
         // Stops above the New folder button.
         bottomRoom = contentPadding.calculateBottomPadding() + 88.dp,
         label = { row -> scrollLabel(shown.getOrNull(row), sortKey, context) },
-        scrollTo = { row -> listState.scrollToItem(row) },
+        scrollTo = { row -> listState.scrollToItem(lazyOf(row)) },
     )
     }
 }
@@ -715,6 +747,9 @@ private fun FileGrid(
     onSelect: (Set<String>) -> Unit,
     onCarry: (CarryStep, Offset, Set<String>) -> Unit,
     toTop: Int,
+    /** Pictures edge to edge, with no names under them. */
+    gallery: Boolean = false,
+    groups: Map<Int, String> = emptyMap(),
 ) {
     val motion = LocalMotion.current
     val carry = LocalCarry.current
@@ -730,7 +765,11 @@ private fun FileGrid(
     val entrance = rememberEntrance(saved?.index ?: 0)
     BackToTop(toTop) { gridState.animateScrollToItem(0) }
     val paths = remember(shown) { shown.map { it.path } }
-    val startRoom = with(LocalDensity.current) { (8.dp + contentPadding.calculateStartPadding(direction)).toPx() }
+    val edge = if (gallery) 2.dp else 8.dp
+    val gap = if (gallery) 2.dp else ViewTuning.gridGap
+    val startRoom = with(LocalDensity.current) { (edge + contentPadding.calculateStartPadding(direction)).toPx() }
+    val cellIndex = remember(shown) { HashMap<String, Int>(shown.size * 2).apply { shown.forEachIndexed { i, e -> put(e.path, i) } } }
+    val starts = remember(groups, shown.size) { if (groups.isEmpty()) listOf(0) else groups.keys.sorted() }
     val context = LocalContext.current
     val cellAt: (Offset) -> Int? = { point ->
         // Cells are measured from inside the padding, the finger from the corner of the grid.
@@ -739,14 +778,15 @@ private fun FileGrid(
         val y = point.y + info.viewportStartOffset
         info.visibleItemsInfo.firstOrNull {
             x >= it.offset.x && x < it.offset.x + it.size.width && y >= it.offset.y && y < it.offset.y + it.size.height
-        }?.index
+        }?.let { (it.key as? String)?.let(cellIndex::get) }
     }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
     // The number of columns comes from the pane's width, and each cell's size from that, so an icon
     // can be sized to fill its cell at every step.
-    val sideRoom = 16.dp + contentPadding.calculateStartPadding(direction) + contentPadding.calculateEndPadding(direction)
-    val columns = app.strata.gridColumns(step, (maxWidth - sideRoom).value)
-    val tile = ((maxWidth - sideRoom - ViewTuning.gridGap * (columns - 1)) / columns).value.toInt().coerceAtLeast(24)
+    val sideRoom = edge * 2 + contentPadding.calculateStartPadding(direction) + contentPadding.calculateEndPadding(direction)
+    // A gallery keeps one column more than the grid at the same size, as its squares carry no names.
+    val columns = app.strata.gridColumns(step, (maxWidth - sideRoom).value) + if (gallery) 1 else 0
+    val tile = ((maxWidth - sideRoom - gap * (columns - 1)) / columns).value.toInt().coerceAtLeast(24)
     androidx.compose.runtime.CompositionLocalProvider(LocalInGrid provides true) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
@@ -764,15 +804,33 @@ private fun FileGrid(
             onCarry = onCarry,
         ).dropZone { point -> folderSpot(tab, shown, cellAt(point)) },
         contentPadding = PaddingValues(
-            start = 8.dp + contentPadding.calculateStartPadding(direction),
-            end = 8.dp + contentPadding.calculateEndPadding(direction),
+            start = edge + contentPadding.calculateStartPadding(direction),
+            end = edge + contentPadding.calculateEndPadding(direction),
             top = 4.dp + contentPadding.calculateTopPadding(),
             bottom = 96.dp + contentPadding.calculateBottomPadding(),
         ),
-        horizontalArrangement = Arrangement.spacedBy(ViewTuning.gridGap),
-        verticalArrangement = Arrangement.spacedBy(ViewTuning.gridGap),
+        horizontalArrangement = Arrangement.spacedBy(gap),
+        verticalArrangement = Arrangement.spacedBy(gap),
     ) {
-        itemsIndexed(shown, key = { _, entry -> entry.path }) { index, entry ->
+        starts.forEachIndexed { g, start ->
+        val part = shown.subList(start, starts.getOrNull(g + 1) ?: shown.size)
+        groups[start]?.let { label ->
+            item(key = "\u0000g$start", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { GroupHeading(label, part.size) }
+        }
+        itemsIndexed(part, key = { _, entry -> entry.path }) { local, entry ->
+            val index = start + local
+            if (gallery) {
+                GalleryCell(
+                    entry, entry.path in tab.selection, tile,
+                    {
+                        if (tab.selecting) haptics.tick() else haptics.tap()
+                        onClick(entry)
+                    },
+                    { onLongClick(entry) },
+                    moving(motion).entrance(entrance, index).carryLook(carry, entry, RoundedCornerShape(4.dp)),
+                )
+                return@itemsIndexed
+            }
             GridCell(
                 entry,
                 entry.path in tab.selection,
@@ -785,6 +843,7 @@ private fun FileGrid(
                 fill,
                 moving(motion).entrance(entrance, index).carryLook(carry, entry, RoundedCornerShape(16.dp)),
             )
+        }
         }
     }
     }
@@ -981,7 +1040,8 @@ private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTi
             Image(
                 bitmap = thumbnail,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                // A cover chosen for a folder always fills it; a file's own picture as set in View options.
+                contentScale = if (cover != null || ViewTuning.cropThumbnails) ContentScale.Crop else ContentScale.Fit,
                 modifier = Modifier.size(box).clip(shape).graphicsLayer { alpha = 1f - 0.65f * tick },
             )
             if (tick > 0.01f) {
@@ -1293,4 +1353,11 @@ internal fun rowTextColors(selected: Boolean): Pair<Color, Color> {
     if (!(selected && active.skin.layout.selected == SelectedRow.SOLID)) return colors.fileName to colors.fileDetails
     val on = colors.parts[Part.SELECTED_ROW]?.let { Color(Colors.onColor(it.toArgb())) } ?: colors.onAccent
     return on to on.copy(alpha = 0.8f)
+}
+
+/** The group headings for [shown], kept while the list and its sorting stay the same. */
+@Composable
+private fun rememberGroups(shown: List<FileEntry>, grouped: Boolean, sortKey: SortKey, foldersFirst: Boolean): Map<Int, String> {
+    val context = LocalContext.current
+    return remember(shown, grouped, sortKey, foldersFirst) { if (grouped) groupHeads(shown, sortKey, foldersFirst, context) else emptyMap() }
 }

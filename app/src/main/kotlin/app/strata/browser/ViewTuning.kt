@@ -51,6 +51,12 @@ object ViewTuning {
      */
     var folderIconFiles by androidx.compose.runtime.mutableStateOf(false)
         private set
+    /** Photos, videos and apps show their own small pictures. Off: icons only, as MiXplorer's "Show thumbnails". */
+    var thumbnails by androidx.compose.runtime.mutableStateOf(true)
+        private set
+    /** Small pictures fill their square, cropped. Off: the whole picture, fitted inside. */
+    var cropThumbnails by androidx.compose.runtime.mutableStateOf(true)
+        private set
     private var loaded = false
 
     /** Reads the settings; [force] reads them again, as after restoring a settings backup. */
@@ -64,6 +70,14 @@ object ViewTuning {
         folderBadges = p.getBoolean("badges", true)
         folderTypes = p.getBoolean("types", true)
         folderIconFiles = p.getBoolean("iconfiles", false)
+        thumbnails = p.getBoolean("thumbnails", true)
+        cropThumbnails = p.getBoolean("cropThumbs", true)
+    }
+
+    fun setThumbnails(context: Context, show: Boolean = thumbnails, crop: Boolean = cropThumbnails) {
+        thumbnails = show
+        cropThumbnails = crop
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("thumbnails", show).putBoolean("cropThumbs", crop).apply()
     }
 
     fun setFolderIconFiles(context: Context, on: Boolean) {
@@ -141,6 +155,15 @@ fun ViewOptionsDialog(onResize: (step: Int, vertical: Boolean) -> Unit, onDismis
                     for (n in 1..3) {
                         FilterChip(selected = ViewTuning.nameLines == n, onClick = { ViewTuning.set(context, lines = n) }, label = { Text("$n") })
                     }
+                }
+                Label("Thumbnails")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = ViewTuning.thumbnails, onClick = { ViewTuning.setThumbnails(context, show = true) }, label = { Text("Show") })
+                    FilterChip(selected = !ViewTuning.thumbnails, onClick = { ViewTuning.setThumbnails(context, show = false) }, label = { Text("Icons only") })
+                }
+                if (ViewTuning.thumbnails) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = ViewTuning.cropThumbnails, onClick = { ViewTuning.setThumbnails(context, crop = true) }, label = { Text("Fill the square") })
+                    FilterChip(selected = !ViewTuning.cropThumbnails, onClick = { ViewTuning.setThumbnails(context, crop = false) }, label = { Text("Whole picture") })
                 }
                 Label("Folder colours")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

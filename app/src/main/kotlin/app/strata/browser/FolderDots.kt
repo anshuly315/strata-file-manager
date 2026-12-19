@@ -81,8 +81,10 @@ object FolderDots {
         val icon = named ?: ICON_NAMES.asSequence().map { File(path, it) }.firstOrNull { it.isFile }
         val view = when (values["view"]?.lowercase()) {
             "list" -> ViewMode.LIST
-            "compact", "details" -> ViewMode.COMPACT
+            "compact" -> ViewMode.COMPACT
+            "details", "columns", "table" -> ViewMode.DETAILS
             "grid", "icons" -> ViewMode.GRID
+            "gallery", "photos" -> ViewMode.GALLERY
             else -> null
         }
         val sortWords = values["sort"]?.lowercase()?.split(' ', ',')?.filter { it.isNotBlank() }.orEmpty()

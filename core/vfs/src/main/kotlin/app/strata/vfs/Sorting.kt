@@ -8,6 +8,8 @@ data class ListOptions(
     val foldersFirst: Boolean = true,
     val showHidden: Boolean = false,
     val filter: String = "",
+    /** Headings split the list by what it is sorted by. */
+    val grouped: Boolean = false,
 )
 
 /** Compares names the way people expect: "file2" before "file10", case ignored. */
