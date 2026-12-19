@@ -32,6 +32,9 @@ object Customise {
 
     var fab by mutableStateOf(FabChoice.NEW_FOLDER)
         private set
+    /** The round button shows its name beside the icon, as a wider pill. Off: a small round button. */
+    var fabLabel by mutableStateOf(false)
+        private set
     var titleIcons by mutableStateOf(listOf<TitleIcon>())
         private set
     var sectionOrder by mutableStateOf(SECTIONS)
@@ -43,12 +46,15 @@ object Customise {
 
     fun load(context: Context) {
         val p = prefs(context)
+        fabLabel = p.getBoolean("fabLabel", false)
         fab = runCatching { FabChoice.valueOf(p.getString("fab", null) ?: "NEW_FOLDER") }.getOrDefault(FabChoice.NEW_FOLDER)
         titleIcons = p.getString("titleIcons", "").orEmpty().split('|').mapNotNull { n -> TitleIcon.entries.firstOrNull { it.name == n } }
         val saved = p.getString("sectionOrder", "").orEmpty().split('|').filter { it in SECTIONS }
         sectionOrder = saved + SECTIONS.filter { it !in saved }
         hiddenSections = p.getStringSet("hiddenSections", emptySet()).orEmpty().filter { it in SECTIONS }.toSet()
     }
+
+    fun setFabLabel(context: Context, on: Boolean) { fabLabel = on; prefs(context).edit().putBoolean("fabLabel", on).apply() }
 
     fun setFab(context: Context, value: FabChoice) { fab = value; prefs(context).edit().putString("fab", value.name).apply() }
 
@@ -89,11 +95,11 @@ object Customise {
             present.filter { it == SETTINGS_SECTION }
 
     val isDefault: Boolean
-        get() = fab == FabChoice.NEW_FOLDER && titleIcons.isEmpty() && sectionOrder == SECTIONS && hiddenSections.isEmpty() &&
+        get() = fab == FabChoice.NEW_FOLDER && !fabLabel && titleIcons.isEmpty() && sectionOrder == SECTIONS && hiddenSections.isEmpty() &&
             !AppSettings.bottomToolbar
 
     fun reset(context: Context) {
-        prefs(context).edit().remove("fab").remove("titleIcons").remove("sectionOrder").remove("hiddenSections").apply()
+        prefs(context).edit().remove("fab").remove("fabLabel").remove("titleIcons").remove("sectionOrder").remove("hiddenSections").apply()
         AppSettings.setBottomToolbar(context, false)
         load(context)
     }

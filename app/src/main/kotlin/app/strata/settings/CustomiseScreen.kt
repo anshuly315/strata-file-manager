@@ -120,6 +120,13 @@ fun CustomiseScreen(onBack: () -> Unit) {
                         color = colors.textSecondary,
                         modifier = Modifier.padding(start = 16.dp, top = 10.dp),
                     )
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Show its name", style = MaterialTheme.typography.bodyLarge)
+                            Text("A wider button with words, instead of a small round one", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                        }
+                        FeelSwitch(checked = Customise.fabLabel, onCheckedChange = { Customise.setFabLabel(context, it) }, modifier = Modifier.padding(start = 12.dp))
+                    }
                     for (choice in FabChoice.entries) {
                         Row(
                             Modifier.fillMaxWidth().clickable { Customise.setFab(context, choice) }.padding(horizontal = 4.dp),

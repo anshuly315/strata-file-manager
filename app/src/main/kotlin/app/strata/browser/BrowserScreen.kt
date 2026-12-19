@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Sync
@@ -627,6 +629,12 @@ fun BrowserScreen(
                             val fab = app.strata.settings.Customise.fab
                             NewFolderButton(
                                 label = fab.label,
+                                icon = when (fab) {
+                                    app.strata.settings.FabChoice.NEW_FILE -> Icons.AutoMirrored.Outlined.NoteAdd
+                                    app.strata.settings.FabChoice.PASTE_TEXT -> Icons.Filled.ContentPaste
+                                    else -> Icons.Filled.CreateNewFolder
+                                },
+                                showLabel = app.strata.settings.Customise.fabLabel,
                                 onClick = {
                                     haptics.tap()
                                     when (fab) {
@@ -1560,7 +1568,7 @@ private fun SplitDivider(stacked: Boolean = false, onDrag: (Float) -> Unit, onSw
 
 /** The New folder button: a glass pill in a glass skin, the usual floating button otherwise. It squeezes under a finger. */
 @Composable
-private fun NewFolderButton(label: String, onClick: () -> Unit, onNewFolder: () -> Unit, onNewFile: () -> Unit, onPasteText: () -> Unit) {
+private fun NewFolderButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, showLabel: Boolean, onClick: () -> Unit, onNewFolder: () -> Unit, onNewFile: () -> Unit, onPasteText: () -> Unit) {
     val skin = LocalSkin.current
     val corner = skin.skin.shape.button.dp
     val press = rememberPressFeel(rest = corner, held = corner * 0.7f, squeezeTo = 0.94f)
@@ -1589,7 +1597,7 @@ private fun NewFolderButton(label: String, onClick: () -> Unit, onNewFolder: () 
         }
     }
     Box {
-        NewFolderFace(label, press, shape, tap)
+        NewFolderFace(label, icon, showLabel, press, if (showLabel) shape else CircleShape, tap)
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("New folder") }, onClick = { menu = false; onNewFolder() })
             DropdownMenuItem(text = { Text("New file") }, onClick = { menu = false; onNewFile() })
@@ -1599,7 +1607,7 @@ private fun NewFolderButton(label: String, onClick: () -> Unit, onNewFolder: () 
 }
 
 @Composable
-private fun NewFolderFace(label: String, press: PressFeel, shape: RoundedCornerShape, onClick: () -> Unit) {
+private fun NewFolderFace(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, showLabel: Boolean, press: PressFeel, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit) {
     val skin = LocalSkin.current
     val backdrop = GlassHost.backdrop
     if (glassActive() && backdrop != null) {
@@ -1615,22 +1623,33 @@ private fun NewFolderFace(label: String, press: PressFeel, shape: RoundedCornerS
                     onClick = onClick,
                 )
                 .height(56.dp)
-                .padding(horizontal = 20.dp),
+                .then(if (showLabel) Modifier.padding(horizontal = 20.dp) else Modifier.width(56.dp)),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
         ) {
-            Icon(Icons.Filled.Add, contentDescription = null, tint = skin.colors.accent)
-            Spacer(Modifier.width(12.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge, color = skin.colors.text)
+            Icon(icon, contentDescription = if (showLabel) null else label, tint = skin.colors.accent)
+            if (showLabel) {
+                Spacer(Modifier.width(12.dp))
+                Text(label, style = MaterialTheme.typography.labelLarge, color = skin.colors.text)
+            }
         }
-    } else {
+    } else if (showLabel) {
         ExtendedFloatingActionButton(
             onClick = onClick,
-            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+            icon = { Icon(icon, contentDescription = null) },
             text = { Text(label) },
             modifier = Modifier.squeeze(press),
             shape = shape,
             interactionSource = press.interaction,
         )
+    } else {
+        // A small round button, as in Refile and Files by Google; held, it offers the other new things.
+        FloatingActionButton(
+            onClick = onClick,
+            modifier = Modifier.squeeze(press).size(56.dp),
+            shape = shape,
+            interactionSource = press.interaction,
+        ) { Icon(icon, contentDescription = label) }
     }
 }
 

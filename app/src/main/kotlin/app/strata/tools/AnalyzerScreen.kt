@@ -1,5 +1,6 @@
 package app.strata.tools
 
+import androidx.compose.foundation.layout.aspectRatio
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import android.text.format.Formatter
@@ -261,49 +262,67 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                         val whole = shown.bytes.coerceAtLeast(1).toFloat()
                         val grow = remember(shown.path) { Animatable(0f) }
                         LaunchedEffect(shown.path) { grow.animateTo(1f, motion.effect(620)) }
-                        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).skinCard().padding(16.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(136.dp), contentAlignment = Alignment.Center) {
-                                    ShareRing(
-                                        shares = top.map { it.bytes / whole } + rest / whole,
-                                        tones = tones.take(top.size) + restTone,
-                                        track = colors.progressTrack,
-                                        grow = grow.value,
-                                        modifier = Modifier.fillMaxSize(),
+                        Column(
+                            Modifier.fillMaxWidth().padding(bottom = 8.dp).skinCard().padding(horizontal = 16.dp, vertical = 20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            // A large ring in the middle, the total inside it, and the key beneath in two columns.
+                            Box(Modifier.fillMaxWidth(0.68f).aspectRatio(1f), contentAlignment = Alignment.Center) {
+                                ShareRing(
+                                    shares = top.map { it.bytes / whole } + rest / whole,
+                                    tones = tones.take(top.size) + restTone,
+                                    track = colors.progressTrack,
+                                    grow = grow.value,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    AnimatedText(
+                                        Formatter.formatShortFileSize(context, shown.bytes),
+                                        style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.SemiBold),
                                     )
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        AnimatedText(
-                                            Formatter.formatShortFileSize(context, shown.bytes),
-                                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                                        )
-                                        Text(count(shown.files), style = MaterialTheme.typography.labelSmall, color = colors.textSecondary, maxLines = 1)
-                                    }
-                                }
-                                Spacer(Modifier.width(14.dp))
-                                Column(Modifier.weight(1f)) {
-                                    top.forEachIndexed { index, child ->
-                                        RingKey(
-                                            tone = tones[index],
-                                            name = child.name,
-                                            share = percent(child.bytes / whole),
-                                            onClick = if (child.isDirectory && !child.isRest) ({ haptics.tap(); vm.open(child.path) }) else null,
-                                        )
-                                    }
-                                    if (rest / whole > 0.004f) RingKey(restTone, "Everything else", percent(rest / whole), null)
+                                    Text(count(shown.files), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary, maxLines = 1)
+                                    Text(
+                                        if (shown.path == storage) "Internal storage" else shown.name,
+                                        style = MaterialTheme.typography.labelMedium, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 2.dp).fillMaxWidth(0.6f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    )
                                 }
                             }
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                if (shown.path == storage && space != null) {
-                                    // What is used but not counted here is apps and the system, which no file manager can read.
-                                    val hidden = space.second - space.first - shown.bytes
-                                    "${Formatter.formatShortFileSize(context, space.first)} free of ${Formatter.formatShortFileSize(context, space.second)}." +
-                                        if (hidden > 1_000_000_000L) " Apps and the system use another ${Formatter.formatShortFileSize(context, hidden)}, which can't be looked into." else ""
-                                } else {
-                                    if (shown.path == storage) "Internal storage" else shown.path.removePrefix("$storage/")
-                                },
-                                style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.StartEllipsis,
-                            )
+                            Spacer(Modifier.height(18.dp))
+                            val keys = top.mapIndexed { index, child ->
+                                KeyItem(tones[index], child.name, child.bytes, child.bytes / whole, if (child.isDirectory && !child.isRest) ({ haptics.tap(); vm.open(child.path) }) else null)
+                            } + (if (rest / whole > 0.004f) listOf(KeyItem(restTone, "Everything else", rest, rest / whole, null)) else emptyList())
+                            for (pair in keys.chunked(2)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    for (k in pair) RingKey(k, Modifier.weight(1f))
+                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
+                            if (shown.path == storage && space != null) {
+                                // The whole phone: what is counted here, what apps and the system use (which no file
+                                // manager can read), and what is free.
+                                val total = space.second.coerceAtLeast(1)
+                                val free = space.first
+                                val hidden = (total - free - shown.bytes).coerceAtLeast(0)
+                                Spacer(Modifier.height(16.dp))
+                                Text("The whole phone", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth())
+                                Spacer(Modifier.height(8.dp))
+                                val filesTone = colors.accent
+                                val systemTone = colors.textSecondary.copy(alpha = 0.55f)
+                                Canvas(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(50))) {
+                                    drawRect(colors.progressTrack)
+                                    val a = size.width * (shown.bytes.toFloat() / total) * grow.value
+                                    val b = size.width * (hidden.toFloat() / total) * grow.value
+                                    drawRect(filesTone, size = Size(a, size.height))
+                                    drawRect(systemTone, topLeft = Offset(a, 0f), size = Size(b, size.height))
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    PhonePart(filesTone, "Your files", Formatter.formatShortFileSize(context, shown.bytes), Modifier.weight(1f))
+                                    PhonePart(systemTone, "Apps, system", Formatter.formatShortFileSize(context, hidden), Modifier.weight(1f))
+                                    PhonePart(colors.progressTrack, "Free", Formatter.formatShortFileSize(context, free), Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                     if (children.isEmpty()) {
@@ -393,21 +412,42 @@ private fun ShareRing(shares: List<Float>, tones: List<Color>, track: Color, gro
     }
 }
 
-/** One line of the ring's key: the slice's colour, what it is, and its share. A folder's line opens it. */
+private class KeyItem(val tone: Color, val name: String, val bytes: Long, val share: Float, val onClick: (() -> Unit)?)
+
+/** One entry of the ring's key: the slice's colour, what it is, its size and share. A folder's entry opens it. */
 @Composable
-private fun RingKey(tone: Color, name: String, share: String, onClick: (() -> Unit)?) {
+private fun RingKey(item: KeyItem, modifier: Modifier = Modifier) {
+    val colors = LocalSkin.current.colors
+    val context = LocalContext.current
     Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 4.dp, vertical = 4.dp),
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .then(if (item.onClick != null) Modifier.clickable(onClick = item.onClick) else Modifier)
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(tone))
+        Box(Modifier.size(12.dp).clip(CircleShape).background(item.tone))
         Spacer(Modifier.width(8.dp))
-        Text(name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Text(share, style = MaterialTheme.typography.labelMedium, color = LocalSkin.current.colors.textSecondary, modifier = Modifier.padding(start = 6.dp))
+        Column(Modifier.weight(1f)) {
+            Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "${Formatter.formatShortFileSize(context, item.bytes)} · ${percent(item.share)}",
+                style = MaterialTheme.typography.labelSmall, color = colors.textSecondary, maxLines = 1,
+            )
+        }
+    }
+}
+
+/** One part of the whole-phone bar's key. */
+@Composable
+private fun PhonePart(tone: Color, name: String, size: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(tone))
+        Spacer(Modifier.width(6.dp))
+        Column {
+            Text(name, style = MaterialTheme.typography.labelSmall, color = LocalSkin.current.colors.textSecondary, maxLines = 1)
+            Text(size, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
     }
 }
 
