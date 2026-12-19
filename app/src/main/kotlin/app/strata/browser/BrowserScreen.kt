@@ -804,6 +804,8 @@ fun BrowserScreen(
                             }
                             // What the round button does is chosen under Settings › Customise.
                             val fab = app.strata.settings.Customise.fab
+                            // Clear of the gesture bar and in from the corner, where a thumb reaches it without stretching.
+                            Box(Modifier.navigationBarsPadding().padding(end = 8.dp, bottom = 12.dp)) {
                             NewFolderButton(
                                 label = fab.label,
                                 icon = when (fab) {
@@ -824,6 +826,7 @@ fun BrowserScreen(
                                 onNewFile = { nameDialog = NameDialog.NEW_FILE },
                                 onPasteText = pasteText,
                             )
+                            }
                         }
                     },
                 ) { padding ->

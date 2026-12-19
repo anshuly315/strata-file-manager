@@ -556,15 +556,6 @@ fun HomeScreen(
                                 tint = colors.accent2,
                                 onClick = onOpenVault,
                             ),
-                            Tile(
-                                label = "Nearby share",
-                                vivid = Color(0xFF5FD67B) to Color(0xFF239B4E),
-                                symbol = Icons.Rounded.Share,
-                                note = "Phones and PCs",
-                                icon = Icons.Filled.Share,
-                                tint = colors.accent3,
-                                onClick = onOpenNearby,
-                            ),
                         )
                         for (pair in HomeArrange.shortcuts.arrange(tiles) { it.label }.chunked(2)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -744,7 +735,8 @@ private fun AddSourceItem(tint: Color, modifier: Modifier = Modifier, onClick: (
 
 
 /** The shortcut tiles on Home, by their labels, for arranging them. */
-private val SHORTCUTS = listOf("Clean up", "Installed apps", "Analyser", "Vault", "Nearby share")
+// Nearby share left Home at the owner's wish; it opens from Network and from a selection's Send nearby.
+private val SHORTCUTS = listOf("Clean up", "Installed apps", "Analyser", "Vault")
 
 private class Tile(
     val label: String,

@@ -18,7 +18,10 @@ data class Tweaks(
     val iconShape: IconShape? = null,
     /** One colour for every folder, as "#RRGGBB". Single folders can still have their own. */
     val folder: String? = null,
-    /** How round every corner is, as a share of the skin's own (0 square .. 2 twice as round). Null: the skin's. */
+    /**
+     * How round every corner is: 0 square, 1 as the skin draws them, 2 as round as they go. Below 1 the
+     * skin's corners shrink; above 1 they head toward fully round ones, so even a square skin can round up.
+     */
     val corners: Float? = null,
     /** Dark skins use true black behind everything, for OLED screens. */
     val trueBlack: Boolean = false,
@@ -39,8 +42,8 @@ data class Tweaks(
         return skin.copy(
             dynamicColor = skin.dynamicColor || wallpaper,
             shape = if (k == null) skin.shape else skin.shape.let {
-                fun r(v: Int) = (v * k).roundToInt().coerceIn(0, 40)
-                it.copy(card = r(it.card), thumbnail = r(it.thumbnail), dialog = r(it.dialog), button = r(it.button))
+                fun r(v: Int, round: Int) = (if (k <= 1f) v * k else v + (maxOf(round, v) - v) * (k - 1f)).roundToInt()
+                it.copy(card = r(it.card, 28), thumbnail = r(it.thumbnail, 18), dialog = r(it.dialog, 36), button = r(it.button, 28))
             },
             type = if (font == null) skin.type else skin.type.copy(titleFont = font, bodyFont = font),
             layout = skin.layout.copy(

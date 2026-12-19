@@ -646,11 +646,16 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
                         steps = 7,
                     )
                     Text(
-                        when {
-                            corners == 0f -> "Square corners everywhere"
-                            corners == 1f -> "As round as ${skin.name} draws them"
-                            corners < 1f -> "Tighter than ${skin.name}: ${(corners * 100).roundToInt()} %"
-                            else -> "Rounder than ${skin.name}: ${(corners * 100).roundToInt()} %"
+                        when ((corners * 4).roundToInt()) {
+                            0 -> "Square corners everywhere"
+                            1 -> "Much tighter than ${skin.name}"
+                            2 -> "Tighter than ${skin.name}"
+                            3 -> "A little tighter than ${skin.name}"
+                            4 -> "As round as ${skin.name} draws them"
+                            5 -> "A little rounder than ${skin.name}"
+                            6 -> "Rounder than ${skin.name}"
+                            7 -> "Much rounder than ${skin.name}"
+                            else -> "As round as they go"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
