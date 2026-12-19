@@ -71,6 +71,7 @@ import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -277,9 +278,12 @@ fun HomeScreen(
                         title = { Text(barTitle("Strata"), fontWeight = FontWeight.SemiBold) },
                         actions = {
                             IconButton(onClick = onOpenNetwork) { Icon(Icons.Filled.Router, contentDescription = "Network") }
-                            IconButton(onClick = onOpenTrash) { PackIcon(IconRole.DELETE, Icons.Filled.Delete, contentDescription = "Recycle bin") }
+                            // The recycle bin is among the categories below, so it has no button here.
                             IconButton(onClick = onOpenSkins) { Icon(Icons.Filled.Palette, contentDescription = "Skins") }
-                            IconButton(onClick = onOpenElevated) { Icon(Icons.Filled.Security, contentDescription = "Elevated access") }
+                            // Elevated access is a Power user tool. In Simple mode it is only in the side panel's Tools (while it is on).
+                            if (app.strata.settings.AppSettings.power) {
+                                IconButton(onClick = onOpenElevated) { Icon(Icons.Filled.Security, contentDescription = "Elevated access") }
+                            }
                             IconButton(onClick = { more = true }) { PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More") }
                             DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                                 DropdownMenuItem(
