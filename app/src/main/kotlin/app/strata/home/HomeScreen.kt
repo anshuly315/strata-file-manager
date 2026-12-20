@@ -404,7 +404,11 @@ fun HomeScreen(
                                 Text("Recent files", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                 TextButton(onClick = { onOpenFiles(FilesView.RECENT) }) { Text("Show all") }
                             }
+                            // When a newer file arrives the row goes back to its start, so it isn't hidden off to the left.
+                            val recentRow = androidx.compose.foundation.lazy.rememberLazyListState()
+                            LaunchedEffect(recent.first().path) { recentRow.scrollToItem(0) }
                             androidx.compose.foundation.lazy.LazyRow(
+                                state = recentRow,
                                 contentPadding = PaddingValues(horizontal = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
