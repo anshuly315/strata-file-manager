@@ -75,7 +75,7 @@ private val KIND_COLOURS = mapOf(
  * sensitive permissions it asks for, grouped as the phone's settings group them.
  */
 @Composable
-internal fun ApkPrivacyCard(code: ApkCode?, codeFailed: Boolean, permissions: List<String>) {
+internal fun ApkPrivacyCard(code: ApkCode?, codeFailed: Boolean, permissions: List<String>, ownPackage: String? = null) {
     val colors = LocalSkin.current.colors
     var showAll by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -125,7 +125,7 @@ internal fun ApkPrivacyCard(code: ApkCode?, codeFailed: Boolean, permissions: Li
         for ((group, names) in sensitive) {
             Column {
                 Text(group, style = MaterialTheme.typography.bodyMedium)
-                Text(names.joinToString(", ") { it.substringAfterLast('.') }, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = colors.textSecondary)
+                Text(names.map { Permissions.plain(it, ownPackage) }.distinct().joinToString(", "), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
             }
         }
         if (ordinary.isNotEmpty()) {
@@ -135,7 +135,7 @@ internal fun ApkPrivacyCard(code: ApkCode?, codeFailed: Boolean, permissions: Li
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { showAll = !showAll }.padding(vertical = 4.dp),
             )
             if (showAll) {
-                for (p in ordinary) Text(p.removePrefix("android.permission."), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                for (p in ordinary.map { Permissions.plain(it, ownPackage) }.distinct().sorted()) Text(p, style = MaterialTheme.typography.bodySmall)
             }
         }
     }

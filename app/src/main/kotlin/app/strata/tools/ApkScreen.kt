@@ -151,7 +151,7 @@ private fun ApkChangesCard(apk: ApkInfo, now: Installed) {
     val colors = LocalSkin.current.colors
     val gained = (apk.permissions - now.permissions.toSet()).sorted()
     val lost = (now.permissions - apk.permissions.toSet()).sorted()
-    fun short(p: String) = p.substringAfterLast('.')
+    fun short(p: String) = app.strata.apk.Permissions.plain(p, apk.packageName)
     Column(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             if (apk.versionCode > now.versionCode) "What the update changes" else "What going back changes",
@@ -583,7 +583,7 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
                         }
                     }
 
-                    ApkPrivacyCard(code, codeFailed, apk.permissions)
+                    ApkPrivacyCard(code, codeFailed, apk.permissions, apk.packageName)
                     code?.let { c ->
                         ApkCodeCard(c, onBrowse = { browsing = true })
                         ApkLibrariesCard(c)
