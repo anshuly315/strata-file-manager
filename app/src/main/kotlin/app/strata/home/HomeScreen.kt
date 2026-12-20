@@ -147,6 +147,8 @@ import app.strata.motion.squeeze
 import app.strata.ops.Operations
 import app.strata.skin.LocalSkin
 import app.strata.skin.toShape
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.luminance
 import app.strata.skin.Joined
 import app.strata.skin.joinedRow
 import app.strata.skin.SkinBackdrop
@@ -830,25 +832,63 @@ private fun tilePicture(tile: Tile): androidx.compose.ui.graphics.ImageBitmap? =
     tile.role?.let { rememberPackIcon(LocalSkin.current.skin.layout.iconSet, it) }
 
 /**
- * A tile's badge: a rounded tile in a vivid colour that deepens toward one corner, with the symbol in
- * white, like the category icons of the OnePlus and Samsung file managers. The colours are the badge's
- * own, the same in every skin, so they stay vivid on pastel and dark themes alike.
+ * A tile's badge, drawn the way the skin draws its file icons (Skins › Customise › icons), as Refile's Home
+ * follows its skin:
+ * - Tonal: a pale wash of the tile's colour with the symbol in that colour.
+ * - Solid: the colour, flat, with the symbol in white.
+ * - Ring: a thin ring and the symbol in the colour.
+ * - None: the symbol alone, a little larger.
+ * - Gradient: a vivid colour deepening toward one corner, the symbol in white, slightly raised, like the
+ *   category icons of the OnePlus and Samsung file managers.
+ * The shape is the skin's badge shape; "the skin's corners" keeps the rounded square.
  */
 @Composable
 private fun VividBadge(tile: Tile, size: Dp) {
+    val active = LocalSkin.current
+    val layout = active.skin.layout
+    val dark = active.colors.isDark
     val (top, bottom) = tile.vivid ?: (lerp(tile.tint, Color.White, 0.18f) to lerp(tile.tint, Color.Black, 0.12f))
-    val shape = with(app.strata.skin.IconShape.SQUIRCLE) { toShape(size * 0.3f) }
-    Box(
-        Modifier
-            .size(size)
-            .shadow(elevation = size * 0.07f, shape = shape, ambientColor = bottom, spotColor = bottom)
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(top, bottom)))
-            // A soft light from the top, so the tile reads as slightly raised rather than flat.
-            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.Transparent))),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(tile.symbol ?: tile.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.56f))
+    val shape = layout.iconShape.let { if (it == app.strata.skin.IconShape.SKIN) app.strata.skin.IconShape.SQUIRCLE else it }
+        .let { with(it) { toShape(size * 0.3f) } }
+    val symbol = tile.symbol ?: tile.icon
+    // The tile's colour as the skin gives it (a file kind's colour for the categories), made to read on the page.
+    val ink = if (dark) lerp(tile.tint, Color.White, 0.25f) else lerp(tile.tint, Color.Black, 0.08f)
+    when (layout.iconStyle) {
+        app.strata.skin.IconStyle.GRADIENT -> Box(
+            Modifier
+                .size(size)
+                .shadow(elevation = size * 0.07f, shape = shape, ambientColor = bottom, spotColor = bottom)
+                .clip(shape)
+                .background(Brush.linearGradient(listOf(top, bottom)))
+                // A soft light from the top, so the tile reads as slightly raised rather than flat.
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.Transparent))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(symbol, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.56f))
+        }
+        app.strata.skin.IconStyle.FILLED -> Box(
+            Modifier.size(size).clip(shape).background(tile.tint),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(symbol, contentDescription = null, tint = if (tile.tint.luminance() > 0.6f) Color.Black else Color.White, modifier = Modifier.size(size * 0.5f))
+        }
+        app.strata.skin.IconStyle.OUTLINED -> Box(
+            Modifier.size(size).clip(shape).border(1.5.dp, ink.copy(alpha = 0.7f), shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(symbol, contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.46f))
+        }
+        app.strata.skin.IconStyle.PLAIN -> Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+            Icon(symbol, contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.72f))
+        }
+        else -> Box(
+            // Tonal: Refile's look. How strong the wash is follows the skin's badge strength.
+            Modifier.size(size).clip(shape)
+                .background(tile.tint.copy(alpha = ((if (dark) 0.24f else 0.15f) * layout.badgeStrength).coerceIn(0.06f, 0.5f))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(symbol, contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.46f))
+        }
     }
 }
 
