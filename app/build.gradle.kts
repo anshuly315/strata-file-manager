@@ -31,6 +31,16 @@ android {
         release {
             isMinifyEnabled = false
         }
+        // A release build beside the everyday one (its own app id, signed with the repo's debug key), for
+        // timing start-up and scrolling as people would see them: debug builds of Compose run far slower.
+        create("bench") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".bench"
+            versionNameSuffix = "-bench"
+            matchingFallbacks += listOf("release")
+            isDebuggable = false
+        }
     }
 
     compileOptions {

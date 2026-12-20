@@ -120,9 +120,10 @@ wording; no working behaviour was removed.
 
 ## Open items (next)
 
-1. **Startup time, to measure on the phone with a release build.** On the emulator a debug build takes
-   8–20 s to its first frame (Settings: 4.5 s), most of it composing Home on the first frame. A debug build
-   on an emulator says little; a release build on the phone will.
+1. **Startup time: measured on the phone, not a problem.** Cold start to first frame, five runs each, on the
+   owner's phone with real storage: **release build 0.29–0.34 s** with no dropped frames; the everyday
+   debug build 1.28–1.51 s with 35–47 frames dropped. The emulator's 8–20 s was the emulator. Release builds
+   can be made with `assembleBench` (own app id `dev.anshul.strata.bench`, so it sits beside the everyday one).
 2. **Photo viewer has no share, delete or details** in the viewer itself; you go back to the list.
    Samsung's and Google's viewers put these along the bottom. Feature work, so not done in a design round.
 3. **"Docum…" under Home's badges at 200 % text**, even at three across. A smaller label step at that size

@@ -90,4 +90,4 @@ Have: lazy thumbnails, loading rows, folder sizes and counts off the main thread
    Cut files aren't offered: an archive takes copies.
 6. **Done.** Photo viewer: Share, Details and Delete along the bottom; Delete asks first and uses the recycle
    bin when it's on, then shows the next picture.
-7. **Open.** Startup time on the phone, release build. Needs the phone.
+7. **Done.** Startup time on the phone: release build 0.3 s to first frame, debug build 1.4 s (see the design review).
