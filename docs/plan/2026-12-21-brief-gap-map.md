@@ -82,8 +82,7 @@ Have: lazy thumbnails, loading rows, folder sizes and counts off the main thread
 3. **Done.** Properties: "Check against a hash": paste or type one; says which checksum it matches, or that
    it matches none. Capitals, spaces and colons are fine. Checked with the file's real SHA-256.
 4. **Done; seen on the emulator** with a newer Google Drive APK: version, Android levels, a permission dropped and the different signing key all shown. APK: "What the update changes" (or "What going back changes") lists the
-   version, Android levels and the permissions gained or dropped compared with the installed app. Needs two
-   versions of one app to see; the emulator had none.
+   version, Android levels and the permissions gained or dropped compared with the installed app.
 5. **Done.** Archives: copy files in the browser, open a ZIP, 7z or .tar.gz/.xz/.zst, tap Paste: they go
    into the folder shown, replacing same-named ones. The new archive is written beside the old and swapped
    in only when complete. Unit test for all four formats; checked on the emulator (zip tests clean).
