@@ -750,8 +750,10 @@ private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier =
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (icon != null) {
-            // The same rounded shape and soft shadow as the badges beside it.
-            val shape = with(app.strata.skin.IconShape.SQUIRCLE) { toShape(size * 0.3f) }
+            // The app's own icon keeps its colours, cut to the skin's badge shape like the badges beside it.
+            val shape = LocalSkin.current.skin.layout.iconShape
+                .let { if (it == app.strata.skin.IconShape.SKIN) app.strata.skin.IconShape.SQUIRCLE else it }
+                .let { with(it) { toShape(size * 0.3f) } }
             Image(
                 icon.first,
                 contentDescription = null,
@@ -765,7 +767,18 @@ private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier =
                 "Bluetooth" -> Triple(Icons.Rounded.Bluetooth, Color(0xFF5C9DFF), Color(0xFF2A5BE0))
                 else -> Triple(Icons.Rounded.Folder, Color(0xFFFFC53D), Color(0xFFF68B0B))
             }
-            VividBadge(Tile(source.label, "", symbol, top, {}, vivid = top to bottom, symbol = symbol), size)
+            // In the skin's own colours, as the tiles above: the picture colour for the camera, the video colour
+            // for screen recordings, the folder colour for any other folder. A gradient skin keeps the bright pairs.
+            val skinColors = LocalSkin.current.colors
+            val tint = when (source.label) {
+                "Camera" -> skinColors.kindImage
+                "Screenshots" -> skinColors.accent
+                "Screen recordings" -> skinColors.kindVideo
+                "Bluetooth" -> skinColors.kindDocument
+                else -> skinColors.folder
+            }
+            val gradient = LocalSkin.current.skin.layout.iconStyle == app.strata.skin.IconStyle.GRADIENT
+            VividBadge(Tile(source.label, "", symbol, if (gradient) top else tint, {}, vivid = if (gradient) top to bottom else null, symbol = symbol), size)
         }
         Spacer(Modifier.height(6.dp))
         Text(
