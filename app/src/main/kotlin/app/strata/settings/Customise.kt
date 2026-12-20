@@ -64,6 +64,9 @@ object Customise {
     /** The title bar slides away while the files scroll down and returns on a scroll up. */
     var topBarHides by mutableStateOf(false)
         private set
+    /** The folder's title bar sits at the bottom, as in MiXplorer, where one thumb reaches it on a tall phone. */
+    var titleAtBottom by mutableStateOf(false)
+        private set
 
     private fun saveBar(context: Context) = prefs(context).edit().putString("barActions", barActions.joinToString("|") { it.name }).apply()
 
@@ -86,6 +89,7 @@ object Customise {
 
     fun setTabsAtBottom(context: Context, on: Boolean) { tabsAtBottom = on; prefs(context).edit().putBoolean("tabsAtBottom", on).apply() }
     fun setTopBarHides(context: Context, on: Boolean) { topBarHides = on; prefs(context).edit().putBoolean("topBarHides", on).apply() }
+    fun setTitleAtBottom(context: Context, on: Boolean) { titleAtBottom = on; prefs(context).edit().putBoolean("titleAtBottom", on).apply() }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -95,6 +99,7 @@ object Customise {
             ?.distinct()?.takeIf { it.size in MIN_BAR..MAX_BAR } ?: DEFAULT_BAR
         tabsAtBottom = p.getBoolean("tabsAtBottom", false)
         topBarHides = p.getBoolean("topBarHides", false)
+        titleAtBottom = p.getBoolean("titleAtBottom", false)
         fabLabel = p.getBoolean("fabLabel", false)
         fab = runCatching { FabChoice.valueOf(p.getString("fab", null) ?: "NEW_FOLDER") }.getOrDefault(FabChoice.NEW_FOLDER)
         titleIcons = p.getString("titleIcons", "").orEmpty().split('|').mapNotNull { n -> TitleIcon.entries.firstOrNull { it.name == n } }
@@ -145,13 +150,13 @@ object Customise {
 
     val isDefault: Boolean
         get() = fab == FabChoice.NEW_FOLDER && !fabLabel && titleIcons.isEmpty() && sectionOrder == SECTIONS && hiddenSections.isEmpty() &&
-            !AppSettings.bottomToolbar && !AppSettings.floatingBar && barActions == DEFAULT_BAR && !tabsAtBottom && !topBarHides
+            !AppSettings.bottomToolbar && AppSettings.floatingBar && barActions == DEFAULT_BAR && !tabsAtBottom && !topBarHides && !titleAtBottom
 
     fun reset(context: Context) {
         prefs(context).edit().remove("fab").remove("fabLabel").remove("titleIcons").remove("sectionOrder").remove("hiddenSections")
-            .remove("barActions").remove("tabsAtBottom").remove("topBarHides").apply()
+            .remove("barActions").remove("tabsAtBottom").remove("topBarHides").remove("titleAtBottom").apply()
         AppSettings.setBottomToolbar(context, false)
-        AppSettings.setFloatingBar(context, false)
+        AppSettings.setFloatingBar(context, true)
         load(context)
     }
 }

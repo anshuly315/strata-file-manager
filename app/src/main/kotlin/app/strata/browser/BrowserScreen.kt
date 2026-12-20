@@ -81,6 +81,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
@@ -534,6 +540,7 @@ fun BrowserScreen(
                         val docked = app.strata.settings.AppSettings.bottomToolbar
                         val topHides = app.strata.settings.Customise.topBarHides
                         val tabsBelow = app.strata.settings.Customise.tabsAtBottom
+                        val titleBelow = app.strata.settings.Customise.titleAtBottom
                         var barShown by remember { mutableStateOf(true) }
                         LaunchedEffect(tab.path) { barShown = true }
                         val barScroll = remember {
@@ -610,13 +617,8 @@ fun BrowserScreen(
                                 )
                             }
                         }
-                        Scaffold(
-                            modifier = if (floating || topHides) Modifier.nestedScroll(barScroll) else Modifier,
-                            containerColor = Color.Transparent,
-                            contentColor = LocalSkin.current.colors.text,
-                            snackbarHost = { SnackbarHost(snackbar) },
-                            floatingActionButtonPosition = if (floating) androidx.compose.material3.FabPosition.Center else androidx.compose.material3.FabPosition.End,
-                            topBar = {
+                        // The title bar's contents, at the top or, when chosen in Customise, at the bottom.
+                        val header: @Composable () -> Unit = {
                                 // Chosen in Customise: the bar slides away while scrolling down. It stays for a selection, a search
                                 // being typed and a running copy, which all need it.
                                 val topShown = !topHides || barShown || tab.selecting || searching || operation != null
@@ -632,7 +634,8 @@ fun BrowserScreen(
                                     contentColor = LocalSkin.current.colors.barText,
                                     overText = true,
                                 ) {
-                                    Column {
+                                    // At the bottom it rides up on the keyboard, so the search field being typed in stays in sight.
+                                    Column(if (LocalBarBelow.current) Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)) else Modifier) {
                                         // The count stays on screen while the selection bar slides away.
                                         val lastCount = remember { intArrayOf(1) }
                                         if (tab.selection.isNotEmpty()) lastCount[0] = tab.selection.size
@@ -782,7 +785,14 @@ fun BrowserScreen(
                                     }
                                 }
                                 }
-                            },
+                        }
+                        Scaffold(
+                            modifier = if (floating || topHides) Modifier.nestedScroll(barScroll) else Modifier,
+                            containerColor = Color.Transparent,
+                            contentColor = LocalSkin.current.colors.text,
+                            snackbarHost = { SnackbarHost(snackbar) },
+                            floatingActionButtonPosition = if (floating) androidx.compose.material3.FabPosition.Center else androidx.compose.material3.FabPosition.End,
+                            topBar = { if (!titleBelow) header() },
                             bottomBar = {
                                 archiveTest?.let { a -> app.strata.tools.ArchiveTestDialog(a.path, a.name, onDismiss = { archiveTest = null }) }
                                 bookmarkGrouping?.let { path ->
@@ -800,6 +810,8 @@ fun BrowserScreen(
                                     }
                                 }
                                 Column {
+                                // Under a title bar at the bottom, the bars above it leave the gesture bar's room to it.
+                                Column(if (titleBelow) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier) {
                                 // With files selected, what is done most sits along the bottom under the thumb.
                                 AnimatedVisibility(
                                     visible = tab.selecting && state.clipboard == null,
@@ -834,10 +846,12 @@ fun BrowserScreen(
                                     }
                                 }
                                 }
+                                if (titleBelow) CompositionLocalProvider(LocalBarBelow provides true) { header() }
+                                }
                             },
                             floatingActionButton = {
                                 AnimatedVisibility(
-                                    visible = floating && barShown && !tab.selecting && state.clipboard == null,
+                                    visible = floating && barShown && !tab.selecting && state.clipboard == null && !searching,
                                     enter = slideInVertically(motion.spatial()) { it * 2 } + fadeIn(motion.effect()),
                                     exit = slideOutVertically(motion.effect()) { it * 2 } + fadeOut(motion.effect()),
                                 ) {
@@ -1268,6 +1282,9 @@ fun BrowserScreen(
     }
 }
 
+/** True inside a title bar placed at the bottom of the screen. */
+private val LocalBarBelow = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainBar(
@@ -1304,6 +1321,8 @@ private fun MainBar(
     val inSearchField = searching && tab.search == null
     TopAppBar(
         colors = skinTopBarColors(transparent = true),
+        // At the bottom the bar keeps clear of the gesture bar instead of the status bar.
+        windowInsets = if (LocalBarBelow.current) WindowInsets(0) else TopAppBarDefaults.windowInsets,
         navigationIcon = { IconButton(onClick = onMenu) { PackIcon(IconRole.MENU, Icons.Filled.Menu, contentDescription = "Menu") } },
         title = {
             // The title gives way to the search field, which takes the keyboard as it arrives.
@@ -1672,6 +1691,8 @@ private fun SelectionBar(
 ) {
     TopAppBar(
         colors = skinTopBarColors(transparent = true),
+        // At the bottom the bar keeps clear of the gesture bar instead of the status bar.
+        windowInsets = if (LocalBarBelow.current) WindowInsets(0) else TopAppBarDefaults.windowInsets,
         navigationIcon = { IconButton(onClick = onClose) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Clear selection") } },
         title = { AnimatedText(barTitle("$count selected"), maxLines = 1) },
         actions = {
@@ -2260,31 +2281,35 @@ private fun FloatingBar(buttons: List<BarButton>) {
     val colors = LocalSkin.current.colors
     val shape = RoundedCornerShape(50)
     val backdrop = GlassHost.backdrop
-    val look = if (glassActive() && backdrop != null) {
-        Modifier.glass(backdrop, shape, overText = true)
+    val glass = glassActive() && backdrop != null
+    // A light pill in the page's own colours (the card colour, a hairline and a soft shadow), not the title
+    // bar's: a dark slab over a light page shouts. The skin's glass or soft looks still apply.
+    val look = if (glass) {
+        Modifier.glass(backdrop!!, shape, overText = true)
     } else if (app.strata.skin.softActive()) {
-        Modifier.padding(6.dp).then(softBar(shape))
+        Modifier.padding(6.dp).softRaised(shape, 6.dp).clip(shape).background(colors.card)
     } else {
-        Modifier.shadow(10.dp, shape).clip(shape).background(colors.bar)
+        Modifier.shadow(6.dp, shape, ambientColor = Color.Black.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.18f))
+            .clip(shape).background(colors.card).border(0.5.dp, colors.line, shape)
     }
+    val ink = if (glass) colors.barText else colors.text
     Row(
-        Modifier.navigationBarsPadding().padding(bottom = 4.dp).then(look).padding(horizontal = 8.dp, vertical = 6.dp),
+        Modifier.navigationBarsPadding().padding(bottom = 8.dp).then(look).padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
     ) {
         for (b in buttons) {
             if (b.action == app.strata.settings.BarAction.NEW) {
-                // New, raised: the accent colour in a circle. Holding it makes a file instead.
+                // New: the accent only in a pale wash behind its symbol. Holding it makes a file instead.
                 Box(
-                    Modifier.padding(horizontal = 6.dp).size(48.dp).clip(CircleShape).background(colors.accent)
+                    Modifier.padding(horizontal = 2.dp).size(40.dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.14f))
                         .combinedClickable(onClickLabel = b.action.label, onLongClickLabel = "New file", onLongClick = b.onLong, onClick = b.onClick),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(b.icon, contentDescription = b.action.label, tint = colors.onAccent)
+                    Icon(b.icon, contentDescription = b.action.label, tint = colors.accent, modifier = Modifier.size(22.dp))
                 }
             } else {
-                IconButton(onClick = b.onClick, enabled = b.enabled) {
-                    Icon(b.icon, contentDescription = b.action.label, tint = if (b.enabled) colors.barText else colors.barText.copy(alpha = 0.35f))
+                IconButton(onClick = b.onClick, enabled = b.enabled, modifier = Modifier.size(44.dp)) {
+                    Icon(b.icon, contentDescription = b.action.label, tint = if (b.enabled) ink else ink.copy(alpha = 0.35f), modifier = Modifier.size(22.dp))
                 }
             }
         }

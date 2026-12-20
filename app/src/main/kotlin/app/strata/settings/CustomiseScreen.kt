@@ -122,6 +122,13 @@ fun CustomiseScreen(onBack: () -> Unit) {
                         }
                         FeelSwitch(checked = Customise.tabsAtBottom, onCheckedChange = { Customise.setTabsAtBottom(context, it) }, modifier = Modifier.padding(start = 12.dp))
                     }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Title bar at the bottom", style = MaterialTheme.typography.bodyLarge)
+                            Text("The folder's name, menu and search along the bottom, in reach of one thumb", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                        }
+                        FeelSwitch(checked = Customise.titleAtBottom, onCheckedChange = { Customise.setTitleAtBottom(context, it) }, modifier = Modifier.padding(start = 12.dp))
+                    }
                 }
 
                 Block("Bottom of a folder", "") {
