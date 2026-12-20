@@ -100,7 +100,12 @@ object RefileSkin {
         val density = root.str("density").orEmpty().lowercase()
         val motion = root.str("motion").orEmpty().lowercase()
         val glass = (root["glassBars"] as? JsonPrimitive)?.booleanOrNull == true
-        val scene = scene(root.obj("wallpaper")?.str("kind"))
+        val wallpaper = root.obj("wallpaper")
+        val scene = scene(wallpaper?.str("kind"))
+        // A wallpaper that is only a gradient becomes Strata's own gradient backdrop.
+        val gradient = (wallpaper?.get("colors") as? kotlinx.serialization.json.JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.content?.let(::hex) }
+            ?.takeIf { wallpaper.str("kind").equals("gradient", ignoreCase = true) && it.size >= 2 }
 
         return Skin(
             id = "refile-" + name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "skin" },
@@ -117,7 +122,11 @@ object RefileSkin {
             ),
             // A hairline or a full border around cards.
             surface = Surfaces(outline = when (border) { "none", "" -> 0f; else -> 1f }),
-            backdrop = if (scene != Scene.NONE) Backdrop(scene = scene) else Backdrop(),
+            backdrop = when {
+                gradient != null -> Backdrop(kind = BackdropKind.GRADIENT, colors = gradient)
+                scene != Scene.NONE -> Backdrop(scene = scene)
+                else -> Backdrop()
+            },
             type = Typography(titleFont = font, bodyFont = font),
             layout = Layout(
                 rowHeight = when (density) { "compact" -> 56; "spacious", "roomy" -> 72; else -> 64 },
@@ -126,10 +135,10 @@ object RefileSkin {
                     "solid" in tile || "fill" in tile -> IconStyle.FILLED
                     "outline" in tile || "ring" in tile -> IconStyle.OUTLINED
                     "none" in tile || "bare" in tile -> IconStyle.PLAIN
+                    // "Mixed": tinted badges for files, solid ones for folders; tonal is the nearer of the two.
                     else -> IconStyle.TONAL
                 },
-                dividers = divider == "line" || divider == "hairline",
-                rowCards = root.flag("gridCards"),
+                dividers = divider in setOf("line", "hairline", "rule", "dotted"),
                 rowJoined = divider == "gap" || divider.isEmpty(),
                 iconSet = when (root.str("iconStyle").orEmpty().lowercase()) {
                     "outlined" -> IconSet.OUTLINED
@@ -152,7 +161,10 @@ object RefileSkin {
                 bareFolders = bareFolders,
                 bareFiles = bareFiles,
             ),
-            motion = Motion(style = when (motion) { "none", "off" -> MotionStyle.NONE; "spring" -> MotionStyle.SPRINGY; else -> MotionStyle.SMOOTH }),
+            motion = Motion(
+                style = when (motion) { "none", "off" -> MotionStyle.NONE; "spring" -> MotionStyle.SPRINGY; else -> MotionStyle.SMOOTH },
+                speed = when (motion) { "snappy", "push" -> 1.3f; "gentle" -> 0.85f; else -> 1f },
+            ),
             bars = Bars(
                 accentTitle = root.flag("accentTitleBar"),
                 upperCase = root.flag("upperCaseNav"),
@@ -186,7 +198,7 @@ object RefileSkin {
             k.isEmpty() || k == "none" -> Scene.NONE
             "grid" in k || "blueprint" in k || "draft" in k -> Scene.GRID
             "dot" in k || "matrix" in k || "nothing" in k -> Scene.DOTS
-            "star" in k || "night" in k || "aurora" in k || "dusk" in k -> Scene.STARS
+            "star" in k || "night" in k || "aurora" in k || "dusk" in k || "twilight" in k || "moon" in k -> Scene.STARS
             // Only a neon sunset becomes Strata's sunset road: a calm coast or beach would be far louder as one.
             "synth" in k || "neon" in k || "retrowave" in k -> Scene.SUNSET
             "sakura" in k || "petal" in k || "blossom" in k -> Scene.PETALS

@@ -151,16 +151,18 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
         )
     }
 
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            val message = try {
+    // Several files can be picked at once, so a folder of skins comes in with one trip to the picker.
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        val added = ArrayList<Skin>()
+        var problem: String? = null
+        for (uri in uris) {
+            try {
                 val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
                 // A Strata skin is JSON. A MiXplorer skin is a .mit file (a zip) or its properties.xml; a Refile skin is a .refileskin zip.
                 if (SkinPack.isPack(bytes)) {
-                    val added = store.importPack(bytes)
-                    store.choose(added.last(), systemDark)
-                    scope.launch { snackbar.showSnackbar(if (added.size == 1) "Added ${added[0].name}" else "Added ${added.size} skins") }
-                    return@rememberLauncherForActivityResult
+                    added += store.importPack(bytes)
+                    continue
                 }
                 val text = when {
                     // A Refile skin is a zip too, holding a skin.json, so it is looked for first.
@@ -169,14 +171,20 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                     MixSkin.isProperties(bytes.decodeToString()) -> SkinJson.encode(MixSkin.fromProperties(bytes.decodeToString(), "My skin"))
                     else -> bytes.decodeToString()
                 }
-                val skin = store.import(text)
-                store.choose(skin, systemDark)
-                "Added ${skin.name}"
+                added += store.import(text)
             } catch (e: Exception) {
-                e.message ?: "Couldn't read that file"
+                problem = e.message ?: "Couldn't read that file"
             }
-            scope.launch { snackbar.showSnackbar(message) }
         }
+        // The last one added is put on, so the result shows at once.
+        added.lastOrNull()?.let { store.choose(it, systemDark) }
+        val message = when {
+            added.isEmpty() -> problem ?: "Couldn't read that file"
+            added.size == 1 && problem == null -> "Added ${added[0].name}"
+            problem == null -> "Added ${added.size} skins"
+            else -> "Added ${added.size} skins. Some files couldn't be read."
+        }
+        scope.launch { snackbar.showSnackbar(message) }
     }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
