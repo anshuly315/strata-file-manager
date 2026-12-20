@@ -1221,19 +1221,27 @@ private fun CloudCard(onOpenFolder: (String) -> Unit, onOpenNetwork: () -> Unit,
             listOf(Tile(label = "PC or NAS", note = "Network share", icon = symbol, tint = if (gradient) deep else tint, vivid = if (gradient) light to deep else null, symbol = symbol, onClick = onOpenNetwork))
         })
         Column(Modifier.fillMaxWidth().skinCard().padding(top = 12.dp, bottom = 10.dp)) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (saved.isEmpty()) "Cloud and network" else "Add more",
-                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
-                )
+            val cloudFolded = HomeFolds.folded(context, "cloud")
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FoldTitle(if (saved.isEmpty()) "Cloud and network" else "Add more", cloudFolded, Modifier.weight(1f)) {
+                    HomeFolds.toggle(context, "cloud")
+                }
                 TextButton(onClick = onOpenNetwork, contentPadding = PaddingValues(horizontal = 10.dp)) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Add")
                 }
             }
-            for (row in unsaved.chunked(fitColumns())) {
-                CentredRow(row.size, Modifier.padding(horizontal = 4.dp)) { for (tile in row) TileBadge(tile, Modifier.weight(1f)) }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !cloudFolded,
+                enter = androidx.compose.animation.expandVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.shrinkVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeOut(),
+            ) {
+                Column {
+                    for (row in unsaved.chunked(fitColumns())) {
+                        CentredRow(row.size, Modifier.padding(horizontal = 4.dp)) { for (tile in row) TileBadge(tile, Modifier.weight(1f)) }
+                    }
+                }
             }
         }
     }
