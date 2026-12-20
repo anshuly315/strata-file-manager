@@ -155,7 +155,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
         if (uri != null) {
             val message = try {
                 val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-                // A Strata skin is JSON. A MiXplorer skin is a .mit file (a zip) or its properties.xml: its colours are taken over.
+                // A Strata skin is JSON. A MiXplorer skin is a .mit file (a zip) or its properties.xml; a Refile skin is a .refileskin zip.
                 if (SkinPack.isPack(bytes)) {
                     val added = store.importPack(bytes)
                     store.choose(added.last(), systemDark)
@@ -163,6 +163,8 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                     return@rememberLauncherForActivityResult
                 }
                 val text = when {
+                    // A Refile skin is a zip too, holding a skin.json, so it is looked for first.
+                    RefileSkin.isRefile(bytes) -> SkinJson.encode(RefileSkin.fromFile(bytes, "My skin"))
                     MixSkin.isZip(bytes) -> SkinJson.encode(MixSkin.fromMit(bytes, "My skin"))
                     MixSkin.isProperties(bytes.decodeToString()) -> SkinJson.encode(MixSkin.fromProperties(bytes.decodeToString(), "My skin"))
                     else -> bytes.decodeToString()
