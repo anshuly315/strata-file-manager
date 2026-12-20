@@ -1,6 +1,9 @@
 package app.strata.skin
 
-/** The skins that ship with the app. All are original designs. */
+/**
+ * The skins that ship with the app. All are original designs. Each sets its own colours for the kinds of
+ * file, chosen to sit with its palette (soft with soft, vivid with vivid), as Refile's themes do.
+ */
 object BuiltInSkins {
     private val lightBase = Palette()
     private val darkBase = Palette(
@@ -59,10 +62,12 @@ object BuiltInSkins {
         light = lightBase.copy(
             background = "#FFF7FA", card = "#FFE4EE", bar = "#FFD9E6", accent = "#B0206B", onAccent = "#FFFFFF",
             accent2 = "#5B4FC4", accent3 = "#00695C", folder = "#B0206B", line = "#E6BFCF",
+            kindImage = "#00875A", kindVideo = "#D6006F", kindAudio = "#7B2CBF", kindDocument = "#2B44FF", kindApp = "#2D7A00", kindArchive = "#A34B00", kindCode = "#5B4FC4",
         ),
         dark = darkBase.copy(
             background = "#1A1115", card = "#2E1B24", bar = "#3A2130", accent = "#FFB0CF", onAccent = "#5E0F38",
             accent2 = "#C5BFFF", accent3 = "#7FD8C8", folder = "#FFB0CF", line = "#5A3F4B",
+            kindImage = "#3DDC97", kindVideo = "#FF6FB5", kindAudio = "#C77DFF", kindDocument = "#8FA0FF", kindApp = "#8EE04A", kindArchive = "#FFA94D", kindCode = "#C5BFFF",
         ),
         dynamicColor = false,
         shape = Shapes(card = 28, thumbnail = 16, dialog = 36, button = 28),
@@ -110,11 +115,13 @@ object BuiltInSkins {
             background = "#EAF2FF", card = "#FFFFFF", bar = "#FFFFFF", text = "#0E1B2E", textSecondary = "#3D4C63",
             line = "#B9C8E0", accent = "#2456D6", onAccent = "#FFFFFF", accent2 = "#7A3FD0", accent3 = "#0B8A8A",
             folder = "#2456D6",
+            kindImage = "#2E7D1F", kindVideo = "#C0392B", kindAudio = "#7B3FB8", kindDocument = "#0B6BCB", kindApp = "#00796B", kindArchive = "#9A6200", kindCode = "#3F51B5",
         ),
         dark = darkBase.copy(
             background = "#0A1020", card = "#1B2540", bar = "#141C33", text = "#F0F4FF", textSecondary = "#C3CCE2",
             line = "#3A4666", accent = "#8FB4FF", onAccent = "#0A2260", accent2 = "#C9A6FF", accent3 = "#7FE3E0",
             folder = "#8FB4FF",
+            kindImage = "#9BE07A", kindVideo = "#FF9C8A", kindAudio = "#D1A8FF", kindDocument = "#7FB4FF", kindApp = "#6FE0C8", kindArchive = "#F2C46B", kindCode = "#A9B6FF",
         ),
         shape = Shapes(card = 24, thumbnail = 12, dialog = 32, button = 24),
         surface = Surfaces(cardOpacity = 0.55f, barOpacity = 0.6f, blur = 24, outline = 1f),
@@ -132,11 +139,13 @@ object BuiltInSkins {
             background = "#FFF3EC", card = "#FFFFFF", bar = "#FFFFFF", text = "#2A1410", textSecondary = "#5E413A",
             line = "#E8C4B8", accent = "#C2410C", onAccent = "#FFFFFF", accent2 = "#9D2C6B", accent3 = "#1D6FA3",
             folder = "#C2410C",
+            kindImage = "#C2410C", kindVideo = "#D61F69", kindAudio = "#7C3AED", kindDocument = "#0369A1", kindApp = "#15803D", kindArchive = "#A16207", kindCode = "#0F766E",
         ),
         dark = darkBase.copy(
             background = "#170C12", card = "#2C1822", bar = "#211019", text = "#FFF1EC", textSecondary = "#E0C3BC",
             line = "#5C3A44", accent = "#FFB088", onAccent = "#4A1800", accent2 = "#FF9CCB", accent3 = "#8CCBFF",
             folder = "#FFB088",
+            kindImage = "#FB923C", kindVideo = "#FF4FA3", kindAudio = "#C084FC", kindDocument = "#60A5FA", kindApp = "#4ADE80", kindArchive = "#FACC15", kindCode = "#2EE6D6",
         ),
         shape = Shapes(card = 26, thumbnail = 14, dialog = 34, button = 28),
         surface = Surfaces(cardOpacity = 0.5f, barOpacity = 0.55f, blur = 3, outline = 1f),
@@ -155,11 +164,13 @@ object BuiltInSkins {
             background = "#E6FAF6", card = "#FFFFFF", bar = "#FFFFFF", text = "#062521", textSecondary = "#2F504B",
             line = "#A9D9D0", accent = "#00796B", onAccent = "#FFFFFF", accent2 = "#1565C0", accent3 = "#7B3FB5",
             folder = "#00796B",
+            kindImage = "#2E7D1F", kindVideo = "#C0392B", kindAudio = "#7B3FB8", kindDocument = "#0B6BCB", kindApp = "#00796B", kindArchive = "#9A6200", kindCode = "#3F51B5",
         ),
         dark = darkBase.copy(
             background = "#04141A", card = "#0E2A33", bar = "#0A2029", text = "#EAFBFF", textSecondary = "#B5D3DA",
             line = "#27505C", accent = "#5EEAD4", onAccent = "#00352E", accent2 = "#7CB8FF", accent3 = "#D3A4FF",
             folder = "#5EEAD4",
+            kindImage = "#9BE07A", kindVideo = "#FF9C8A", kindAudio = "#D1A8FF", kindDocument = "#7FB4FF", kindApp = "#6FE0C8", kindArchive = "#F2C46B", kindCode = "#A9B6FF",
         ),
         shape = Shapes(card = 28, thumbnail = 14, dialog = 36, button = 28),
         surface = Surfaces(cardOpacity = 0.5f, barOpacity = 0.55f, blur = 6, outline = 1f),
@@ -177,6 +188,7 @@ object BuiltInSkins {
             background = "#000000", card = "#0D0D0D", bar = "#000000", text = "#F2F2F2", textSecondary = "#A8A8A8",
             line = "#262626", accent = "#4DD0FF", onAccent = "#00293A", accent2 = "#9AA7FF", accent3 = "#7CF2B4",
             folder = "#4DD0FF",
+            kindImage = "#6EE7B7", kindVideo = "#F87171", kindAudio = "#C084FC", kindDocument = "#93C5FD", kindApp = "#4DD0FF", kindArchive = "#D6B85A", kindCode = "#9DA8AE",
         ),
         surface = Surfaces(outline = 1f),
         type = Typography(titleFont = FontChoice.INTER, bodyFont = FontChoice.INTER),
@@ -191,11 +203,13 @@ object BuiltInSkins {
             background = "#F7F1E5", card = "#FFFAF0", bar = "#F0E8D8", text = "#2B2620", textSecondary = "#5F574B",
             line = "#D8CDB8", accent = "#9A4A1C", onAccent = "#FFFFFF", accent2 = "#4F6B3A", accent3 = "#2F5D7C",
             folder = "#B57B2E",
+            kindImage = "#4C7556", kindVideo = "#A04646", kindAudio = "#6A5A8C", kindDocument = "#3E5F86", kindApp = "#5A7436", kindArchive = "#8A6420", kindCode = "#5E5850",
         ),
         dark = darkBase.copy(
             background = "#1E1B16", card = "#28241D", bar = "#231F19", text = "#EDE5D6", textSecondary = "#B9AF9C",
             line = "#40392E", accent = "#E8A06B", onAccent = "#3A1A04", accent2 = "#A9C48F", accent3 = "#8FB8D6",
             folder = "#E0B36A",
+            kindImage = "#8DBB97", kindVideo = "#E39A92", kindAudio = "#B3A3D6", kindDocument = "#93B3D8", kindApp = "#A9C47F", kindArchive = "#D9B26A", kindCode = "#B8B0A4",
         ),
         shape = Shapes(card = 6, thumbnail = 4, dialog = 10, button = 6),
         surface = Surfaces(outline = 1f),
@@ -211,11 +225,13 @@ object BuiltInSkins {
             background = "#EFF1F5", card = "#E6E9EF", bar = "#DCE0E8", text = "#4C4F69", textSecondary = "#5C5F77",
             line = "#BCC0CC", accent = "#8839EF", onAccent = "#FFFFFF", accent2 = "#1E66F5", accent3 = "#D20F39",
             folder = "#8839EF", error = "#C00D34",
+            kindImage = "#40A02B", kindVideo = "#D20F39", kindAudio = "#8839EF", kindDocument = "#1E66F5", kindApp = "#179299", kindArchive = "#FE640B", kindCode = "#DD7878",
         ),
         dark = darkBase.copy(
             background = "#1E1E2E", card = "#313244", bar = "#181825", text = "#CDD6F4", textSecondary = "#BAC2DE",
             line = "#45475A", accent = "#CBA6F7", onAccent = "#1E1E2E", accent2 = "#89B4FA", accent3 = "#F5C2E7",
             folder = "#CBA6F7", error = "#F38BA8",
+            kindImage = "#A6E3A1", kindVideo = "#F38BA8", kindAudio = "#CBA6F7", kindDocument = "#89B4FA", kindApp = "#94E2D5", kindArchive = "#FAB387", kindCode = "#F2CDCD",
         ),
         shape = Shapes(card = 18),
         type = Typography(titleFont = FontChoice.LEXEND, bodyFont = FontChoice.NUNITO_SANS),
@@ -231,11 +247,13 @@ object BuiltInSkins {
             background = "#ECEFF4", card = "#E5E9F0", bar = "#D8DEE9", text = "#2E3440", textSecondary = "#434C5E",
             line = "#C2CAD8", accent = "#3F6A94", onAccent = "#FFFFFF", accent2 = "#5E81AC", accent3 = "#8F5A85",
             folder = "#3F6A94", error = "#A8323D",
+            kindImage = "#4F7A35", kindVideo = "#A8323D", kindAudio = "#8F5A85", kindDocument = "#3F6A94", kindApp = "#2F7E8C", kindArchive = "#A0522D", kindCode = "#8A6A12",
         ),
         dark = darkBase.copy(
             background = "#2E3440", card = "#3B4252", bar = "#292E39", text = "#ECEFF4", textSecondary = "#D8DEE9",
             line = "#4C566A", accent = "#88C0D0", onAccent = "#2E3440", accent2 = "#81A1C1", accent3 = "#B48EAD",
             folder = "#88C0D0", error = "#E5A0A6",
+            kindImage = "#A3BE8C", kindVideo = "#BF616A", kindAudio = "#B48EAD", kindDocument = "#81A1C1", kindApp = "#88C0D0", kindArchive = "#D08770", kindCode = "#EBCB8B",
         ),
         shape = Shapes(card = 10, thumbnail = 6, dialog = 16, button = 10),
         type = Typography(titleFont = FontChoice.INTER, bodyFont = FontChoice.INTER),
@@ -249,6 +267,7 @@ object BuiltInSkins {
             background = "#120822", card = "#2A1548", bar = "#1A0C33", text = "#FBEFFF", textSecondary = "#D3BCEB",
             line = "#5A2F8C", accent = "#FF5CC8", onAccent = "#3D0030", accent2 = "#36E6F0", accent3 = "#FFD45C",
             folder = "#36E6F0",
+            kindImage = "#7CFFB2", kindVideo = "#FF5CC8", kindAudio = "#C77DFF", kindDocument = "#6AB8FF", kindApp = "#36E6F0", kindArchive = "#FFD45C", kindCode = "#B8A6FF",
         ),
         shape = Shapes(card = 14, thumbnail = 8, dialog = 20, button = 14),
         surface = Surfaces(cardOpacity = 0.6f, barOpacity = 0.7f, blur = 18, outline = 1.5f),
@@ -330,6 +349,7 @@ object BuiltInSkins {
             background = "#04121A", card = "#0F2A30", bar = "#0A1F26", text = "#ECFFF8", textSecondary = "#B4D6CC",
             line = "#2C5A55", accent = "#6CF5C2", onAccent = "#003826", accent2 = "#A79BFF", accent3 = "#62CCFF",
             folder = "#6CF5C2",
+            kindImage = "#9AF0B8", kindVideo = "#FF9EC4", kindAudio = "#C7A8FF", kindDocument = "#8FC8FF", kindApp = "#7FE7C4", kindArchive = "#FFD28A", kindCode = "#B7C3F0",
         ),
         shape = Shapes(card = 30, thumbnail = 16, dialog = 36, button = 28),
         surface = Surfaces(cardOpacity = 0.5f, barOpacity = 0.55f, blur = 26, outline = 1f),
@@ -358,7 +378,8 @@ object BuiltInSkins {
         surface = Surfaces(cardOpacity = 0.82f, outline = 1f),
         backdrop = Backdrop(scene = Scene.GRID),
         type = Typography(titleFont = FontChoice.MONO, bodyFont = FontChoice.MONO, scale = 0.96f),
-        layout = Layout(rowHeight = 56, iconStyle = IconStyle.OUTLINED, iconSet = IconSet.OUTLINED, rowCards = true, selected = SelectedRow.OUTLINE),
+        // One ink for every kind of file, as a blueprint is drawn.
+        layout = Layout(rowHeight = 56, iconStyle = IconStyle.OUTLINED, iconSet = IconSet.OUTLINED, rowCards = true, selected = SelectedRow.OUTLINE, oneKindColor = true),
         bars = Bars(upperCase = true),
     )
 
@@ -369,17 +390,19 @@ object BuiltInSkins {
             background = "#FFF4F6", card = "#FFFFFF", bar = "#FFE6EC", text = "#3A2530", textSecondary = "#6E5560",
             line = "#F0C9D3", accent = "#B8466D", onAccent = "#FFFFFF", accent2 = "#5F7A3C", accent3 = "#9A6426",
             folder = "#D9799A",
+            kindImage = "#4F8A6A", kindVideo = "#B03A62", kindAudio = "#7C5BA6", kindDocument = "#4A6FA5", kindApp = "#5E8A3A", kindArchive = "#A8742A", kindCode = "#75606A",
         ),
         dark = darkBase.copy(
             background = "#1F1418", card = "#2C1D23", bar = "#26181D", text = "#FBE9EE", textSecondary = "#D3B5BF",
             line = "#4F343E", accent = "#F2A0BA", onAccent = "#4A1026", accent2 = "#B9CF9A", accent3 = "#E6BE8A",
             folder = "#F2A0BA",
+            kindImage = "#9FD3B4", kindVideo = "#F2A7BE", kindAudio = "#C8B3E8", kindDocument = "#A9C2EA", kindApp = "#B9D69A", kindArchive = "#E8C38A", kindCode = "#C4A9B1",
         ),
         shape = Shapes(card = 22, thumbnail = 12, dialog = 28, button = 22),
         surface = Surfaces(cardOpacity = 0.86f, barOpacity = 0.9f),
         backdrop = Backdrop(scene = Scene.PETALS),
         type = Typography(titleFont = FontChoice.LORA, bodyFont = FontChoice.NUNITO_SANS),
-        layout = Layout(rowCards = true, iconSet = IconSet.ROUNDED, iconShape = IconShape.SCALLOP),
+        layout = Layout(rowHeight = 68, rowCards = true, iconSet = IconSet.ROUNDED, iconShape = IconShape.SCALLOP),
     )
 
     val sunsetDrive = Skin(
@@ -390,6 +413,7 @@ object BuiltInSkins {
             background = "#140A2A", card = "#2A1650", bar = "#1B0E38", text = "#FFF0FB", textSecondary = "#D9BDF0",
             line = "#6A3AA8", accent = "#FF5FAE", onAccent = "#3B0022", accent2 = "#3DE8F5", accent3 = "#FFB347",
             folder = "#3DE8F5",
+            kindImage = "#FFB347", kindVideo = "#FF5FAE", kindAudio = "#C084FC", kindDocument = "#60A5FA", kindApp = "#4ADE80", kindArchive = "#FACC15", kindCode = "#3DE8F5",
         ),
         shape = Shapes(card = 12, thumbnail = 6, dialog = 18, button = 12),
         surface = Surfaces(cardOpacity = 0.55f, barOpacity = 0.6f, blur = 16, outline = 1.5f),
@@ -408,17 +432,19 @@ object BuiltInSkins {
             background = "#F3F7F4", card = "#FFFFFF", bar = "#E4EEE7", text = "#17301F", textSecondary = "#476152",
             line = "#C3D6C9", accent = "#B3263A", onAccent = "#FFFFFF", accent2 = "#1F6B45", accent3 = "#8A6500",
             folder = "#2F7D54",
+            kindImage = "#2E8A57", kindVideo = "#C2364A", kindAudio = "#8C5AA8", kindDocument = "#2C6CA6", kindApp = "#4E8A1E", kindArchive = "#A65E2B", kindCode = "#5A6B7E",
         ),
         dark = darkBase.copy(
             background = "#0C1A13", card = "#15281E", bar = "#102118", text = "#EDF6F0", textSecondary = "#B5CDBE",
             line = "#2E4A3A", accent = "#FF8E9B", onAccent = "#4A0010", accent2 = "#7FD6A4", accent3 = "#F2C766",
             folder = "#7FD6A4",
+            kindImage = "#8FD3A2", kindVideo = "#F2707D", kindAudio = "#C9A2E8", kindDocument = "#9CC6EE", kindApp = "#BCE27E", kindArchive = "#E6A877", kindCode = "#B8C7D9",
         ),
         shape = Shapes(card = 14, thumbnail = 8, dialog = 20, button = 14),
         surface = Surfaces(cardOpacity = 0.88f, barOpacity = 0.92f),
         backdrop = Backdrop(scene = Scene.SNOW),
         type = Typography(titleFont = FontChoice.VOLLKORN, bodyFont = FontChoice.LITERATA),
-        layout = Layout(rowCards = true, iconSet = IconSet.ROUNDED, iconShape = IconShape.SHIELD, selected = SelectedRow.BAR),
+        layout = Layout(rowHeight = 68, rowCards = true, iconSet = IconSet.ROUNDED, iconShape = IconShape.SHIELD, selected = SelectedRow.BAR),
     )
 
     val pumpkinNight = Skin(
@@ -428,6 +454,7 @@ object BuiltInSkins {
             background = "#120B16", card = "#22152A", bar = "#190F20", text = "#FCEFE2", textSecondary = "#CDB6C4",
             line = "#4A2F57", accent = "#FF8A1F", onAccent = "#351500", accent2 = "#8BE04A", accent3 = "#B58CFF",
             folder = "#FF8A1F",
+            kindImage = "#5FBF3A", kindVideo = "#9B5CF0", kindAudio = "#E8554D", kindDocument = "#3B86F2", kindApp = "#8BC34A", kindArchive = "#F28C1C", kindCode = "#8E7A99",
         ),
         shape = Shapes(card = 12, thumbnail = 6, dialog = 16, button = 12),
         surface = Surfaces(cardOpacity = 0.8f, barOpacity = 0.85f, outline = 1f),
