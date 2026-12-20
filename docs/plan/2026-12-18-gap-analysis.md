@@ -4,6 +4,7 @@
 
 ## Progress and corrections (19 December 2026)
 
+- **20 December:** several transfers at once, and tablets and foldables (pinned side panel, Home in two columns, settings at a reading width, panes at a foldable's hinge) are done and pushed. **Dropped for good by the owner:** MEGA, Dhizuku, on-device AI and a faster editor (sora-editor), as well as the APK toolkit. Don't propose them again.
 - **Done:** Phase 1 (`3e9a875`) and Phase 2 (`1fbcad1`), plus 16 built-in MiXplorer themes (`aa36468`).
 - **Correction, skeleton loading:** Strata already had it (`LoadingRows`, shown only when a folder is slow). Section 4 was wrong to call it missing. Nothing needed building.
 - **Correction, reduced motion:** Compose already shortened animations to nothing under Android's "Remove animations". What was missing was Strata's own logic: rows still rose in one after another, the shimmer still ran, and the settings still said "springy". Phase 1 fixed that.
@@ -11,7 +12,7 @@
 - **Not done in Phase 1:** shared motion tokens replacing loose `tween` calls. On inspection all of them already live in `app/.../motion`, so there was nothing scattered to gather.
 - The ideas taken from CluvexStudio's Strata and OpenSync, and how they change phases 3 to 8, are in `2026-12-19-cluvex-opensync-ideas.md`.
 - **Done, Phase 3 (viewers):** PDF reader with password-protected files on Android 15+, and joining PDFs; hex editor; SQLite browser with queries and opt-in changes; CSV/TSV table; reader for text of any size; compare two files or two archives; JSON/XML tree; Markdown page; font viewer. The editor now reads older encodings safely and can change encoding and line ends. Commits `3320064` to the Phase 3 tip.
-- **Moved out of Phase 3:** the 9-patch editor goes to Phase 4, beside the other APK resource tools. Replacing the editor with sora-editor is put off: the current editor works and has colours, find and replace; files too big for it now open in the large-text reader. It is worth revisiting only if the editor proves slow on files near its 512 KB limit.
+- **Moved out of Phase 3:** the 9-patch editor goes to Phase 4, beside the other APK resource tools. Replacing the editor with sora-editor is dropped (owner, 20 Dec): the current editor works and has colours, find and replace; files too big for it now open in the large-text reader. It is worth revisiting only if the editor proves slow on files near its 512 KB limit.
 - **Done after Phase 8, PDF text:** search, contents, links and "Copy this page's text" were already in; now text can be selected on the page itself: hold a word, keep holding and move (or drag the handles) to pick more, then Copy, Share, Find or the whole Page. Read with pdfbox; scanned pages say they have no text.
 - **Gap found:** the app has no list of the libraries it uses and their licences (needed for Apache-2.0 and others). Add an "Open-source licences" screen in Phase 8.
 - **Done since Phase 3 (the owner's requests, 19 December):** PDF find, contents, links and copy; the owner's theme files as built-in themes, each with a light and a dark mode, in one Skins list; grid sized by column count with sideways and up-down pinches; `/sdcard` opening under its real path; Home with colour badges, Arrange Home, a "From apps" card with the owner's own folders, kinds inside each category, and a Bookmarks card; the analyser as a ring with a key and breadcrumbs.
@@ -138,12 +139,12 @@ Two things no reference has: **shared-element transitions** (none uses `SharedTr
 9. **Presentation**: a disk cache for thumbnails, video posters and APK icons (Coil 3 plus a disk cache keyed by path, size and mtime), configurable thumbnail size, and Details with EXIF and codec info.
 10. **Shell, logcat and Termux** (`RUN_COMMAND`, which needs the user to allow it in Termux). SELinux context read (`ls -Z` through the helper) and symlink creation through the helper.
 11. **Customisation studio**: Strata's skin editor already does most of this. To add: toolbar and bottom-bar arrangement (Strata's menu ordering already exists and can be reused), gesture mapping, corner-radius and icon-shape controls (cookie and superellipse shapes from RippleFiles, MIT), "appearance profiles" (a skin plus tweaks in one export), and wallpaper colours on Android 12 and later.
-12. **On-device AI file commands**: Ordo's model, where the plan is shown, nothing runs until confirmed, and the action can be undone. You declined an on-device model on 14 Dec, so this stays parked unless you say otherwise.
+12. ~~On-device AI file commands~~ **Dropped** by the owner on 20 Dec.
 
 **P3: only if wanted**
 
-13. MEGA. Its native SDK adds tens of MB. A lighter route is any `DocumentsProvider` such as RSAF (rclone), which Strata can already open as a shared folder.
-14. Dhizuku. It grants device-owner APIs, not file access, so it helps with app management (hide, suspend, install) but not with browsing. Low value for a file manager.
+13. ~~MEGA~~ **Dropped** by the owner on 20 Dec.
+14. ~~Dhizuku~~ **Dropped** by the owner on 20 Dec.
 
 ## 6. Design system: what to build on top of what exists
 
@@ -173,13 +174,13 @@ Each phase builds, passes the core tests and is checked on the phone with screen
 |---|---|---|
 | **1. Motion & adaptive foundation** | System reduced-motion; Expressive/Subtle/Off; motion tokens replacing loose tweens; window size classes and auto dual pane; skeleton loading; wavy transfer progress | 1–2 sessions |
 | **2. Transfer engine** | Room job table, `.strata-part` writes, resume, retry, concurrency, history screen, recovery after a crash | 2–3 sessions |
-| **3. Viewers** | PDF, hex, SQLite, JSON/XML/CSV/Markdown/log, compare; sora-editor | 2–3 sessions |
+| **3. Viewers** | PDF, hex, SQLite, JSON/XML/CSV/Markdown/log, compare | 2–3 sessions |
 | **4. APK toolkit** (new module) | Sign/verify, manifest/resources, DEX/smali, jadx, compare, backup, AAB/XAPK | 4–6 sessions; adds roughly 15–25 MB to the APK |
 | **5. Archives** | zstd/lz4/iso/deb, search inside, test, split, convert, multi-core zip | 1–2 sessions |
 | **6. Storage centre & sync** | Treemap, history, clean-up lists, scheduled two-way sync with preview | 2 sessions |
 | **7. Customisation studio** | Bars, gestures, shapes, profiles, wallpaper colours, shared-element folder open, grid↔list morph | 2–3 sessions |
 | **8. Shell, logcat, Termux, SELinux, symlinks** | Through the existing helper | 1–2 sessions |
-| Later | MEGA, Dhizuku, on-device AI | only if you ask |
+| Dropped (20 Dec) | MEGA, Dhizuku, on-device AI, sora-editor, APK toolkit | not to be done |
 
 The APK size grows mostly in phase 4 (jadx and smali). If that matters, the toolkit can be kept out of a "lite" build flavour.
 

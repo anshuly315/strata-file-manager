@@ -50,6 +50,8 @@ class StorageScanTest {
 
     @Test
     fun listsRecentLargestAndOldDownloads() {
+        // Strata's paths are Android's, which start with "/"; a Windows drive path cannot be one. Runs on Linux and in CI.
+        org.junit.Assume.assumeTrue(java.io.File.separatorChar == '/')
         val now = 1_000L * 24 * 60 * 60 * 1000
         val day = 24L * 60 * 60 * 1000
         file("Download/old.zip", bytes(50, 1), now - 200 * day)

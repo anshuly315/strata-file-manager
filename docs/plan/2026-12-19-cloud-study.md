@@ -54,7 +54,7 @@ phone: FTP(S), SFTP/SSH, SMB, HTTP/WebDAV, DLNA and torrent, with home-screen wi
 3. **Share links** for Drive, Dropbox and OneDrive, with an expiry where the service allows one, and **offline pins**.
 4. **Google Shared Drives, Box, pCloud's own API:** each needs a sign-in registration with the
    service (a client ID the owner creates).
-5. **MEGA:** its own encryption (each file is encrypted with a key held in the folder tree). This is
+5. **MEGA (dropped by the owner, 20 Dec):** its own encryption (each file is encrypted with a key held in the folder tree). This is
    a large piece of work, done with Strata's own code, or with MEGA's SDK (BSD-2, native, several MB).
 6. **DLNA browsing, NFS:** medium.
 7. **Telegram:** needs TDLib (Boost licence, 20 MB or more). Only if wanted.

@@ -44,6 +44,8 @@ class FolderSizesTest {
 
     @Test
     fun findsFoldersByPath() {
+        // Strata's paths are Android's, which start with "/"; a Windows drive path cannot be one. Runs on Linux and in CI.
+        org.junit.Assume.assumeTrue(java.io.File.separatorChar == '/')
         val root = tree()
         val node = FolderSizes.scan(root, ownLine = 1000)!!
         val er = node.find(root.absolutePath + "/big/deep/er")!!
