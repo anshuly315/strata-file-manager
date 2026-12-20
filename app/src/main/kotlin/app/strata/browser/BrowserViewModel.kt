@@ -788,6 +788,16 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
      * columns there are, and an up-and-down one ([vertical]) how much of its cell each icon fills. A list
      * goes compact, normal, large, extra large either way. True if anything changed.
      */
+    /**
+     * A pinch, as MiXplorer has it: sideways makes everything bigger or smaller ([resize]), up and down only
+     * the names. A gallery has no names, so there either way changes how many pictures are across.
+     */
+    fun pinch(step: Int, vertical: Boolean): Boolean {
+        val s = _state.value
+        return if (vertical && s.viewFor(s.active) != ViewMode.GALLERY) ViewTuning.stepText(getApplication(), step)
+        else resize(step, false)
+    }
+
     fun resize(step: Int, vertical: Boolean = false): Boolean {
         val s = _state.value
         when (s.viewFor(s.active)) {

@@ -30,7 +30,7 @@ import app.strata.motion.MovingDialog
  */
 object ViewTuning {
     private const val PREFS = "viewtuning"
-    val TEXT_SCALES = listOf("Small" to 0.88f, "Normal" to 1f, "Large" to 1.14f, "Larger" to 1.3f)
+    val TEXT_SCALES = listOf("Small" to 0.88f, "Normal" to 1f, "Large" to 1.14f, "Larger" to 1.3f, "Largest" to 1.5f)
     val SPACINGS = listOf("Tight", "Normal", "Roomy")
 
     var textScale by mutableFloatStateOf(1f)
@@ -83,6 +83,15 @@ object ViewTuning {
     fun setFolderIconFiles(context: Context, on: Boolean) {
         folderIconFiles = on
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("iconfiles", on).apply()
+    }
+
+    /** One text size bigger (+1) or smaller (-1), as from an up-and-down pinch. True if it changed. */
+    fun stepText(context: Context, step: Int): Boolean {
+        val now = TEXT_SCALES.indices.minBy { kotlin.math.abs(TEXT_SCALES[it].second - textScale) }
+        val next = (now + step).coerceIn(0, TEXT_SCALES.lastIndex)
+        if (next == now) return false
+        set(context, text = TEXT_SCALES[next].second)
+        return true
     }
 
     fun set(context: Context, text: Float = textScale, space: Int = spacing, lines: Int = nameLines) {
@@ -139,11 +148,11 @@ fun ViewOptionsDialog(view: app.strata.ViewMode, onResize: (step: Int, vertical:
                 }
                 Text(
                     when (view) {
-                        app.strata.ViewMode.GRID -> "Or pinch with two fingers: sideways for columns, up and down for icon size."
+                        app.strata.ViewMode.GRID -> "Or pinch with two fingers: sideways for columns, up and down for the size of names."
                         app.strata.ViewMode.GALLERY -> "Or pinch with two fingers, either way, for more or fewer pictures across."
-                        app.strata.ViewMode.DETAILS -> "Or pinch with two fingers. The table stays a table."
-                        app.strata.ViewMode.COMPACT -> "Or pinch with two fingers: spreading them goes to the bigger List view."
-                        app.strata.ViewMode.LIST -> "Or pinch with two fingers. Pinching in past the smallest size goes to Compact."
+                        app.strata.ViewMode.DETAILS -> "Or pinch with two fingers: sideways for row size, up and down for the size of names. The table stays a table."
+                        app.strata.ViewMode.COMPACT -> "Or pinch with two fingers: spreading them sideways goes to the bigger List view, up and down changes the size of names."
+                        app.strata.ViewMode.LIST -> "Or pinch with two fingers: sideways for row size (past the smallest goes to Compact), up and down for the size of names."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

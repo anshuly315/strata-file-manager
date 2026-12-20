@@ -1511,6 +1511,7 @@ private fun GridCell(
         FileNameText(
             app.strata.settings.AppSettings.shownName(entry.name, entry.isDirectory),
             style = when {
+                tile >= 180 -> MaterialTheme.typography.bodyLarge
                 tile >= 108 -> MaterialTheme.typography.bodyMedium
                 tile >= 72 -> MaterialTheme.typography.bodySmall
                 else -> MaterialTheme.typography.labelSmall

@@ -950,7 +950,7 @@ fun BrowserScreen(
                                         if (t.id == state.activeId) vm.setSelection(t.id, paths)
                                     },
                                     onSwipe = { entry, choice -> onItemSwipe(t, entry, choice) },
-                                    onPinch = { step, vertical -> if (vm.resize(step, vertical)) haptics.tick() },
+                                    onPinch = { step, vertical -> if (vm.pinch(step, vertical)) haptics.tick() },
                                     onSetUpElevated = onOpenElevated,
                                     onRefresh = { vm.refresh(t.id) },
                                     modifier = modifier,
