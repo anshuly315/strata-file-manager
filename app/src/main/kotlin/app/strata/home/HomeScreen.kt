@@ -147,6 +147,7 @@ import app.strata.motion.squeeze
 import app.strata.ops.Operations
 import app.strata.skin.LocalSkin
 import app.strata.skin.toShape
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.luminance
 import app.strata.skin.Joined
@@ -557,12 +558,15 @@ fun HomeScreen(
                                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 4.dp),
                                 )
                             }
+                            // Each folder its own colour, unlike any tile above it or beside it.
+                            val ownColours = remember(colors, sources.size) { ownColours(colors, sources.size) }
                             // Four to a row, every row full or centred: the same spacing as the categories above.
                             for (row in sources.chunked(fitColumns())) {
                                 CentredRow(row.size, Modifier.padding(horizontal = 6.dp)) {
                                     for (source in row) {
                                         SourceItem(
                                             source, colors.text, Modifier.weight(1f),
+                                            own = ownColours.getOrElse(sources.indexOf(source)) { colors.folder },
                                             onRemove = { HomeSources.remove(context, source) },
                                         ) {
                                             // Camera and screenshots are one folder of pictures: they open as they are.
@@ -726,9 +730,40 @@ private fun appIconFor(context: android.content.Context, packageName: String, px
         }
     }.getOrNull()
 
+/**
+ * [count] colours for Home's app folders, each unlike the kinds of file and the accent already on Home and
+ * unlike each other, yet of the skin: each takes the typical strength and lightness of the skin's own file
+ * colours, and a hue from the middle of the widest gap left between the hues in use.
+ */
+private fun ownColours(colors: app.strata.skin.SkinColors, count: Int): List<Color> {
+    if (count <= 0) return emptyList()
+    fun hsl(c: Color) = FloatArray(3).also { androidx.core.graphics.ColorUtils.colorToHSL(c.toArgb(), it) }
+    val kinds = listOf(colors.kindImage, colors.kindVideo, colors.kindAudio, colors.kindDocument, colors.kindApp, colors.kindArchive)
+    val used = (kinds + colors.accent).map(::hsl).filter { it[1] > 0.15f }.map { it[0] }.toMutableList()
+    val looks = kinds.map(::hsl)
+    val sat = looks.map { it[1] }.sorted()[looks.size / 2].coerceAtLeast(0.35f)
+    val light = looks.map { it[2] }.sorted()[looks.size / 2]
+    return List(count) {
+        val hue = if (used.isEmpty()) 210f else {
+            val sorted = used.sorted()
+            // The widest gap round the colour wheel, and its middle.
+            var best = 0f
+            var at = 0f
+            for (i in sorted.indices) {
+                val from = sorted[i]
+                val to = if (i + 1 < sorted.size) sorted[i + 1] else sorted[0] + 360f
+                if (to - from > best) { best = to - from; at = (from + (to - from) / 2f) % 360f }
+            }
+            at
+        }
+        used += hue
+        Color(androidx.core.graphics.ColorUtils.HSLToColor(floatArrayOf(hue, sat, light)))
+    }
+}
+
 /** One app's media folder on Home: the app's own icon, or a badge for the camera, screenshots and the like. */
 @Composable
-private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier = Modifier, onRemove: () -> Unit, onClick: () -> Unit) {
+private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier = Modifier, own: Color, onRemove: () -> Unit, onClick: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val haptics = app.strata.feel.LocalHaptics.current
     val context = LocalContext.current
@@ -767,16 +802,8 @@ private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier =
                 "Bluetooth" -> Triple(Icons.Rounded.Bluetooth, Color(0xFF5C9DFF), Color(0xFF2A5BE0))
                 else -> Triple(Icons.Rounded.Folder, Color(0xFFFFC53D), Color(0xFFF68B0B))
             }
-            // In the skin's own colours, as the tiles above: the picture colour for the camera, the video colour
-            // for screen recordings, the folder colour for any other folder. A gradient skin keeps the bright pairs.
-            val skinColors = LocalSkin.current.colors
-            val tint = when (source.label) {
-                "Camera" -> skinColors.kindImage
-                "Screenshots" -> skinColors.accent
-                "Screen recordings" -> skinColors.kindVideo
-                "Bluetooth" -> skinColors.kindDocument
-                else -> skinColors.folder
-            }
+            // A colour of its own made from the skin's (see [ownColours]). A gradient skin keeps the bright pairs.
+            val tint = own
             val gradient = LocalSkin.current.skin.layout.iconStyle == app.strata.skin.IconStyle.GRADIENT
             VividBadge(Tile(source.label, "", symbol, if (gradient) top else tint, {}, vivid = if (gradient) top to bottom else null, symbol = symbol), size)
         }
