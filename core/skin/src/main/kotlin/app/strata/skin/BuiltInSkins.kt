@@ -29,7 +29,7 @@ object BuiltInSkins {
         description = "Solid and calm: soft cards, yellow folders, no gradient",
         light = lightBase.copy(
             background = "#F5F6F8", card = "#FFFFFF", bar = "#F5F6F8", text = "#15181C", textSecondary = "#5B626C",
-            line = "#E1E4E9", accent = "#2F6FEB", onAccent = "#FFFFFF", accent2 = "#7A55D6", accent3 = "#0F8C7E",
+            line = "#E1E4E9", accent = "#2862D6", onAccent = "#FFFFFF", accent2 = "#7A55D6", accent3 = "#0F8C7E",
             folder = "#F2B53A",
             // Saturated, so the white symbol on each type's tile reads clearly.
             kindImage = "#2FAE66", kindVideo = "#E8554D", kindAudio = "#9B63E6", kindDocument = "#3B86F2",

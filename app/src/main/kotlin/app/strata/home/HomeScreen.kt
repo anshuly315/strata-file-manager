@@ -360,12 +360,19 @@ fun HomeScreen(
             ) {
             // On a tablet or a wide window Home's cards sit in two columns, each card going to the shorter one.
             val homeColumns = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840) 2 else 1
+            val homeGrid = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState()
+            // Recent files arrive a moment after the rest and go in near the top. Left alone the list would keep
+            // its place on the card below and open part-way down; if nobody has scrolled yet, stay at the top.
+            LaunchedEffect(recent.isEmpty()) {
+                if (homeGrid.firstVisibleItemIndex <= 2) homeGrid.scrollToItem(0)
+            }
             androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid(
+                state = homeGrid,
                 columns = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells.Fixed(homeColumns),
                 // Two fingers apart make the badges on Home's cards fewer to a row and larger; together, the other way.
                 // The cards swell or shrink a little under the fingers, as files do in a folder, so the size is felt
                 // before it changes; a tick marks each change and a firmer one the end of the range.
-                Modifier.fillMaxSize().padding(padding)
+                modifier = Modifier.fillMaxSize().padding(padding)
                     .graphicsLayer { scaleX = pinchSwell; scaleY = pinchSwell }
                     .pinchSteps(pinchOn, onStretch = { pinchStretch = it }) { step, _ ->
                         val before = HomeArrange.columns
@@ -537,6 +544,15 @@ fun HomeScreen(
                                     Spacer(Modifier.width(4.dp))
                                     Text("Add")
                                 }
+                            }
+                            // With nothing found yet, say what the card is for rather than show a title alone.
+                            if (sources.isEmpty()) {
+                                Text(
+                                    "Folders of apps such as WhatsApp, Telegram or your camera show here once they hold files. Add any folder of your own.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary,
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 4.dp),
+                                )
                             }
                             // Four to a row, every row full or centred: the same spacing as the categories above.
                             for (row in sources.chunked(HomeArrange.columns)) {

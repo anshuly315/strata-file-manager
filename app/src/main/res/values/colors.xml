@@ -1,3 +1,5 @@
 <resources>
     <color name="launcher_background">#1E2A40</color>
+    <!-- Behind the first frame, before the skin draws: the light skin's page colour, so a light phone does not flash black. -->
+    <color name="launch_background">#F5F6F8</color>
 </resources>

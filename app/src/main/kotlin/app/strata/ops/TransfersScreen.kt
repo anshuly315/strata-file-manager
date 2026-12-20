@@ -1,5 +1,6 @@
 package app.strata.ops
 
+import androidx.compose.material.icons.outlined.SwapVert
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
@@ -86,12 +87,11 @@ fun TransfersScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
                 if (records.isEmpty()) {
-                    Text(
-                        "Copies and moves show here: running, waiting and finished.\nOne that stops half way can be gone on with.",
-                        modifier = Modifier.align(Alignment.Center).padding(32.dp),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = colors.textSecondary,
-                        textAlign = TextAlign.Center,
+                    app.strata.ui.EmptyState(
+                        androidx.compose.material.icons.Icons.Outlined.SwapVert,
+                        "No transfers yet",
+                        "Copies, moves and deletes show here while they run and after they finish. One that stops part way can be resumed from here.",
+                        Modifier.align(Alignment.Center),
                     )
                 } else {
                     LazyColumn(

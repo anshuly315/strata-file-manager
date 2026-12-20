@@ -1376,7 +1376,7 @@ private fun MainBar(
                 val options = state.optionsFor(tab)
                 val view = state.viewFor(tab)
                 // Kept short: the views and the sort keys are rows of small buttons, the switches slim lines.
-                MenuLabel("View")
+                MenuLabel("View \u00b7 ${view.label}")
                 Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
                     for (mode in ViewMode.entries) {
                         MenuChoice(viewIcon(mode), mode.label, view == mode) { onViewMode(mode); sortMenu = false }

@@ -1,5 +1,9 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.FilterAltOff
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Tune
@@ -399,15 +403,18 @@ fun PaneBody(
                 search == null && needsHelper && !elevated.connected && !t.loading &&
                     (t.error != null || (t.entries.isEmpty() && t.filter.isBlank())) ->
                     LockedFolder(elevated, onSetUpElevated, middle)
-                search == null && t.error != null -> Message(t.error, middle)
-                shown.isEmpty() -> Message(
-                    when {
-                        search != null && search.running -> "Searching\u2026"
-                        search != null -> "Nothing matches in this folder or its subfolders"
-                        t.filter.isNotBlank() -> "Nothing here matches \"${t.filter}\""
-                        else -> "This folder is empty"
-                    },
-                    middle,
+                search == null && t.error != null ->
+                    app.strata.ui.EmptyState(androidx.compose.material.icons.Icons.Outlined.ErrorOutline, "This folder can't be opened", t.error, middle)
+                shown.isEmpty() && search != null && search.running -> Message("Searching\u2026", middle)
+                shown.isEmpty() && search != null -> app.strata.ui.EmptyState(
+                    androidx.compose.material.icons.Icons.Outlined.SearchOff, "No matches",
+                    "Nothing in this folder or its subfolders matches. Try fewer words or another kind.", middle,
+                )
+                shown.isEmpty() && t.filter.isNotBlank() -> app.strata.ui.EmptyState(
+                    androidx.compose.material.icons.Icons.Outlined.FilterAltOff, "Nothing matches \"${t.filter}\"", "Clear the filter to see everything here.", middle,
+                )
+                shown.isEmpty() -> app.strata.ui.EmptyState(
+                    androidx.compose.material.icons.Icons.Outlined.FolderOpen, "This folder is empty", "Tap the new folder button below to make one, or paste files here.", middle,
                 )
                 else -> ViewMorph(viewMode) { mode ->
                     if (mode == ViewMode.GRID || mode == ViewMode.GALLERY) {
