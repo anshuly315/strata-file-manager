@@ -1579,6 +1579,39 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         clearSelection()
     }
 
+    /**
+     * Hides the selected files and folders the way Android and other file managers do, by putting a dot in
+     * front of their names, or shows them again by taking it away. A name already taken is left alone.
+     */
+    fun setHidden(hide: Boolean) = simple {
+        val tab = _state.value.active
+        val picked = tab.selection.toList()
+        var done = 0
+        var clashed = 0
+        for (path in picked) {
+            val name = Paths.name(path)
+            val target = if (hide) {
+                if (name.startsWith(".")) continue
+                ".$name"
+            } else {
+                if (!name.startsWith(".")) continue
+                name.trimStart('.').ifEmpty { continue }
+            }
+            if (fs.stat(Paths.join(Paths.parent(path) ?: continue, target)) != null) { clashed++; continue }
+            fs.rename(path, target)
+            done++
+        }
+        clearSelection()
+        val what = if (done == 1) "1 item" else "$done items"
+        val note = when {
+            done == 0 && clashed > 0 -> "Nothing changed: the names are taken"
+            hide && !_state.value.options.showHidden -> "Hid $what. To see hidden files, turn on Hidden files in the sort menu."
+            hide -> "Hid $what. They stay in view while Hidden files is on."
+            else -> "$what shown again"
+        }
+        _state.update { it.copy(message = if (clashed > 0 && done > 0) "$note ($clashed left: name taken)" else note) }
+    }
+
     /** Saves [text] as a new text file in the open folder, under a name that isn't taken yet. */
     fun createTextFile(text: String) {
         val tab = _state.value.active

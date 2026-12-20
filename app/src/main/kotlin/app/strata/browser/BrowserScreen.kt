@@ -683,6 +683,8 @@ fun BrowserScreen(
                                                     // PDFs on the phone itself; the library reads them where they are.
                                                     onJoinPdfs = picked.takeIf { p -> p.size >= 2 && p.all { it.extension == "pdf" && !Operations.fs.needsCopyToOpen(it.path) } }?.let { pdfs -> { askJoinPdfs = pdfs } },
                                                     // Overwriting in place only works on the phone's own storage.
+                                                    onHide = if (tab.search == null && picked.any { !it.name.startsWith(".") }) ({ haptics.tick(); vm.setHidden(true) }) else null,
+                                                    onUnhide = if (tab.search == null && picked.any { it.name.startsWith(".") }) ({ haptics.tick(); vm.setHidden(false) }) else null,
                                                     onShred = if (picked.isNotEmpty() && picked.all { !it.isDirectory && !Operations.fs.needsCopyToOpen(it.path) }) ({ askShred = true }) else null,
                                                     onSelectByName = { nameDialog = NameDialog.SELECT },
                                                     onCopyPath = { vm.showMessage(copyText(context, "Path", picked.joinToString("\n") { it.path })) },
@@ -1664,6 +1666,9 @@ private fun SelectionBar(
     /** Null unless two or more PDFs are selected. */
     onJoinPdfs: (() -> Unit)? = null,
     onShred: (() -> Unit)? = null,
+    /** Null unless something picked can be hidden (or, for [onUnhide], shown again). */
+    onHide: (() -> Unit)? = null,
+    onUnhide: (() -> Unit)? = null,
 ) {
     TopAppBar(
         colors = skinTopBarColors(transparent = true),
@@ -1690,6 +1695,8 @@ private fun SelectionBar(
                 MenuEntry("offline", if (onOffline?.first == true) "Remove offline copy" else "Keep offline", Icons.Filled.DownloadForOffline, 2) { onOffline?.second?.invoke() } to (onOffline != null),
                 MenuEntry("favourite", if (allFavourites) "Unfavourite" else "Favourite", Icons.Outlined.StarBorder, 3) { onFavourite() } to (true),
                 MenuEntry("tags", "Tags", Icons.AutoMirrored.Outlined.Label, 3) { onTags() } to (true),
+                MenuEntry("hide", "Hide", Icons.Outlined.VisibilityOff, 3) { onHide?.invoke() } to (onHide != null),
+                MenuEntry("unhide", "Unhide", Icons.Outlined.Visibility, 3) { onUnhide?.invoke() } to (onUnhide != null),
                 MenuEntry("colour", "Folder look", Icons.Filled.Palette, 3) { onColour?.invoke() } to (onColour != null),
                 MenuEntry("pin", "Home shortcut", Icons.Outlined.AddToHomeScreen, 3) { onPin?.invoke() } to (onPin != null),
                 MenuEntry("explore", "Explore contents", Icons.Outlined.FolderOpen, 4) { onExplore?.invoke() } to (onExplore != null),

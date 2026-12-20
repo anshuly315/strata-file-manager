@@ -335,6 +335,29 @@ fun HomeScreen(
             val pinchSwell by androidx.compose.animation.core.animateFloatAsState(
                 (1f + (pinchStretch - 1f) * 0.22f).coerceIn(0.94f, 1.06f), LocalMotion.current.press(), label = "home pinch swell",
             )
+            // Pull down to scan again, as in a folder. The spinner goes once the drives are read; the longer scan
+            // of what is on them carries on with its own progress line.
+            var homePulled by remember { mutableStateOf(false) }
+            val homePull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+            androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                isRefreshing = homePulled,
+                onRefresh = {
+                    homePulled = true
+                    vm.refresh()
+                    scope.launch { kotlinx.coroutines.delay(700); homePulled = false }
+                },
+                state = homePull,
+                modifier = Modifier.fillMaxSize(),
+                indicator = {
+                    androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+                        state = homePull,
+                        isRefreshing = homePulled,
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()),
+                        containerColor = colors.card,
+                        color = colors.accent,
+                    )
+                },
+            ) {
             // On a tablet or a wide window Home's cards sit in two columns, each card going to the shorter one.
             val homeColumns = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840) 2 else 1
             androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid(
@@ -635,6 +658,7 @@ fun HomeScreen(
                 }
                 }
                 for (part in HomeArrange.sections.arrange(HomeArrange.SECTIONS) { it.id }) parts[part.id]?.invoke()
+            }
             }
         }
     }
