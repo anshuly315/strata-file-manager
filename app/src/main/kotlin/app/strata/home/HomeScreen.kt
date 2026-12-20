@@ -147,6 +147,7 @@ import app.strata.motion.squeeze
 import app.strata.ops.Operations
 import app.strata.skin.LocalSkin
 import app.strata.skin.toShape
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.luminance
@@ -411,10 +412,16 @@ fun HomeScreen(
                 if (recent.isNotEmpty()) {
                     item(key = "recent") {
                         Column(Modifier.fillMaxWidth().entrance(entrance, 1).skinCard().padding(top = 6.dp, bottom = 12.dp)) {
-                            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Recent files", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            val recentFolded = HomeFolds.folded(context, "recent")
+                            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                FoldTitle("Recent files", recentFolded, Modifier.weight(1f)) { HomeFolds.toggle(context, "recent") }
                                 TextButton(onClick = { onOpenFiles(FilesView.RECENT) }) { Text("Show all") }
                             }
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = !recentFolded,
+                                enter = androidx.compose.animation.expandVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeIn(),
+                                exit = androidx.compose.animation.shrinkVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeOut(),
+                            ) {
                             // When a newer file arrives the row goes back to its start, so it isn't hidden off to the left.
                             val recentRow = androidx.compose.foundation.lazy.rememberLazyListState()
                             LaunchedEffect(recent.first().path) { recentRow.scrollToItem(0) }
@@ -450,6 +457,7 @@ fun HomeScreen(
                                         )
                                     }
                                 }
+                            }
                             }
                         }
                     }
@@ -541,14 +549,21 @@ fun HomeScreen(
                         SideEffect { sourcesFound = found }
                         Column(Modifier.fillMaxWidth().entrance(entrance, 3).skinCard().padding(top = 12.dp, bottom = 10.dp)) {
                             // Adding a folder is a small button by the title, so the rows hold only apps.
-                            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("From apps", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            val sourcesFolded = HomeFolds.folded(context, "sources")
+                            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                FoldTitle("From apps", sourcesFolded, Modifier.weight(1f)) { HomeFolds.toggle(context, "sources") }
                                 TextButton(onClick = { addingSource = true }, contentPadding = PaddingValues(horizontal = 10.dp)) {
                                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text("Add")
                                 }
                             }
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = !sourcesFolded,
+                                enter = androidx.compose.animation.expandVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeIn(),
+                                exit = androidx.compose.animation.shrinkVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeOut(),
+                            ) {
+                            Column {
                             // With nothing found yet, say what the card is for rather than show a title alone.
                             if (sources.isEmpty()) {
                                 Text(
@@ -574,6 +589,8 @@ fun HomeScreen(
                                         }
                                     }
                                 }
+                            }
+                            }
                             }
                         }
                     }
@@ -1181,21 +1198,27 @@ private fun CloudCard(onOpenFolder: (String) -> Unit, onOpenNetwork: () -> Unit,
     val data by remember { app.strata.net.Net.init(context); app.strata.net.Net.store.data }.collectAsStateWithLifecycle()
     // Drives handed over by Android's chooser (USB, SD) are shown with Storage, not here.
     val saved = data.connections.filter { it.kind != app.strata.net.NetKind.DOCUMENTS || it.host.contains("cloud", true) || it.host.contains("drive", true) }
+    // Colours of the skin's, each unlike the tiles above; the first few go to the app folders, so these start after.
+    val gradient = LocalSkin.current.skin.layout.iconStyle == app.strata.skin.IconStyle.GRADIENT
+    val own = remember(colors, saved.size) { ownColours(colors, 4 + saved.size + 4).drop(4) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Each connection's own "Show on Home" switch decides.
-        for (c in saved.filter { it.showOnHome }) {
-            CloudSpaceCard(c) { onOpenFolder(app.strata.net.Net.ROOT + "/" + c.name) }
+        for ((i, c) in saved.filter { it.showOnHome }.withIndex()) {
+            CloudSpaceCard(c, own.getOrElse(i) { colors.accent }, gradient) { onOpenFolder(app.strata.net.Net.ROOT + "/" + c.name) }
         }
         val unsaved = listOf(
             app.strata.net.NetKind.GDRIVE to "Google Drive",
             app.strata.net.NetKind.DROPBOX to "Dropbox",
             app.strata.net.NetKind.ONEDRIVE to "OneDrive",
-        ).filter { (kind, _) -> saved.none { it.kind == kind } }.map { (kind, name) ->
+        ).filter { (kind, _) -> saved.none { it.kind == kind } }.mapIndexed { i, (kind, name) ->
             val (symbol, light, deep) = netLook(kind)
-            Tile(label = name, note = "Sign in", icon = symbol, tint = deep, vivid = light to deep, symbol = symbol, onClick = onOpenNetwork)
+            val tint = own.getOrElse(saved.size + i) { colors.accent }
+            Tile(label = name, note = "Sign in", icon = symbol, tint = if (gradient) deep else tint, vivid = if (gradient) light to deep else null, symbol = symbol, onClick = onOpenNetwork)
         } + (if (saved.any { it.kind in setOf(app.strata.net.NetKind.SMB, app.strata.net.NetKind.FTP, app.strata.net.NetKind.SFTP, app.strata.net.NetKind.WEBDAV) }) emptyList() else {
             val (symbol, light, deep) = netLook(app.strata.net.NetKind.SMB)
-            listOf(Tile(label = "PC or NAS", note = "Network share", icon = symbol, tint = deep, vivid = light to deep, symbol = symbol, onClick = onOpenNetwork))
+            // A PC or NAS is plain kit: the skin's quiet colour, not one of the bright ones.
+            val tint = colors.textSecondary
+            listOf(Tile(label = "PC or NAS", note = "Network share", icon = symbol, tint = if (gradient) deep else tint, vivid = if (gradient) light to deep else null, symbol = symbol, onClick = onOpenNetwork))
         })
         Column(Modifier.fillMaxWidth().skinCard().padding(top = 12.dp, bottom = 10.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1218,14 +1241,18 @@ private fun CloudCard(onOpenFolder: (String) -> Unit, onOpenNetwork: () -> Unit,
 
 /** One saved cloud or network place, drawn like the phone's storage: name, how much is used, and a bar. */
 @Composable
-private fun CloudSpaceCard(config: app.strata.net.NetConfig, onClick: () -> Unit) {
+private fun CloudSpaceCard(config: app.strata.net.NetConfig, own: Color, gradient: Boolean, onClick: () -> Unit) {
     val active = LocalSkin.current
     val colors = active.colors
     val context = LocalContext.current
     val motion = LocalMotion.current
     val corner = active.skin.shape.card.dp
     val press = rememberPressFeel(rest = corner, held = corner * 0.7f, squeezeTo = 0.98f)
-    val (symbol, light, deep) = netLook(config.kind)
+    val look = netLook(config.kind)
+    val symbol = look.first
+    // A gradient skin keeps the service's bright pair; any other draws the badge and bar in the skin's colour.
+    val light = if (gradient) look.second else own
+    val deep = if (gradient) look.third else own
     // Null while asking; a failed or unsupported answer is shown as such, never as an error.
     val space by produceState<Result<app.strata.vfs.StorageSpace?>?>(null, config.id) {
         value = withContext(Dispatchers.IO) {
@@ -1244,10 +1271,7 @@ private fun CloudSpaceCard(config: app.strata.net.NetConfig, onClick: () -> Unit
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(28.dp).clip(with(app.strata.skin.IconShape.SQUIRCLE) { toShape(9.dp) }).background(Brush.linearGradient(listOf(light, deep))),
-                contentAlignment = Alignment.Center,
-            ) { Icon(symbol, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp)) }
+            VividBadge(Tile(config.name, "", symbol, deep, {}, vivid = if (gradient) light to deep else null, symbol = symbol), 28.dp)
             Spacer(Modifier.width(10.dp))
             Text(config.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(
@@ -1288,6 +1312,49 @@ private fun CloudSpaceCard(config: app.strata.net.NetConfig, onClick: () -> Unit
                 drawRect(Brush.horizontalGradient(listOf(light, deep)), size = Size(size.width * fraction * grow, size.height))
             }
         }
+    }
+}
+
+/** Which of Home's cards are folded down to their title. Kept between visits. */
+private object HomeFolds {
+    private val state = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    private var loaded = false
+
+    private fun prefs(context: android.content.Context) = context.getSharedPreferences("home_folds", android.content.Context.MODE_PRIVATE)
+
+    fun folded(context: android.content.Context, key: String): Boolean {
+        if (!loaded) {
+            loaded = true
+            prefs(context).all.forEach { (k, v) -> if (v is Boolean) state[k] = v }
+        }
+        return state[key] == true
+    }
+
+    fun toggle(context: android.content.Context, key: String) {
+        val now = !folded(context, key)
+        state[key] = now
+        prefs(context).edit().putBoolean(key, now).apply()
+    }
+}
+
+/** A card's title that folds the card away or opens it again, with a chevron that turns to show which. */
+@Composable
+private fun FoldTitle(title: String, folded: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) {
+    val turn by animateFloatAsState(if (folded) -90f else 0f, LocalMotion.current.effect<Float>(200), label = "fold")
+    Row(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = if (folded) "Show $title" else "Hide $title", onClick = onToggle)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Icon(
+            Icons.Rounded.ExpandMore,
+            contentDescription = null,
+            tint = LocalSkin.current.colors.textSecondary,
+            modifier = Modifier.padding(start = 4.dp).size(20.dp).graphicsLayer { rotationZ = turn },
+        )
     }
 }
 
