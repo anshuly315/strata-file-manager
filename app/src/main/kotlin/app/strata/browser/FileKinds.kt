@@ -145,6 +145,37 @@ fun FileKind.color(c: SkinColors): Color = when (this) {
     FileKind.OTHER -> c.kindOther
 }
 
+/**
+ * How many things a folder on this phone holds, counted when its row first shows and kept, so scrolling back
+ * costs nothing. Null for places that can't be listed directly (archives, network, other apps' folders).
+ */
+object FolderCounts {
+    private val known = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    fun cached(path: String, modified: Long): Int? = known["$path|$modified"]
+
+    fun count(path: String, modified: Long): Int? {
+        val key = "$path|$modified"
+        known[key]?.let { return it }
+        val n = runCatching { java.io.File(path).list()?.size }.getOrNull() ?: return null
+        if (known.size > 4000) known.clear()
+        known[key] = n
+        return n
+    }
+}
+
+/** A folder's line: what it holds, then the day it last changed (the time adds nothing here). */
+fun folderDetails(context: Context, items: Int?, lastModified: Long): String {
+    val held = when (items) {
+        null -> null
+        0 -> "Empty"
+        1 -> "1 item"
+        else -> "$items items"
+    }
+    val day = if (lastModified > 0) app.strata.settings.AppSettings.date(context, lastModified, withTime = false) else null
+    return listOfNotNull(held, day).joinToString("  \u00b7  ").ifEmpty { "Folder" }
+}
+
 fun FileEntry.details(context: Context): String {
     // Items inside archives don't always carry a date.
     if (lastModified <= 0) return if (isDirectory) "Folder" else app.strata.settings.Sizes.short(context, size)

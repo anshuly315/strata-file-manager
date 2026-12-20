@@ -298,39 +298,34 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                 item(key = "\u0000motion", span = { GridItemSpan(maxLineSpan) }) {
                     LookPicker(tweaks, current, onChange = store::setTweaks)
                 }
-                item(key = "\u0000edit", span = { GridItemSpan(maxLineSpan) }) {
+                // Three ways to make a look of your own, in one card so the skins themselves come up sooner.
+                item(key = "\u0000tools", span = { GridItemSpan(maxLineSpan) }) {
                     val builtIn = store.isBuiltIn(current)
-                    Row(Modifier.fillMaxWidth().skinCard().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Customise ${current.name}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                if (builtIn) "Opens a copy in the editor: colours, shapes, fonts, icons and more. The original stays as it is."
-                                else "Opens your skin in the editor: colours, shapes, fonts, icons and more.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = LocalSkin.current.colors.textSecondary,
-                            )
-                        }
-                        FilledTonalButton(
-                            onClick = {
-                                val copy = if (builtIn) current.copy(name = "${current.name} (mine)", author = "", description = "") else current
-                                editing = SkinJson.encode(copy)
-                            },
-                            modifier = Modifier.padding(start = 12.dp),
-                        ) { Text("Edit") }
-                    }
-                }
-                item(key = "\u0000seed", span = { GridItemSpan(maxLineSpan) }) {
                     var making by rememberSaveable { mutableStateOf(false) }
-                    Row(Modifier.fillMaxWidth().skinCard().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("A skin from one colour", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Pick a colour, or your wallpaper's, and a style. Strata works out the rest, light and dark.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = LocalSkin.current.colors.textSecondary,
-                            )
+                    Column(Modifier.fillMaxWidth().skinCard()) {
+                        ToolRow(
+                            title = "Customise ${current.name}",
+                            note = if (builtIn) "Edit a copy: colours, shapes, fonts and icons. The original stays." else "Colours, shapes, fonts and icons.",
+                        ) {
+                            FilledTonalButton(
+                                onClick = {
+                                    val copy = if (builtIn) current.copy(name = "${current.name} (mine)", author = "", description = "") else current
+                                    editing = SkinJson.encode(copy)
+                                },
+                            ) { Text("Edit") }
                         }
-                        FilledTonalButton(onClick = { making = true }, modifier = Modifier.padding(start = 12.dp)) { Text("Make") }
+                        androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 16.dp), color = LocalSkin.current.colors.line.copy(alpha = 0.5f))
+                        ToolRow(title = "A skin from one colour", note = "Pick a colour or your wallpaper's; the rest is worked out.") {
+                            FilledTonalButton(onClick = { making = true }) { Text("Make") }
+                        }
+                        androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 16.dp), color = LocalSkin.current.colors.line.copy(alpha = 0.5f))
+                        NightSkinCard(
+                            all = (BuiltInSkins.all + userSkins).filter { store.keyOf(it) !in hidden },
+                            day = daySkin,
+                            night = nightSkin,
+                            systemDark = systemDark,
+                            onPick = store::setNight,
+                        )
                     }
                     if (making) {
                         SeedSkinDialog(onDismiss = { making = false }) { made ->
@@ -339,15 +334,6 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                             scope.launch { snackbar.showSnackbar("${made.name} made and in use") }
                         }
                     }
-                }
-                item(key = "\u0000night", span = { GridItemSpan(maxLineSpan) }) {
-                    NightSkinCard(
-                        all = (BuiltInSkins.all + userSkins).filter { store.keyOf(it) !in hidden },
-                        day = daySkin,
-                        night = nightSkin,
-                        systemDark = systemDark,
-                        onPick = store::setNight,
-                    )
                 }
                 item(key = "\u0000search", span = { GridItemSpan(maxLineSpan) }) {
                     OutlinedTextField(
@@ -504,17 +490,29 @@ private fun kindOf(skin: Skin, store: SkinStore): SkinKind = when {
 /** A section with more skins than this is shown as one sideways row until opened. */
 private const val FOLD_ABOVE = 6
 
+/** One line of the tools card: a title, a short note, and its button at the end. */
+@Composable
+private fun ToolRow(title: String, note: String, button: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(note, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary)
+        }
+        button()
+    }
+}
+
 /** Lets dark mode have a skin of its own, for example a bright skin by day and a glass one at night. */
 @Composable
 private fun NightSkinCard(all: List<Skin>, day: Skin, night: Skin?, systemDark: Boolean, onPick: (Skin?) -> Unit) {
     val colors = LocalSkin.current.colors
     var menu by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().skinCard().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Skin in dark mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(
                 when {
-                    night == null -> "The same skin day and night. Pick another one here for when the phone is in dark mode."
+                    night == null -> "The same skin day and night, or pick another for dark mode."
                     systemDark -> "${night.name} is in use now. By day it is ${day.name}. Tapping a skin below changes the dark-mode one."
                     else -> "${day.name} by day, ${night.name} in dark mode. Tapping a skin below changes the daytime one."
                 },
@@ -922,7 +920,8 @@ private fun SkinTile(
             // The heart keeps the skin under Favourites.
             Box(
                 Modifier.align(Alignment.TopStart).padding(4.dp).size(30.dp).clip(CircleShape)
-                    .background(p.background.toColor().copy(alpha = 0.7f))
+                    // Solid, so the little picture's bars don't show through and cut across the heart.
+                    .background(p.background.toColor())
                     .clickable(onClickLabel = if (favourite) "Remove ${skin.name} from Favourites" else "Add ${skin.name} to Favourites", onClick = onFavourite),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1004,7 +1003,7 @@ private fun SkinTile(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = onPreview) { PackIcon(IconRole.HIDDEN, Icons.Filled.Visibility, contentDescription = "Preview ${skin.name}") }
+            IconButton(onClick = onPreview) { PackIcon(IconRole.HIDDEN, Icons.Filled.Visibility, contentDescription = "Preview ${skin.name}", tint = LocalSkin.current.colors.textSecondary) }
             if (onDelete != null && !compact) {
                 IconButton(onClick = onDelete) { PackIcon(IconRole.DELETE, Icons.Filled.Delete, contentDescription = "Delete ${skin.name}") }
             }

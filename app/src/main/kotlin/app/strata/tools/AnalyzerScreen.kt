@@ -1,5 +1,8 @@
 package app.strata.tools
 
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -397,6 +400,20 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                                 Box(Modifier.size(40.dp).clip(CircleShape).background(colors.textSecondary.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
                                     Icon(Icons.Filled.MoreHoriz, contentDescription = null, tint = colors.textSecondary)
                                 }
+                            } else if (toned) {
+                                // In the ring's colour, so each row is plainly its slice: a folder's own colour here
+                                // would say one thing while its bar and slice said another.
+                                Box(
+                                    Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(tone.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        if (child.isDirectory) Icons.Filled.Folder else Icons.AutoMirrored.Filled.InsertDriveFile,
+                                        contentDescription = null,
+                                        tint = tone,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
                             } else {
                                 KindIcon(FileEntry(child.path, child.name, child.isDirectory, child.bytes, 0L), false, 40.dp)
                             }
@@ -698,7 +715,8 @@ private fun RingKey(item: KeyItem, modifier: Modifier = Modifier) {
 @Composable
 private fun PhonePart(tone: Color, name: String, size: String, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(tone))
+        // Ringed, so a pale swatch (free space) still shows on a pale card.
+        Box(Modifier.size(10.dp).clip(CircleShape).background(tone).border(1.dp, LocalSkin.current.colors.textSecondary.copy(alpha = 0.35f), CircleShape))
         Spacer(Modifier.width(6.dp))
         Column {
             Text(name, style = MaterialTheme.typography.labelSmall, color = LocalSkin.current.colors.textSecondary, maxLines = 1)

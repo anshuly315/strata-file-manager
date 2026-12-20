@@ -122,6 +122,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.AddToDrive
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.SideEffect
@@ -521,7 +522,7 @@ fun HomeScreen(
                         )
                         // The kinds of file sit together on one card as round badges, four to a row so two rows are even.
                         Column(Modifier.fillMaxWidth().skinCard().padding(horizontal = 4.dp, vertical = 8.dp)) {
-                            for (row in (kinds + places).chunked(HomeArrange.columns)) {
+                            for (row in (kinds + places).chunked(fitColumns())) {
                                 CentredRow(row.size) { for (tile in row) TileBadge(tile, Modifier.weight(1f)) }
                             }
                         }
@@ -555,7 +556,7 @@ fun HomeScreen(
                                 )
                             }
                             // Four to a row, every row full or centred: the same spacing as the categories above.
-                            for (row in sources.chunked(HomeArrange.columns)) {
+                            for (row in sources.chunked(fitColumns())) {
                                 CentredRow(row.size, Modifier.padding(horizontal = 6.dp)) {
                                     for (source in row) {
                                         SourceItem(
@@ -866,8 +867,8 @@ private fun TileIcon(tile: Tile, size: Dp) {
 private fun TileCard(tile: Tile, modifier: Modifier = Modifier) {
     val active = LocalSkin.current
     val colors = active.colors
-    // A pill, unless the skin is one of the sharp-cornered ones.
-    val corner = if (active.skin.shape.card < 8) active.skin.shape.card.dp else 34.dp
+    // The same corners as every other card on Home, so the page reads as one family of shapes.
+    val corner = active.skin.shape.card.dp
     val press = rememberPressFeel(rest = corner, held = corner * 0.6f, squeezeTo = 0.95f)
     Row(
         modifier
@@ -1059,13 +1060,33 @@ private fun Modifier.pressable(
     onLongClick = onLongClick,
 )
 
+/**
+ * The badge columns chosen in Arrange Home, but no more than three when the phone's text is set very large,
+ * so names such as "Documents" and "Recycle bin" still fit under their badges.
+ */
+@Composable
+private fun fitColumns(): Int =
+    if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) minOf(HomeArrange.columns, 3) else HomeArrange.columns
+
+/** Dropbox's own five-diamond mark, so it isn't mistaken for OneDrive's cloud or the Archives box. */
+private val DropboxMark: ImageVector by lazy {
+    ImageVector.Builder("Dropbox", 24.dp, 24.dp, 30f, 30f).addGroup(translationX = 3f, translationY = 3f).addPath(
+        pathData = androidx.compose.ui.graphics.vector.addPathNodes(
+            "M6 1.807L0 5.629l6 3.822 6.001-3.822L6 1.807zM18 1.807l-6 3.822 6 3.822 6-3.822-6-3.822z" +
+                "M0 13.274l6 3.822 6.001-3.822L6 9.452l-6 3.822zM18 9.452l-6 3.822 6 3.822 6-3.822-6-3.822z" +
+                "M6 18.371l6.001 3.822 6-3.822-6-3.822L6 18.371z",
+        ),
+        fill = androidx.compose.ui.graphics.SolidColor(Color.Black),
+    ).clearGroup().build()
+}
+
 /** The look of each kind of connection on Home: a symbol and its two badge colours. */
 private fun netLook(kind: app.strata.net.NetKind): Triple<ImageVector, Color, Color> = when (kind) {
     app.strata.net.NetKind.GDRIVE -> Triple(Icons.Rounded.AddToDrive, Color(0xFF4FB6FF), Color(0xFF1A73E8))
-    app.strata.net.NetKind.DROPBOX -> Triple(Icons.Rounded.Inventory2, Color(0xFF5C9DFF), Color(0xFF0061FE))
+    app.strata.net.NetKind.DROPBOX -> Triple(DropboxMark, Color(0xFF5C9DFF), Color(0xFF0061FE))
     app.strata.net.NetKind.ONEDRIVE -> Triple(Icons.Rounded.Cloud, Color(0xFF52B4F5), Color(0xFF0A6CCB))
     app.strata.net.NetKind.DOCUMENTS -> Triple(Icons.Rounded.Cloud, Color(0xFF8C9BFF), Color(0xFF4B5BE0))
-    app.strata.net.NetKind.S3 -> Triple(Icons.Rounded.Inventory2, Color(0xFFFFB04D), Color(0xFFE8730C))
+    app.strata.net.NetKind.S3 -> Triple(Icons.Rounded.Storage, Color(0xFFFFB04D), Color(0xFFE8730C))
     else -> Triple(Icons.Rounded.Dns, Color(0xFF9AA8B6), Color(0xFF5F6E7E))
 }
 
@@ -1108,7 +1129,7 @@ private fun CloudCard(onOpenFolder: (String) -> Unit, onOpenNetwork: () -> Unit,
                     Text("Add")
                 }
             }
-            for (row in unsaved.chunked(HomeArrange.columns)) {
+            for (row in unsaved.chunked(fitColumns())) {
                 CentredRow(row.size, Modifier.padding(horizontal = 4.dp)) { for (tile in row) TileBadge(tile, Modifier.weight(1f)) }
             }
         }
@@ -1194,7 +1215,7 @@ private fun CloudSpaceCard(config: app.strata.net.NetConfig, onClick: () -> Unit
 @Composable
 private fun CentredRow(count: Int, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Row(modifier.fillMaxWidth()) {
-        val gap = (HomeArrange.columns - count).coerceAtLeast(0) / 2f
+        val gap = (fitColumns() - count).coerceAtLeast(0) / 2f
         if (gap > 0f) Spacer(Modifier.weight(gap))
         content()
         if (gap > 0f) Spacer(Modifier.weight(gap))

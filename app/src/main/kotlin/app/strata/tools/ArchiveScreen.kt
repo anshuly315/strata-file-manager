@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -283,7 +286,16 @@ fun ArchiveScreen(
                         },
                         actions = {
                             if (listing != null && selection.isEmpty()) {
-                                IconButton(onClick = { unpack(null) }) { PackIcon(IconRole.EXTRACT, Icons.Filled.Unarchive, contentDescription = "Extract everything") }
+                                // The page's main action, so it says its name rather than leaving a symbol to be guessed.
+                                androidx.compose.material3.FilledTonalButton(
+                                    onClick = { unpack(null) },
+                                    contentPadding = PaddingValues(horizontal = 14.dp),
+                                    modifier = Modifier.padding(end = 8.dp),
+                                ) {
+                                    PackIcon(IconRole.EXTRACT, Icons.Filled.Unarchive, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Extract all")
+                                }
                             }
                         },
                     )

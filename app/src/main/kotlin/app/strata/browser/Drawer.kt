@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import app.strata.skin.toShape
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -188,7 +189,7 @@ fun BrowserDrawer(
             blocks += "Collections" to { first -> Section("Collections", first) {
             Item(if (state.favourites.isEmpty()) "Favourites" else "Favourites (${state.favourites.size})", Icons.Filled.Star, false, chip = Chip.FAVOURITES, onClick = onShowFavourites)
             Item("Recycle bin", Icons.Filled.Delete, false, role = IconRole.TRASH, chip = Chip.TRASH, onClick = onOpenTrash)
-            Item("Transfers", Icons.Filled.SwapVert, false, onClick = onOpenTransfers)
+            Item("Transfers", Icons.Filled.SwapVert, false, chip = Chip.TRANSFERS, onClick = onOpenTransfers)
             Item("Vault", Icons.Filled.Lock, false, role = IconRole.LOCK, chip = Chip.VAULT, onClick = onOpenVault)
             } }
             blocks += "Tools" to { first -> Section("Tools", first) {
@@ -307,9 +308,7 @@ private fun FooterButton(label: String, icon: ImageVector, chip: Chip, modifier:
         modifier.clip(RoundedCornerShape(16.dp)).background(LocalSkin.current.colors.text.copy(alpha = 0.06f)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(chip.color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = chip.color, modifier = Modifier.size(18.dp))
-        }
+        ChipBadge(icon, chip.pair, 28.dp)
         Spacer(Modifier.width(10.dp))
         Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
@@ -495,14 +494,42 @@ private fun Section(title: String, first: Boolean = false, content: @Composable 
 }
 
 /** The colour each place and tool is known by in the drawer, as on Home's tiles. */
-private enum class Chip(val argb: Long) {
-    HOME(0xFF5B9BF0), STORAGE(0xFF3FB6A8), DOWNLOADS(0xFF3DBE7A), CAMERA(0xFFEC6A8C), PICTURES(0xFF8BC34A),
-    DOCUMENTS(0xFF4F8EF7), MUSIC(0xFFB27BE8), MOVIES(0xFFEF6B5B), DEVICE(0xFF8A9BAE), NETWORK(0xFF29B6D8),
-    FAVOURITES(0xFFF2B33D), TRASH(0xFFE57368), VAULT(0xFF7C83F2), APPS(0xFF3DDC84), ANALYSER(0xFF26C6B0),
-    SKINS(0xFFF07AB8), ELEVATED(0xFFF0954A), AI(0xFF9B7BF2);
+/**
+ * Each place's badge colours, top and bottom of its gradient. Places that are also on Home (pictures,
+ * downloads, apps, the analyser…) wear the same colours there and here, so one look means one thing.
+ */
+private enum class Chip(val top: Long, val bottom: Long) {
+    HOME(0xFF5C9DFF, 0xFF2F6FEB), STORAGE(0xFF6FA8DC, 0xFF35699C), DOWNLOADS(0xFF35C9C1, 0xFF0E9AA7),
+    CAMERA(0xFF5FD67B, 0xFF239B4E), PICTURES(0xFF4FB6FF, 0xFF1F7AEC), DOCUMENTS(0xFFFFC53D, 0xFFF68B0B),
+    MUSIC(0xFFFF6FA5, 0xFFE0267A), MOVIES(0xFFFF8A5C, 0xFFF2512A), DEVICE(0xFF6B7684, 0xFF3A434F),
+    NETWORK(0xFF9AA8B6, 0xFF5F6E7E), FAVOURITES(0xFFFFD54F, 0xFFF0A000), TRASH(0xFFFF7B7B, 0xFFD93C3C),
+    VAULT(0xFF8FA3B8, 0xFF55697F), APPS(0xFF8C9BFF, 0xFF4B5BE0), ANALYSER(0xFFFFA24D, 0xFFEE6A1B),
+    SKINS(0xFFFF8AD0, 0xFFD6479F), TRANSFERS(0xFF5CC8FF, 0xFF2A8DF0), ELEVATED(0xFF9B87FF, 0xFF5B3FD9), AI(0xFFA98BF5, 0xFF6C47D9);
 
-    val color get() = androidx.compose.ui.graphics.Color(argb)
+    /** The badge's middle colour, for a soft fill behind a chosen place. */
+    val color get() = androidx.compose.ui.graphics.lerp(androidx.compose.ui.graphics.Color(top), androidx.compose.ui.graphics.Color(bottom), 0.5f)
+    val pair get() = androidx.compose.ui.graphics.Color(top) to androidx.compose.ui.graphics.Color(bottom)
 }
+
+/** A white symbol on a small gradient squircle: the badge style Home uses, at side-panel size. */
+@Composable
+private fun ChipBadge(
+    icon: ImageVector,
+    colors: Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color>,
+    size: androidx.compose.ui.unit.Dp,
+) {
+    val shape = app.strata.skin.IconShape.SQUIRCLE.toShape(size * 0.3f)
+    Box(
+        Modifier.size(size).clip(shape)
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(colors.first, colors.second)))
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f), androidx.compose.ui.graphics.Color.Transparent))),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(size * 0.58f)) }
+}
+
+/** Badge colours made from one colour, such as a tag's. */
+private fun pairOf(c: androidx.compose.ui.graphics.Color) =
+    androidx.compose.ui.graphics.lerp(c, androidx.compose.ui.graphics.Color.White, 0.18f) to androidx.compose.ui.graphics.lerp(c, androidx.compose.ui.graphics.Color.Black, 0.12f)
 
 /**
  * The banner at the top of the drawer, in the skin's accent colour: the app's name, the light/dark switch
@@ -546,7 +573,9 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
             // The name as a wordmark: the layers sign, then wide heavy capitals.
             Icon(Icons.Filled.Layers, contentDescription = null, tint = ink, modifier = Modifier.size(26.dp))
             Spacer(Modifier.width(10.dp))
-            Text("STRATA", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, letterSpacing = 5.sp, color = ink, modifier = Modifier.weight(1f))
+            // A wordmark is a logo, so it keeps its size and stays on one line whatever the text size.
+            val mark = with(androidx.compose.ui.platform.LocalDensity.current) { 22.dp.toSp() }
+            Text("STRATA", style = MaterialTheme.typography.titleLarge, fontSize = mark, fontWeight = FontWeight.Black, letterSpacing = 5.sp, color = ink, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
             // Light, dark or as the phone: one tap steps to the next.
             Row(
                 Modifier.clip(CircleShape).background(ink.copy(alpha = 0.16f))
@@ -562,8 +591,11 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
                     },
                     contentDescription = null, tint = ink, modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(6.dp))
-                Text(dark.label, style = MaterialTheme.typography.labelLarge, color = ink)
+                // With very large text the words would push into the wordmark; the symbol alone says it.
+                if (androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.5f) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(dark.label, style = MaterialTheme.typography.labelLarge, color = ink)
+                }
             }
         }
         if (total > 0L) {
@@ -603,7 +635,7 @@ private fun Item(
     onRemove: (() -> Unit)? = null,
     /** A colour for [icon], such as a tag's. */
     tint: androidx.compose.ui.graphics.Color? = null,
-    /** Draws the icon in its colour on a soft square of the same colour, unless the skin uses an icon pack. */
+    /** Draws the icon in white on a badge of this colour, as on Home, unless the skin uses an icon pack. */
     chip: Chip? = null,
     /** A second, smaller line, such as how full a cloud is. */
     note: String? = null,
@@ -618,13 +650,10 @@ private fun Item(
             }
         },
         icon = {
-            // Every row's icon sits on the same soft square, so all the labels line up. A tag keeps its own colour.
-            val square = tint ?: chip?.color ?: Chip.DEVICE.color
+            // Every row's icon sits on a badge of the same size, so all the labels line up. A tag keeps its own colour.
+            val badge = tint?.let(::pairOf) ?: chip?.pair ?: Chip.DEVICE.pair
             when {
-                !(pack && role != null) -> Box(
-                    Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(square.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(icon, contentDescription = null, tint = square, modifier = Modifier.size(19.dp)) }
+                !(pack && role != null) -> ChipBadge(icon, badge, 30.dp)
                 role != null -> PackIcon(role, icon, contentDescription = null, Modifier.size(24.dp))
                 else -> Icon(icon, contentDescription = null)
             }
@@ -634,7 +663,11 @@ private fun Item(
         badge = if (onRemove == null) null else ({
             IconButton(onClick = onRemove) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Remove $label") }
         }),
-        colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = androidx.compose.ui.graphics.Color.Transparent),
+        // Labels in the main text colour, like the place tiles, rather than the default greyer tone.
+        colors = NavigationDrawerItemDefaults.colors(
+            unselectedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+            unselectedTextColor = LocalSkin.current.colors.text,
+        ),
         modifier = Modifier.height(if (note == null) 50.dp else 58.dp),
     )
 }
@@ -654,7 +687,9 @@ private fun PlaceTiles(places: List<Place>) {
     val colors = LocalSkin.current.colors
     val pack = LocalSkin.current.skin.layout.iconSet.drawn
     Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (row in places.chunked(3)) {
+        // Two to a row when the phone's text is very large, so the names fit.
+        val across = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 2 else 3
+        for (row in places.chunked(across)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (place in row) {
                     val shape = RoundedCornerShape(16.dp)
@@ -662,7 +697,8 @@ private fun PlaceTiles(places: List<Place>) {
                         Modifier
                             .weight(1f)
                             .clip(shape)
-                            .background(if (place.selected) place.chip.color.copy(alpha = 0.22f) else colors.text.copy(alpha = 0.05f))
+                            // Flat on the card, like the rows above and below: a fill only marks where you are.
+                            .background(if (place.selected) place.chip.color.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent)
                             .clickable(onClick = place.onClick)
                             .padding(vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -670,16 +706,13 @@ private fun PlaceTiles(places: List<Place>) {
                         if (pack) {
                             PackIcon(place.role, place.icon, contentDescription = null, Modifier.size(28.dp))
                         } else {
-                            Box(
-                                Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(place.chip.color.copy(alpha = 0.18f)),
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(place.icon, contentDescription = null, tint = place.chip.color, modifier = Modifier.size(21.dp)) }
+                            ChipBadge(place.icon, place.chip.pair, 36.dp)
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(place.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

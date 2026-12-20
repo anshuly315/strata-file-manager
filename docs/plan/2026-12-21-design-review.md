@@ -77,3 +77,55 @@ separately on 20 Dec), TalkBack order, and the largest font sizes. These come in
   with its direction.
 - Breadcrumbs with back and forward always show where you are (`file-management`: support people's
   understanding of the file system).
+
+---
+
+# Round 2 (21 December 2026, later)
+
+Same set-up: emulator, Slate light, dummy files. Round 1's open items were fixed or decided, the screens
+round 1 did not reach were reviewed, and the largest text size (200 %) was tried. All changes are visual or
+wording; no working behaviour was removed.
+
+## Round 1's open items
+
+| # | Item | Outcome |
+|---|---|---|
+| 1 | Folder rows said when, not what | **Fixed.** "3 items · Dec 21, 2026" (or "Empty"). Counted off the main thread when the row first shows and kept, so scrolling back costs nothing; places that can't be listed directly keep the date alone. |
+| 2 | Side panel weight | **Fixed.** Place tiles are flat on their card (a fill only marks where you are). Every badge is now Home's white-on-gradient squircle, in Home's colours: Pictures blue, Documents amber, Music pink, Downloads teal, and so on, so one colour means one place across the app. Row labels use the main text colour. The banner stays: it is the brand moment (judgment). |
+| 3 | Dropbox glyph = Archives glyph | **Fixed.** Dropbox has its own five-diamond mark; S3 shows a storage symbol. |
+| 4 | Mixed radii on Home | **Fixed.** Tool tiles use the skin's card corner, like every other card. |
+| 5 | Title repeated in bar and path | **Fixed.** The path starts with a phone symbol (cloud for Network), as Explorer and Finder do; the bar names the folder. TalkBack still reads "Internal storage". |
+| 6 | Seventeen items in More | **Decided, no change.** Simple mode already starts short; Power mode shows everything on purpose, grouped by dividers and arrangeable ("Arrange bar and menu…"). |
+| 7 | Two icon languages on Home | **Decided, no change.** Gradient badges for places and kinds, file-type tiles for files: two kinds of thing, two looks. The side panel now matches Home's badges. |
+
+## Screens reached this round
+
+| Screen | Before (V/U/C/I) | After (V/U/C/I) | What changed |
+|---|---|---|---|
+| Folder list | 7 / 7 / 7 / 7 | 8 / 8 / 8 / 7 | Item counts; phone symbol starts the path |
+| Side panel | 6 / 7 / 6 / 7 | 8 / 7 / 8 / 7 | Flat tiles, Home's badges and colours, darker labels |
+| Home | 7 / 7 / 7 / 7 | 8 / 7 / 8 / 7 | One corner family; Dropbox mark |
+| Skins | 6 / 6 / 7 / 7 | 7 / 7 / 8 / 7 | Three tool cards merged into one with shorter wording, so the skins show sooner; solid heart button; quieter preview eye |
+| Analyser | 7 / 6 / 5 / 7 | 8 / 8 / 8 / 7 | Rows in the ring's colours (a green Download icon sat on a blue bar); free-space swatch ringed so it shows on a white card |
+| Archive view | 7 / 6 / 8 / 7 | 8 / 8 / 8 / 7 | "Extract all" as a labelled button: the page's main action was a bare symbol |
+| APK details | 7 / 7 / 6 / 7 | 8 / 8 / 8 / 7 | Install and Open on one row, Explore contents and App settings as a quieter row below (was four buttons in three styles, wrapping) |
+| Properties | 8 / 8 / 8 / 7 | 8 / 8 / 8 / 7 | Already clear |
+| Text editor | 6 / 7 / 7 / 7 | 7 / 8 / 8 / 7 | Undo, redo and save appear once there is something to undo or save; the name had been cut to "Quarterly rep…" by three greyed buttons. "1 line", not "1 lines" |
+| Markdown, CSV | 7 / 7 / 7 / 7 | 7 / 7 / 7 / 7 | Clean; no change |
+| Photo viewer | 8 / 7 / 8 / 8 | 8 / 7 / 8 / 8 | Clean, immersive on tap; see open items |
+| Largest text (200 %) | 5 / 5 / 6 / 6 | 7 / 7 / 7 / 7 | Wordmark keeps its size on one line (was broken over three); the light/dark chip becomes symbol-only; Home badges go to three across and side-panel tiles to two, so names fit |
+
+`accessibility › Vision` (support larger text; nothing should break at the largest sizes) and
+`writing` (name the action) cover most of this round.
+
+## Open items (next)
+
+1. **Startup time, to measure on the phone with a release build.** On the emulator a debug build takes
+   8–20 s to its first frame (Settings: 4.5 s), most of it composing Home on the first frame. A debug build
+   on an emulator says little; a release build on the phone will.
+2. **Photo viewer has no share, delete or details** in the viewer itself; you go back to the list.
+   Samsung's and Google's viewers put these along the bottom. Feature work, so not done in a design round.
+3. **"Docum…" under Home's badges at 200 % text**, even at three across. A smaller label step at that size
+   would fit it.
+4. **TalkBack order** not yet walked through.
+5. **Skins top bar**: import, share and export are three bare arrows; labels or a menu would be clearer.

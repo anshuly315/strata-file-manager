@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.FilterAltOff
@@ -533,21 +535,36 @@ private fun Breadcrumbs(
                 derivedStateOf { carry.spot.let { it is DropSpot.Folder && it.path == target && it.tabId == tabId } }
             }
             Box {
-                Text(
+                val stepModifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .then(if (aimed) Modifier.background(colors.accent.copy(alpha = 0.2f)) else Modifier)
+                    // Files carried onto a step of the path land in that folder; resting there opens it.
+                    .dropZone { DropSpot.Folder(target, shown, tabId, opensOnHover = !last) }
+                    .combinedClickable(
+                        onClick = { onOpen(target) },
+                        onLongClick = { haptics.longPress(); menuFor = target },
+                    )
+                // The starting place is a symbol, as in Explorer and Finder: the bar's title already names it, and
+                // the words would only repeat it.
+                val startIcon = when {
+                    i != 0 -> null
+                    target == Net.ROOT -> Icons.Outlined.Cloud
+                    target == Paths.normalize(root) -> Icons.Outlined.PhoneAndroid
+                    else -> null
+                }
+                if (startIcon != null) {
+                    Icon(
+                        startIcon,
+                        contentDescription = shown,
+                        tint = if (last) colors.pathCurrent else colors.pathText,
+                        modifier = stepModifier.padding(horizontal = 6.dp, vertical = 5.dp).size(18.dp),
+                    )
+                } else Text(
                     text = shown,
                     style = MaterialTheme.typography.labelLarge,
                     color = if (last) colors.pathCurrent else colors.pathText,
                     fontWeight = if (last) FontWeight.SemiBold else FontWeight.Normal,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .then(if (aimed) Modifier.background(colors.accent.copy(alpha = 0.2f)) else Modifier)
-                        // Files carried onto a step of the path land in that folder; resting there opens it.
-                        .dropZone { DropSpot.Folder(target, shown, tabId, opensOnHover = !last) }
-                        .combinedClickable(
-                            onClick = { onOpen(target) },
-                            onLongClick = { haptics.longPress(); menuFor = target },
-                        )
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    modifier = stepModifier.padding(horizontal = 6.dp, vertical = 6.dp),
                 )
                 DropdownMenu(expanded = menuFor == target, onDismissRequest = { menuFor = null }) {
                     DropdownMenuItem(text = { Text("Open in a new tab") }, onClick = { menuFor = null; onNewTab(target) })
@@ -1338,8 +1355,21 @@ private fun FileRow(
     val corner = if (layout.rowCards) active.skin.shape.card.dp else rowCorner(active.skin.shape.card, compact = false)
     val press = rememberPressFeel(rest = corner, held = corner * 0.6f, squeezeTo = if (layout.rowCards) 0.97f else 0.985f)
     val (nameColor, detailColor) = rowTextColors(selected)
-    val details = remember(entry.path, entry.size, entry.lastModified, showFolder) {
-        if (showFolder) Paths.parent(entry.path) ?: "/" else entry.details(context)
+    // A folder says how many things it holds; the count is made off the main thread the first time the row shows.
+    val folderItems by androidx.compose.runtime.produceState(
+        initialValue = if (entry.isDirectory) FolderCounts.cached(entry.path, entry.lastModified) else null,
+        entry.path, entry.lastModified,
+    ) {
+        if (entry.isDirectory && value == null) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { FolderCounts.count(entry.path, entry.lastModified) }
+        }
+    }
+    val details = remember(entry.path, entry.size, entry.lastModified, showFolder, folderItems) {
+        when {
+            showFolder -> Paths.parent(entry.path) ?: "/"
+            entry.isDirectory -> folderDetails(context, folderItems, entry.lastModified)
+            else -> entry.details(context)
+        }
     }
     val base = modifier.fillMaxWidth().squeeze(press)
     Row(

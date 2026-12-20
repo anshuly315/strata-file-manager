@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -373,19 +374,27 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
                                         runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                                     }
                                 }) { Text("Open") }
-                                TextButton(onClick = {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${apk.packageName}"))
-                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                        )
-                                    }
-                                }) { Text("App settings") }
                             }
                         }
-                        if (onExplore != null) {
-                            // An app package is a zip: its manifest, resources, code and libraries can be looked through.
-                            FilledTonalButton(onClick = onExplore) { Text("Explore contents") }
+                        // The lesser actions share a quieter row of their own, below the two that matter most.
+                        if (onExplore != null || now != null) {
+                            // Pulled left by a text button's own inset, so the words line up with the buttons above.
+                            Row(Modifier.offset(x = (-12).dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (onExplore != null) {
+                                    // An app package is a zip: its manifest, resources, code and libraries can be looked through.
+                                    TextButton(onClick = onExplore) { Text("Explore contents") }
+                                }
+                                if (now != null) {
+                                    TextButton(onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${apk.packageName}"))
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                            )
+                                        }
+                                    }) { Text("App settings") }
+                                }
+                            }
                         }
                         if (!context.packageManager.canRequestPackageInstalls()) {
                             Text(

@@ -293,7 +293,7 @@ fun EditorScreen(
                             Text(barTitle(if (dirty) "$name *" else name), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             document?.let { doc ->
                                 Text(
-                                    "$lineCount lines  ·  ${doc.encodingLabel}  ·  ${doc.lineEndLabel}",
+                                    "${if (lineCount == 1) "1 line" else "$lineCount lines"}  ·  ${doc.encodingLabel}  ·  ${doc.lineEndLabel}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.barMuted,
                                     maxLines = 1,
@@ -304,13 +304,19 @@ fun EditorScreen(
                     },
                     actions = {
                         if (ready) {
-                            IconButton(onClick = { field.undoState.undo() }, enabled = field.undoState.canUndo) {
-                                PackIcon(IconRole.UNDO, Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
+                            // Undo, redo and save come in once there is something for them to do; until then the
+                            // file's name has the room, rather than three greyed buttons.
+                            if (field.undoState.canUndo || field.undoState.canRedo) {
+                                IconButton(onClick = { field.undoState.undo() }, enabled = field.undoState.canUndo) {
+                                    PackIcon(IconRole.UNDO, Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
+                                }
+                                IconButton(onClick = { field.undoState.redo() }, enabled = field.undoState.canRedo) {
+                                    Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo")
+                                }
                             }
-                            IconButton(onClick = { field.undoState.redo() }, enabled = field.undoState.canRedo) {
-                                Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo")
+                            if (dirty || saving) {
+                                IconButton(onClick = { save() }, enabled = dirty && !saving) { PackIcon(IconRole.SAVE, Icons.Filled.Save, contentDescription = "Save") }
                             }
-                            IconButton(onClick = { save() }, enabled = dirty && !saving) { PackIcon(IconRole.SAVE, Icons.Filled.Save, contentDescription = "Save") }
                             IconButton(onClick = { menu = true }) { PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More") }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(
