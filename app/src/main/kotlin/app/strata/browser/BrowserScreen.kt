@@ -809,6 +809,18 @@ fun BrowserScreen(
                                         archiveConvert = null
                                     }
                                 }
+                                // With the title at the bottom, everything along the bottom takes the page's own light colours
+                                // whatever the skin's title bar: a dark slab under a light page looks heavy.
+                                val skinNow = LocalSkin.current
+                                val bottomSkin = remember(skinNow, titleBelow) {
+                                    if (!titleBelow) skinNow else skinNow.colors.let { c ->
+                                        skinNow.copy(colors = c.copy(
+                                            bar = c.card,
+                                            parts = c.parts - Part.BAR_TEXT - Part.BAR_ICONS - Part.TAB_TEXT - Part.TAB_MARKER - Part.TAB_SELECTED - Part.SEARCH_TEXT,
+                                        ))
+                                    }
+                                }
+                                CompositionLocalProvider(LocalSkin provides bottomSkin) {
                                 Column {
                                 // Under a title bar at the bottom, the bars above it leave the gesture bar's room to it.
                                 Column(if (titleBelow) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier) {
@@ -846,7 +858,11 @@ fun BrowserScreen(
                                     }
                                 }
                                 }
-                                if (titleBelow) CompositionLocalProvider(LocalBarBelow provides true) { header() }
+                                if (titleBelow) CompositionLocalProvider(LocalBarBelow provides true) {
+                                    androidx.compose.material3.HorizontalDivider(thickness = 0.5.dp, color = LocalSkin.current.colors.line)
+                                    header()
+                                }
+                                }
                                 }
                             },
                             floatingActionButton = {
@@ -1323,6 +1339,8 @@ private fun MainBar(
         colors = skinTopBarColors(transparent = true),
         // At the bottom the bar keeps clear of the gesture bar instead of the status bar.
         windowInsets = if (LocalBarBelow.current) WindowInsets(0) else TopAppBarDefaults.windowInsets,
+        // Lower and quieter at the bottom, as MiXplorer's, so it doesn't crowd the files.
+        expandedHeight = if (LocalBarBelow.current) 52.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
         navigationIcon = { IconButton(onClick = onMenu) { PackIcon(IconRole.MENU, Icons.Filled.Menu, contentDescription = "Menu") } },
         title = {
             // The title gives way to the search field, which takes the keyboard as it arrives.
@@ -1353,7 +1371,9 @@ private fun MainBar(
                         modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     )
                 } else {
-                    AnimatedText(barTitle(tabTitle(tab, state.root)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    androidx.compose.material3.ProvideTextStyle(
+                        if (LocalBarBelow.current) MaterialTheme.typography.titleMedium else androidx.compose.material3.LocalTextStyle.current,
+                    ) { AnimatedText(barTitle(tabTitle(tab, state.root)), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
         },
@@ -1693,6 +1713,8 @@ private fun SelectionBar(
         colors = skinTopBarColors(transparent = true),
         // At the bottom the bar keeps clear of the gesture bar instead of the status bar.
         windowInsets = if (LocalBarBelow.current) WindowInsets(0) else TopAppBarDefaults.windowInsets,
+        // Lower and quieter at the bottom, as MiXplorer's, so it doesn't crowd the files.
+        expandedHeight = if (LocalBarBelow.current) 52.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
         navigationIcon = { IconButton(onClick = onClose) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Clear selection") } },
         title = { AnimatedText(barTitle("$count selected"), maxLines = 1) },
         actions = {
