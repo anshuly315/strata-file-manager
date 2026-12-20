@@ -462,17 +462,20 @@ fun BrowserScreen(
 
     val configuration = LocalConfiguration.current
     var panelPinned by rememberSaveable { mutableStateOf(true) }
+    // Not on a foldable that is bent (or has a gap at its hinge): the panes then split at the fold and a panel would
+    // push them off it, or sit across it.
+    val bookFold = app.strata.ui.rememberFold()?.let { it.halfOpen || it.separating } == true
     // The menu button: on a wide window it hides or brings back the pinned panel, elsewhere it slides the panel in.
     fun openPanel() {
-        if (configuration.screenWidthDp >= 840) panelPinned = !panelPinned else scope.launch { drawer.open() }
+        if (configuration.screenWidthDp >= 840 && !bookFold) panelPinned = !panelPinned else scope.launch { drawer.open() }
     }
-    LaunchedEffect(configuration.screenWidthDp >= 840 && panelPinned) { if (configuration.screenWidthDp >= 840 && panelPinned) drawer.snapTo(DrawerValue.Closed) }
+    LaunchedEffect(configuration.screenWidthDp >= 840 && panelPinned && !bookFold) { if (configuration.screenWidthDp >= 840 && panelPinned && !bookFold) drawer.snapTo(DrawerValue.Closed) }
     val besideOtherApp = remember(configuration) { context.findActivity()?.isInMultiWindowMode == true }
     CompositionLocalProvider(LocalCarry provides carry, LocalTags provides state.tags) {
     Box(Modifier.fillMaxSize()) {
     // On a tablet or a wide window the side panel stays open at the left, as in Files apps on large screens;
     // the menu button hides and shows it. Narrower windows keep it sliding over the files.
-    val pinned = configuration.screenWidthDp >= 840 && panelPinned
+        val pinned = configuration.screenWidthDp >= 840 && panelPinned && !bookFold
     val drawerSheet: @Composable () -> Unit = {
             BrowserDrawer(
                 state = state,
@@ -503,8 +506,10 @@ fun BrowserScreen(
         drawerState = drawer,
         // A swipe to the right on a file row belongs to the row, so the drawer opens from its button
         // (and still closes with a swipe). With no right swipe set, it can be pulled open as before.
-        gesturesEnabled = drawer.isOpen || LocalFeel.current.swipeRight == SwipeChoice.NONE,
-        drawerContent = { if (!pinned) drawerSheet() },
+        gesturesEnabled = !pinned && (drawer.isOpen || LocalFeel.current.swipeRight == SwipeChoice.NONE),
+        // While pinned the sliding drawer holds only empty room of a panel's width: with nothing in it, it would not
+        // know where "closed" is and would show itself when the panel is unpinned.
+        drawerContent = { if (!pinned) drawerSheet() else Spacer(Modifier.width(320.dp).fillMaxHeight()) },
     ) {
         // A plain Box, not a Row: the screen's AnimatedVisibility calls must not pick up a RowScope.
         Box(Modifier.fillMaxSize()) {
@@ -515,10 +520,11 @@ fun BrowserScreen(
                 SkinBackdrop {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val window = WindowClass.of(maxWidth)
-                        val wide = state.panes.twoPanes(window)
+                        val fold = app.strata.ui.rememberFold()
+                        // Bent like a laptop, a foldable always gets a pane on each half unless panes are turned off.
+                        val wide = state.panes.twoPanes(window) || (fold?.tabletop == true && state.panes != app.strata.ui.PaneChoice.NEVER)
                         // Two panes in a narrow window sit one above the other: side by side, names would not fit.
                         // A foldable bent like a laptop shows one pane above the fold and one below it.
-                val fold = app.strata.ui.rememberFold()
                 val stacked = wide && ((window == WindowClass.COMPACT && maxHeight >= 480.dp) || fold?.tabletop == true)
                         LaunchedEffect(wide, state.tabs.size) { if (wide) vm.ensureCompanion() }
                         val companion = if (wide) state.tabs.firstOrNull { it.id == state.companionId && it.id != state.activeId } else null
