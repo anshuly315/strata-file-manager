@@ -1539,6 +1539,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteSelection(permanently: Boolean) {
         val paths = _state.value.active.selection.toList()
         clearSelection()
+        deletePaths(paths, permanently)
+    }
+
+    /** Moves [paths] to the recycle bin when it is on and can take them, else deletes them; queued. */
+    fun deletePaths(paths: List<String>, permanently: Boolean = false) {
         // The recycle bin lives on shared storage, so files behind the helper or on the network are deleted outright.
         val toBin = !permanently && _state.value.useTrash && paths.none { RoutingFileSystem.skipsTrash(it) }
         // Deletes run beside copies of other files; two that use the recycle bin take turns.

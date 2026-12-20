@@ -339,6 +339,8 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onBack = { back() },
                                 onShowFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                copied = vm.state.collectAsStateWithLifecycle().value.clipboard?.takeIf { !it.cut }?.paths.orEmpty(),
+                                onPasted = { vm.clearClipboard() },
                             )
                             Screen.EDITOR -> EditorScreen(
                                 path = toolPath,
@@ -423,7 +425,13 @@ class MainActivity : ComponentActivity() {
                             }
                             Screen.PHOTO -> {
                                 BackSwipe { back() }
-                                PhotoScreen(path = toolPath, onBack = { back() }, onOpenElsewhere = { path -> vm.openPathElsewhere(path) })
+                                PhotoScreen(
+                                    path = toolPath,
+                                    onBack = { back() },
+                                    onOpenElsewhere = { path -> vm.openPathElsewhere(path) },
+                                    onDelete = { path -> vm.deletePaths(listOf(path)) },
+                                    binOn = vm.state.collectAsStateWithLifecycle().value.useTrash,
+                                )
                             }
                             Screen.VIDEO -> {
                                 BackSwipe { back() }

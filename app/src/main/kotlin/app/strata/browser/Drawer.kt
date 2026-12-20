@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.filled.SdCard
+import androidx.compose.material.icons.filled.Usb
 import app.strata.skin.toShape
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.ui.draw.drawBehind
@@ -153,6 +155,15 @@ fun BrowserDrawer(
             blocks += "Places" to { first -> Section("Places", first) {
             Item("Home", Icons.Filled.Home, false, role = IconRole.HOME, chip = Chip.HOME, onClick = onOpenHome)
             Item("Internal storage", Icons.Filled.PhoneAndroid, current == Paths.normalize(state.root), role = IconRole.INTERNAL, chip = Chip.STORAGE) { onOpen(state.root) }
+            // SD cards and USB drives the phone has mounted and Strata can read, as Home lists them.
+            for (drive in rememberDrives()) {
+                Item(
+                    drive.label,
+                    if (drive.usb) Icons.Filled.Usb else Icons.Filled.SdCard,
+                    current == drive.path || current.startsWith(drive.path + "/"),
+                    chip = Chip.DRIVE,
+                ) { onOpen(drive.path) }
+            }
             // The usual folders as a grid of tiles, as Samsung's My Files and Refile show them: six rows in two.
             PlaceTiles(places.map { (label, path, icon) ->
                 val (role, chip) = when (label) {
@@ -504,11 +515,49 @@ private enum class Chip(val top: Long, val bottom: Long) {
     MUSIC(0xFFFF6FA5, 0xFFE0267A), MOVIES(0xFFFF8A5C, 0xFFF2512A), DEVICE(0xFF6B7684, 0xFF3A434F),
     NETWORK(0xFF9AA8B6, 0xFF5F6E7E), FAVOURITES(0xFFFFD54F, 0xFFF0A000), TRASH(0xFFFF7B7B, 0xFFD93C3C),
     VAULT(0xFF8FA3B8, 0xFF55697F), APPS(0xFF8C9BFF, 0xFF4B5BE0), ANALYSER(0xFFFFA24D, 0xFFEE6A1B),
-    SKINS(0xFFFF8AD0, 0xFFD6479F), TRANSFERS(0xFF5CC8FF, 0xFF2A8DF0), ELEVATED(0xFF9B87FF, 0xFF5B3FD9), AI(0xFFA98BF5, 0xFF6C47D9);
+    SKINS(0xFFFF8AD0, 0xFFD6479F), DRIVE(0xFFD2A77F, 0xFF96693F), TRANSFERS(0xFF5CC8FF, 0xFF2A8DF0), ELEVATED(0xFF9B87FF, 0xFF5B3FD9), AI(0xFFA98BF5, 0xFF6C47D9);
 
     /** The badge's middle colour, for a soft fill behind a chosen place. */
     val color get() = androidx.compose.ui.graphics.lerp(androidx.compose.ui.graphics.Color(top), androidx.compose.ui.graphics.Color(bottom), 0.5f)
     val pair get() = androidx.compose.ui.graphics.Color(top) to androidx.compose.ui.graphics.Color(bottom)
+}
+
+private class Drive(val label: String, val path: String, val usb: Boolean)
+
+/**
+ * The SD cards and USB drives mounted now that can be read by their path, kept up to date as they come and
+ * go. Drives Android only opens through its folder chooser are left to Home, which can ask for them.
+ */
+@Composable
+private fun rememberDrives(): List<Drive> {
+    val context = LocalContext.current
+    val drives by androidx.compose.runtime.produceState(initialValue = emptyList<Drive>()) {
+        fun read(): List<Drive> {
+            val manager = context.getSystemService(android.os.storage.StorageManager::class.java) ?: return emptyList()
+            return manager.storageVolumes.filter { !it.isPrimary && it.state.startsWith(android.os.Environment.MEDIA_MOUNTED) }.mapNotNull { v ->
+                val dir = if (android.os.Build.VERSION.SDK_INT >= 30) v.directory else v.uuid?.let { java.io.File("/storage/$it") }
+                if (dir == null || dir.list() == null) return@mapNotNull null
+                val label = runCatching { v.getDescription(context) }.getOrNull()?.takeIf { it.isNotBlank() } ?: "SD card"
+                Drive(label, dir.absolutePath, usb = label.contains("USB", ignoreCase = true))
+            }
+        }
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { read() }
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+                launch { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { read() } }
+            }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_MEDIA_MOUNTED)
+            addAction(android.content.Intent.ACTION_MEDIA_UNMOUNTED)
+            addAction(android.content.Intent.ACTION_MEDIA_EJECT)
+            addAction(android.content.Intent.ACTION_MEDIA_REMOVED)
+            addDataScheme("file")
+        }
+        androidx.core.content.ContextCompat.registerReceiver(context, receiver, filter, androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+        awaitDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+    return drives
 }
 
 /** A white symbol on a small gradient squircle: the badge style Home uses, at side-panel size. */

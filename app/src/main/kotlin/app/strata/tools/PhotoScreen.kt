@@ -1,5 +1,13 @@
 package app.strata.tools
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Share
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import android.graphics.Bitmap
@@ -100,7 +108,14 @@ private fun decodePhoto(path: String): ImageBitmap? = try {
  * next picture in the same folder. A tap hides or shows the bar.
  */
 @Composable
-fun PhotoScreen(path: String, onBack: () -> Unit, onOpenElsewhere: (String) -> Unit) {
+fun PhotoScreen(
+    path: String,
+    onBack: () -> Unit,
+    onOpenElsewhere: (String) -> Unit,
+    /** Deletes one picture (to the recycle bin when [binOn]); the viewer moves on to the next. */
+    onDelete: ((String) -> Unit)? = null,
+    binOn: Boolean = true,
+) {
     // The other pictures in the folder, in name order, so a swipe moves between them.
     val photos by produceState<List<String>?>(null, path) {
         value = withContext(Dispatchers.IO) {
@@ -119,14 +134,32 @@ fun PhotoScreen(path: String, onBack: () -> Unit, onOpenElsewhere: (String) -> U
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         val list = photos
-        if (list != null) PhotoPager(list, list.indexOf(path).coerceAtLeast(0), onBack, onOpenElsewhere)
+        if (list != null) PhotoPager(list, list.indexOf(path).coerceAtLeast(0), onBack, onOpenElsewhere, onDelete, binOn)
     }
 }
 
 @Composable
-private fun PhotoPager(photos: List<String>, start: Int, onBack: () -> Unit, onOpenElsewhere: (String) -> Unit) {
+private fun PhotoPager(
+    all: List<String>,
+    start: Int,
+    onBack: () -> Unit,
+    onOpenElsewhere: (String) -> Unit,
+    onDelete: ((String) -> Unit)?,
+    binOn: Boolean,
+) {
+    // Pictures deleted from here leave the row at once; the deletion itself runs in the queue.
+    var gone by remember { mutableStateOf(emptySet<String>()) }
+    val photos = remember(all, gone) { all.filter { it !in gone } }
+    if (photos.isEmpty()) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { onBack() }
+        return
+    }
     val pager = rememberPagerState(initialPage = start) { photos.size }
     var bars by remember { mutableStateOf(true) }
+    var asking by remember { mutableStateOf<String?>(null) }
+    var details by remember { mutableStateOf<app.strata.vfs.FileEntry?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val pageContext = LocalContext.current
     Box(Modifier.fillMaxSize()) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { photos[it] }) { page ->
             PhotoPage(photos[page], active = pager.settledPage == page, onTap = { bars = !bars }, onClose = onBack)
@@ -161,6 +194,53 @@ private fun PhotoPager(photos: List<String>, start: Int, onBack: () -> Unit, onO
                 }
             }
         }
+        // Share, details and delete along the bottom, within reach, as in the phone's own gallery.
+        AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+            Row(
+                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).navigationBarsPadding().padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                fun current() = photos[pager.currentPage.coerceIn(0, photos.lastIndex)]
+                PhotoAction("Share", Icons.Outlined.Share) {
+                    scope.launch {
+                        val entry = withContext(Dispatchers.IO) { runCatching { Operations.fs.stat(current()) }.getOrNull() }
+                        if (entry != null) app.strata.browser.shareFiles(pageContext, listOf(entry))
+                    }
+                }
+                PhotoAction("Details", Icons.Outlined.Info) {
+                    scope.launch { details = withContext(Dispatchers.IO) { runCatching { Operations.fs.stat(current()) }.getOrNull() } }
+                }
+                if (onDelete != null) PhotoAction("Delete", Icons.Outlined.Delete) { asking = current() }
+            }
+        }
+    }
+    details?.let { entry -> PropertiesDialog(listOf(entry)) { details = null } }
+    asking?.let { target ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { asking = null },
+            title = { Text(if (binOn) "Move to the recycle bin?" else "Delete this picture?") },
+            text = { Text(if (binOn) "${Paths.name(target)} can be brought back from the recycle bin for 30 days." else "${Paths.name(target)} will be deleted for good.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    asking = null
+                    onDelete?.invoke(target)
+                    gone = gone + target
+                }) { Text(if (binOn) "Move" else "Delete") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { asking = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** A labelled white button on the photo viewer's bottom bar. */
+@Composable
+private fun PhotoAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Column(
+        Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White)
+        Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
     }
 }
 

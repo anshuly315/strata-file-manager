@@ -59,6 +59,33 @@ class ArchivesTest {
     }
 
     @Test
+    fun addsFilesToEachWritableFormat() = runTest {
+        val dir = sampleTree()
+        val extra = tmp.newFolder("extra")
+        File(extra, "c.txt").writeText("charlie")
+        File(extra, "a.txt").writeText("alpha again")
+        for (format in Archives.PackFormat.entries) {
+            val file = File(tmp.root, "add.${format.ending}")
+            file.outputStream().use { Archives.pack(LocalFileSystem(), listOf(dir.path), format, it, scratch = tmp.root) }
+            val grown = File(tmp.root, "grown.${format.ending}")
+            // One new file at the top, and one that replaces photos/a.txt.
+            val written = grown.outputStream().use {
+                Archives.add(
+                    file, LocalFileSystem(),
+                    listOf(File(extra, "c.txt").path, File(extra, "a.txt").path), "photos", it, scratch = tmp.root,
+                )
+            }
+            assertEquals(format.name, 3, written)
+            val listing = Archives.list(grown)
+            assertEquals(format.name, setOf("a.txt", "c.txt", "sub", "empty"), listing.list("/photos").map { it.name }.toSet())
+            assertEquals(format.name, "alpha again", Archives.read(grown, "/photos/a.txt", 100)?.decodeToString())
+            assertEquals(format.name, "bravo bravo", Archives.read(grown, "/photos/sub/b.txt", 100)?.decodeToString())
+            assertEquals(format.name, "charlie", Archives.read(grown, "/photos/c.txt", 100)?.decodeToString())
+        }
+        assertNull(Archives.addableFormat("old.rar"))
+    }
+
+    @Test
     fun packsSevenZAndTars() = runTest {
         val dir = sampleTree()
         for (format in listOf(Archives.PackFormat.SEVEN_Z, Archives.PackFormat.TAR_GZ, Archives.PackFormat.TAR_XZ)) {

@@ -127,6 +127,45 @@ fun ToolScaffold(
 }
 
 /**
+ * Adds [sources] to the folder [inside] the archive [archive], replacing anything there by the same name.
+ * The new archive is written beside the old one and only takes its place once it is complete, so a
+ * failure or a cancel leaves the original as it was. Runs as a queued operation.
+ */
+suspend fun OperationScope.addToArchive(
+    archive: File,
+    sources: List<String>,
+    inside: String,
+    password: String? = null,
+): String {
+    val context = currentCoroutineContext()
+    return withContext(Dispatchers.IO) {
+        val parent = archive.parentFile ?: throw IllegalStateException("${archive.name} has no folder")
+        val temp = File(parent, ".${archive.name}.strata-part")
+        val added = sources.size
+        try {
+            temp.outputStream().use { out ->
+                Archives.add(
+                    archive, app.strata.ops.Operations.fs, sources, inside, out,
+                    scratch = parent, password = password, isCancelled = { !context.isActive }, onProgress = report,
+                )
+            }
+            if (!temp.renameTo(archive)) {
+                // Some storage won't rename over a file: move the old one aside first.
+                val old = File(parent, ".${archive.name}.strata-old")
+                if (!archive.renameTo(old) || !temp.renameTo(archive)) {
+                    old.renameTo(archive)
+                    throw IllegalStateException("Couldn't replace ${archive.name}")
+                }
+                old.delete()
+            }
+        } finally {
+            temp.delete()
+        }
+        "Added ${if (added == 1) "1 item" else "$added items"} to ${archive.name}"
+    }
+}
+
+/**
  * Unpacks [archive] into a new folder in [parent] named after the archive.
  * Runs as a queued operation and returns its closing message.
  */

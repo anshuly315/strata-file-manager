@@ -685,48 +685,123 @@ object Archives {
                 PackFormat.TAR_GZ, PackFormat.TAR_XZ, PackFormat.TAR_ZST -> TarSink(out, format)
                 PackFormat.SEVEN_Z -> SevenZSink(temp7z!!)
             }
-            var done = 0
-            var bytes = 0L
-            val buffer = ByteArray(64 * 1024)
-            fun pour(input: InputStream) {
-                while (true) {
-                    if (isCancelled()) throw ArchiveException("Cancelled")
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    sink.write(buffer, n)
-                    bytes += n
-                }
+            val done = try {
+                copyEntries(file, sink, scratch, password, isCancelled, onProgress) { false }
+            } finally {
+                sink.close()
             }
+            temp7z?.inputStream()?.use { it.copyTo(out, 64 * 1024) }
+            return done
+        } finally {
+            temp7z?.delete()
+        }
+    }
+
+    /**
+     * Writes every entry of [file] into [sink], leaving out those [skip] names (paths inside, without a
+     * leading slash). Doesn't close [sink]. Returns the number of files written.
+     */
+    private fun copyEntries(
+        file: File,
+        sink: ZipSink,
+        scratch: File?,
+        password: String?,
+        isCancelled: () -> Boolean,
+        onProgress: (Progress) -> Unit,
+        skip: (String) -> Boolean,
+    ): Int {
+        var done = 0
+        var bytes = 0L
+        val buffer = ByteArray(64 * 1024)
+        fun pour(input: InputStream) {
+            while (true) {
+                if (isCancelled()) throw ArchiveException("Cancelled")
+                val n = input.read(buffer)
+                if (n < 0) break
+                sink.write(buffer, n)
+                bytes += n
+            }
+        }
+        walk(file, isCancelled, password = password) { item ->
+            val name = item.path.removePrefix("/")
+            if (name.isEmpty() || skip(name)) return@walk
+            if (item.isDirectory) {
+                sink.folder(name, item.time)
+                return@walk
+            }
+            onProgress(Progress(done, 0, bytes, 0, Paths.name(item.path)))
+            val input = item.open()
             try {
-                walk(file, isCancelled, password = password) { item ->
-                    val name = item.path.removePrefix("/")
-                    if (name.isEmpty()) return@walk
-                    if (item.isDirectory) {
-                        sink.folder(name, item.time)
-                        return@walk
-                    }
-                    onProgress(Progress(done, 0, bytes, 0, Paths.name(item.path)))
-                    val input = item.open()
+                if (item.size >= 0) {
+                    sink.file(name, item.time, item.size)
+                    pour(input)
+                } else {
+                    val held = File.createTempFile("convert", null, scratch)
                     try {
-                        if (item.size >= 0) {
-                            sink.file(name, item.time, item.size)
-                            pour(input)
-                        } else {
-                            val held = File.createTempFile("convert", null, scratch)
-                            try {
-                                held.outputStream().use { input.copyTo(it, 64 * 1024) }
-                                sink.file(name, item.time, held.length())
-                                held.inputStream().use { pour(it) }
-                            } finally {
-                                held.delete()
-                            }
-                        }
+                        held.outputStream().use { input.copyTo(it, 64 * 1024) }
+                        sink.file(name, item.time, held.length())
+                        held.inputStream().use { pour(it) }
                     } finally {
-                        if (item.ownStream) input.close()
+                        held.delete()
                     }
-                    sink.endFile()
-                    done++
                 }
+            } finally {
+                if (item.ownStream) input.close()
+            }
+            sink.endFile()
+            done++
+        }
+        return done
+    }
+
+    /** The format files can be added to an archive of this name in, or null when Strata can't write it. */
+    fun addableFormat(name: String): PackFormat? {
+        val n = name.lowercase()
+        return when {
+            n.endsWith(".zip") -> PackFormat.ZIP
+            n.endsWith(".7z") -> PackFormat.SEVEN_Z
+            n.endsWith(".tar.gz") || n.endsWith(".tgz") -> PackFormat.TAR_GZ
+            n.endsWith(".tar.xz") || n.endsWith(".txz") -> PackFormat.TAR_XZ
+            n.endsWith(".tar.zst") -> PackFormat.TAR_ZST
+            else -> null
+        }
+    }
+
+    /**
+     * Writes a new copy of the archive [file] to [out] with [sources] (files or folders in [fs]) added to the
+     * folder [inside] it ("" for the top). Anything already in the archive under the same name is replaced.
+     * Archives can't be added to in place reliably, so the caller writes [out] beside the original and swaps
+     * them once it is complete. A zip opened with [password] keeps it for the new files too.
+     * Returns the number of files written, old and new.
+     */
+    suspend fun add(
+        file: File,
+        fs: FileSystem,
+        sources: List<String>,
+        inside: String,
+        out: OutputStream,
+        scratch: File? = null,
+        password: String? = null,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (Progress) -> Unit = {},
+    ): Int {
+        val format = addableFormat(file.name)
+            ?: throw ArchiveException("Files can be added to ZIP, 7z and compressed TAR archives, not to ${file.name}")
+        val prefix = inside.trim('/')
+        // Named as the file system names them, as fill() will write them.
+        val added = sources.map { s -> (fs.stat(s)?.name ?: Paths.name(s)).let { if (prefix.isEmpty()) it else "$prefix/$it" } }
+        val temp7z = if (format == PackFormat.SEVEN_Z) File.createTempFile("add", ".7z", scratch) else null
+        try {
+            val sink: ZipSink = when (format) {
+                PackFormat.ZIP -> if (password.isNullOrEmpty()) PlainSink(out) else LockedSink(out, password)
+                PackFormat.TAR_GZ, PackFormat.TAR_XZ, PackFormat.TAR_ZST -> TarSink(out, format)
+                PackFormat.SEVEN_Z -> SevenZSink(temp7z!!)
+            }
+            val done = try {
+                val kept = copyEntries(file, sink, scratch, password, isCancelled, onProgress) { name ->
+                    added.any { name == it || name.startsWith("$it/") }
+                }
+                kept + fill(fs, sources, sink, isCancelled, onProgress, prefix = prefix, closeAtEnd = false)
             } finally {
                 sink.close()
             }
@@ -823,6 +898,9 @@ object Archives {
         zip: ZipSink,
         isCancelled: () -> Boolean,
         onProgress: (Progress) -> Unit,
+        /** A folder inside the archive to put the sources in, such as "photos/2026"; empty for the top. */
+        prefix: String = "",
+        closeAtEnd: Boolean = true,
     ): Int {
         var done = 0
         var bytes = 0L
@@ -852,10 +930,10 @@ object Archives {
             }
             for (source in sources) {
                 val entry = fs.stat(source) ?: throw ArchiveException("${Paths.name(source)} isn't there any more")
-                add(entry, entry.name)
+                add(entry, if (prefix.isEmpty()) entry.name else "$prefix/${entry.name}")
             }
         } finally {
-            zip.close()
+            if (closeAtEnd) zip.close()
         }
         return done
     }

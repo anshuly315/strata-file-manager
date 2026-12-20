@@ -119,13 +119,60 @@ private fun splitDevice(context: Context): SplitDevice {
     )
 }
 
-private class Installed(val versionName: String, val versionCode: Long)
+private class Installed(
+    val versionName: String,
+    val versionCode: Long,
+    val minSdk: Int = 0,
+    val targetSdk: Int = 0,
+    val permissions: List<String> = emptyList(),
+)
 
 private fun installedVersion(context: Context, packageName: String): Installed? = try {
-    val info = context.packageManager.getPackageInfo(packageName, 0)
-    Installed(info.versionName.orEmpty(), PackageInfoCompat.getLongVersionCode(info))
+    val info = context.packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
+    Installed(
+        info.versionName.orEmpty(),
+        PackageInfoCompat.getLongVersionCode(info),
+        minSdk = info.applicationInfo?.minSdkVersion ?: 0,
+        targetSdk = info.applicationInfo?.targetSdkVersion ?: 0,
+        permissions = info.requestedPermissions?.toList().orEmpty(),
+    )
 } catch (_: PackageManager.NameNotFoundException) {
     null
+}
+
+/**
+ * What installing [apk] would change from the [now] installed: the version, the Android versions it needs
+ * and is made for, and the permissions it asks for that the installed one doesn't, or no longer asks for.
+ * Shown only for a different version; the signature card already says whether the signer matches.
+ */
+@Composable
+private fun ApkChangesCard(apk: ApkInfo, now: Installed) {
+    if (now.versionCode == apk.versionCode) return
+    val colors = LocalSkin.current.colors
+    val gained = (apk.permissions - now.permissions.toSet()).sorted()
+    val lost = (now.permissions - apk.permissions.toSet()).sorted()
+    fun short(p: String) = p.substringAfterLast('.')
+    Column(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            if (apk.versionCode > now.versionCode) "What the update changes" else "What going back changes",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Fact("Version", "${now.versionName.ifEmpty { now.versionCode.toString() }}  \u2192  ${apk.versionName.ifEmpty { apk.versionCode.toString() }}")
+        if (now.minSdk > 0 && apk.minSdk > 0 && now.minSdk != apk.minSdk) {
+            Fact("Needs", "${androidName(now.minSdk)}  \u2192  ${androidName(apk.minSdk)} or newer")
+        }
+        if (now.targetSdk > 0 && apk.targetSdk > 0 && now.targetSdk != apk.targetSdk) {
+            Fact("Made for", "${androidName(now.targetSdk)}  \u2192  ${androidName(apk.targetSdk)}")
+        }
+        when {
+            gained.isEmpty() && lost.isEmpty() -> Text("Asks for the same permissions.", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+            else -> {
+                if (gained.isNotEmpty()) Fact("Newly asks for", gained.joinToString("\n") { short(it) })
+                if (lost.isNotEmpty()) Fact("No longer asks for", lost.joinToString("\n") { short(it) })
+            }
+        }
+    }
 }
 
 /** Reads an APK, or a bundle of APKs (.apks, .xapk, .apkm), which is unpacked into the cache first. */
@@ -440,6 +487,8 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
                         if (apk.minSdk > 0) Fact("Needs", "${androidName(apk.minSdk)} or newer")
                         if (apk.targetSdk > 0) Fact("Made for", androidName(apk.targetSdk))
                     }
+
+                    installed?.let { ApkChangesCard(apk, it) }
 
                     ApkSignatureCard(apk.facts, apk.signer, apk.signerFacts, installedKey)
 

@@ -1,5 +1,6 @@
 package app.strata.tools
 
+import androidx.compose.material.icons.outlined.ContentPaste
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -150,6 +151,14 @@ fun PropertiesDialog(entries: List<FileEntry>, onDismiss: () -> Unit) {
                             },
                         )
                     }
+                    // Who owns it, by name and number, as `ls -l` would say (Power user). Read with Strata's own
+                    // rights, so places only the helper can reach leave it out.
+                    if (app.strata.settings.AppSettings.power && !RoutingFileSystem.isRemote(one.path)) {
+                        val owner by androidx.compose.runtime.produceState("", one.path) {
+                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ownerOf(app.strata.vfs.Paths.real(one.path)) }
+                        }
+                        if (owner.isNotEmpty()) Fact("Owner and group", owner, mono = true)
+                    }
                     // The SELinux label, for people who look after the system (Power user).
                     if (app.strata.settings.AppSettings.power && !RoutingFileSystem.isRemote(one.path)) {
                         val label by androidx.compose.runtime.produceState("", one.path) { value = app.strata.shell.Shell.label(app.strata.vfs.Paths.real(one.path)) }
@@ -161,16 +170,19 @@ fun PropertiesDialog(entries: List<FileEntry>, onDismiss: () -> Unit) {
                 if (one != null && !one.isDirectory) {
                     val done = sums
                     when {
-                        done != null -> for ((name, value) in done) {
-                            Fact(
-                                name, value, mono = true,
-                                note = if (copied == name) "Copied" else "Tap to copy",
-                                onClick = {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    clipboard.setPrimaryClip(ClipData.newPlainText(name, value))
-                                    copied = name
-                                },
-                            )
+                        done != null -> {
+                            for ((name, value) in done) {
+                                Fact(
+                                    name, value, mono = true,
+                                    note = if (copied == name) "Copied" else "Tap to copy",
+                                    onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText(name, value))
+                                        copied = name
+                                    },
+                                )
+                            }
+                            HashCheck(done)
                         }
                         summing -> {
                             Text("Working out checksums…", style = MaterialTheme.typography.bodyMedium)
@@ -207,6 +219,53 @@ fun PropertiesDialog(entries: List<FileEntry>, onDismiss: () -> Unit) {
             }
         },
     )
+}
+
+/**
+ * Checks the file against a hash from elsewhere, such as a download page: paste or type it, and the line
+ * under says which checksum it matches, or that it matches none. Any of MD5, SHA-1 or SHA-256 will do.
+ */
+@Composable
+private fun HashCheck(sums: Map<String, String>) {
+    val colors = LocalSkin.current.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var expected by remember { mutableStateOf("") }
+    // Hashes are often shown in capitals or with spaces or colons between the pairs.
+    val clean = expected.lowercase().filter { it in '0'..'9' || it in 'a'..'f' }
+    val hit = sums.entries.firstOrNull { it.value.equals(clean, ignoreCase = true) }
+    androidx.compose.material3.OutlinedTextField(
+        value = expected,
+        onValueChange = { expected = it },
+        singleLine = true,
+        label = { Text("Check against a hash") },
+        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+        trailingIcon = {
+            androidx.compose.material3.IconButton(onClick = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.let { expected = it.trim() }
+            }) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.ContentPaste, contentDescription = "Paste a hash")
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    if (clean.isNotEmpty()) {
+        val whole = clean.length == 32 || clean.length == 40 || clean.length == 64
+        Text(
+            when {
+                hit != null -> "\u2713  Matches the ${hit.key} checksum: this is the same file."
+                whole -> "Doesn't match. This isn't the file that hash belongs to, or it changed on the way."
+                else -> "Paste or type the whole hash (32, 40 or 64 characters)."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = when {
+                hit != null -> colors.accent
+                whole -> colors.error
+                else -> colors.textSecondary
+            },
+            fontWeight = if (hit != null || whole) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+        )
+    }
 }
 
 @Composable
@@ -304,3 +363,28 @@ private fun size(context: Context, bytes: Long): String {
 }
 
 private fun plural(n: Int, word: String): String = if (n == 1) "1 $word" else "${NumberFormat.getIntegerInstance().format(n)} ${word}s"
+
+/** "owner (uid)  ·  group (gid)" for [path], or "" when it can't be read. Android's ids have names such as root or u0_a235. */
+private fun ownerOf(path: String): String = runCatching {
+    val st = android.system.Os.lstat(path)
+    fun named(id: Int) = androidIdName(id)?.let { "$it ($id)" } ?: id.toString()
+    "${named(st.st_uid)}  \u00b7  ${named(st.st_gid)}"
+}.getOrDefault("")
+
+/** Android's names for its fixed user and group ids, and for app ids (android_filesystem_config.h). */
+private fun androidIdName(id: Int): String? {
+    val fixed = mapOf(
+        0 to "root", 1000 to "system", 1013 to "media", 1015 to "sdcard_rw", 1023 to "media_rw", 1028 to "sdcard_r",
+        1077 to "external_storage", 1078 to "ext_data_rw", 1079 to "ext_obb_rw", 2000 to "shell", 3003 to "inet",
+        9997 to "everybody",
+    )
+    fixed[id]?.let { return it }
+    val user = id / 100000
+    val app = id % 100000
+    return when (app) {
+        in 10000..19999 -> "u${user}_a${app - 10000}"
+        in 20000..29999 -> "u${user}_a${app - 20000}_cache"
+        in 50000..59999 -> "all_a${app - 50000}"
+        else -> null
+    }
+}

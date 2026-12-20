@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import android.text.format.Formatter
@@ -34,6 +36,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -83,6 +86,10 @@ fun ArchiveScreen(
     onShowFolder: (String) -> Unit,
     /** Opens a file that was unpacked to the cache for a look, by its path there. */
     onOpenFile: (String) -> Unit = {},
+    /** Files copied in the browser, which can be pasted into this archive. (Cut files aren't offered: an archive takes copies.) */
+    copied: List<String> = emptyList(),
+    /** Lets the browser forget the copied files once they are in, as a paste in a folder does. */
+    onPasted: () -> Unit = {},
 ) {
     val colors = LocalSkin.current.colors
     val context = LocalContext.current
@@ -155,7 +162,24 @@ fun ArchiveScreen(
             }
         }
     }
-    LaunchedEffect(Unit) { Operations.finished.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) {
+        Operations.finished.collect {
+            // After files were added the archive is a new file: read its list again.
+            if (it.endsWith(" to ${archive.name}")) load(password)
+            snackbar.showSnackbar(it)
+        }
+    }
+
+    // Files copied in the browser can be pasted into the folder shown, in the formats Strata can write.
+    val canAdd = remember(path) { Archives.addableFormat(archive.name) != null && archive.canWrite() }
+    fun paste() {
+        withPassword { secret ->
+            val sources = copied
+            val into = inside
+            Operations.enqueue(context, "Adding to ${archive.name}") { addToArchive(archive, sources, into, password = secret) }
+            onPasted()
+        }
+    }
 
     BackHandler {
         when {
@@ -285,6 +309,9 @@ fun ArchiveScreen(
                             }
                         },
                         actions = {
+                            if (listing != null && selection.isEmpty() && canAdd && copied.isNotEmpty()) {
+                                TextButton(onClick = { paste() }, modifier = Modifier.semantics { contentDescription = "Paste ${copied.size} into the archive" }) { Text("Paste") }
+                            }
                             if (listing != null && selection.isEmpty()) {
                                 // The page's main action, so it says its name rather than leaving a symbol to be guessed.
                                 androidx.compose.material3.FilledTonalButton(
