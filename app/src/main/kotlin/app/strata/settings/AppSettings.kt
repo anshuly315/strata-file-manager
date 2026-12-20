@@ -43,7 +43,7 @@ object AppSettings {
     var bottomToolbar by mutableStateOf(false)
         private set
     /** A floating pill of buttons that slides away while scrolling down. Either this or [bottomToolbar]. */
-    var floatingBar by mutableStateOf(true)
+    var floatingBar by mutableStateOf(false)
         private set
 
     /** Pictures of photos, videos and PDFs on cloud drives and servers, fetched as the folder is shown. */
@@ -78,7 +78,7 @@ object AppSettings {
         dateStyle = runCatching { DateStyle.valueOf(p.getString("dates", null) ?: "AUTO") }.getOrDefault(DateStyle.AUTO)
         hideThisYear = p.getBoolean("hideYear", false)
         bottomToolbar = p.getBoolean("bottomToolbar", false)
-        floatingBar = !bottomToolbar && p.getBoolean("floatingBar", true)
+        floatingBar = !bottomToolbar && p.getBoolean("floatingBar", false)
         cloudPreviews = p.getBoolean("cloudPreviews", true)
         binarySizes = p.getBoolean("binarySizes", false)
         startInFolders = p.getBoolean("startInFolders", false)

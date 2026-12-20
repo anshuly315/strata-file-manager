@@ -150,13 +150,13 @@ object Customise {
 
     val isDefault: Boolean
         get() = fab == FabChoice.NEW_FOLDER && !fabLabel && titleIcons.isEmpty() && sectionOrder == SECTIONS && hiddenSections.isEmpty() &&
-            !AppSettings.bottomToolbar && AppSettings.floatingBar && barActions == DEFAULT_BAR && !tabsAtBottom && !topBarHides && !titleAtBottom
+            !AppSettings.bottomToolbar && !AppSettings.floatingBar && barActions == DEFAULT_BAR && !tabsAtBottom && !topBarHides && !titleAtBottom
 
     fun reset(context: Context) {
         prefs(context).edit().remove("fab").remove("fabLabel").remove("titleIcons").remove("sectionOrder").remove("hiddenSections")
             .remove("barActions").remove("tabsAtBottom").remove("topBarHides").remove("titleAtBottom").apply()
         AppSettings.setBottomToolbar(context, false)
-        AppSettings.setFloatingBar(context, true)
+        AppSettings.setFloatingBar(context, false)
         load(context)
     }
 }
