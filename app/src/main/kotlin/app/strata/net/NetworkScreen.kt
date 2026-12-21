@@ -618,10 +618,20 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
             ) { draft = draft.copy(secure = it) }
             if (draft.secure) {
                 Toggle(
-                    "Accept any certificate",
-                    "For home servers with a self-made certificate. Leave off for servers on the internet.",
+                    if (draft.kind == NetKind.WEBDAV) "Trust the server's own certificate" else "Accept any certificate",
+                    if (draft.kind == NetKind.WEBDAV) "For home servers with a self-made certificate. The first one seen is remembered; " +
+                        "a different one later is refused." else "For home servers with a self-made certificate. Leave off for servers on the internet.",
                     draft.trustAll,
                 ) { draft = draft.copy(trustAll = it) }
+                if (draft.kind == NetKind.WEBDAV && draft.trustAll && draft.hostKey.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Certificate remembered", style = MaterialTheme.typography.bodyMedium)
+                            Text(draft.hostKey, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                        }
+                        TextButton(onClick = { draft = draft.copy(hostKey = "") }) { Text("Forget server certificate") }
+                    }
+                }
             }
         }
         // What MiXplorer offers per connection, folded away until wanted.

@@ -34,6 +34,9 @@ dependencies {
     implementation(libs.ftpserver.core)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // An https server with a self-made certificate, for WebDAV certificate memory.
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.okhttp.tls)
     // An SFTP server to test the client against.
     testImplementation(libs.sshd.sftp)
     testImplementation(libs.slf4j.nop)

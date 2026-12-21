@@ -54,11 +54,11 @@ data class NetConfig(
     val path: String = "",
     /** FTP: explicit TLS. WebDAV: https. */
     val secure: Boolean = false,
-    /** Accept a certificate the phone can't verify, as home servers often have. */
+    /** Trust a certificate the phone can't verify, as home servers often have: the first one seen, remembered in [hostKey]. */
     val trustAll: Boolean = false,
     /** SFTP: a private key in OpenSSH or PEM text, used instead of the password; the password then unlocks the key. */
     val privateKey: String = "",
-    /** SFTP: the server key's fingerprint, remembered the first time and checked ever after. */
+    /** SFTP: the server key's fingerprint; WebDAV: its own certificate's. Remembered the first time and checked ever after. */
     val hostKey: String = "",
     /** From another app: which app and place it is, e.g. "OneDrive" or "USB drive", to show under the name. */
     val label: String = "",

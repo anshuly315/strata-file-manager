@@ -188,12 +188,12 @@ object Remotes {
         java.security.Security.addProvider(full)
     }
 
-    /** The right client for a connection. [onHostKey] is told an SFTP server's key the first time it is seen. */
+    /** The right client for a connection. [onHostKey] is told an SFTP server's key, or a WebDAV server's own certificate, the first time it is seen. */
     fun open(config: NetConfig, onHostKey: (NetConfig, String) -> Unit = { _, _ -> }): RemoteFileSystem = when (config.kind) {
         NetKind.FTP -> FtpFileSystem(config)
         NetKind.SFTP -> SftpFileSystem(config) { key -> onHostKey(config, key) }
         NetKind.SMB -> SmbFileSystem(config)
-        NetKind.WEBDAV -> WebDavFileSystem(config)
+        NetKind.WEBDAV -> WebDavFileSystem(config) { key -> onHostKey(config, key) }
         NetKind.S3 -> S3FileSystem(config)
         // Only Android can open these; the app passes its own opener to NetMounts.
         NetKind.DOCUMENTS, NetKind.GDRIVE, NetKind.DROPBOX, NetKind.ONEDRIVE -> throw app.strata.vfs.FileSystemException("${config.name} can only be opened on the phone")

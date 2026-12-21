@@ -39,6 +39,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -987,14 +988,25 @@ private fun SkinTile(
             Modifier.fillMaxWidth().background(LocalSkin.current.colors.card).padding(start = 12.dp, top = 8.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
+            // Every tile the same height, as in ReFile: one line for the name, one row of colour dots, and the
+            // description fills what is left, cut short with an ellipsis. Worked out from the text sizes, so a
+            // larger font keeps the tiles even too.
+            val typo = MaterialTheme.typography
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            fun lines(style: androidx.compose.ui.text.TextStyle, n: Int) = with(density) {
+                val line = if (style.lineHeight.isSpecified) style.lineHeight else style.fontSize * 1.4f
+                (line * n).toDp()
+            }
+            val infoHeight = lines(typo.titleMedium, 1) + lines(typo.labelSmall, 1) + 28.dp +
+                if (compact) 0.dp else lines(typo.labelSmall, 1) + 2.dp + lines(typo.bodySmall, 3)
+            Column(Modifier.weight(1f).height(infoHeight)) {
                 // The theme's name comes first and largest; what kind of skin it is sits smaller beneath.
                 Text(
                     if (choices.size > 1) skin.family ?: skin.name else skin.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = skin.type.titleFont.family(),
-                    maxLines = if (compact) 1 else Int.MAX_VALUE,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
@@ -1012,10 +1024,11 @@ private fun SkinTile(
                         parts.flatMap { part -> listOf(systemDark, !systemDark).map { mode -> Triple(part, mode, choices.map { part(it.palette(mode)) }.distinct().size) } }
                             .maxBy { it.third }.let { it.first to it.second }
                     }
-                    androidx.compose.foundation.layout.FlowRow(
-                        Modifier.padding(top = 6.dp),
+                    // One row, so every tile keeps its height; a long row slides sideways.
+                    Row(
+                        Modifier.padding(top = 6.dp).then(if (compact) Modifier else Modifier.horizontalScroll(rememberScrollState())),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         for (choice in choices.take(if (compact) 5 else 16)) {
                             val on = choice.id == skin.id
@@ -1033,6 +1046,8 @@ private fun SkinTile(
                         skin.variant.orEmpty(),
                         style = MaterialTheme.typography.labelSmall,
                         color = LocalSkin.current.colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
@@ -1040,8 +1055,8 @@ private fun SkinTile(
                     skin.description,
                     style = MaterialTheme.typography.bodySmall,
                     color = LocalSkin.current.colors.textSecondary,
-                    maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
             }
             IconButton(onClick = onPreview) { PackIcon(IconRole.HIDDEN, Icons.Filled.Visibility, contentDescription = "Preview ${skin.name}", tint = LocalSkin.current.colors.textSecondary) }
