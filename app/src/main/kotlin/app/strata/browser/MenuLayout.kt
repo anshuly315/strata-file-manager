@@ -125,29 +125,25 @@ fun MenuEditDialog(menu: String, entries: List<MenuEntry>, onDismiss: () -> Unit
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        "Bar: a button along the bottom (up to $dockMax). Menu: under More. Off: hidden. The arrows change the order. Buttons that don't fit what's selected are left out.",
+                        "Bar: a button along the bottom (up to $dockMax). Menu: under More. Off: hidden. Drag a row by its handle to change the order. Buttons that don't fit what's selected are left out.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    shown.forEachIndexed { i, entry ->
-                        val zone = when {
-                            entry.id in onBar -> Zone.BAR
-                            MenuLayout.isHidden(context, menu, entry.id) -> Zone.OFF
-                            else -> Zone.MENU
-                        }
-                        fun move(by: Int) {
-                            val ids = shown.map { it.id }.toMutableList()
-                            ids.add(i + by, ids.removeAt(i))
-                            MenuLayout.setOrder(context, menu, ids)
-                        }
-                        // The name and the arrows on one line, where to put it underneath: the switch needs the width.
-                        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(entry.icon, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Text(entry.label, Modifier.weight(1f).padding(start = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                                IconButton(onClick = { move(-1) }, enabled = i > 0, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${entry.label} up") }
-                                IconButton(onClick = { move(1) }, enabled = i < shown.lastIndex, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${entry.label} down") }
+                    app.strata.ui.ArrangeList(
+                        items = shown,
+                        idOf = { it.id },
+                        label = { it.label },
+                        onMove = { from, to -> MenuLayout.setOrder(context, menu, shown.map { it.id }.toMutableList().apply { add(to, removeAt(from)) }) },
+                        modifier = Modifier.padding(top = 10.dp),
+                        dim = { MenuLayout.isHidden(context, menu, it.id) && it.id !in onBar },
+                        note = { null },
+                        leading = { Icon(it.icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                        below = { entry ->
+                            val zone = when {
+                                entry.id in onBar -> Zone.BAR
+                                MenuLayout.isHidden(context, menu, entry.id) -> Zone.OFF
+                                else -> Zone.MENU
                             }
-                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 30.dp, top = 2.dp)) {
+                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                                 Zone.entries.forEachIndexed { z, choice ->
                                     SegmentedButton(
                                         selected = zone == choice,
@@ -160,8 +156,8 @@ fun MenuEditDialog(menu: String, entries: List<MenuEntry>, onDismiss: () -> Unit
                                     )
                                 }
                             }
-                        }
-                    }
+                        },
+                    )
                 }
             },
             confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
@@ -174,24 +170,16 @@ fun MenuEditDialog(menu: String, entries: List<MenuEntry>, onDismiss: () -> Unit
         title = { Text("Edit menu") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Untick what you don't use. The arrows change the order.", style = MaterialTheme.typography.bodyMedium)
-                shown.forEachIndexed { i, entry ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = !MenuLayout.isHidden(context, menu, entry.id),
-                            onCheckedChange = { MenuLayout.setHidden(context, menu, entry.id, !it) },
-                        )
-                        Icon(entry.icon, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Text(entry.label, Modifier.weight(1f).padding(start = 12.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                        fun move(by: Int) {
-                            val ids = shown.map { it.id }.toMutableList()
-                            ids.add(i + by, ids.removeAt(i))
-                            MenuLayout.setOrder(context, menu, ids)
-                        }
-                        IconButton(onClick = { move(-1) }, enabled = i > 0) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${entry.label} up") }
-                        IconButton(onClick = { move(1) }, enabled = i < shown.lastIndex) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${entry.label} down") }
-                    }
-                }
+                app.strata.ui.ArrangeHint(showHide = true, modifier = Modifier.padding(bottom = 8.dp))
+                app.strata.ui.ArrangeList(
+                    items = shown,
+                    idOf = { it.id },
+                    label = { it.label },
+                    onMove = { from, to -> MenuLayout.setOrder(context, menu, shown.map { it.id }.toMutableList().apply { add(to, removeAt(from)) }) },
+                    shown = { !MenuLayout.isHidden(context, menu, it.id) },
+                    onShow = { entry, show -> MenuLayout.setHidden(context, menu, entry.id, !show) },
+                    leading = { Icon(it.icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                )
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },

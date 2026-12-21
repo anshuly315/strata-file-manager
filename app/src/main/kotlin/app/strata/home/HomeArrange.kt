@@ -7,25 +7,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import app.strata.motion.MovingDialog
+import androidx.compose.foundation.layout.size
 
 /** One thing on Home that can be moved or hidden: a section, a category or a shortcut. */
 class HomePart(val id: String, val label: String)
@@ -139,40 +133,48 @@ object HomeArrange {
     }
 }
 
-/** Move Home's sections, categories and shortcuts up and down, and hide the ones not wanted. Changes show at once. */
+/**
+ * Arrange Home in a sheet: drag a row by its handle (or hold the row) to move it, tap the eye to show or hide
+ * it. Hidden rows stay in the list, dimmed, so they can be brought back. Changes show on Home at once.
+ * TalkBack offers "Move up" and "Move down" on each row instead of dragging.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ArrangeHomeDialog(categories: List<HomePart>, shortcuts: List<HomePart>, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    MovingDialog(
+    val colors = app.strata.skin.LocalSkin.current.colors
+    androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("Arrange Home") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                PartList("Sections", HomeArrange.SECTIONS, HomeArrange.sections) { HomeArrange.setSections(context, it) }
-                PartList("Categories", categories, HomeArrange.categories) { HomeArrange.setCategories(context, it) }
-                PartList("Shortcuts", shortcuts, HomeArrange.shortcuts) { HomeArrange.setShortcuts(context, it) }
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).verticalScroll(rememberScrollState())) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Arrange Home", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = { HomeArrange.reset(context) }) { Text("Reset") }
+                TextButton(onClick = onDismiss) { Text("Done") }
             }
-        },
-        dismissButton = { TextButton(onClick = { HomeArrange.reset(context) }) { Text("Reset") } },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
-    )
+            app.strata.ui.ArrangeHint(showHide = true, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
+            PartList("Sections", HomeArrange.SECTIONS, HomeArrange.sections) { HomeArrange.setSections(context, it) }
+            PartList("Categories", categories, HomeArrange.categories) { HomeArrange.setCategories(context, it) }
+            PartList("Shortcuts", shortcuts, HomeArrange.shortcuts) { HomeArrange.setShortcuts(context, it) }
+            androidx.compose.foundation.layout.Spacer(Modifier.size(24.dp))
+        }
+    }
 }
 
 @Composable
 private fun PartList(title: String, parts: List<HomePart>, order: PartOrder, onChange: (PartOrder) -> Unit) {
-    Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
+    val colors = app.strata.skin.LocalSkin.current.colors
+    Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = colors.accent, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
     val ids = parts.map { it.id }
     val sorted = order.sorted(parts) { it.id }
-    sorted.forEachIndexed { i, part ->
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(part.label, modifier = Modifier.weight(1f), maxLines = 1)
-            IconButton(enabled = i > 0, onClick = { onChange(order.moved(ids, part.id, -1)) }) {
-                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${part.label} up")
-            }
-            IconButton(enabled = i < sorted.lastIndex, onClick = { onChange(order.moved(ids, part.id, 1)) }) {
-                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${part.label} down")
-            }
-            Switch(checked = part.id !in order.hidden, onCheckedChange = { onChange(order.shown(part.id, it)) })
-        }
-    }
+    app.strata.ui.ArrangeList(
+        items = sorted,
+        idOf = { it.id },
+        label = { it.label },
+        onMove = { from, to -> onChange(order.moved(ids, sorted[from].id, to - from)) },
+        shown = { it.id !in order.hidden },
+        onShow = { part, show -> onChange(order.shown(part.id, show)) },
+        note = { if (it.id in order.hidden) "Hidden from Home" else null },
+    )
 }

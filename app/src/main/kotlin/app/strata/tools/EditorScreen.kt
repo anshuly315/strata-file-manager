@@ -326,11 +326,11 @@ fun EditorScreen(
                                 )
                                 DropdownMenuItem(text = { Text("Find and replace") }, onClick = { menu = false; finding = true; replacing = true })
                                 DropdownMenuItem(text = { Text("Go to line") }, onClick = { menu = false; goToLine = true })
-                                DropdownMenuItem(text = { Text("Encoding and line ends") }, onClick = { menu = false; askFormat = true })
-                                DropdownMenuItem(text = { Text(if (wrap) "Don't wrap long lines" else "Wrap long lines") }, onClick = { menu = false; wrap = !wrap })
+                                DropdownMenuItem(text = { Text("Encoding") }, onClick = { menu = false; askFormat = true })
+                                DropdownMenuItem(text = { Text(if (wrap) "No wrap" else "Wrap lines") }, onClick = { menu = false; wrap = !wrap })
                                 if (codeKind != CodeKind.NONE) {
                                     DropdownMenuItem(
-                                        text = { Text(if (codeColours) "Plain text, no colours" else "Colour the code") },
+                                        text = { Text(if (codeColours) "No colours" else "Colour code") },
                                         onClick = { menu = false; codeColours = !codeColours },
                                     )
                                 }
@@ -342,7 +342,7 @@ fun EditorScreen(
                                 DropdownMenuItem(text = { Text("Larger text") }, enabled = fontSize < 28, onClick = { fontSize += 2 })
                                 DropdownMenuItem(text = { Text("Smaller text") }, enabled = fontSize > 8, onClick = { fontSize -= 2 })
                                 HorizontalDivider()
-                                DropdownMenuItem(text = { Text("Open with another app") }, onClick = { menu = false; onOpenElsewhere() })
+                                DropdownMenuItem(text = { Text("Open with…") }, onClick = { menu = false; onOpenElsewhere() })
                             }
                         }
                     },
@@ -481,7 +481,7 @@ fun EditorScreen(
     if (askFormat) document?.let { doc ->
         MovingDialog(
             onDismissRequest = { askFormat = false },
-            title = { Text("Encoding and line ends") },
+            title = { Text("Encoding") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text("Save in", style = MaterialTheme.typography.labelLarge, color = colors.accent)

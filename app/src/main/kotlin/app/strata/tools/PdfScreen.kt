@@ -274,7 +274,7 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
             if (pdf != null) IconButton(onClick = { askPage = true }) { Icon(Icons.Filled.Pin, contentDescription = "Go to page") }
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
             androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (extras != null) androidx.compose.material3.DropdownMenuItem(text = { Text("Copy this page's text") }, onClick = {
+                if (extras != null) androidx.compose.material3.DropdownMenuItem(text = { Text("Copy text") }, onClick = {
                     menu = false
                     val e = extras ?: return@DropdownMenuItem
                     val page = current - 1
@@ -283,7 +283,7 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
                         note = if (text.isBlank()) "Page $current has no text to copy; it may be a scan" else app.strata.browser.copyText(context, "Page $current", text).let { if (it.endsWith("copied")) "Copied the text of page $current" else it }
                     }
                 })
-                androidx.compose.material3.DropdownMenuItem(text = { Text("Open in another app") }, onClick = { menu = false; onOpenElsewhere() })
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Open with…") }, onClick = { menu = false; onOpenElsewhere() })
             }
         },
     ) {

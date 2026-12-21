@@ -173,6 +173,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                     Toggle("Open at your folders", "Strata starts in the folders you left open instead of Home. Back still goes to Home.", AppSettings.startInFolders) {
                         AppSettings.setStartInFolders(context, it)
                     }
+                    Toggle("Pull down for hidden files", "Pulling a folder down also shows hidden files, or hides them again", AppSettings.pullShowsHidden) {
+                        AppSettings.setPullShowsHidden(context, it)
+                    }
                     Toggle("Leave out this year", "Dates from this year show without the year", AppSettings.hideThisYear) {
                         AppSettings.setHideThisYear(context, it)
                     }

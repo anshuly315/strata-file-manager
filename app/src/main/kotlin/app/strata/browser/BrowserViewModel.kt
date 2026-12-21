@@ -205,6 +205,15 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     val trash = Trash(Paths.join(root, TRASH_DIR))
 
     private val raw = mutableMapOf<Long, List<FileEntry>>()
+
+    /**
+     * Items hidden in Strata only, by path: ones that can't take a dot in front of their name (Android's own
+     * folder, or anything the phone won't let be renamed). They stay as they are for every other app.
+     */
+    private val keptHidden: MutableSet<String> by lazy { prefsOf("hidden").getStringSet("paths", emptySet()).orEmpty().toMutableSet() }
+    private fun saveKeptHidden() = prefsOf("hidden").edit().putStringSet("paths", keptHidden.toSet()).apply()
+    private fun marked(list: List<FileEntry>) =
+        if (keptHidden.isEmpty()) list else list.map { if (!it.isHidden && it.path in keptHidden) it.copy(isHidden = true) else it }
     private val searchJobs = mutableMapOf<Long, Job>()
     private var nextId = 1L
 
@@ -597,7 +606,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         updateTab(tabId) { it.copy(loading = true, error = null) }
         viewModelScope.launch {
             try {
-                val list = fs.list(path)
+                val list = marked(fs.list(path))
                 raw[tabId] = list
                 readDotLook(path)
                 val s = _state.value
@@ -1635,17 +1644,29 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         val picked = tab.selection.toList()
         var done = 0
         var clashed = 0
+        var kept = 0
         for (path in picked) {
             val name = Paths.name(path)
+            if (!hide && keptHidden.remove(path)) { saveKeptHidden(); done++; continue }
             val target = if (hide) {
-                if (name.startsWith(".")) continue
+                if (name.startsWith(".") || path in keptHidden) continue
+                // Android's own folder never takes a new name: hide it in Strata only.
+                if (name == "Android" && Paths.parent(path) == android.os.Environment.getExternalStorageDirectory().path) {
+                    keptHidden += path; saveKeptHidden(); done++; kept++; continue
+                }
                 ".$name"
             } else {
                 if (!name.startsWith(".")) continue
                 name.trimStart('.').ifEmpty { continue }
             }
             if (fs.stat(Paths.join(Paths.parent(path) ?: continue, target)) != null) { clashed++; continue }
-            fs.rename(path, target)
+            if (hide) {
+                // A name the phone won't change is hidden in Strata only, instead of failing.
+                val renamed = runCatching { fs.rename(path, target) }.isSuccess
+                if (!renamed) { keptHidden += path; saveKeptHidden(); kept++ }
+            } else {
+                fs.rename(path, target)
+            }
             done++
         }
         clearSelection()
@@ -1655,7 +1676,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             hide && !_state.value.options.showHidden -> "Hid $what. To see hidden files, turn on Hidden files in the sort menu."
             hide -> "Hid $what. They stay in view while Hidden files is on."
             else -> "$what shown again"
-        }
+        } + if (kept > 0) " Hidden in Strata only: other apps still show ${if (kept == 1) "it" else "them"}." else ""
         _state.update { it.copy(message = if (clashed > 0 && done > 0) "$note ($clashed left: name taken)" else note) }
     }
 

@@ -211,7 +211,7 @@ fun VaultScreen(toAdd: List<String>, onAdded: () -> Unit, onBack: () -> Unit, on
                                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                     if (VaultKeys.canUse(context)) {
                                         DropdownMenuItem(
-                                            text = { Text(if (fingerprintOn) "Stop opening with fingerprint" else "Open with fingerprint") },
+                                            text = { Text(if (fingerprintOn) "Fingerprint off" else "Fingerprint on") },
                                             onClick = {
                                                 menu = false
                                                 if (fingerprintOn) {
@@ -227,7 +227,7 @@ fun VaultScreen(toAdd: List<String>, onAdded: () -> Unit, onBack: () -> Unit, on
                                         )
                                     }
                                     DropdownMenuItem(text = { Text("Change password") }, onClick = { menu = false; changing = true })
-                                    DropdownMenuItem(text = { Text("Show the vault folder") }, onClick = { menu = false; onShowFolder(vaultFolder.absolutePath) })
+                                    DropdownMenuItem(text = { Text("Vault folder") }, onClick = { menu = false; onShowFolder(vaultFolder.absolutePath) })
                                 }
                             }
                         }

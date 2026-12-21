@@ -198,7 +198,7 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
     }
 
     ToolScaffold(
-        title = if (node != null) title(node.path) else "Storage analyser",
+        title = if (node != null) title(node.path) else "Storage use",
         subtitle = when {
             node != null -> "${app.strata.settings.Sizes.short(context, node.bytes)} · ${count(node.files)}"
             state.scanning -> "Adding up folder sizes…"

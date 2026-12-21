@@ -312,7 +312,7 @@ fun AppsScreen(
                         )
                     }
                     DropdownMenuItem(
-                        text = { Text("Open the backup folder") },
+                        text = { Text("Backup folder") },
                         onClick = { sortMenu = false; backupFolder().mkdirs(); onShowFolder(backupFolder().absolutePath) },
                     )
                 }

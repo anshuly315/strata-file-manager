@@ -185,34 +185,30 @@ fun CustomiseScreen(onBack: () -> Unit) {
                             style = MaterialTheme.typography.labelLarge, color = colors.textSecondary,
                             modifier = Modifier.padding(start = 16.dp, top = 10.dp),
                         )
-                        // The chosen ones first, in their order, then the rest.
+                        // The chosen ones first, in their order, then the rest; the eye puts one on the bar or takes it off.
                         val chosen = Customise.barActions
-                        for (action in chosen + app.strata.settings.BarAction.entries.filter { it !in chosen }) {
-                            val on = action in chosen
-                            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                androidx.compose.material3.Checkbox(
-                                    checked = on,
-                                    onCheckedChange = {
-                                        if (!Customise.toggleBarAction(context, action)) {
-                                            android.widget.Toast.makeText(
-                                                context,
-                                                if (on) "The bar needs at least ${Customise.MIN_BAR} buttons" else "The bar holds ${Customise.MAX_BAR} buttons at most",
-                                                android.widget.Toast.LENGTH_SHORT,
-                                            ).show()
-                                        }
-                                    },
-                                )
-                                Text(action.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), color = if (on) colors.text else colors.textSecondary)
-                                if (on) {
-                                    IconButton(onClick = { Customise.moveBarAction(context, action, -1) }, enabled = chosen.first() != action) {
-                                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${action.label} earlier")
-                                    }
-                                    IconButton(onClick = { Customise.moveBarAction(context, action, 1) }, enabled = chosen.last() != action) {
-                                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${action.label} later")
-                                    }
+                        val all = chosen + app.strata.settings.BarAction.entries.filter { it !in chosen }
+                        app.strata.ui.ArrangeHint(showHide = true, modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 6.dp))
+                        app.strata.ui.ArrangeList(
+                            items = all,
+                            idOf = { it.name },
+                            label = { it.label },
+                            onMove = { from, to -> Customise.moveBarAction(context, all[from], to - from) },
+                            canMove = { from, to -> from < chosen.size && to < chosen.size },
+                            shown = { it in chosen },
+                            onShow = { action, _ ->
+                                val on = action in chosen
+                                if (!Customise.toggleBarAction(context, action)) {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        if (on) "The bar needs at least ${Customise.MIN_BAR} buttons" else "The bar holds ${Customise.MAX_BAR} buttons at most",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
                                 }
-                            }
-                        }
+                            },
+                            note = { if (it !in chosen) "Not on the bar" else null },
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
                     }
                     Text(
                         if (AppSettings.bottomToolbar || AppSettings.floatingBar) "Round button (shown when there is no bottom bar)" else "Round button",
@@ -247,25 +243,18 @@ fun CustomiseScreen(onBack: () -> Unit) {
                     app.strata.feel.DoubleTapPick(feel.doubleTap)
                 }
 
-                Block("Side panel", "Untick a section to leave it out; the arrows change the order. Settings always stays at the bottom.") {
+                Block("Side panel", "Settings always stays at the bottom.") {
                     val order = Customise.sectionOrder
-                    order.forEachIndexed { i, name ->
-                        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = name !in Customise.hiddenSections,
-                                onCheckedChange = { show ->
-                                    if (!Customise.setSectionHidden(context, name, !show)) say("Keep at least one section in the panel")
-                                },
-                            )
-                            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { Customise.moveSection(context, name, -1) }, enabled = i > 0) {
-                                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move $name up")
-                            }
-                            IconButton(onClick = { Customise.moveSection(context, name, 1) }, enabled = i < order.lastIndex) {
-                                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move $name down")
-                            }
-                        }
-                    }
+                    app.strata.ui.ArrangeHint(showHide = true, modifier = Modifier.padding(start = 16.dp, bottom = 6.dp))
+                    app.strata.ui.ArrangeList(
+                        items = order,
+                        idOf = { it },
+                        label = { it },
+                        onMove = { from, to -> Customise.moveSection(context, order[from], to - from) },
+                        shown = { it !in Customise.hiddenSections },
+                        onShow = { name, show -> if (!Customise.setSectionHidden(context, name, !show)) say("Keep at least one section in the panel") },
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
                     Text(
                         "Bookmarks, Tags and Recent folders show only when they have something in them.",
                         style = MaterialTheme.typography.bodySmall,

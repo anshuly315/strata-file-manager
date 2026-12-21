@@ -190,7 +190,7 @@ fun VideoScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
         if (failed) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Android's own player can't play this video.", color = Color.White, textAlign = TextAlign.Center)
-                FilledTonalButton(onClick = onOpenElsewhere) { Text("Open with another app") }
+                FilledTonalButton(onClick = onOpenElsewhere) { Text("Open with…") }
             }
         } else {
             AndroidView(

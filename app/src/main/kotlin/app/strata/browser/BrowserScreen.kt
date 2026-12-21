@@ -688,8 +688,8 @@ fun BrowserScreen(
                                                     // PDFs on the phone itself; the library reads them where they are.
                                                     onJoinPdfs = picked.takeIf { p -> p.size >= 2 && p.all { it.extension == "pdf" && !Operations.fs.needsCopyToOpen(it.path) } }?.let { pdfs -> { askJoinPdfs = pdfs } },
                                                     // Overwriting in place only works on the phone's own storage.
-                                                    onHide = if (tab.search == null && picked.any { !it.name.startsWith(".") }) ({ haptics.tick(); vm.setHidden(true) }) else null,
-                                                    onUnhide = if (tab.search == null && picked.any { it.name.startsWith(".") }) ({ haptics.tick(); vm.setHidden(false) }) else null,
+                                                    onHide = if (tab.search == null && picked.any { !it.isHidden }) ({ haptics.tick(); vm.setHidden(true) }) else null,
+                                                    onUnhide = if (tab.search == null && picked.any { it.isHidden }) ({ haptics.tick(); vm.setHidden(false) }) else null,
                                                     onShred = if (picked.isNotEmpty() && picked.all { !it.isDirectory && !Operations.fs.needsCopyToOpen(it.path) }) ({ askShred = true }) else null,
                                                     onSelectByName = { nameDialog = NameDialog.SELECT },
                                                     onCopyPath = { vm.showMessage(copyText(context, "Path", picked.joinToString("\n") { it.path })) },
@@ -985,7 +985,14 @@ fun BrowserScreen(
                                     onSwipe = { entry, choice -> onItemSwipe(t, entry, choice) },
                                     onPinch = { step, vertical -> if (vm.pinch(step, vertical)) haptics.tick() },
                                     onSetUpElevated = onOpenElevated,
-                                    onRefresh = { vm.refresh(t.id) },
+                                    onRefresh = {
+                                        if (app.strata.settings.AppSettings.pullShowsHidden) {
+                                            val show = !state.options.showHidden
+                                            vm.setOptions(state.options.copy(showHidden = show))
+                                            android.widget.Toast.makeText(context, if (show) "Hidden files shown" else "Hidden files hidden", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                        vm.refresh(t.id)
+                                    },
                                     modifier = modifier,
                                     contentPadding = room,
                                     onCarry = { step, point, picked -> onCarry(t, step, point, picked) },
@@ -1504,16 +1511,16 @@ private fun MainBar(
             val menuEntries = buildList {
                 add(MenuEntry("newTab", "New tab", Icons.Outlined.Tab, 0, onNewTab))
                 add(MenuEntry("newFile", "New file", Icons.AutoMirrored.Outlined.NoteAdd, 0, onNewFile))
-                if (tab.search == null && power) add(MenuEntry("pasteText", "New file from clipboard", Icons.Outlined.ContentPaste, 0, onPasteText))
+                if (tab.search == null && power) add(MenuEntry("pasteText", "Paste as file", Icons.Outlined.ContentPaste, 0, onPasteText))
                 if (power) add(MenuEntry("goTo", "Go to folder", Icons.Outlined.FolderOpen, 1, onGoTo))
                 add(MenuEntry("bookmark", if (marked) "Remove bookmark" else "Bookmark this folder", if (marked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, 1, onToggleBookmark))
                 if (marked) add(MenuEntry("bookmarkGroup", "Bookmark group…", Icons.Outlined.Bookmarks, 1) { bookmarkGrouping = tab.path })
                 if (tab.search == null) {
-                    if (power) add(MenuEntry("copyPath", "Copy this folder's path", Icons.Outlined.ContentCopy, 1, onCopyPath))
+                    if (power) add(MenuEntry("copyPath", "Copy path", Icons.Outlined.ContentCopy, 1, onCopyPath))
                     add(MenuEntry("pin", "Home shortcut", Icons.Outlined.AddToHomeScreen, 1, onPinFolder))
-                    if (onAnalyze != null) add(MenuEntry("analyse", "What takes up space here", Icons.Outlined.DonutLarge, 2, onAnalyze))
-                    if (onCompare != null && power) add(MenuEntry("compare", "Compare with the other pane", Icons.Outlined.Compare, 2, onCompare))
-                    if (onSync != null && power) add(MenuEntry("sync", "Sync with the other pane", Icons.Outlined.Sync, 2, onSync))
+                    if (onAnalyze != null) add(MenuEntry("analyse", "Storage use", Icons.Outlined.DonutLarge, 2, onAnalyze))
+                    if (onCompare != null && power) add(MenuEntry("compare", "Compare panes", Icons.Outlined.Compare, 2, onCompare))
+                    if (onSync != null && power) add(MenuEntry("sync", "Sync panes", Icons.Outlined.Sync, 2, onSync))
                     if (power && !RoutingFileSystem.isRemote(tab.path)) {
                         add(MenuEntry("terminal", "Terminal here", Icons.Outlined.Terminal, 2) { app.strata.shell.ShellNav.terminal(Paths.real(tab.path)) })
                         if (app.strata.shell.Termux.installed(menuContextOuter)) add(MenuEntry("termux", "Open in Termux", Icons.Outlined.Terminal, 2) { onTermux(Paths.real(tab.path)) })
@@ -2065,7 +2072,7 @@ private fun NewFolderButton(label: String, icon: androidx.compose.ui.graphics.ve
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("New folder") }, onClick = { menu = false; onNewFolder() })
             DropdownMenuItem(text = { Text("New file") }, onClick = { menu = false; onNewFile() })
-            DropdownMenuItem(text = { Text("New file from clipboard") }, onClick = { menu = false; onPasteText() })
+            DropdownMenuItem(text = { Text("Paste as file") }, onClick = { menu = false; onPasteText() })
         }
     }
 }
@@ -2264,7 +2271,7 @@ private fun PasteBarRow(
                     )
                 }
                 HorizontalDivider()
-                DropdownMenuItem(text = { Text("Forget all of them") }, onClick = { shelfMenu = false; onClearAll() })
+                DropdownMenuItem(text = { Text("Forget all") }, onClick = { shelfMenu = false; onClearAll() })
             }
         }
         TextButton(onClick = onCancel, colors = barTextButtonColors()) { Text("Cancel") }

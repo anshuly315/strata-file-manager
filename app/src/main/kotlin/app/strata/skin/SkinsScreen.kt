@@ -307,7 +307,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Export all my skins") },
+                                    text = { Text("Export all") },
                                     leadingIcon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
                                     enabled = userSkins.isNotEmpty(),
                                     onClick = {
@@ -571,7 +571,7 @@ private fun NightSkinCard(all: List<Skin>, day: Skin, night: Skin?, systemDark: 
         FilledTonalButton(onClick = { menu = true }, modifier = Modifier.padding(start = 12.dp)) {
             Text(night?.name ?: "Same skin", maxLines = 1, overflow = TextOverflow.Ellipsis)
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Same skin as by day") }, onClick = { menu = false; onPick(null) })
+                DropdownMenuItem(text = { Text("Same as day") }, onClick = { menu = false; onPick(null) })
                 for (skin in all) {
                     DropdownMenuItem(text = { Text(skin.name) }, onClick = { menu = false; onPick(skin) })
                 }
@@ -948,7 +948,7 @@ private fun SkinTile(
             DropdownMenuItem(text = { Text(if (favourite) "Remove from Favourites" else "Add to Favourites") }, onClick = { menu = false; onFavourite() })
             DropdownMenuItem(text = { Text("Preview") }, onClick = { menu = false; onPreview() })
             DropdownMenuItem(
-                text = { Text(if (isHidden) "Show in the list again" else if (onHide == null) "In use, so it can't be hidden" else "Hide from the list") },
+                text = { Text(if (isHidden) "Unhide" else if (onHide == null) "In use, so it can't be hidden" else "Hide from the list") },
                 enabled = onHide != null,
                 onClick = { menu = false; onHide?.invoke() },
             )

@@ -68,6 +68,10 @@ object AppSettings {
     var transfersAtOnce by mutableStateOf(2)
     fun setTransfersAtOnce(context: Context, n: Int) { transfersAtOnce = n.coerceIn(1, 4); prefs(context).edit().putInt("transfersAtOnce", transfersAtOnce).apply() }
 
+    /** Pulling a folder down also shows hidden files, or hides them again (off: the pull only refreshes). */
+    var pullShowsHidden by mutableStateOf(false)
+    fun setPullShowsHidden(context: Context, on: Boolean) { pullShowsHidden = on; prefs(context).edit().putBoolean("pullShowsHidden", on).apply() }
+
     val power: Boolean get() = mode == UserMode.POWER
 
     fun load(context: Context) {
@@ -82,6 +86,7 @@ object AppSettings {
         cloudPreviews = p.getBoolean("cloudPreviews", true)
         binarySizes = p.getBoolean("binarySizes", false)
         startInFolders = p.getBoolean("startInFolders", false)
+        pullShowsHidden = p.getBoolean("pullShowsHidden", false)
         transfersAtOnce = p.getInt("transfersAtOnce", 2).coerceIn(1, 4)
         darkChoice = runCatching { DarkChoice.valueOf(p.getString("darkChoice", null) ?: "PHONE") }.getOrDefault(DarkChoice.PHONE)
     }

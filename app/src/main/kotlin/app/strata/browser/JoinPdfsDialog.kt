@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.verticalScroll
 import app.strata.motion.MovingDialog
 import app.strata.skin.LocalSkin
 import app.strata.vfs.FileEntry
@@ -40,23 +41,18 @@ fun JoinPdfsDialog(files: List<FileEntry>, onDismiss: () -> Unit, onJoin: (order
             Column {
                 OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text("New file") }, modifier = Modifier.fillMaxWidth())
                 Text(
-                    "Pages follow in this order. The files themselves stay as they are.",
+                    "Pages follow in this order: drag a file by its handle to move it. The files themselves stay as they are.",
                     style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary,
                     modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
                 )
-                LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                    items(order.size, key = { order[it].path }) { i ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${i + 1}.", modifier = Modifier.padding(end = 8.dp), color = LocalSkin.current.colors.textSecondary)
-                            Text(order[i].name, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            IconButton(enabled = i > 0, onClick = { order = order.toMutableList().apply { add(i - 1, removeAt(i)) } }) {
-                                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Earlier")
-                            }
-                            IconButton(enabled = i < order.lastIndex, onClick = { order = order.toMutableList().apply { add(i + 1, removeAt(i)) } }) {
-                                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Later")
-                            }
-                        }
-                    }
+                androidx.compose.foundation.layout.Box(Modifier.heightIn(max = 360.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    app.strata.ui.ArrangeList(
+                        items = order,
+                        idOf = { it.path },
+                        label = { it.name },
+                        onMove = { from, to -> order = order.toMutableList().apply { add(to, removeAt(from)) } },
+                        leading = { f -> Text("${order.indexOf(f) + 1}.", color = LocalSkin.current.colors.textSecondary) },
+                    )
                 }
             }
         },

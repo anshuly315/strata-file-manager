@@ -147,21 +147,19 @@ fun DeleteDialog(count: Int, useTrash: Boolean, onDismiss: () -> Unit, onConfirm
                         "This removes them permanently."
                     },
                 )
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    if (useTrash) {
-                        TextButton(onClick = { onConfirm(true) }) {
-                            Text("Delete permanently", color = MaterialTheme.colorScheme.error)
-                        }
-                        TextButton(onClick = { onConfirm(false) }) { Text("Move to bin") }
-                    } else {
-                        TextButton(onClick = { onConfirm(true) }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                // The rare, final choice on a line of its own, so the usual two always fit beside each other.
+                if (useTrash) {
+                    TextButton(onClick = { onConfirm(true) }, modifier = Modifier.padding(top = 6.dp)) {
+                        Text("Delete for good instead", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
         },
-        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = {
+            if (useTrash) TextButton(onClick = { onConfirm(false) }) { Text("Move to bin") }
+            else TextButton(onClick = { onConfirm(true) }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+        },
     )
 }
 

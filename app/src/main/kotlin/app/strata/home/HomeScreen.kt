@@ -732,6 +732,16 @@ fun HomeScreen(
                     )
                 }
                 for (part in HomeArrange.sections.arrange(HomeArrange.SECTIONS) { it.id }) parts[part.id]?.invoke()
+                // Where people look for it: at the end of Home, as well as in More.
+                item("arrange") {
+                    Box(Modifier.fillMaxWidth().animateItem(), contentAlignment = Alignment.Center) {
+                        TextButton(onClick = { arranging = true }) {
+                            Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Arrange Home")
+                        }
+                    }
+                }
             }
             }
         }
@@ -1362,13 +1372,10 @@ private fun CloudCard(onOpenFolder: (String) -> Unit, onOpenNetwork: () -> Unit,
                 app.strata.net.Net.pendingSignIn.value = kind
                 onOpenNetwork()
             })
-        } + (if (saved.any { it.kind in setOf(app.strata.net.NetKind.SMB, app.strata.net.NetKind.FTP, app.strata.net.NetKind.SFTP, app.strata.net.NetKind.WEBDAV) }) emptyList() else {
-            val (symbol, light, deep) = netLook(app.strata.net.NetKind.SMB)
-            // A PC or NAS is plain kit: the skin's quiet colour, not one of the bright ones.
-            val tint = colors.textSecondary
-            listOf(Tile(label = "PC or NAS", note = "Network share", icon = symbol, tint = if (gradient) deep else tint, vivid = if (gradient) light to deep else null, symbol = symbol, onClick = onOpenNetwork))
-        })
-        Column(Modifier.fillMaxWidth().skinCard().padding(top = 12.dp, bottom = 10.dp)) {
+        }
+        // Only the clouds not signed in to yet: a PC or NAS is added from Network (top bar), and once every
+        // cloud is in there is nothing left to offer, so the card goes.
+        if (unsaved.isNotEmpty()) Column(Modifier.fillMaxWidth().skinCard().padding(top = 12.dp, bottom = 10.dp)) {
             val cloudFolded = HomeFolds.folded(context, "cloud")
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FoldTitle(if (saved.isEmpty()) "Cloud and network" else "Add more", cloudFolded, Modifier.weight(1f)) {

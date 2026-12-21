@@ -206,7 +206,7 @@ fun BrowserDrawer(
             } }
             blocks += "Tools" to { first -> Section("Tools", first) {
             Item("Installed apps", Icons.Filled.Apps, false, chip = Chip.APPS, onClick = onOpenApps)
-            Item("Storage analyser", Icons.Filled.DonutLarge, false, chip = Chip.ANALYSER, onClick = onAnalyze)
+            Item("Storage use", Icons.Filled.DonutLarge, false, chip = Chip.ANALYSER, onClick = onAnalyze)
             var aiNames by remember { mutableStateOf(false) }
             Item("AI names", Icons.Filled.AutoAwesome, false, chip = Chip.AI, onClick = { aiNames = true })
             if (aiNames) app.strata.ai.AiNamingDialog(onDismiss = { aiNames = false })
