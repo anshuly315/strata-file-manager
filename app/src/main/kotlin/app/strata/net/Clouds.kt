@@ -22,8 +22,8 @@ object Clouds {
     /** The app key of "Strata File Manager" in Dropbox's App Console (redirect http://localhost:53682/, files and account scopes). */
     const val DROPBOX_KEY = "f1jcqih2kujdiqe"
 
-    /** The application (client) id of Strata in Microsoft Entra. Empty until it is registered. */
-    const val ONEDRIVE_CLIENT = ""
+    /** The application (client) id of "Strata" in Microsoft Entra (any directory + personal accounts; public client, redirect http://localhost:53682/). */
+    const val ONEDRIVE_CLIENT = "1cc4c5eb-681a-421e-a8a7-ad1bbf023237"
 
     fun ready(kind: NetKind): Boolean = when (kind) {
         NetKind.DROPBOX -> DROPBOX_KEY.isNotEmpty()
