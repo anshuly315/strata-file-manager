@@ -34,7 +34,6 @@ object MixThemes {
         "AyuDark" to ("Ayu Dark" to "The Ayu editor colours: soft charcoal with sky-blue folders and its own icons"),
         "Dracula" to ("Dracula" to "The Dracula palette, deep blue-grey with bright green marks; pink or purple icons"),
         "MZi" to ("MZi" to "Near black with one bold colour for folders, marks and icons"),
-        "Glass" to ("Glass" to "Dark and glossy, with glass-style icons in the colour you pick"),
         "Pitched Black" to ("Pitch Black" to "True black for OLED screens, with glossy icons in the colour you pick"),
     )
 
@@ -132,27 +131,36 @@ object MixThemes {
         val byStem = read.associateBy { it.first.stem }
         return MixFamilies.group(read.map { it.first }).flatMap { family ->
             val choices = family.variants.size > 1
-            val (familyName, about) = fileThemes[family.name] ?: (family.name to "Its own colours and icons")
+            // The name it was saved under keeps its id; the refitted ones show a new name.
+            val (savedName, oldAbout) = fileThemes[family.name] ?: (family.name to "Its own colours and icons")
+            val design = IconThemes.designs[family.name]
+            val familyName = design?.name ?: savedName
+            val about = design?.about ?: oldAbout
             family.variants.map { variant ->
                 val colour = colourNames[variant.label] ?: variant.label
                 val light = variant.light?.let { byStem[it.stem] }
                 val dark = variant.dark?.let { byStem[it.stem] }
                 val first = (light ?: dark)!!.second
                 val name = if (choices && variant.label != "Original") "$familyName $colour" else familyName
+                val idName = if (choices && variant.label != "Original") "$savedName $colour" else savedName
+                val darkSide = dark?.second?.dark
                 val lightPack = light?.third?.ifEmpty { null }
                 val darkPack = dark?.third?.ifEmpty { null }
                 Skin(
-                    id = "theme-mit-" + name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-'),
+                    id = "theme-mit-" + idName.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-'),
                     name = name,
                     author = first.author,
                     description = about,
                     style = SkinStyle.MATERIAL,
-                    light = light?.second?.light,
-                    dark = dark?.second?.dark,
+                    light = light?.second?.light ?: darkSide?.let { d -> design?.light?.invoke(d)?.let(ContrastCheck::fix) },
+                    // The refitted themes' dark sides are made readable too (dim coloured labels on dark pages).
+                    dark = if (design != null) darkSide?.let(ContrastCheck::fix) else darkSide,
                     shape = slate.shape,
                     type = slate.type,
                     layout = slate.layout.copy(
                         boldNames = first.layout.boldNames,
+                        iconStyle = design?.badges ?: slate.layout.iconStyle,
+                        iconShape = design?.shape ?: slate.layout.iconShape,
                         iconSet = if (lightPack != null || darkPack != null) IconSet.CUSTOM else slate.layout.iconSet,
                         iconPack = (lightPack ?: darkPack)?.let { "asset:$it" },
                         iconPackDark = darkPack?.let { "asset:$it" },

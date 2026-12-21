@@ -9,11 +9,19 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import app.strata.vfs.FileEntry
@@ -88,7 +96,7 @@ object IconPacks {
                         CustomIconPacks.file(context, role2, pack.substringAfter(':', "").ifEmpty { null })?.inputStream()?.use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
                     } else {
                         context.assets.open("iconpacks/$key.webp").use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
-                    }
+                    }?.let { if (role2.button) it else EvenSize.even(it) }
                 }.getOrNull()
                 (bitmap ?: missing).also { cache.put(key, it) }
             }
@@ -122,24 +130,102 @@ object IconPacks {
     }
 }
 
-/** The pack picture for [role], or null when [set] is not a pack. */
+/** The pack the skin draws with right now (its dark-mode pack in dark mode), or null for none. */
 @Composable
-fun rememberPackIcon(set: IconSet, role: IconRole, exact: Boolean = false): ImageBitmap? {
+fun currentPack(set: IconSet = LocalSkin.current.skin.layout.iconSet): String? {
     val base = set.pack ?: return null
-    val context = LocalContext.current
     // A skin made from a MiXplorer theme names its own imported pack, and maybe another for dark mode.
     val active = LocalSkin.current
     val own = if (base == "custom") {
         (if (active.colors.isDark) active.skin.layout.iconPackDark ?: active.skin.layout.iconPack else active.skin.layout.iconPack ?: active.skin.layout.iconPackDark)
     } else null
     // "asset:<folder>" is a pack built into the app (a bundled theme's own icons).
-    val pack = when {
+    return when {
         own == null -> base
         own.startsWith("asset:") -> own.removePrefix("asset:")
         else -> "custom:$own"
     }
+}
+
+/** The pack picture for [role], or null when [set] is not a pack. */
+@Composable
+fun rememberPackIcon(set: IconSet, role: IconRole, exact: Boolean = false): ImageBitmap? {
+    val pack = currentPack(set) ?: return null
+    val base = set.pack
+    val context = LocalContext.current
+    val active = LocalSkin.current
     val version = if (base == "custom") CustomIconPacks.version else 0
-    return remember(pack, role, version, exact) { IconPacks.load(context, pack, role, exact) }
+    val page = active.colors.background.toArgb()
+    val ink = active.colors.accent.toArgb()
+    return remember(pack, role, version, exact, page, ink) {
+        IconPacks.load(context, pack, role, exact)?.let { IconFit.fit(it, page, ink) }
+    }
+}
+
+/**
+ * Makes a pack picture readable on the page it lands on. Packs drawn for a dark page (white glyphs, a pale
+ * glass folder, Dracula's white bin) vanish on a light one, and the reverse. A picture that barely stands
+ * out is redrawn in the skin's accent; one that already reads is left exactly as drawn.
+ */
+object IconFit {
+    private val cache = LruCache<String, ImageBitmap>(96)
+
+    fun fit(picture: ImageBitmap, page: Int, ink: Int): ImageBitmap {
+        val key = "${System.identityHashCode(picture)}/$page/$ink"
+        cache.get(key)?.let { return it }
+        // Only one-colour pictures are redrawn: a many-coloured one (Ayu's popcorn) keeps its colours,
+        // which carry it even where its outline is pale.
+        val out = if (contrast(picture, page) >= 1.6 || colourful(picture)) picture else tinted(picture, ink)
+        cache.put(key, out)
+        return out
+    }
+
+    /** How far the picture's visible pixels, on average, stand out from [page] (WCAG contrast). */
+    private fun contrast(picture: ImageBitmap, page: Int): Double {
+        val small = android.graphics.Bitmap.createScaledBitmap(picture.asAndroidBitmap(), 32, 32, true)
+        var weight = 0.0
+        var lum = 0.0
+        for (y in 0 until 32) for (x in 0 until 32) {
+            val c = small.getPixel(x, y)
+            val a = (c ushr 24) / 255.0
+            if (a < 0.08) continue
+            weight += a
+            lum += a * androidx.core.graphics.ColorUtils.calculateLuminance(c or (0xFF shl 24))
+        }
+        if (weight < 1.0) return 21.0
+        // Half-see-through pixels show the page through them, so they count as part page.
+        val cover = (weight / 1024.0 * 4).coerceAtMost(1.0)
+        val mean = lum / weight
+        val pageLum = androidx.core.graphics.ColorUtils.calculateLuminance(page or (0xFF shl 24))
+        val seen = mean * cover + pageLum * (1 - cover)
+        return (maxOf(seen, pageLum) + 0.05) / (minOf(seen, pageLum) + 0.05)
+    }
+
+    /** Whether a fair share of the picture's visible pixels are strongly coloured. */
+    private fun colourful(picture: ImageBitmap): Boolean {
+        val small = android.graphics.Bitmap.createScaledBitmap(picture.asAndroidBitmap(), 32, 32, true)
+        var seen = 0
+        var vivid = 0
+        val hsl = FloatArray(3)
+        for (y in 0 until 32) for (x in 0 until 32) {
+            val c = small.getPixel(x, y)
+            if ((c ushr 24) < 40) continue
+            seen++
+            androidx.core.graphics.ColorUtils.colorToHSL(c, hsl)
+            if (hsl[1] > 0.45f && hsl[2] in 0.2f..0.85f) vivid++
+        }
+        return seen > 0 && vivid * 5 >= seen
+    }
+
+    private fun tinted(picture: ImageBitmap, ink: Int): ImageBitmap {
+        val source = picture.asAndroidBitmap()
+        val out = android.graphics.Bitmap.createBitmap(source.width, source.height, android.graphics.Bitmap.Config.ARGB_8888)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            colorFilter = android.graphics.PorterDuffColorFilter(ink or (0xFF shl 24), android.graphics.PorterDuff.Mode.SRC_IN)
+        }
+        android.graphics.Canvas(out).drawBitmap(source, 0f, 0f, paint)
+        return out.asImageBitmap()
+    }
 }
 
 /**
@@ -283,4 +369,264 @@ fun FileEntry.iconRole(): IconRole {
         in FileTypes.documents -> IconRole.TEXT
         else -> IconRole.FILE
     }
+}
+
+/**
+ * Makes a pack's pictures the same visual size. Packs draw at different scales (Fluent's folder small in its
+ * square, Ayu's filling it), so each picture is trimmed to what it draws and re-centred at a size set by how
+ * much of its square it fills: a full square tile is drawn a little smaller than a circle, and a thin glyph
+ * a little larger, so they all look alike in weight, as icon guidelines do with their keylines.
+ */
+object EvenSize {
+    fun even(picture: ImageBitmap): ImageBitmap {
+        val src = picture.asAndroidBitmap()
+        val w = src.width
+        val h = src.height
+        if (w < 8 || h < 8) return picture
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        var left = w; var top = h; var right = -1; var bottom = -1
+        var solid = 0
+        for (y in 0 until h) for (x in 0 until w) {
+            val a = px[y * w + x] ushr 24
+            if (a > 24) {
+                if (x < left) left = x
+                if (x > right) right = x
+                if (y < top) top = y
+                if (y > bottom) bottom = y
+            }
+            if (a > 128) solid++
+        }
+        if (right < 0) return picture
+        val bw = right - left + 1
+        val bh = bottom - top + 1
+        val side = maxOf(bw, bh)
+        val fill = solid.toFloat() / (side.toFloat() * side)
+        val share = (0.98f - 0.22f * fill).coerceIn(0.74f, 0.92f)
+        val size = maxOf(w, h)
+        val out = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        // Sized by the drawn box's average side, not its longest, so a wide 7z and a tall bin look alike;
+        // never wider than the square.
+        val scale = minOf(size * share / kotlin.math.sqrt(bw.toFloat() * bh), size * 0.96f / side)
+        val dw = bw * scale
+        val dh = bh * scale
+        val dst = android.graphics.RectF((size - dw) / 2f, (size - dh) / 2f, (size + dw) / 2f, (size + dh) / 2f)
+        android.graphics.Canvas(out).drawBitmap(
+            src, android.graphics.Rect(left, top, right + 1, bottom + 1), dst,
+            android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG),
+        )
+        return out.asImageBitmap()
+    }
+}
+
+/**
+ * How a pack draws its pictures, read from its own pictures of the kinds of file: as coloured circles with a
+ * white symbol (Mix), coloured squares (MZi), rounded tiles (Ayu, Fluent), or bare symbols (Dracula, Glyph).
+ * Pictures a pack lacks, the apps on Home and the shortcut badges are drawn this way, in [colours], the
+ * pack's own colours, so nothing stands apart from the pack's pictures beside it.
+ */
+class PackLook(val shape: Shape, val colours: List<Color>, val ink: Color?) {
+    enum class Shape { CIRCLE, SQUARE, ROUNDED, GLYPH }
+
+    /** The pack colour nearest in hue to [want], so an app keeps its own colour in the pack's version of it. */
+    fun nearest(want: Color): Color {
+        if (colours.isEmpty()) return want
+        val h = hsl(want)
+        if (h[1] < 0.15f) return colours.minByOrNull { hsl(it)[1] } ?: want
+        return colours.minByOrNull { c ->
+            val o = hsl(c)
+            val d = kotlin.math.abs(o[0] - h[0]).let { minOf(it, 360f - it) }
+            d + (if (o[1] < 0.2f) 200f else 0f)
+        } ?: want
+    }
+
+    companion object {
+        private val cache = HashMap<String, PackLook?>()
+        private val samples = listOf(
+            IconRole.IMAGE, IconRole.VIDEO, IconRole.AUDIO, IconRole.TEXT, IconRole.APK,
+            IconRole.ARCHIVE, IconRole.TRASH, IconRole.PDF, IconRole.WORD, IconRole.CODE,
+        )
+
+        fun hsl(c: Color) = FloatArray(3).also { androidx.core.graphics.ColorUtils.colorToHSL(c.toArgb(), it) }
+
+        fun of(context: Context, pack: String): PackLook? = cache.getOrPut(pack) {
+            val pictures = samples.mapNotNull { IconPacks.load(context, pack, it, exact = true) }
+            if (pictures.size < 4) null else read(pictures)
+        }
+
+        private fun read(pictures: List<ImageBitmap>): PackLook {
+            val shapes = HashMap<Shape?, Int>()
+            val colours = ArrayList<Color>()
+            var oneColour = 0
+            for (p in pictures) {
+                val small = android.graphics.Bitmap.createScaledBitmap(p.asAndroidBitmap(), 48, 48, true)
+                val px = IntArray(48 * 48)
+                small.getPixels(px, 0, 48, 0, 0, 48, 48)
+                var l = 48; var t = 48; var r = -1; var b = -1
+                for (y in 0 until 48) for (x in 0 until 48) if ((px[y * 48 + x] ushr 24) > 128) {
+                    if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y
+                }
+                if (r < 0) continue
+                val bw = r - l + 1
+                val bh = b - t + 1
+                var solid = 0
+                val hues = HashMap<Int, Int>()
+                val sums = HashMap<Int, LongArray>()
+                for (y in t..b) for (x in l..r) {
+                    val c = px[y * 48 + x]
+                    if ((c ushr 24) <= 128) continue
+                    solid++
+                    val h = FloatArray(3)
+                    androidx.core.graphics.ColorUtils.colorToHSL(c, h)
+                    // Colours, binned: the main fill of a tile, or a glyph's colour. Near-white symbols on a
+                    // tile are left out, so a tile's colour is its fill.
+                    if (h[2] > 0.9f) continue
+                    val bin = if (h[1] < 0.18f) -1 - (h[2] * 4).toInt() else (h[0] / 20f).toInt()
+                    hues[bin] = (hues[bin] ?: 0) + 1
+                    val s = sums.getOrPut(bin) { LongArray(4) }
+                    s[0] += ((c shr 16) and 0xFF).toLong(); s[1] += ((c shr 8) and 0xFF).toLong(); s[2] += (c and 0xFF).toLong(); s[3]++
+                }
+                val fill = solid.toFloat() / (bw * bh)
+                val square = kotlin.math.abs(bw - bh) <= maxOf(bw, bh) / 8
+                fun at(x: Int, y: Int) = (px[y * 48 + x] ushr 24) > 128
+                val corners = listOf(at(l, t), at(r, t), at(l, b), at(r, b)).count { it }
+                val inset = maxOf(1, maxOf(bw, bh) / 10)
+                val nearCorners = listOf(at(l + inset, t + inset), at(r - inset, t + inset), at(l + inset, b - inset), at(r - inset, b - inset)).count { it }
+                val shape = when {
+                    !square || fill < 0.6f -> null
+                    corners >= 3 && fill > 0.9f -> Shape.SQUARE
+                    fill in 0.7f..0.84f && corners == 0 && nearCorners <= 1 -> Shape.CIRCLE
+                    fill > 0.84f && corners <= 1 -> Shape.ROUNDED
+                    else -> null
+                }
+                shapes[shape] = (shapes[shape] ?: 0) + 1
+                val main = hues.maxByOrNull { it.value }
+                if (main != null) {
+                    if (main.value > solid * 0.8f) oneColour++
+                    val s = sums.getValue(main.key)
+                    colours += Color(red = (s[0] / s[3]).toInt(), green = (s[1] / s[3]).toInt(), blue = (s[2] / s[3]).toInt())
+                }
+            }
+            val (top, count) = shapes.entries.maxByOrNull { it.value }?.let { it.key to it.value } ?: (null to 0)
+            val shape = when {
+                top != null && count * 2 >= pictures.size -> top
+                // Bare, mostly one-coloured symbols.
+                oneColour * 2 >= pictures.size -> Shape.GLYPH
+                // Drawings (Fluent, Win Explorer, Ayu): their tiles are rounded squares.
+                else -> Shape.ROUNDED
+            }
+            // Only clear, mid-light colours fill tiles: Ayu's slate APK and 7z backgrounds made heavy dark-grey
+            // tiles of everything near their hue.
+            val vivid = colours.filter { hsl(it).let { h -> h[1] > 0.3f && h[2] in 0.32f..0.8f } }
+            // Bare symbols all in one plain colour (Glass's white): that colour inks them; the page decides it.
+            val ink = if (shape == Shape.GLYPH && vivid.size * 3 < colours.size) colours.firstOrNull() else null
+            return PackLook(shape, vivid.ifEmpty { colours }.distinctBy { (hsl(it)[0] / 15f).toInt() }, ink)
+        }
+    }
+}
+
+/** The look of the skin's pack, or null when the skin draws no pack (or a pack too small to read one from). */
+@Composable
+fun rememberPackLook(): PackLook? {
+    val pack = currentPack() ?: return null
+    val context = LocalContext.current
+    val version = if (pack.startsWith("custom")) CustomIconPacks.version else 0
+    return remember(pack, version) { PackLook.of(context, pack) }
+}
+
+/**
+ * A badge drawn in [look]: [symbol] (or the one-colour [mask], an app's themed-icon drawing) in white on a
+ * tile of the pack's shape filled with [colour], or alone in that colour when the pack draws bare symbols.
+ * Bare symbols that wouldn't read on the page take the skin's accent, as the pack's own pictures do there.
+ */
+@Composable
+fun PackBadge(look: PackLook, colour: Color, size: androidx.compose.ui.unit.Dp, symbol: ImageVector? = null, mask: ImageBitmap? = null, exact: Boolean = false) {
+    val active = LocalSkin.current
+    val page = active.colors.background
+    val tint = if (exact) colour else look.nearest(colour)
+    // The same keylines EvenSize gives the pack's pictures.
+    val tile = when (look.shape) {
+        PackLook.Shape.SQUARE -> 0.76f
+        PackLook.Shape.CIRCLE -> 0.81f
+        PackLook.Shape.ROUNDED -> 0.78f
+        PackLook.Shape.GLYPH -> 0.86f
+    }
+    val inner = size * tile
+    androidx.compose.foundation.layout.Box(Modifier.size(size), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        if (look.shape == PackLook.Shape.GLYPH) {
+            val base = if (exact) tint else look.ink ?: tint
+            val ink = if (contrast(base, page) < 2.2) active.colors.accent else base
+            // As large as the pack's own bare symbols beside it (EvenSize draws those at about 0.9).
+            Glyph(symbol, mask, ink, size * 1.04f)
+        } else {
+            val shape = when (look.shape) {
+                PackLook.Shape.CIRCLE -> androidx.compose.foundation.shape.CircleShape
+                PackLook.Shape.SQUARE -> androidx.compose.foundation.shape.RoundedCornerShape(inner * 0.08f)
+                else -> androidx.compose.foundation.shape.RoundedCornerShape(inner * 0.24f)
+            }
+            val fill = if (look.shape == PackLook.Shape.ROUNDED) {
+                androidx.compose.ui.graphics.Brush.linearGradient(listOf(lerp(tint, Color.White, 0.14f), lerp(tint, Color.Black, 0.14f)))
+            } else androidx.compose.ui.graphics.SolidColor(tint)
+            androidx.compose.foundation.layout.Box(
+                Modifier.size(inner).clip(shape).background(fill),
+                contentAlignment = androidx.compose.ui.Alignment.Center,
+            ) {
+                Glyph(symbol, mask, if (tint.luminance() > 0.62f) Color(0xFF2A2A2A) else Color.White, inner * 0.56f)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Glyph(symbol: ImageVector?, mask: ImageBitmap?, ink: Color, size: androidx.compose.ui.unit.Dp) {
+    when {
+        mask != null -> Image(mask, contentDescription = null, colorFilter = ColorFilter.tint(ink), modifier = Modifier.size(size * 0.9f))
+        symbol != null -> Icon(symbol, contentDescription = null, tint = ink, modifier = Modifier.size(size))
+    }
+}
+
+private fun contrast(a: Color, b: Color): Double {
+    val la = androidx.core.graphics.ColorUtils.calculateLuminance(a.toArgb())
+    val lb = androidx.core.graphics.ColorUtils.calculateLuminance(b.toArgb())
+    return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
+}
+
+/**
+ * Trims a one-colour drawing to what it draws, re-centred in a square with a little room round it, so
+ * every app's drawing sits at the same size whatever margin the app gave it.
+ */
+fun trimMask(mask: ImageBitmap): ImageBitmap = EvenSize.even(mask)
+
+/**
+ * A pack picture for [role]: the pack's own; for a folder it lacks, its own picture of that kind of file
+ * (Pictures shows its Images picture, as the kinds on Home do); else one drawn in the pack's look (see
+ * [PackLook]). Returns false, drawing nothing, when the skin has no pack; the caller then draws its badge.
+ */
+@Composable
+fun PackPicture(role: IconRole, symbol: ImageVector?, modifier: Modifier = Modifier, colour: Color? = null): Boolean {
+    val set = LocalSkin.current.skin.layout.iconSet
+    val kin = when (role) {
+        IconRole.FOLDER_PICTURES -> IconRole.IMAGE
+        IconRole.FOLDER_VIDEOS -> IconRole.VIDEO
+        IconRole.FOLDER_MUSIC -> IconRole.AUDIO
+        IconRole.FOLDER_DOCUMENTS -> IconRole.TEXT
+        else -> null
+    }
+    val own = rememberPackIcon(set, role, exact = true) ?: kin?.let { rememberPackIcon(set, it, exact = true) }
+    if (own != null) {
+        if (role.button) Icon(own, contentDescription = null, modifier = modifier, tint = LocalContentColor.current)
+        else Image(own, contentDescription = null, modifier = modifier)
+        return true
+    }
+    val look = rememberPackLook() ?: return false
+    if (symbol == null) return false
+    val tint = colour ?: when (role) {
+        IconRole.FOLDER_DOWNLOAD -> Color(0xFF2E9BEA)
+        IconRole.FOLDER_CAMERA -> Color(0xFF30B07A)
+        else -> LocalSkin.current.colors.accent
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier, contentAlignment = androidx.compose.ui.Alignment.Center) {
+        PackBadge(look, tint, minOf(maxWidth, maxHeight), symbol = symbol)
+    }
+    return true
 }

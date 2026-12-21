@@ -179,11 +179,15 @@ class SkinTest {
         val themes = MixThemes.all
         // The 16 colour exports, plus the theme files (some as several colour choices of one theme).
         assertEquals(16, themes.count { !it.id.startsWith("theme-mit-") })
-        assertEquals(8, themes.filter { it.id.startsWith("theme-mit-") }.distinctBy { it.family ?: it.id }.size)
+        assertEquals(7, themes.filter { it.id.startsWith("theme-mit-") }.distinctBy { it.family ?: it.id }.size)
         // A light-only theme gets a dark side made for it; a dark-only one stays dark (a made light side looked wrong).
         assertTrue(themes.all { it.dark != null })
         assertTrue(themes.filter { it.light == null }.all { it.description.endsWith("Dark only, as it was made") })
-        assertEquals(null, themes.first { it.name == "Ayu Dark" }.light)
+        // The icon themes have a light side drawn for them and their new names; Pitch Black stays dark.
+        assertTrue(themes.single { it.name == "Ayu" }.light != null)
+        assertEquals("theme-mit-ayu-dark", themes.single { it.name == "Ayu" }.id)
+        assertTrue(themes.filter { it.family == "Tiles" || it.family == "Dracula" }.all { it.light != null })
+        assertTrue(themes.filter { it.family == "Pitch Black" }.all { it.light == null })
         for (name in listOf("Cinnamon", "Ocean", "Orchid", "Purple", "Space", "Windows Fluent", "Mix White & Black")) {
             val skin = themes.single { it.name == name }
             assertTrue("$name has both modes", skin.light != null && skin.dark != null)

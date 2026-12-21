@@ -128,6 +128,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -585,7 +586,15 @@ fun HomeScreen(
                                     for (source in row) {
                                         SourceItem(
                                             source, colors.text, Modifier.weight(1f),
-                                            own = ownColours.getOrElse(sources.indexOf(source)) { colors.folder },
+                                            // The phone's own folders take the skin's colours for what they hold, so they
+                                            // sit with the kinds of file above; app folders get a colour of their own.
+                                            own = when (source.label) {
+                                                "Camera" -> colors.kindImage
+                                                "Screenshots" -> colors.accent
+                                                "Screen recordings" -> colors.kindVideo
+                                                "Bluetooth" -> colors.kindDocument
+                                                else -> ownColours.getOrElse(sources.indexOf(source)) { colors.folder }
+                                            },
                                             onRemove = { HomeSources.remove(context, source) },
                                         ) {
                                             // Camera and screenshots are one folder of pictures: they open as they are.
@@ -769,6 +778,50 @@ private fun appIconFor(context: android.content.Context, packageName: String, px
     }.getOrNull()
 
 /**
+ * The one-colour drawing an app gives Android for themed icons (Android 13 and later), as a white mask
+ * filling the square, or null when the app has none.
+ */
+private fun appMonochromeFor(context: android.content.Context, packageName: String, px: Int): androidx.compose.ui.graphics.ImageBitmap? =
+    runCatching {
+        val adaptive = context.packageManager.getApplicationIcon(packageName) as? android.graphics.drawable.AdaptiveIconDrawable
+            ?: return@runCatching null
+        val over = px / 4
+        val mono = if (android.os.Build.VERSION.SDK_INT >= 33) adaptive.monochrome else null
+        val layer = mono ?: adaptive.foreground ?: return@runCatching null
+        val bitmap = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
+        layer.setBounds(-over, -over, px + over, px + over)
+        if (mono != null) layer.setTint(android.graphics.Color.WHITE)
+        else layer.colorFilter = android.graphics.PorterDuffColorFilter(android.graphics.Color.WHITE, android.graphics.PorterDuff.Mode.SRC_IN)
+        layer.draw(android.graphics.Canvas(bitmap))
+        // An app with no themed drawing: its foreground layer as a silhouette, but only when that layer is a
+        // symbol on the background layer; one filling the icon would be a white blob.
+        if (mono == null) {
+            val cells = IntArray(px * px).also { bitmap.getPixels(it, 0, px, 0, 0, px, px) }
+            val inset = px / 6
+            var solid = 0
+            var all = 0
+            for (y in inset until px - inset) for (x in inset until px - inset) { all++; if ((cells[y * px + x] ushr 24) > 128) solid++ }
+            if (solid * 100 > all * 55 || solid * 100 < all * 3) return@runCatching null
+        }
+        app.strata.skin.trimMask(bitmap.asImageBitmap())
+    }.getOrNull()
+
+/** The main colour of an app's icon: the average of its strongly coloured pixels. */
+private fun mainColourOf(icon: androidx.compose.ui.graphics.ImageBitmap): Color? {
+    val small = android.graphics.Bitmap.createScaledBitmap(icon.asAndroidBitmap(), 24, 24, true)
+    var r = 0L; var g = 0L; var b = 0L; var n = 0
+    val hsl = FloatArray(3)
+    for (y in 0 until 24) for (x in 0 until 24) {
+        val c = small.getPixel(x, y)
+        if ((c ushr 24) < 200) continue
+        androidx.core.graphics.ColorUtils.colorToHSL(c, hsl)
+        if (hsl[1] < 0.35f || hsl[2] !in 0.2f..0.85f) continue
+        r += (c shr 16) and 0xFF; g += (c shr 8) and 0xFF; b += c and 0xFF; n++
+    }
+    return if (n < 8) null else Color(red = (r / n).toInt(), green = (g / n).toInt(), blue = (b / n).toInt())
+}
+
+/**
  * [count] colours for Home's app folders, each unlike the kinds of file and the accent already on Home and
  * unlike each other, yet of the skin: each takes the typical strength and lightness of the skin's own file
  * colours, and a hue from the middle of the widest gap left between the hues in use.
@@ -795,7 +848,10 @@ private fun ownColours(colors: app.strata.skin.SkinColors, count: Int): List<Col
             at
         }
         used += hue
-        Color(androidx.core.graphics.ColorUtils.HSLToColor(floatArrayOf(hue, sat, light)))
+        // Yellows and greens look far brighter than other hues at the same lightness; they are deepened a
+        // little so they don't glow beside the rest.
+        val glow = if (hue in 50f..150f) 0.12f else 0f
+        Color(androidx.core.graphics.ColorUtils.HSLToColor(floatArrayOf(hue, sat, (light - glow).coerceAtLeast(0.25f))))
     }
 }
 
@@ -806,6 +862,12 @@ private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier =
     val haptics = app.strata.feel.LocalHaptics.current
     val context = LocalContext.current
     val icon = remember(source.packageName) { source.packageName?.let { appIconFor(context, it, 168) } }
+    // An app's own many-coloured icon stands out among the skin's badges, so its one-colour drawing (the one
+    // Android's themed icons use) is drawn the skin's way, the way every badge beside it is.
+    val mono = remember(source.packageName) { source.packageName?.let { appMonochromeFor(context, it, 168) } }
+    val look = app.strata.skin.rememberPackLook()
+    // In a skin with its own pictures the app takes the pack's colour nearest its own (WhatsApp stays green).
+    val appColour = remember(icon) { icon?.first?.let(::mainColourOf) }
     val press = rememberPressFeel(rest = 16.dp, held = 10.dp, squeezeTo = 0.93f)
     val size = homeBadge() - 2.dp
     Column(
@@ -822,8 +884,12 @@ private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier =
             .padding(horizontal = 2.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (icon != null) {
-            // The app's own icon keeps its colours, cut to the skin's badge shape like the badges beside it.
+        if (mono != null && look != null) {
+            app.strata.skin.PackBadge(look, appColour ?: own, size, mask = mono)
+        } else if (mono != null) {
+            VividBadge(Tile(source.label, "", Icons.Rounded.Folder, own, {}), size, mask = mono)
+        } else if (icon != null && look == null) {
+            // An app with no one-colour drawing keeps its own icon, cut to the skin's badge shape like the badges beside it.
             val shape = LocalSkin.current.skin.layout.iconShape
                 .let { if (it == app.strata.skin.IconShape.SKIN) app.strata.skin.IconShape.SQUIRCLE else it }
                 .let { with(it) { toShape(size * 0.3f) } }
@@ -843,7 +909,14 @@ private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier =
             // A colour of its own made from the skin's (see [ownColours]). A gradient skin keeps the bright pairs.
             val tint = own
             val gradient = LocalSkin.current.skin.layout.iconStyle == app.strata.skin.IconStyle.GRADIENT
-            VividBadge(Tile(source.label, "", symbol, if (gradient) top else tint, {}, vivid = if (gradient) top to bottom else null, symbol = symbol), size)
+            // A skin with its own icons draws the phone's folders as its own folder pictures.
+            val role = when (source.label) {
+                "Camera" -> IconRole.FOLDER_CAMERA
+                "Screenshots" -> IconRole.FOLDER_PICTURES
+                "Screen recordings" -> IconRole.FOLDER_VIDEOS
+                else -> null
+            }
+            if (role == null || !app.strata.skin.PackPicture(role, symbol, Modifier.size(size))) VividBadge(Tile(source.label, "", symbol, if (gradient) top else tint, {}, vivid = if (gradient) top to bottom else null, symbol = symbol), size)
         }
         Spacer(Modifier.height(6.dp))
         Text(
@@ -912,10 +985,6 @@ private fun tilePicture(tile: Tile): androidx.compose.ui.graphics.ImageBitmap? {
     return tile.role?.let { rememberPackIcon(set, it, exact = it == IconRole.FOLDER_DOWNLOAD) }
 }
 
-/** The skin draws its own icons (a pack), so a tile the pack has no picture for should be a bare symbol too. */
-@Composable
-private fun skinHasPack(): Boolean = rememberPackIcon(LocalSkin.current.skin.layout.iconSet, IconRole.FOLDER) != null
-
 /**
  * A tile's badge, drawn the way the skin draws its file icons (Skins › Customise › icons), as Refile's Home
  * follows its skin:
@@ -928,7 +997,13 @@ private fun skinHasPack(): Boolean = rememberPackIcon(LocalSkin.current.skin.lay
  * The shape is the skin's badge shape; "the skin's corners" keeps the rounded square.
  */
 @Composable
-private fun VividBadge(tile: Tile, size: Dp) {
+private fun VividBadge(tile: Tile, size: Dp, mask: androidx.compose.ui.graphics.ImageBitmap? = null) {
+    // A skin with its own pictures draws its badges the way its pictures are drawn.
+    val look = app.strata.skin.rememberPackLook()
+    if (look != null) {
+        app.strata.skin.PackBadge(look, tile.vivid?.first ?: tile.tint, size, symbol = if (mask == null) tile.symbol ?: tile.icon else null, mask = mask)
+        return
+    }
     val active = LocalSkin.current
     val layout = active.skin.layout
     val dark = active.colors.isDark
@@ -937,7 +1012,8 @@ private fun VividBadge(tile: Tile, size: Dp) {
         .let { with(it) { toShape(size * 0.3f) } }
     val symbol = tile.symbol ?: tile.icon
     // The tile's colour as the skin gives it (a file kind's colour for the categories), made to read on the page.
-    val ink = if (dark) lerp(tile.tint, Color.White, 0.25f) else lerp(tile.tint, Color.Black, 0.08f)
+    // Deep enough to read clearly on the page, not a pale pastel (Midnight's rings).
+    val ink = if (dark) lerp(tile.tint, Color.White, 0.35f) else lerp(tile.tint, Color.Black, 0.25f)
     when (layout.iconStyle) {
         app.strata.skin.IconStyle.GRADIENT -> Box(
             Modifier
@@ -949,22 +1025,22 @@ private fun VividBadge(tile: Tile, size: Dp) {
                 .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.Transparent))),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(symbol, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.56f))
+            Sym(symbol, mask, Color.White, size * 0.56f)
         }
         app.strata.skin.IconStyle.FILLED -> Box(
             Modifier.size(size).clip(shape).background(tile.tint),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(symbol, contentDescription = null, tint = if (tile.tint.luminance() > 0.6f) Color.Black else Color.White, modifier = Modifier.size(size * 0.5f))
+            Sym(symbol, mask, if (tile.tint.luminance() > 0.6f) Color.Black else Color.White, size * 0.5f)
         }
         app.strata.skin.IconStyle.OUTLINED -> Box(
-            Modifier.size(size).clip(shape).border(1.5.dp, ink.copy(alpha = 0.7f), shape),
+            Modifier.size(size).clip(shape).border(1.75.dp, ink.copy(alpha = 0.9f), shape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(symbol, contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.46f))
+            Sym(symbol, mask, ink, size * 0.46f)
         }
         app.strata.skin.IconStyle.PLAIN -> Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-            Icon(symbol, contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.72f))
+            Sym(symbol, mask, ink, size * 0.72f)
         }
         else -> Box(
             // Tonal: Refile's look. How strong the wash is follows the skin's badge strength.
@@ -972,9 +1048,16 @@ private fun VividBadge(tile: Tile, size: Dp) {
                 .background(tile.tint.copy(alpha = ((if (dark) 0.24f else 0.15f) * layout.badgeStrength).coerceIn(0.06f, 0.5f))),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(symbol, contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.46f))
+            Sym(symbol, mask, ink, size * 0.46f)
         }
     }
+}
+
+/** A badge's symbol, or an app's one-colour drawing (trimmed, so drawn a little smaller to match). */
+@Composable
+private fun Sym(symbol: ImageVector, mask: androidx.compose.ui.graphics.ImageBitmap?, tint: Color, size: Dp) {
+    if (mask != null) Image(mask, contentDescription = null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint), modifier = Modifier.size(size * 0.95f))
+    else Icon(symbol, contentDescription = null, tint = tint, modifier = Modifier.size(size))
 }
 
 /** The tile's icon: the skin's pack picture when it has one, else the symbol in the tile's colour. */
@@ -1041,13 +1124,9 @@ private fun TileBadge(tile: Tile, modifier: Modifier = Modifier) {
         val picture = tilePicture(tile)
         if (picture != null) {
             Image(picture, contentDescription = null, modifier = Modifier.size(homeBadge()))
-        } else if (tile.role != null && skinHasPack()) {
-            // Packs made from MiXplorer themes have no Downloads icon: a bare symbol in the accent sits with
-            // the pack's bare icons instead of being the one boxed tile.
-            Box(Modifier.size(homeBadge()), contentAlignment = Alignment.Center) {
-                Icon(tile.symbol ?: tile.icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(homeBadge() * 0.72f))
-            }
-        } else {
+        } else if (tile.role == null || !app.strata.skin.PackPicture(tile.role, tile.symbol ?: tile.icon, Modifier.size(homeBadge()))) {
+            // A pack without this picture (MiXplorer themes have no Downloads) has it built from the pack's own
+            // folder; with no pack at all, a badge in the skin's badge style.
             VividBadge(tile, homeBadge())
         }
         Spacer(Modifier.height(8.dp))

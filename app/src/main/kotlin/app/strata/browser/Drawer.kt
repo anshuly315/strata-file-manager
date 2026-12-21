@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import android.text.format.Formatter
 import android.os.StatFs
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -567,13 +568,44 @@ private fun ChipBadge(
     colors: Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color>,
     size: androidx.compose.ui.unit.Dp,
 ) {
-    val shape = app.strata.skin.IconShape.SQUIRCLE.toShape(size * 0.3f)
-    Box(
-        Modifier.size(size).clip(shape)
-            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(colors.first, colors.second)))
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f), androidx.compose.ui.graphics.Color.Transparent))),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(size * 0.58f)) }
+    // A skin with its own pictures draws its badges the way its pictures are drawn, as Home does.
+    val look = app.strata.skin.rememberPackLook()
+    if (look != null) {
+        // Bare-symbol packs (Dracula) draw the whole panel in the skin's one colour, as their folders were.
+        val one = look.shape == app.strata.skin.PackLook.Shape.GLYPH
+        app.strata.skin.PackBadge(look, if (one) LocalSkin.current.colors.accent else colors.first, size, symbol = icon, exact = one)
+        return
+    }
+    // Drawn the way the skin draws Home's badges (Skins › Customise › icons), so the two panels match.
+    val active = LocalSkin.current
+    val layout = active.skin.layout
+    val shape = layout.iconShape.let { if (it == app.strata.skin.IconShape.SKIN) app.strata.skin.IconShape.SQUIRCLE else it }.toShape(size * 0.3f)
+    val mid = androidx.compose.ui.graphics.lerp(colors.first, colors.second, 0.5f)
+    // Deep enough to read clearly on the page, not a pale pastel (Midnight's rings).
+    val ink = if (active.colors.isDark) androidx.compose.ui.graphics.lerp(mid, androidx.compose.ui.graphics.Color.White, 0.35f)
+        else androidx.compose.ui.graphics.lerp(mid, androidx.compose.ui.graphics.Color.Black, 0.25f)
+    val white = androidx.compose.ui.graphics.Color.White
+    when (layout.iconStyle) {
+        app.strata.skin.IconStyle.GRADIENT -> Box(
+            Modifier.size(size).clip(shape)
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(colors.first, colors.second)))
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(white.copy(alpha = 0.18f), androidx.compose.ui.graphics.Color.Transparent))),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, contentDescription = null, tint = white, modifier = Modifier.size(size * 0.58f)) }
+        app.strata.skin.IconStyle.FILLED -> Box(Modifier.size(size).clip(shape).background(mid), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = white, modifier = Modifier.size(size * 0.58f))
+        }
+        app.strata.skin.IconStyle.OUTLINED -> Box(Modifier.size(size).clip(shape).border(1.5.dp, ink.copy(alpha = 0.9f), shape), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.54f))
+        }
+        app.strata.skin.IconStyle.PLAIN -> Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.8f))
+        }
+        else -> Box(
+            Modifier.size(size).clip(shape).background(mid.copy(alpha = ((if (active.colors.isDark) 0.24f else 0.15f) * layout.badgeStrength).coerceIn(0.06f, 0.5f))),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.58f)) }
+    }
 }
 
 /** Badge colours made from one colour, such as a tag's. */
@@ -701,11 +733,10 @@ private fun Item(
         icon = {
             // Every row's icon sits on a badge of the same size, so all the labels line up. A tag keeps its own colour.
             val badge = tint?.let(::pairOf) ?: chip?.pair ?: Chip.DEVICE.pair
-            when {
-                !(pack && role != null) -> ChipBadge(icon, badge, 30.dp)
-                role != null -> PackIcon(role, icon, contentDescription = null, Modifier.size(24.dp))
-                else -> Icon(icon, contentDescription = null)
-            }
+            // Only the pack's own picture for this place: a pack without one (Downloads, Camera…) would
+            // otherwise hand back its plain folder, and every place would look the same.
+            // A folder the pack has no picture of is built from its own folder (see PackPicture).
+            if (!(pack && role != null && !glyphPack() && app.strata.skin.PackPicture(role, icon, Modifier.size(26.dp)))) ChipBadge(icon, badge, 30.dp)
         },
         selected = selected,
         onClick = onClick,
@@ -752,9 +783,9 @@ private fun PlaceTiles(places: List<Place>) {
                             .padding(vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (pack) {
-                            PackIcon(place.role, place.icon, contentDescription = null, Modifier.size(28.dp))
-                        } else {
+                        // The pack's own picture for this place, else a badge in the skin's style: a pack's plain
+                        // folder for every place would make Downloads, Camera and Pictures look the same.
+                        if (!(pack && !glyphPack() && app.strata.skin.PackPicture(place.role, place.icon, Modifier.size(34.dp)))) {
                             ChipBadge(place.icon, place.chip.pair, 36.dp)
                         }
                         Spacer(Modifier.height(6.dp))
@@ -766,3 +797,8 @@ private fun PlaceTiles(places: List<Place>) {
         }
     }
 }
+
+
+/** Whether the skin's pack draws bare one-colour symbols (Dracula): its side panel is then all one colour. */
+@Composable
+private fun glyphPack(): Boolean = app.strata.skin.rememberPackLook()?.shape == app.strata.skin.PackLook.Shape.GLYPH
