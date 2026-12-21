@@ -114,6 +114,7 @@ fun ElevatedScreen(onBack: () -> Unit) {
                         FeelSwitch(
                             checked = state.enabled,
                             onCheckedChange = Elevated::setEnabled,
+                            label = "Use elevated access",
                             modifier = Modifier.padding(start = 12.dp),
                         )
                     }

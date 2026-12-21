@@ -329,7 +329,7 @@ private fun Toggle(title: String, detail: String, checked: Boolean, onChange: (B
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary)
         }
-        FeelSwitch(checked = checked, onCheckedChange = onChange, modifier = Modifier.padding(start = 12.dp))
+        FeelSwitch(checked = checked, onCheckedChange = onChange, label = title, modifier = Modifier.padding(start = 12.dp))
     }
 }
 

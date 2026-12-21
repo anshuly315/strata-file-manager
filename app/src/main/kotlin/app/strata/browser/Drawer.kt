@@ -286,7 +286,7 @@ fun BrowserDrawer(
                         color = colors.textSecondary,
                     )
                 }
-                FeelSwitch(checked = state.useTrash, onCheckedChange = onUseTrash)
+                FeelSwitch(checked = state.useTrash, onCheckedChange = onUseTrash, label = "Use the recycle bin")
             }
             // A tap steps through Automatic, Always and Never.
             Row(

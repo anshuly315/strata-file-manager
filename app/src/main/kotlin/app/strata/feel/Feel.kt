@@ -1,5 +1,9 @@
 package app.strata.feel
 
+import androidx.compose.ui.semantics.contentDescription
+
+import androidx.compose.ui.semantics.semantics
+
 import android.content.Context
 import android.os.Build
 import android.view.HapticFeedbackConstants
@@ -180,6 +184,8 @@ fun FeelSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /** What it turns on or off, read out by TalkBack: the words beside it aren't tied to it otherwise. */
+    label: String? = null,
 ) {
     val haptics = LocalHaptics.current
     Switch(
@@ -188,7 +194,7 @@ fun FeelSwitch(
             haptics.toggle(on)
             onCheckedChange(on)
         },
-        modifier = modifier,
+        modifier = if (label == null) modifier else modifier.semantics { contentDescription = label },
         enabled = enabled,
     )
 }

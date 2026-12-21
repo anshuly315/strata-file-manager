@@ -768,7 +768,7 @@ private fun Toggle(title: String, detail: String, checked: Boolean, enabled: Boo
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary)
             }
         }
-        FeelSwitch(checked = checked, onCheckedChange = onChange, enabled = enabled, modifier = Modifier.padding(start = 12.dp))
+        FeelSwitch(checked = checked, onCheckedChange = onChange, label = title, enabled = enabled, modifier = Modifier.padding(start = 12.dp))
     }
 }
 

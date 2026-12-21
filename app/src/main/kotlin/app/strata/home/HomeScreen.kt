@@ -1017,9 +1017,32 @@ private fun TileBadge(tile: Tile, modifier: Modifier = Modifier) {
             VividBadge(tile, homeBadge())
         }
         Spacer(Modifier.height(8.dp))
-        Text(tile.label, style = MaterialTheme.typography.bodyMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(tile.note, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        FitText(tile.label, MaterialTheme.typography.bodyMedium, colors.text)
+        FitText(tile.note, MaterialTheme.typography.labelSmall, colors.textSecondary)
     }
+}
+
+/**
+ * One line that shrinks a little, to 70% at most, rather than be cut short: at the largest text sizes
+ * "Documents" and "Recycle bin" would otherwise end in "…" under their badges.
+ */
+@Composable
+private fun FitText(text: String, style: androidx.compose.ui.text.TextStyle, color: Color) {
+    var scale by remember(text) { mutableStateOf(1f) }
+    var ready by remember(text) { mutableStateOf(false) }
+    Text(
+        text,
+        style = style.copy(fontSize = style.fontSize * scale),
+        color = color,
+        maxLines = 1,
+        softWrap = false,
+        overflow = if (scale <= 0.7f) TextOverflow.Ellipsis else TextOverflow.Clip,
+        onTextLayout = { layout ->
+            if (layout.hasVisualOverflow && scale > 0.7f) scale = (scale - 0.06f).coerceAtLeast(0.7f) else ready = true
+        },
+        // Hidden while it finds its size, so it doesn't flicker through the steps.
+        modifier = Modifier.graphicsLayer { alpha = if (ready) 1f else 0f },
+    )
 }
 
 /** One volume: how much is used, counting up, over a bar split by kind of file. */
