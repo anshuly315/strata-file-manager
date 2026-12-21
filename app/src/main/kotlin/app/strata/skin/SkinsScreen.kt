@@ -1,5 +1,21 @@
 package app.strata.skin
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material.icons.filled.MoreVert
 
 import kotlin.math.roundToInt
@@ -110,6 +126,8 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val systemDark = isSystemInDarkTheme()
+    // The pictures follow the phone's mode until the moon button turns them the other way, as in ReFile.
+    var previewDark by remember(systemDark) { mutableStateOf(systemDark) }
     val daySkin by store.current.collectAsStateWithLifecycle()
     val nightSkin by store.night.collectAsStateWithLifecycle()
     val favourites by store.favourites.collectAsStateWithLifecycle()
@@ -250,6 +268,12 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                     },
                     title = { Text(barTitle("Skins")) },
                     actions = {
+                        IconButton(onClick = { previewDark = !previewDark }) {
+                            Icon(
+                                if (previewDark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                                contentDescription = if (previewDark) "Preview in light mode" else "Preview in dark mode",
+                            )
+                        }
                         // The everyday action is named; sharing and exporting wait in the menu with their names.
                         TextButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
                             Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -463,6 +487,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                         tag = kindOf(skin, store).tag,
                         onChoose = { haptics.tick(); choose(it) },
                         systemDark = systemDark,
+                        previewDark = previewDark,
                         selected = skin.id == current.id,
                         onClick = { haptics.tick(); choose(skin) },
                         onDelete = if (store.isBuiltIn(skin)) null else ({ (skin.family?.let { choicesOf[it] } ?: listOf(skin)).forEach(store::delete) }),
@@ -882,6 +907,8 @@ private fun SkinTile(
     tag: String,
     onChoose: (Skin) -> Unit,
     systemDark: Boolean,
+    /** Which side the picture shows: set by the moon button, the phone's mode at first. */
+    previewDark: Boolean = systemDark,
     selected: Boolean,
     onClick: () -> Unit,
     onDelete: (() -> Unit)?,
@@ -926,31 +953,23 @@ private fun SkinTile(
             )
             if (onDelete != null) DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
         }
-        // A small picture of the real screen in the skin's colours. A skin with both a light and a dark
-        // side shows them next to each other, so neither is a surprise when the phone changes mode.
-        Box(Modifier.fillMaxWidth().height(if (compact) 120.dp else 152.dp)) {
-            val light = skin.light
-            val dark = skin.dark
-            Row(Modifier.matchParentSize()) {
-                if (light != null && dark != null) {
-                    MiniScreen(skin, light, Modifier.weight(1f).fillMaxHeight(), fab = false)
-                    MiniScreen(skin, dark, Modifier.weight(1f).fillMaxHeight(), fab = true)
-                } else {
-                    MiniScreen(skin, p, Modifier.weight(1f).fillMaxHeight(), fab = true)
-                }
-            }
+        // A small picture of the real screen in the skin's colours, fonts, icons and shapes, as in ReFile:
+        // the side the moon button picks (a skin with only one side shows that one).
+        Box(Modifier.fillMaxWidth().height(if (compact) 136.dp else 212.dp)) {
+            val shown = skin.palette(previewDark)
+            MiniScreen(skin, shown, Modifier.matchParentSize(), compact = compact)
             // The heart keeps the skin under Favourites.
             Box(
                 Modifier.align(Alignment.TopStart).padding(4.dp).size(30.dp).clip(CircleShape)
                     // Solid, so the little picture's bars don't show through and cut across the heart.
-                    .background(p.background.toColor())
+                    .background(shown.background.toColor())
                     .clickable(onClickLabel = if (favourite) "Remove ${skin.name} from Favourites" else "Add ${skin.name} to Favourites", onClick = onFavourite),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     if (favourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                     contentDescription = if (favourite) "Favourite" else "Not a favourite",
-                    tint = if (favourite) androidx.compose.ui.graphics.Color(0xFFE5484D) else p.text.toColor().copy(alpha = 0.7f),
+                    tint = if (favourite) androidx.compose.ui.graphics.Color(0xFFE5484D) else shown.text.toColor().copy(alpha = 0.7f),
                     modifier = Modifier.size(17.dp),
                 )
             }
@@ -1035,58 +1054,139 @@ private fun SkinTile(
 
 /** One side of a skin's small picture: a bar, a row of folders, two file rows and the round button, in [p]'s colours. */
 @Composable
-private fun MiniScreen(skin: Skin, p: Palette, modifier: Modifier = Modifier, fab: Boolean) {
+private fun MiniScreen(skin: Skin, p: Palette, modifier: Modifier = Modifier, compact: Boolean = false) {
+    val text = p.text.toColor()
+    val soft = p.textSecondary.toColor()
+    val accent = p.accent.toColor()
+    val titleFont = skin.type.titleFont.family()
+    val bodyFont = skin.type.bodyFont.family()
+    val button = RoundedCornerShape((skin.shape.button / 2.5f).dp)
+    val cardShape = RoundedCornerShape((skin.shape.card / 2.5f).dp)
+    val glass = skin.style == SkinStyle.GLASS
+    // A coloured bar (Classic, Colour bars) carries the title on top too, and needs what reads on it.
+    val bar = p.bar.toColor()
+    val coloured = kotlin.math.abs(bar.luminance() - accent.luminance()) < 0.25f && kotlin.math.abs(bar.luminance() - p.background.toColor().luminance()) > 0.2f
+    val onBar = androidx.compose.ui.graphics.Color(app.strata.skin.Colors.onColor(bar.toArgb()))
     Box(modifier.background(p.background.toColor())) {
         if (skin.backdrop.kind == BackdropKind.GRADIENT && skin.backdrop.colors.size >= 2) {
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(skin.backdrop.stops(p != skin.light).map { it.toColor() })))
             Box(Modifier.matchParentSize().background(p.background.toColor().copy(alpha = skin.backdrop.dim)))
         }
-        Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            // The top bar: the menu and a title.
-            Row(
-                Modifier.fillMaxWidth().height(16.dp)
-                    .clip(RoundedCornerShape((skin.shape.button / 3).dp))
-                    .background(p.bar.toColor().copy(alpha = if (skin.style == SkinStyle.GLASS) skin.surface.barOpacity else 1f))
-                    .padding(horizontal = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(p.text.toColor()))
-                Spacer(Modifier.width(5.dp))
-                Box(Modifier.width(28.dp).height(4.dp).clip(CircleShape).background(p.text.toColor()))
-            }
-            // Folders, in the skin's folder colour.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                repeat(3) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Filled.Folder, contentDescription = null, tint = p.folder.toColor(), modifier = Modifier.size(22.dp))
-                        Box(Modifier.width(16.dp).height(3.dp).clip(CircleShape).background(p.textSecondary.toColor()))
+        Column(Modifier.fillMaxSize().drawBehind { if (coloured) drawRect(bar, size = androidx.compose.ui.geometry.Size(size.width, 26.dp.toPx())) }) {
+            Column(Modifier.weight(1f).padding(start = 8.dp, end = 8.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                // Beside the heart button that sits on the picture's corner.
+                Text(
+                    "Download", color = if (coloured) onBar else text, fontFamily = titleFont, fontWeight = FontWeight.SemiBold, fontSize = if (compact) 10.sp else 12.sp,
+                    maxLines = 1, modifier = Modifier.padding(start = 30.dp).height(22.dp).wrapContentHeight(Alignment.CenterVertically),
+                )
+                if (!compact) {
+                    // The search field, in the skin's button shape.
+                    Row(
+                        Modifier.fillMaxWidth().height(16.dp).clip(button)
+                            .background(p.card.toColor().copy(alpha = skin.surface.cardOpacity))
+                            .then(if (skin.surface.outline > 0f) Modifier.border(0.5.dp, p.line.toColor(), button) else Modifier)
+                            .padding(horizontal = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.Search, contentDescription = null, tint = soft, modifier = Modifier.size(8.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text("Search files", color = soft, fontFamily = bodyFont, fontSize = 6.sp, maxLines = 1)
+                    }
+                    // The kinds, in the skin's icon style.
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        for ((icon, tint) in listOf(
+                            Icons.Filled.Image to p.kindImage, Icons.Filled.Movie to p.kindVideo, Icons.Filled.MusicNote to p.kindAudio,
+                            Icons.Filled.Description to p.kindDocument, Icons.Filled.Archive to p.kindArchive,
+                        )) MiniBadge(skin, icon, if (skin.layout.oneKindColor) accent else tint.toColor(), 16.dp)
+                    }
+                }
+                // The file list on the skin's card, one row picked in the skin's own way.
+                Column(
+                    Modifier.fillMaxWidth().clip(cardShape)
+                        .background(p.card.toColor().copy(alpha = if (glass) skin.surface.cardOpacity else skin.surface.cardOpacity))
+                        .then(if (skin.surface.outline > 0f) Modifier.border(0.5.dp, p.line.toColor(), cardShape) else Modifier)
+                        .padding(3.dp),
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    val rows = listOf(
+                        Triple("Camera", "12 items", Icons.Filled.Folder to p.folder),
+                        Triple("Holiday.jpg", "2.4 MB", Icons.Filled.Image to p.kindImage),
+                        Triple("Report.pdf", "860 KB", Icons.Filled.Description to p.kindDocument),
+                        Triple("Song.mp3", "5.1 MB", Icons.Filled.MusicNote to p.kindAudio),
+                    )
+                    for ((name, detail, look) in if (compact) rows.take(3) else rows) {
+                        val picked = name == "Report.pdf"
+                        MiniRow(skin, p, name, detail, look.first, if (skin.layout.oneKindColor && look.first != Icons.Filled.Folder) accent else look.second.toColor(), picked, bodyFont)
                     }
                 }
             }
-            // File rows on the skin's cards, with its corner and outline.
-            val rowShape = RoundedCornerShape((skin.shape.card / 2.5f).dp)
-            for (tint in listOf(p.kindImage, p.kindDocument)) {
-                Row(
-                    Modifier.fillMaxWidth().height(24.dp).clip(rowShape)
-                        .background(p.card.toColor().copy(alpha = skin.surface.cardOpacity))
-                        .then(if (skin.surface.outline > 0f) Modifier.border(1.dp, p.line.toColor(), rowShape) else Modifier)
-                        .padding(horizontal = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(12.dp).clip(RoundedCornerShape((skin.shape.thumbnail / 2).dp)).background(tint.toColor()))
-                    Spacer(Modifier.width(5.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Box(Modifier.width(34.dp).height(4.dp).clip(CircleShape).background(p.text.toColor()))
-                        Box(Modifier.width(20.dp).height(3.dp).clip(CircleShape).background(p.textSecondary.toColor()))
+            // The bottom bar: Home, Browse (in use) and More.
+            Row(
+                Modifier.fillMaxWidth().background(p.bar.toColor().copy(alpha = if (glass) skin.surface.barOpacity else 1f)).padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                val barOn = if (coloured) onBar else accent
+                val barOff = if (coloured) onBar.copy(alpha = 0.7f) else soft
+                for ((icon, label) in listOf(Icons.Filled.Home to "Home", Icons.Filled.Folder to "Browse", Icons.Filled.MoreHoriz to "More")) {
+                    val on = label == "Browse"
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier.clip(CircleShape).background(if (on) barOn.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent)
+                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                        ) { Icon(icon, contentDescription = null, tint = if (on) barOn else barOff, modifier = Modifier.size(9.dp)) }
+                        Text(label, color = if (on) (if (coloured) onBar else text) else barOff, fontFamily = bodyFont, fontSize = 5.sp, maxLines = 1)
                     }
                 }
             }
         }
-        if (fab) {
-            Box(
-                Modifier.align(Alignment.BottomEnd).padding(8.dp).size(20.dp)
-                    .clip(RoundedCornerShape((skin.shape.button / 2).dp)).background(p.accent.toColor()),
+    }
+}
+
+/** A kind's icon as the skin draws it: plain, on a soft tile or on a solid tile, in its icon shape. */
+@Composable
+private fun MiniBadge(skin: Skin, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: androidx.compose.ui.graphics.Color, size: androidx.compose.ui.unit.Dp) {
+    val shape = RoundedCornerShape((skin.shape.thumbnail / 3f).dp)
+    when (skin.layout.iconStyle) {
+        IconStyle.PLAIN, IconStyle.OUTLINED -> Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size))
+        IconStyle.TONAL -> Box(Modifier.size(size).clip(shape).background(tint.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.62f))
+        }
+        else -> Box(Modifier.size(size).clip(shape).background(tint), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(size * 0.62f))
+        }
+    }
+}
+
+/** One file in the little list; [picked] shows the skin's selection, with the tick on the icon. */
+@Composable
+private fun MiniRow(
+    skin: Skin, p: Palette, name: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: androidx.compose.ui.graphics.Color, picked: Boolean, font: androidx.compose.ui.text.font.FontFamily,
+) {
+    val accent = (p.parts[Part.SELECTED_ROW] ?: p.accent).toColor()
+    val shape = RoundedCornerShape((skin.shape.card / 4f).dp)
+    val solid = picked && skin.layout.selected == SelectedRow.SOLID
+    val look = if (!picked) Modifier else when (skin.layout.selected) {
+        SelectedRow.WASH -> Modifier.background(accent.copy(alpha = 0.10f), shape).border(1.dp, accent, shape)
+        SelectedRow.SOLID -> Modifier.background(accent, shape)
+        SelectedRow.OUTLINE -> Modifier.border(1.dp, accent, shape)
+        SelectedRow.BAR -> Modifier.background(accent.copy(alpha = 0.10f), shape).drawBehind {
+            drawRect(accent, size = androidx.compose.ui.geometry.Size(2.dp.toPx(), size.height))
+        }
+    }
+    val onSolid = androidx.compose.ui.graphics.Color(app.strata.skin.Colors.onColor(accent.toArgb()))
+    Row(Modifier.fillMaxWidth().then(look).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box {
+            MiniBadge(skin, icon, if (solid) onSolid else tint, 13.dp)
+            if (picked) Box(
+                Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).size(6.dp).clip(CircleShape)
+                    .background(if (solid) onSolid else accent),
             )
+        }
+        Spacer(Modifier.width(4.dp))
+        Column {
+            Text(name, color = if (solid) onSolid else p.text.toColor(), fontFamily = font, fontSize = 7.sp, lineHeight = 8.sp, maxLines = 1)
+            Text(detail, color = if (solid) onSolid.copy(alpha = 0.8f) else p.textSecondary.toColor(), fontFamily = font, fontSize = 5.sp, lineHeight = 6.sp, maxLines = 1)
         }
     }
 }
