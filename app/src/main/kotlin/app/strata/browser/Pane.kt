@@ -46,6 +46,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1139,7 +1140,17 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
 
 /** The coloured icon for a file, drawn in the skin's icon style. */
 @Composable
-private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTint: Color? = null, stamp: androidx.compose.ui.graphics.vector.ImageVector? = null, stampTint: Color = Color.Unspecified) {
+private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTint: Color? = null, stamp: androidx.compose.ui.graphics.vector.ImageVector? = null, stampTint: Color = Color.Unspecified, bigTick: Boolean = !ViewTuning.cornerTick) {
+    if (!bigTick) {
+        // The file stays as it is, picture and all; a small tick pops onto its corner, as in Photos.
+        val box = base * LocalSkin.current.skin.layout.iconScale.coerceIn(0.7f, 1.4f)
+        val shown by animateFloatAsState(if (selected) 1f else 0f, LocalMotion.current.spatial(), label = "corner tick")
+        Box(Modifier.size(box)) {
+            KindIconCore(entry, false, base, folderTint, stamp, stampTint, bigTick = true)
+            if (shown > 0.01f) CornerTick(box, shown, Modifier.align(Alignment.BottomEnd))
+        }
+        return
+    }
     val active = LocalSkin.current
     val colors = active.colors
     // The skin can make every file icon a little larger or smaller.
@@ -1525,6 +1536,27 @@ private fun GridCell(
     }
 }
 
+/** The small accent tick on a picked file's corner, ringed in the card colour so it stands clear of any picture. */
+@Composable
+private fun CornerTick(box: Dp, shown: Float, modifier: Modifier = Modifier) {
+    val colors = LocalSkin.current.colors
+    val size = (box * 0.38f).coerceIn(16.dp, 26.dp)
+    Box(
+        modifier
+            .offset(x = size * 0.18f, y = size * 0.18f)
+            .size(size)
+            .graphicsLayer { scaleX = shown; scaleY = shown; alpha = shown.coerceIn(0f, 1f) }
+            .clip(CircleShape)
+            .background(colors.card)
+            .padding(2.dp)
+            .clip(CircleShape)
+            .background(colors.accent),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Filled.Check, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(size * 0.62f))
+    }
+}
+
 /** How the skin marks a selected row or cell, eased in and out. */
 @Composable
 internal fun Modifier.selectedLook(selected: Boolean, shape: Shape = RectangleShape): Modifier {
@@ -1534,7 +1566,8 @@ internal fun Modifier.selectedLook(selected: Boolean, shape: Shape = RectangleSh
     val own = active.colors.parts[Part.SELECTED_ROW]
     val tint = own ?: active.colors.accent
     return when (active.skin.layout.selected) {
-        SelectedRow.WASH -> (own ?: tint.copy(alpha = 0.18f)).let { wash -> background(wash.copy(alpha = wash.alpha * amount), shape) }
+        // With the small corner tick the wash is lighter: the tick already says which are picked.
+        SelectedRow.WASH -> (own ?: tint.copy(alpha = if (ViewTuning.cornerTick) 0.10f else 0.18f)).let { wash -> background(wash.copy(alpha = wash.alpha * amount), shape) }
         SelectedRow.SOLID -> background(tint.copy(alpha = tint.alpha * amount), shape)
         SelectedRow.OUTLINE -> border(2.dp, tint.copy(alpha = tint.alpha * amount), shape)
         SelectedRow.BAR -> background(tint.copy(alpha = 0.1f * amount), shape).drawBehind {

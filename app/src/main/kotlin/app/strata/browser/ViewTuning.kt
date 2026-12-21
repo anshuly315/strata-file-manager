@@ -57,6 +57,9 @@ object ViewTuning {
     /** Small pictures fill their square, cropped. Off: the whole picture, fitted inside. */
     var cropThumbnails by androidx.compose.runtime.mutableStateOf(true)
         private set
+    /** A picked file keeps its icon or picture with a small tick on its corner. Off: a big tick covers it. */
+    var cornerTick by androidx.compose.runtime.mutableStateOf(true)
+        private set
     private var loaded = false
 
     /** Reads the settings; [force] reads them again, as after restoring a settings backup. */
@@ -72,6 +75,12 @@ object ViewTuning {
         folderIconFiles = p.getBoolean("iconfiles", false)
         thumbnails = p.getBoolean("thumbnails", true)
         cropThumbnails = p.getBoolean("cropThumbs", true)
+        cornerTick = p.getBoolean("cornerTick", true)
+    }
+
+    fun setCornerTick(context: Context, on: Boolean) {
+        cornerTick = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("cornerTick", on).apply()
     }
 
     fun setThumbnails(context: Context, show: Boolean = thumbnails, crop: Boolean = cropThumbnails) {
@@ -183,6 +192,11 @@ fun ViewOptionsDialog(view: app.strata.ViewMode, onResize: (step: Int, vertical:
                 if (ViewTuning.thumbnails) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = ViewTuning.cropThumbnails, onClick = { ViewTuning.setThumbnails(context, crop = true) }, label = { Text("Fill the square") })
                     FilterChip(selected = !ViewTuning.cropThumbnails, onClick = { ViewTuning.setThumbnails(context, crop = false) }, label = { Text("Whole picture") })
+                }
+                Label("Picked files")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = ViewTuning.cornerTick, onClick = { ViewTuning.setCornerTick(context, true) }, label = { Text("Small tick") })
+                    FilterChip(selected = !ViewTuning.cornerTick, onClick = { ViewTuning.setCornerTick(context, false) }, label = { Text("Big tick") })
                 }
                 Label("Folder colours")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

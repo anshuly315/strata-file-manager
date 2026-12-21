@@ -93,6 +93,10 @@ class BatchRenameTest {
         assertEquals("IMG_0001.JPG", BatchRename.plan(listOf(a), RenameRule(find = "img", replace = "photo", matchCase = true)).steps[0].newName)
         // Facts from the file, and dates in any pattern; extension removed.
         val facts = BatchRename.Facts { mapOf("taken" to "1700000000000", "artist" to "AC/DC") }
+        // An APK's name and version, as the app's own facts give them.
+        val apk = BatchRename.Facts { mapOf("app" to "WhatsApp", "version" to "2.26.1") }
+        val named = BatchRename.plan(listOf(a), RenameRule(template = "{app} {version}", newExtension = ""), facts = apk)
+        org.junit.Assert.assertEquals("WhatsApp 2.26.1", named.steps[0].newName)
         val withFacts = BatchRename.plan(listOf(a), RenameRule(template = "{taken:yyyy} {artist} {size}", newExtension = ""), facts = facts)
         assertEquals("2023 AC-DC 2.4MB", withFacts.steps[0].newName)
     }

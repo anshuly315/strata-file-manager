@@ -18,8 +18,8 @@ enum class RenameOrder(val label: String) { SHOWN("As shown"), NAME("Name"), DAT
  *
  * Placeholders: {name} old name without extension, {n} counter, {ext} extension, {parent} the folder
  * it is in, {date} and {time} when it last changed, {date:yyyyMMdd} in any pattern, {size}; and from
- * [facts]: {taken} (or {taken:pattern}) when a photo was taken, {artist}, {album}, {title}, {track},
- * {year}, {width}, {height}.
+ * [facts]: {taken} (or {taken:pattern}) when a photo or video was taken, {camera}, {artist}, {album},
+ * {title}, {track}, {year}, {width}, {height}, and an APK's {app} name, {package} and {version}.
  */
 data class RenameRule(
     val template: String = "{name}",
@@ -61,7 +61,7 @@ object BatchRename {
     fun interface Facts { fun of(entry: FileEntry): Map<String, String> }
 
     /** The placeholders that need [Facts]. */
-    val FACT_TOKENS = listOf("taken", "artist", "album", "title", "track", "year", "width", "height")
+    val FACT_TOKENS = listOf("taken", "artist", "album", "title", "track", "year", "width", "height", "camera", "app", "package", "version")
 
     /** True when [rule] uses anything [Facts] must supply, so the files need reading first. */
     fun needsFacts(rule: RenameRule): Boolean = FACT_TOKENS.any { "{$it" in rule.template }

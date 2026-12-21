@@ -57,7 +57,8 @@ private val TOKENS = listOf(
     "{name}" to "Old name", "{n}" to "Number", "{ext}" to "Extension", "{parent}" to "Folder",
     "{date}" to "Date changed", "{time}" to "Time", "{taken}" to "Date taken", "{size}" to "Size",
     "{artist}" to "Artist", "{album}" to "Album", "{title}" to "Title", "{track}" to "Track", "{year}" to "Year",
-    "{width}x{height}" to "Width×height",
+    "{width}x{height}" to "Width×height", "{camera}" to "Camera",
+    "{app}" to "App name", "{version}" to "Version", "{package}" to "Package",
 )
 
 /**
@@ -70,6 +71,8 @@ private val TOKENS = listOf(
 fun BatchRenameDialog(entries: List<FileEntry>, siblings: Collection<String>, onDismiss: () -> Unit, onRename: (RenamePlan) -> Unit) {
     val colors = LocalSkin.current.colors
     val context = LocalContext.current
+    // An APK's name is read through the package manager.
+    RenameFacts.context = context.applicationContext
     var rule by remember { mutableStateOf(RenameRule()) }
     var open by remember { mutableStateOf(setOf<String>()) }
     var presets by remember { mutableStateOf(RenamePresets.load(context)) }
