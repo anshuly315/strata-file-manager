@@ -1083,7 +1083,10 @@ fun BrowserScreen(
             // Suggest the item's own name for one item, the folder's name for several.
             val suggested = tab.selection.singleOrNull()?.let { Paths.name(it).substringBeforeLast('.') }
                 ?: Paths.name(tab.path).ifEmpty { "Archive" }
-            CompressDialog(suggested, onDismiss = { nameDialog = null }) { name, format, password, partBytes, _ ->
+            CompressDialog(
+                suggested, onDismiss = { nameDialog = null }, several = tab.selection.size,
+                onEach = { format, password, partBytes -> vm.compressEach(password, format, partBytes); nameDialog = null },
+            ) { name, format, password, partBytes, _ ->
                 vm.compressSelection(name, password, format, partBytes); nameDialog = null
             }
         }

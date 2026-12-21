@@ -392,8 +392,13 @@ fun CompressDialog(
     suggested: String,
     onDismiss: () -> Unit,
     convertFrom: String? = null,
+    /** How many items are being packed. Above one, "One archive each" is offered. */
+    several: Int = 1,
+    /** Packs each item into an archive of its own, named after it. */
+    onEach: ((format: app.strata.vfs.Archives.PackFormat, password: String?, partBytes: Long) -> Unit)? = null,
     onConfirm: (name: String, format: app.strata.vfs.Archives.PackFormat, password: String?, partBytes: Long, sourcePassword: String?) -> Unit,
 ) {
+    var each by remember { mutableStateOf(false) }
     val start = remember(convertFrom) {
         // Converting suggests a format other than the one the archive already has.
         val from = convertFrom?.lowercase()
@@ -422,7 +427,17 @@ fun CompressDialog(
                         )
                     }
                 }
-                OutlinedTextField(
+                if (several > 1 && onEach != null) {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        androidx.compose.material3.FilterChip(selected = !each, onClick = { each = false }, label = { Text("One archive") })
+                        androidx.compose.material3.FilterChip(selected = each, onClick = { each = true }, label = { Text("One for each ($several)") })
+                    }
+                }
+                if (each) Text(
+                    "Each archive is named after its item and saved beside it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                ) else OutlinedTextField(
                     value = name,
                     onValueChange = { name = it; problem = null },
                     singleLine = true,
@@ -470,8 +485,12 @@ fun CompressDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = name.isNotBlank(),
+                enabled = each || name.isNotBlank(),
                 onClick = {
+                    if (each && onEach != null) {
+                        onEach(format, password.takeIf { it.isNotEmpty() && format.takesPassword }, partBytes)
+                        return@TextButton
+                    }
                     val found = nameProblem(name)
                     if (found == null) {
                         onConfirm(name, format, password.takeIf { it.isNotEmpty() && format.takesPassword }, partBytes, sourcePassword.ifEmpty { null })

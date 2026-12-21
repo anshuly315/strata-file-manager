@@ -371,6 +371,8 @@ fun HomeScreen(
             LaunchedEffect(recent.isEmpty()) {
                 if (homeGrid.firstVisibleItemIndex <= 2) homeGrid.scrollToItem(0)
             }
+            val transfers by app.strata.ops.TransferLog.records.collectAsStateWithLifecycle()
+            var seenStopped by remember { mutableStateOf(context.getSharedPreferences("home", android.content.Context.MODE_PRIVATE).getLong("seenStopped", 0L)) }
             androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid(
                 state = homeGrid,
                 columns = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells.Fixed(homeColumns),
@@ -700,6 +702,23 @@ fun HomeScreen(
                             }
                     }
                 }
+                }
+                // A copy or move the phone stopped part way, offered first so it isn't forgotten.
+                val stopped = transfers.firstOrNull { it.state == app.strata.ops.TransferState.INTERRUPTED && it.id > seenStopped }
+                if (stopped != null) item(key = "interrupted") {
+                    InterruptedCard(
+                        count = transfers.count { it.state == app.strata.ops.TransferState.INTERRUPTED && it.id > seenStopped },
+                        title = stopped.title,
+                        into = Paths.name(stopped.target).ifEmpty { stopped.target },
+                        onGoOn = { app.strata.ops.Operations.resume(context, stopped) },
+                        onSee = onOpenTransfers,
+                        onLater = {
+                            val newest = transfers.filter { it.state == app.strata.ops.TransferState.INTERRUPTED }.maxOf { it.id }
+                            seenStopped = newest
+                            context.getSharedPreferences("home", android.content.Context.MODE_PRIVATE).edit().putLong("seenStopped", newest).apply()
+                        },
+                        modifier = Modifier.animateItem(),
+                    )
                 }
                 for (part in HomeArrange.sections.arrange(HomeArrange.SECTIONS) { it.id }) parts[part.id]?.invoke()
             }
@@ -1404,3 +1423,25 @@ private fun CentredRow(count: Int, modifier: Modifier = Modifier, content: @Comp
 @Composable
 private fun homeBadge(): androidx.compose.ui.unit.Dp =
     androidx.compose.animation.core.animateDpAsState(HomeArrange.badge, LocalMotion.current.spatial(), label = "home badge").value
+
+
+/** "1 copy was stopped part way", with Go on, a look at Transfers, and Later to put it away. */
+@Composable
+private fun InterruptedCard(count: Int, title: String, into: String, onGoOn: () -> Unit, onSee: () -> Unit, onLater: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = LocalSkin.current.colors
+    Column(modifier.fillMaxWidth().skinCard().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+        Text(
+            if (count == 1) "A transfer was stopped part way" else "$count transfers were stopped part way",
+            style = MaterialTheme.typography.titleSmall, color = colors.text,
+        )
+        Text(
+            "$title into $into. It can pick up where it stopped.",
+            style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onLater) { Text("Later") }
+            if (count > 1) TextButton(onClick = onSee) { Text("See all") }
+            TextButton(onClick = onGoOn) { Text("Go on") }
+        }
+    }
+}

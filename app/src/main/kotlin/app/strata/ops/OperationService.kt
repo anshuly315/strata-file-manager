@@ -130,6 +130,17 @@ class OperationService : Service() {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .addAction(0, if (several) "Cancel all" else "Cancel", cancel)
+        // A long copy under the phone's battery limits stalls once the screen goes off: offer the way out
+        // right where the copy is shown, until Strata may run freely.
+        val long = ops.any { it.pausable && (it.progress?.bytesTotal ?: 0) >= LONG_COPY_BYTES }
+        if (long && !runsFreely(this)) {
+            val allow = PendingIntent.getActivity(
+                this, 2,
+                Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName")),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            builder.addAction(0, "Keep going with screen off", allow)
+        }
         when {
             waiting -> builder.setContentText("Waiting for your answer. Tap to choose.").setProgress(0, 0, true)
             several -> {
@@ -167,6 +178,8 @@ class OperationService : Service() {
         /** How long one hold on the processor lasts; renewed with every bit of progress, so only a stuck job lets go. */
         private const val WAKE_FOR_MS = 10 * 60 * 1000L
         private const val NOTIFY_EVERY_MS = 400L
+        /** A copy this big takes long enough for the screen to go off part way. */
+        private const val LONG_COPY_BYTES = 200L * 1024 * 1024
         const val ACTION_CANCEL = "app.strata.CANCEL_OPERATION"
     }
 }

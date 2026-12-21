@@ -1090,6 +1090,38 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Packs each selected item into an archive of its own beside it, named after the item: "Photos" becomes
+     * Photos.zip, "notes.txt" becomes notes.zip. A name already taken gets " (2)", " (3)"…
+     */
+    fun compressEach(password: String? = null, format: Archives.PackFormat = Archives.PackFormat.ZIP, partBytes: Long = 0) {
+        val s = _state.value
+        val sources = s.active.selection.toList()
+        val folder = s.active.path
+        clearSelection()
+        Operations.enqueue(getApplication(), "Compressing ${count(sources.size)}, one archive each") {
+            val context = currentCoroutineContext()
+            val cache = getApplication<Application>().cacheDir
+            var made = 0
+            for (source in sources) {
+                if (!context.isActive) break
+                val isDir = fs.stat(source)?.isDirectory == true
+                val base = Paths.name(source).let { if (isDir) it else it.substringBeforeLast('.').ifEmpty { it } }
+                var packName = withEnding(base, format)
+                var n = 2
+                while (fs.stat(Paths.join(folder, packName)) != null || (partBytes > 0 && fs.stat(Paths.join(folder, app.strata.vfs.FileParts.partName(packName, 1))) != null)) {
+                    packName = withEnding("$base ($n)", format)
+                    n++
+                }
+                writeArchive(folder, packName, partBytes) { out ->
+                    Archives.pack(fs, listOf(source), format, out, scratch = cache, isCancelled = { !context.isActive }, password = password, onProgress = report)
+                }
+                made++
+            }
+            "Made $made ${if (made == 1) "archive" else "archives"}, one for each item"
+        }
+    }
+
     /** Writes [entry], an archive, as a new archive of [format] beside it. Nothing is unpacked to storage. */
     fun convertArchive(entry: FileEntry, name: String, format: Archives.PackFormat, newPassword: String?, sourcePassword: String?, partBytes: Long) {
         val folder = Paths.parent(entry.path) ?: return
