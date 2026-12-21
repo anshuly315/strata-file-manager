@@ -1589,7 +1589,11 @@ private fun Modifier.squareSelection(selected: Boolean, bleed: Dp): Modifier {
     if (amount <= 0f) return this
     val own = active.colors.parts[Part.SELECTED_ROW]
     val tint = own ?: active.colors.accent
-    val fill = if (active.skin.layout.selected == SelectedRow.SOLID) tint else (own?.takeIf { it.alpha < 0.5f } ?: tint.copy(alpha = 0.26f))
+    // A skin whose accent is as dark as its page (Ayu) would show no fill at all: the text colour carries it then.
+    val page = active.colors.background
+    val hidden = kotlin.math.abs(tint.luminance() - page.luminance()) < 0.06f
+    val wash = if (hidden) active.colors.text.copy(alpha = 0.16f) else tint.copy(alpha = 0.26f)
+    val fill = if (active.skin.layout.selected == SelectedRow.SOLID) tint else (own?.takeIf { it.alpha < 0.5f } ?: wash)
     return drawBehind {
         val b = bleed.toPx()
         drawRect(fill.copy(alpha = fill.alpha * amount), topLeft = Offset(-b, -b), size = Size(size.width + b * 2, size.height + b * 2))
