@@ -77,7 +77,8 @@ class SkinTest {
     }
 
     @Test fun darkOnlySkinIsAlwaysDark() {
-        assertTrue(BuiltInSkins.midnight.isDark(systemDark = false))
+        assertTrue(BuiltInSkins.midnight.copy(light = null).isDark(systemDark = false))
+        assertTrue(!BuiltInSkins.midnight.isDark(systemDark = false))
         assertTrue(!BuiltInSkins.dynamic.isDark(systemDark = false))
     }
 

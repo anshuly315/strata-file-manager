@@ -16,9 +16,8 @@ object Readability {
 
     fun grounds(skin: Skin, background: Int, card: Int, bar: Int, isDark: Boolean): Grounds {
         val back = skin.backdrop
-        // The page: the plain background, or each colour of the gradient faded toward it.
-        // The page: the plain background, or each colour of the gradient faded toward it, which then covers it.
-        val stops = if (back.kind == BackdropKind.GRADIENT) back.colors.mapNotNull { Colors.parse(it) } else emptyList()
+        // The page: the plain background, or each colour of the gradient (the light one in light mode) faded toward it.
+        val stops = if (back.kind == BackdropKind.GRADIENT) back.stops(isDark).mapNotNull { Colors.parse(it) } else emptyList()
         val page = (if (stops.isEmpty()) listOf(background) else stops.map { Colors.mix(it, background, back.dim) }).distinct()
         val cardOpacity = skin.surface.cardOpacity.coerceIn(0f, 1f)
         val cards = page.map { Colors.mix(it, card, cardOpacity) }.distinct()

@@ -1298,6 +1298,15 @@ fun BrowserScreen(
     }
 }
 
+/** "12 folders, 30 files", "1 file" or "Empty": what the folder holds, under its name at the bottom. */
+private fun holdsLine(entries: List<FileEntry>): String {
+    if (entries.isEmpty()) return "Empty"
+    val folders = entries.count { it.isDirectory }
+    val files = entries.size - folders
+    fun n(count: Int, one: String) = if (count == 1) "1 $one" else "$count ${one}s"
+    return listOfNotNull(folders.takeIf { it > 0 }?.let { n(it, "folder") }, files.takeIf { it > 0 }?.let { n(it, "file") }).joinToString(", ")
+}
+
 /** True inside a title bar placed at the bottom of the screen. */
 private val LocalBarBelow = androidx.compose.runtime.staticCompositionLocalOf { false }
 
@@ -1371,9 +1380,21 @@ private fun MainBar(
                         modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     )
                 } else {
-                    androidx.compose.material3.ProvideTextStyle(
-                        if (LocalBarBelow.current) MaterialTheme.typography.titleMedium else androidx.compose.material3.LocalTextStyle.current,
-                    ) { AnimatedText(barTitle(tabTitle(tab, state.root)), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    if (LocalBarBelow.current) {
+                        // At the bottom, as MiXplorer's: the folder's name over what it holds.
+                        Column {
+                            androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.titleMedium) {
+                                AnimatedText(barTitle(tabTitle(tab, state.root)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            // Nothing to say while it loads or when it couldn't be read.
+                            val holds = if (tab.loading || tab.error != null) "" else remember(tab.shown) { holdsLine(tab.shown) }
+                            if (holds.isNotEmpty()) {
+                                Text(holds, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.barMuted, maxLines = 1)
+                            }
+                        }
+                    } else {
+                        AnimatedText(barTitle(tabTitle(tab, state.root)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         },
@@ -2272,21 +2293,23 @@ private class BarButton(
 @Composable
 private fun FolderToolbar(buttons: List<BarButton>) {
     val colors = LocalSkin.current.colors
+    // Without names the bar is a slim row of symbols, as MiXplorer's.
+    val names = app.strata.settings.Customise.dockNames
     androidx.compose.material3.Surface(color = colors.bar, contentColor = colors.barText) {
         Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 4.dp, vertical = if (names) 4.dp else 2.dp),
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
         ) {
             for (b in buttons) {
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                         .combinedClickable(enabled = b.enabled, onClickLabel = b.action.label, onLongClick = b.onLong, onClick = b.onClick)
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = if (names) 6.dp else 11.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     val tint = if (b.enabled) colors.barText else colors.barText.copy(alpha = 0.35f)
                     Icon(b.icon, contentDescription = b.action.label, tint = tint)
-                    Text(b.action.short, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
+                    if (names) Text(b.action.short, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
                 }
             }
         }

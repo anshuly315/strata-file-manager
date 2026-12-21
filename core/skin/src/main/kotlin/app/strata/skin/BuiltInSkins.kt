@@ -183,7 +183,13 @@ object BuiltInSkins {
 
     val midnight = Skin(
         id = "midnight", name = "Midnight", author = "Strata",
-        description = "Pure black for OLED screens with one bright accent",
+        description = "Pure black for OLED screens with one bright accent; crisp white in light mode",
+        light = lightBase.copy(
+            background = "#FFFFFF", card = "#F4F4F5", bar = "#FFFFFF", text = "#0A0A0A", textSecondary = "#5C5C5C",
+            line = "#E2E2E2", accent = "#007AA8", onAccent = "#FFFFFF", accent2 = "#4C5BD4", accent3 = "#13865A",
+            folder = "#007AA8",
+            kindImage = "#0F8A5F", kindVideo = "#D03B3B", kindAudio = "#8B3FD9", kindDocument = "#2563EB", kindApp = "#007AA8", kindArchive = "#9A7410", kindCode = "#5B6770",
+        ),
         dark = darkBase.copy(
             background = "#000000", card = "#0D0D0D", bar = "#000000", text = "#F2F2F2", textSecondary = "#A8A8A8",
             line = "#262626", accent = "#4DD0FF", onAccent = "#00293A", accent2 = "#9AA7FF", accent3 = "#7CF2B4",
@@ -261,8 +267,14 @@ object BuiltInSkins {
 
     val neon = Skin(
         id = "neon", name = "Neon", author = "Strata",
-        description = "Dark violet with pink and cyan glass cards",
+        description = "Violet with pink and cyan glass cards; pastel glass in light mode",
         style = SkinStyle.GLASS,
+        light = lightBase.copy(
+            background = "#F7EEFF", card = "#FFFFFF", bar = "#F1E4FF", text = "#2A0F45", textSecondary = "#6B4F86",
+            line = "#DCC5F2", accent = "#C81E8E", onAccent = "#FFFFFF", accent2 = "#08808A", accent3 = "#9A6A00",
+            folder = "#08808A",
+            kindImage = "#12965A", kindVideo = "#C81E8E", kindAudio = "#8A3FD1", kindDocument = "#2F6FD6", kindApp = "#08808A", kindArchive = "#9A6A00", kindCode = "#6A55C9",
+        ),
         dark = darkBase.copy(
             background = "#120822", card = "#2A1548", bar = "#1A0C33", text = "#FBEFFF", textSecondary = "#D3BCEB",
             line = "#5A2F8C", accent = "#FF5CC8", onAccent = "#3D0030", accent2 = "#36E6F0", accent3 = "#FFD45C",
@@ -271,7 +283,7 @@ object BuiltInSkins {
         ),
         shape = Shapes(card = 14, thumbnail = 8, dialog = 20, button = 14),
         surface = Surfaces(cardOpacity = 0.6f, barOpacity = 0.7f, blur = 18, outline = 1.5f),
-        backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#2B0A5C", "#8A1470", "#FF6A3D"), dim = 0.45f),
+        backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#2B0A5C", "#8A1470", "#FF6A3D"), dim = 0.45f, lightColors = listOf("#FBE3F5", "#EADFFF", "#DDF5F8")),
         type = Typography(titleFont = FontChoice.POPPINS, bodyFont = FontChoice.MANROPE),
         layout = Layout(rowCards = true, iconStyle = IconStyle.GRADIENT, iconSet = IconSet.SHARP, iconShape = IconShape.HEXAGON),
         motion = Motion(MotionStyle.SPRINGY),
@@ -280,8 +292,14 @@ object BuiltInSkins {
 
     val terminal = Skin(
         id = "terminal", name = "Terminal", author = "Strata",
-        description = "Green on black in monospace with square corners",
+        description = "Green on black in monospace with square corners; dark green on pale green in light mode",
         style = SkinStyle.FLAT,
+        light = lightBase.copy(
+            background = "#F1F6EC", card = "#FBFDF8", bar = "#E7F0E0", text = "#0F3A12", textSecondary = "#3F6B42",
+            line = "#C5D9C0", accent = "#0F7A2E", onAccent = "#FFFFFF", accent2 = "#806400", accent3 = "#00708A",
+            folder = "#806400", error = "#B3261E",
+            kindImage = "#1F8A4C", kindVideo = "#C0362C", kindAudio = "#7A3FC0", kindDocument = "#2460B0", kindApp = "#007A80", kindArchive = "#A0600A", kindCode = "#0F7A2E", kindOther = "#5E735C",
+        ),
         dark = darkBase.copy(
             background = "#050805", card = "#0B110B", bar = "#050805", text = "#B6F5B0", textSecondary = "#7DBE78",
             line = "#1F3A1F", accent = "#39FF6A", onAccent = "#002A0C", accent2 = "#F5E663", accent3 = "#63D3F5",
@@ -343,8 +361,14 @@ object BuiltInSkins {
 
     val northernLights = Skin(
         id = "northern-lights", name = "Northern Lights", author = "Strata",
-        description = "Frosted glass under a green and violet night sky, with very round corners",
+        description = "Frosted glass under a green and violet night sky, or a pale dawn in light mode, with very round corners",
         style = SkinStyle.GLASS,
+        light = lightBase.copy(
+            background = "#EDF8F4", card = "#FFFFFF", bar = "#E2F3ED", text = "#0B2A24", textSecondary = "#4A6B63",
+            line = "#C6E1D8", accent = "#0B7F5E", onAccent = "#FFFFFF", accent2 = "#5B4FD6", accent3 = "#0A72A6",
+            folder = "#0B7F5E",
+            kindImage = "#1F8A4C", kindVideo = "#C2306E", kindAudio = "#7444C9", kindDocument = "#2C6CC0", kindApp = "#0B7F5E", kindArchive = "#A0640A", kindCode = "#4A5A9C",
+        ),
         dark = darkBase.copy(
             background = "#04121A", card = "#0F2A30", bar = "#0A1F26", text = "#ECFFF8", textSecondary = "#B4D6CC",
             line = "#2C5A55", accent = "#6CF5C2", onAccent = "#003826", accent2 = "#A79BFF", accent3 = "#62CCFF",
@@ -353,7 +377,7 @@ object BuiltInSkins {
         ),
         shape = Shapes(card = 30, thumbnail = 16, dialog = 36, button = 28),
         surface = Surfaces(cardOpacity = 0.5f, barOpacity = 0.55f, blur = 26, outline = 1f),
-        backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#062B2A", "#0E6B5C", "#3B2A7A", "#0A0F2A"), dim = 0.2f, scene = Scene.STARS),
+        backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#062B2A", "#0E6B5C", "#3B2A7A", "#0A0F2A"), dim = 0.2f, scene = Scene.STARS, lightColors = listOf("#DDF6EC", "#CBEEE3", "#E2DCFA", "#F3F5FF")),
         type = Typography(titleFont = FontChoice.MANROPE, bodyFont = FontChoice.MANROPE),
         layout = Layout(rowCards = true, iconSet = IconSet.ROUNDED, iconShape = IconShape.SQUIRCLE, iconStyle = IconStyle.GRADIENT),
         motion = Motion(MotionStyle.SPRINGY),
@@ -407,8 +431,14 @@ object BuiltInSkins {
 
     val sunsetDrive = Skin(
         id = "sunset-drive", name = "Sunset Drive", author = "Strata",
-        description = "A striped sun over a glowing road, with pink and cyan glass",
+        description = "A striped sun over a glowing road, with pink and cyan glass; a peach dawn in light mode",
         style = SkinStyle.GLASS,
+        light = lightBase.copy(
+            background = "#FFF1F7", card = "#FFFFFF", bar = "#FFE6F1", text = "#2B0B3A", textSecondary = "#6E4A7E",
+            line = "#F2CBE0", accent = "#C81B74", onAccent = "#FFFFFF", accent2 = "#08808C", accent3 = "#B35F00",
+            folder = "#08808C",
+            kindImage = "#B35F00", kindVideo = "#C81B74", kindAudio = "#8A3FD1", kindDocument = "#2563EB", kindApp = "#15803D", kindArchive = "#9A5E07", kindCode = "#08808C",
+        ),
         dark = darkBase.copy(
             background = "#140A2A", card = "#2A1650", bar = "#1B0E38", text = "#FFF0FB", textSecondary = "#D9BDF0",
             line = "#6A3AA8", accent = "#FF5FAE", onAccent = "#3B0022", accent2 = "#3DE8F5", accent3 = "#FFB347",
@@ -417,7 +447,7 @@ object BuiltInSkins {
         ),
         shape = Shapes(card = 12, thumbnail = 6, dialog = 18, button = 12),
         surface = Surfaces(cardOpacity = 0.55f, barOpacity = 0.6f, blur = 16, outline = 1.5f),
-        backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#12072B", "#3A0F5E", "#7A1B6E"), dim = 0.1f, scene = Scene.SUNSET),
+        backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#12072B", "#3A0F5E", "#7A1B6E"), dim = 0.1f, scene = Scene.SUNSET, lightColors = listOf("#FFE6D3", "#FFD3E7", "#E8DAFF")),
         type = Typography(titleFont = FontChoice.POPPINS, bodyFont = FontChoice.JOST),
         layout = Layout(rowCards = true, iconStyle = IconStyle.GRADIENT, iconSet = IconSet.SHARP, iconShape = IconShape.DIAMOND),
         motion = Motion(MotionStyle.SPRINGY),
@@ -449,7 +479,13 @@ object BuiltInSkins {
 
     val pumpkinNight = Skin(
         id = "pumpkin-night", name = "Pumpkin Night", author = "Strata",
-        description = "Orange and green under a moon and stars",
+        description = "Orange and green under a moon and stars; a warm autumn morning in light mode",
+        light = lightBase.copy(
+            background = "#FFF6EC", card = "#FFFFFF", bar = "#FFEEDB", text = "#2A1620", textSecondary = "#6E5560",
+            line = "#F0D9C2", accent = "#B85200", onAccent = "#FFFFFF", accent2 = "#3A7F14", accent3 = "#7A4FD0",
+            folder = "#C45C00",
+            kindImage = "#3A7F14", kindVideo = "#7A4FD0", kindAudio = "#C0362C", kindDocument = "#2A6CD6", kindApp = "#5A8A1C", kindArchive = "#B85C00", kindCode = "#6B5878",
+        ),
         dark = darkBase.copy(
             background = "#120B16", card = "#22152A", bar = "#190F20", text = "#FCEFE2", textSecondary = "#CDB6C4",
             line = "#4A2F57", accent = "#FF8A1F", onAccent = "#351500", accent2 = "#8BE04A", accent3 = "#B58CFF",
@@ -458,7 +494,7 @@ object BuiltInSkins {
         ),
         shape = Shapes(card = 12, thumbnail = 6, dialog = 16, button = 12),
         surface = Surfaces(cardOpacity = 0.8f, barOpacity = 0.85f, outline = 1f),
-        backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#2A1240", "#120B16"), scene = Scene.STARS),
+        backdrop = Backdrop(BackdropKind.GRADIENT, listOf("#2A1240", "#120B16"), scene = Scene.STARS, lightColors = listOf("#FFE7CF", "#FFF6EC")),
         type = Typography(titleFont = FontChoice.JOST, bodyFont = FontChoice.JOST, scale = 1.02f),
         layout = Layout(rowCards = true, iconStyle = IconStyle.FILLED, iconShape = IconShape.SHIELD, badgeStrength = 1.4f),
     )

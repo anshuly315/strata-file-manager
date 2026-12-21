@@ -67,6 +67,40 @@ object Customise {
     /** The folder's title bar sits at the bottom, as in MiXplorer, where one thumb reaches it on a tall phone. */
     var titleAtBottom by mutableStateOf(false)
         private set
+    /** The docked bar's buttons carry their names under them. Off: symbols only, a slimmer bar, as MiXplorer's. */
+    var dockNames by mutableStateOf(true)
+        private set
+
+    /** MiXplorer's buttons for its slim bar: up, view, new, select all and refresh. */
+    val MIXPLORER_BAR = listOf(BarAction.UP, BarAction.VIEW, BarAction.NEW, BarAction.SELECT_ALL, BarAction.REFRESH)
+
+    /** Laid out as MiXplorer: the title at the bottom under a slim bar of symbols, tabs at the top. */
+    val isMixplorer: Boolean
+        get() = titleAtBottom && AppSettings.bottomToolbar && !dockNames && !tabsAtBottom
+
+    /** Lays the bars out as MiXplorer's. Only on the person's tap in Customise. */
+    fun useMixplorerLayout(context: Context) {
+        titleAtBottom = true
+        tabsAtBottom = false
+        dockNames = false
+        barActions = MIXPLORER_BAR
+        prefs(context).edit().putBoolean("titleAtBottom", true).putBoolean("tabsAtBottom", false).putBoolean("dockNames", false).apply()
+        saveBar(context)
+        AppSettings.setBottomToolbar(context, true)
+    }
+
+    /** Back to the usual bars: the title at the top and the round button, nothing docked. */
+    fun useUsualLayout(context: Context) {
+        titleAtBottom = false
+        tabsAtBottom = false
+        dockNames = true
+        barActions = DEFAULT_BAR
+        prefs(context).edit().remove("titleAtBottom").remove("tabsAtBottom").remove("dockNames").remove("barActions").apply()
+        AppSettings.setBottomToolbar(context, false)
+        AppSettings.setFloatingBar(context, false)
+    }
+
+    fun setDockNames(context: Context, on: Boolean) { dockNames = on; prefs(context).edit().putBoolean("dockNames", on).apply() }
 
     private fun saveBar(context: Context) = prefs(context).edit().putString("barActions", barActions.joinToString("|") { it.name }).apply()
 
@@ -100,6 +134,7 @@ object Customise {
         tabsAtBottom = p.getBoolean("tabsAtBottom", false)
         topBarHides = p.getBoolean("topBarHides", false)
         titleAtBottom = p.getBoolean("titleAtBottom", false)
+        dockNames = p.getBoolean("dockNames", true)
         fabLabel = p.getBoolean("fabLabel", false)
         fab = runCatching { FabChoice.valueOf(p.getString("fab", null) ?: "NEW_FOLDER") }.getOrDefault(FabChoice.NEW_FOLDER)
         titleIcons = p.getString("titleIcons", "").orEmpty().split('|').mapNotNull { n -> TitleIcon.entries.firstOrNull { it.name == n } }
@@ -150,11 +185,11 @@ object Customise {
 
     val isDefault: Boolean
         get() = fab == FabChoice.NEW_FOLDER && !fabLabel && titleIcons.isEmpty() && sectionOrder == SECTIONS && hiddenSections.isEmpty() &&
-            !AppSettings.bottomToolbar && !AppSettings.floatingBar && barActions == DEFAULT_BAR && !tabsAtBottom && !topBarHides && !titleAtBottom
+            !AppSettings.bottomToolbar && !AppSettings.floatingBar && barActions == DEFAULT_BAR && !tabsAtBottom && !topBarHides && !titleAtBottom && dockNames
 
     fun reset(context: Context) {
         prefs(context).edit().remove("fab").remove("fabLabel").remove("titleIcons").remove("sectionOrder").remove("hiddenSections")
-            .remove("barActions").remove("tabsAtBottom").remove("topBarHides").remove("titleAtBottom").apply()
+            .remove("barActions").remove("tabsAtBottom").remove("topBarHides").remove("titleAtBottom").remove("dockNames").apply()
         AppSettings.setBottomToolbar(context, false)
         AppSettings.setFloatingBar(context, false)
         load(context)

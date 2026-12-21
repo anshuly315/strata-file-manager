@@ -1,5 +1,7 @@
 package app.strata.skin
 
+import androidx.compose.material.icons.filled.MoreVert
+
 import kotlin.math.roundToInt
 
 import androidx.compose.foundation.combinedClickable
@@ -248,17 +250,26 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                     },
                     title = { Text(barTitle("Skins")) },
                     actions = {
-                        IconButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
-                            Icon(Icons.Filled.FileDownload, contentDescription = "Import a skin file")
-                        }
-                        IconButton(onClick = { share(current) }) {
-                            PackIcon(IconRole.SHARE, Icons.Filled.Share, contentDescription = "Share the current skin")
+                        // The everyday action is named; sharing and exporting wait in the menu with their names.
+                        TextButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
+                            Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Import")
                         }
                         IconButton(onClick = { exportMenu = true }) {
-                            Icon(Icons.Filled.FileUpload, contentDescription = "Export skins")
+                            PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "Share and export")
                             DropdownMenu(expanded = exportMenu, onDismissRequest = { exportMenu = false }) {
                                 DropdownMenuItem(
+                                    text = { Text("Share ${current.name}") },
+                                    leadingIcon = { PackIcon(IconRole.SHARE, Icons.Filled.Share, contentDescription = null) },
+                                    onClick = {
+                                        exportMenu = false
+                                        share(current)
+                                    },
+                                )
+                                DropdownMenuItem(
                                     text = { Text("Export ${current.name}") },
+                                    leadingIcon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
                                     onClick = {
                                         exportMenu = false
                                         // A skin with a photo needs the pack format to take the photo along.
@@ -272,6 +283,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Export all my skins") },
+                                    leadingIcon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
                                     enabled = userSkins.isNotEmpty(),
                                     onClick = {
                                         exportMenu = false
@@ -1026,7 +1038,7 @@ private fun SkinTile(
 private fun MiniScreen(skin: Skin, p: Palette, modifier: Modifier = Modifier, fab: Boolean) {
     Box(modifier.background(p.background.toColor())) {
         if (skin.backdrop.kind == BackdropKind.GRADIENT && skin.backdrop.colors.size >= 2) {
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(skin.backdrop.colors.map { it.toColor() })))
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(skin.backdrop.stops(p != skin.light).map { it.toColor() })))
             Box(Modifier.matchParentSize().background(p.background.toColor().copy(alpha = skin.backdrop.dim)))
         }
         Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

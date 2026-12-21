@@ -330,7 +330,7 @@ fun SkinBackdrop(modifier: Modifier = Modifier, content: @Composable () -> Unit)
     Box(modifier.fillMaxSize().background(active.colors.background)) {
         var covered = false
         if (backdrop.kind == BackdropKind.GRADIENT && backdrop.colors.size >= 2) {
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(backdrop.colors.map { it.toColor() })))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(backdrop.stops(active.colors.isDark).map { it.toColor() })))
             covered = true
         } else if (backdrop.kind == BackdropKind.PHOTO && backdrop.image.isNotEmpty()) {
             val photo = rememberBackdropPhoto(backdrop.image)

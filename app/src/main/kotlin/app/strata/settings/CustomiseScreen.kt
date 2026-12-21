@@ -107,6 +107,27 @@ fun CustomiseScreen(onBack: () -> Unit) {
                     }
                 }
 
+                Block("Layout", "A quick start; everything below can still be changed one by one.") {
+                    FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !Customise.titleAtBottom && !AppSettings.bottomToolbar && !AppSettings.floatingBar,
+                            onClick = { Customise.useUsualLayout(context) },
+                            label = { Text("Usual") },
+                        )
+                        FilterChip(
+                            selected = Customise.isMixplorer,
+                            onClick = { Customise.useMixplorerLayout(context) },
+                            label = { Text("MiXplorer") },
+                        )
+                    }
+                    Text(
+                        if (Customise.isMixplorer) "The folder's name and what it holds along the bottom, under a slim bar of symbols"
+                        else "Usual: the title at the top and the round button. MiXplorer: the title at the bottom under a slim bar of symbols",
+                        style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+
                 Block("Top of a folder", "") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -148,6 +169,15 @@ fun CustomiseScreen(onBack: () -> Unit) {
                         }, label = { Text("None") })
                         FilterChip(selected = AppSettings.bottomToolbar, onClick = { AppSettings.setBottomToolbar(context, true) }, label = { Text("Docked") })
                         FilterChip(selected = AppSettings.floatingBar, onClick = { AppSettings.setFloatingBar(context, true) }, label = { Text("Floating") })
+                    }
+                    if (AppSettings.bottomToolbar) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Names under the buttons", style = MaterialTheme.typography.bodyLarge)
+                                Text("Off: symbols only, in a slimmer bar", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                            }
+                            FeelSwitch(checked = Customise.dockNames, onCheckedChange = { Customise.setDockNames(context, it) }, modifier = Modifier.padding(start = 12.dp))
+                        }
                     }
                     if (AppSettings.bottomToolbar || AppSettings.floatingBar) {
                         Text(

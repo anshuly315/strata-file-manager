@@ -151,7 +151,12 @@ data class Backdrop(
     val blur: Int = 0,
     /** A drawing laid over the backdrop, in the skin's own colours. */
     val scene: Scene = Scene.NONE,
-)
+    /** Gradient stops for the skin's light colours; empty means [colors] serve both. */
+    val lightColors: List<String> = emptyList(),
+) {
+    /** The gradient stops to draw under light or dark colours. */
+    fun stops(dark: Boolean): List<String> = if (!dark && lightColors.size >= 2) lightColors else colors
+}
 
 @Serializable
 enum class BackdropKind { NONE, GRADIENT, PHOTO }
@@ -379,7 +384,7 @@ object SkinJson {
                 requireNotNull(Colors.parse(value)) { "\"$value\" for ${part.name} isn't a colour like #RRGGBB" }
             }
         }
-        skin.backdrop.colors.forEach { requireNotNull(Colors.parse(it)) { "\"$it\" isn't a colour like #RRGGBB" } }
+        (skin.backdrop.colors + skin.backdrop.lightColors).forEach { requireNotNull(Colors.parse(it)) { "\"$it\" isn't a colour like #RRGGBB" } }
         return skin
     }
 
