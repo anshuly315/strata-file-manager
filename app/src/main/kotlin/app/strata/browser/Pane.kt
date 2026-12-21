@@ -1145,8 +1145,13 @@ internal fun KindIcon(entry: FileEntry, selected: Boolean, base: Dp) {
 @Composable
 private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTint: Color? = null, stamp: androidx.compose.ui.graphics.vector.ImageVector? = null, stampTint: Color = Color.Unspecified, bigTick: Boolean = !ViewTuning.cornerTick) {
     if (!bigTick) {
-        // The file stays as it is, picture and all; the cell or row around it carries the tick (selectedLook).
-        KindIconCore(entry, false, base, folderTint, stamp, stampTint, bigTick = true)
+        // The file stays as it is, picture and all; a small tick pops onto the icon's bottom-right corner.
+        val box = base * LocalSkin.current.skin.layout.iconScale.coerceIn(0.7f, 1.4f)
+        val shown by animateFloatAsState(if (selected) 1f else 0f, LocalMotion.current.spatial(), label = "corner tick")
+        Box(Modifier.size(box)) {
+            KindIconCore(entry, false, base, folderTint, stamp, stampTint, bigTick = true)
+            if (shown > 0.01f) CornerTick(box, shown, Modifier.align(Alignment.BottomEnd))
+        }
         return
     }
     val active = LocalSkin.current
@@ -1423,8 +1428,6 @@ private fun FileRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        // Room for the tick selectedLook draws at the row's end.
-        if (ViewTuning.cornerTick && selected) Spacer(Modifier.width(24.dp))
     }
 }
 
@@ -1475,7 +1478,6 @@ private fun CompactRow(
                 color = detailColor,
             )
         }
-        if (ViewTuning.cornerTick && selected) Spacer(Modifier.width(24.dp))
     }
 }
 
@@ -1537,6 +1539,34 @@ private fun GridCell(
     }
 }
 
+/** The small tick on a picked grid icon's corner, ringed in the card colour so it stands clear of any picture. */
+@Composable
+private fun CornerTick(box: Dp, shown: Float, modifier: Modifier = Modifier) {
+    val active = LocalSkin.current
+    val colors = active.colors
+    val own = colors.parts[Part.SELECTED_ROW]
+    val tint = own ?: colors.accent
+    // On a filled selection the tick turns over, so it still shows against the fill.
+    val solid = active.skin.layout.selected == SelectedRow.SOLID
+    val fill = if (solid) (own?.let { Color(Colors.onColor(it.toArgb())) } ?: colors.onAccent) else tint
+    val mark = if (solid) tint else colors.onAccent
+    val size = (box * 0.38f).coerceIn(16.dp, 26.dp)
+    Box(
+        modifier
+            .offset(x = size * 0.18f, y = size * 0.18f)
+            .size(size)
+            .graphicsLayer { scaleX = shown; scaleY = shown; alpha = shown.coerceIn(0f, 1f) }
+            .clip(CircleShape)
+            .background(if (solid) tint else colors.card)
+            .padding(2.dp)
+            .clip(CircleShape)
+            .background(fill),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Filled.Check, contentDescription = null, tint = mark, modifier = Modifier.size(size * 0.62f))
+    }
+}
+
 /** How the skin marks a selected row or cell, eased in and out. */
 @Composable
 internal fun Modifier.selectedLook(selected: Boolean, shape: Shape = RectangleShape): Modifier {
@@ -1545,7 +1575,7 @@ internal fun Modifier.selectedLook(selected: Boolean, shape: Shape = RectangleSh
     if (amount <= 0f) return this
     val own = active.colors.parts[Part.SELECTED_ROW]
     val tint = own ?: active.colors.accent
-    if (ViewTuning.cornerTick) return cardSelection(amount, shape, active.skin.layout.selected, tint, own, active.colors.card, active.colors.onAccent, LocalInGrid.current)
+    if (ViewTuning.cornerTick) return cardSelection(amount, shape, active.skin.layout.selected, tint, own)
     return when (active.skin.layout.selected) {
         SelectedRow.WASH -> (own ?: tint.copy(alpha = 0.18f)).let { wash -> background(wash.copy(alpha = wash.alpha * amount), shape) }
         SelectedRow.SOLID -> background(tint.copy(alpha = tint.alpha * amount), shape)
@@ -1558,11 +1588,10 @@ internal fun Modifier.selectedLook(selected: Boolean, shape: Shape = RectangleSh
 
 /**
  * A picked cell or row drawn a little inside its bounds, so picked neighbours never touch, in the skin's
- * own style: a wash becomes an outline with a light fill; filled, outline and bar skins keep theirs. A
- * tick sits on a cell's top-left corner, or at a row's end, ringed in the card colour.
+ * own style: a wash becomes an outline with a light fill; filled, outline and bar skins keep theirs.
  */
 private fun Modifier.cardSelection(
-    amount: Float, shape: Shape, style: SelectedRow, tint: Color, own: Color?, card: Color, onAccent: Color, inGrid: Boolean,
+    amount: Float, shape: Shape, style: SelectedRow, tint: Color, own: Color?,
 ): Modifier = drawWithContent {
     val inset = 3.dp.toPx()
     val box = Size(size.width - inset * 2, size.height - inset * 2)
@@ -1583,21 +1612,8 @@ private fun Modifier.cardSelection(
             }
         }
     }
+    // The icon carries the tick (CornerTick).
     drawContent()
-    // On a filled selection the tick turns over: the fill's colour on the colour that reads on it.
-    val solid = style == SelectedRow.SOLID
-    val fill = if (solid) (own?.let { Color(Colors.onColor(it.toArgb())) } ?: onAccent) else tint
-    val mark = if (solid) tint else onAccent
-    val r = 9.dp.toPx() * (0.6f + 0.4f * amount)
-    val c = if (inGrid) Offset(inset + 12.dp.toPx(), inset + 12.dp.toPx()) else Offset(size.width - inset - 22.dp.toPx(), size.height / 2)
-    drawCircle(if (solid) tint.copy(alpha = amount) else card.copy(alpha = amount), r + 2.dp.toPx(), c)
-    drawCircle(fill.copy(alpha = amount), r, c)
-    val path = androidx.compose.ui.graphics.Path().apply {
-        moveTo(c.x - r * 0.45f, c.y + r * 0.02f)
-        lineTo(c.x - r * 0.1f, c.y + r * 0.38f)
-        lineTo(c.x + r * 0.5f, c.y - r * 0.32f)
-    }
-    drawPath(path, mark.copy(alpha = amount), style = androidx.compose.ui.graphics.drawscope.Stroke(r * 0.28f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
 }
 
 /** The colours of a row's name and details. On a filled selection both turn to the colour that reads on it. */
