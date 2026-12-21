@@ -158,7 +158,7 @@ fun rememberPackIcon(set: IconSet, role: IconRole, exact: Boolean = false): Imag
     val page = active.colors.background.toArgb()
     val ink = active.colors.accent.toArgb()
     return remember(pack, role, version, exact, page, ink) {
-        IconPacks.load(context, pack, role, exact)?.let { IconFit.fit(it, page, ink) }
+        IconPacks.load(context, pack, role, exact)?.let { IconFit.fitFor(pack, it, page, ink) }
     }
 }
 
@@ -169,6 +169,13 @@ fun rememberPackIcon(set: IconSet, role: IconRole, exact: Boolean = false): Imag
  */
 object IconFit {
     private val cache = LruCache<String, ImageBitmap>(96)
+
+    /**
+     * Only packs made for another page get refitted: MiXplorer themes' packs (drawn for dark pages) and the
+     * person's own. The built-in packs (Big Sur's white pages, Windows) are drawn for the page they're on.
+     */
+    fun fitFor(pack: String, picture: ImageBitmap, page: Int, ink: Int): ImageBitmap =
+        if (pack.startsWith("mit-") || pack.startsWith("custom")) fit(picture, page, ink) else picture
 
     fun fit(picture: ImageBitmap, page: Int, ink: Int): ImageBitmap {
         val key = "${System.identityHashCode(picture)}/$page/$ink"
@@ -629,4 +636,23 @@ fun PackPicture(role: IconRole, symbol: ImageVector?, modifier: Modifier = Modif
         PackBadge(look, tint, minOf(maxWidth, maxHeight), symbol = symbol)
     }
     return true
+}
+
+
+/** The pack [skin] draws with on its [dark] or light side, or null when it draws none. */
+fun packFor(skin: Skin, dark: Boolean): String? {
+    val base = skin.layout.iconSet.pack ?: return null
+    if (base != "custom") return base
+    val own = (if (dark) skin.layout.iconPackDark ?: skin.layout.iconPack else skin.layout.iconPack ?: skin.layout.iconPackDark) ?: return null
+    return if (own.startsWith("asset:")) own.removePrefix("asset:") else "custom:$own"
+}
+
+/** [role]'s own picture in [skin]'s pack (not the active skin's), for the previews in Skins. */
+@Composable
+fun rememberSkinPackIcon(skin: Skin, dark: Boolean, role: IconRole, page: Color, ink: Color): ImageBitmap? {
+    val pack = packFor(skin, dark) ?: return null
+    val context = LocalContext.current
+    val p = page.toArgb()
+    val i = ink.toArgb()
+    return remember(pack, role, p, i) { IconPacks.load(context, pack, role, exact = true)?.let { IconFit.fitFor(pack, it, p, i) } }
 }

@@ -1109,10 +1109,16 @@ private fun MiniScreen(skin: Skin, p: Palette, modifier: Modifier = Modifier, co
                     }
                     // The kinds, in the skin's icon style.
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        for ((icon, tint) in listOf(
-                            Icons.Filled.Image to p.kindImage, Icons.Filled.Movie to p.kindVideo, Icons.Filled.MusicNote to p.kindAudio,
-                            Icons.Filled.Description to p.kindDocument, Icons.Filled.Archive to p.kindArchive,
-                        )) MiniBadge(skin, icon, if (skin.layout.oneKindColor) accent else tint.toColor(), 16.dp)
+                        for ((kind, tint) in listOf(
+                            (Icons.Filled.Image to IconRole.IMAGE) to p.kindImage, (Icons.Filled.Movie to IconRole.VIDEO) to p.kindVideo,
+                            (Icons.Filled.MusicNote to IconRole.AUDIO) to p.kindAudio, (Icons.Filled.Description to IconRole.TEXT) to p.kindDocument,
+                            (Icons.Filled.Archive to IconRole.ARCHIVE) to p.kindArchive,
+                        )) {
+                            // A skin with its own icons shows them, as it will on Home.
+                            val own = rememberSkinPackIcon(skin, p !== skin.light, kind.second, p.background.toColor(), accent)
+                            if (own != null) androidx.compose.foundation.Image(own, contentDescription = null, modifier = Modifier.size(18.dp))
+                            else MiniBadge(skin, kind.first, if (skin.layout.oneKindColor) accent else tint.toColor(), 16.dp)
+                        }
                     }
                 }
                 // The file list on the skin's card, one row picked in the skin's own way.
@@ -1131,7 +1137,9 @@ private fun MiniScreen(skin: Skin, p: Palette, modifier: Modifier = Modifier, co
                     )
                     for ((name, detail, look) in if (compact) rows.take(3) else rows) {
                         val picked = name == "Report.pdf"
-                        MiniRow(skin, p, name, detail, look.first, if (skin.layout.oneKindColor && look.first != Icons.Filled.Folder) accent else look.second.toColor(), picked, bodyFont)
+                        val role = when (name) { "Camera" -> IconRole.FOLDER; "Holiday.jpg" -> IconRole.IMAGE; "Report.pdf" -> IconRole.PDF; else -> IconRole.AUDIO }
+                        val own = rememberSkinPackIcon(skin, p !== skin.light, role, p.card.toColor(), accent)
+                        MiniRow(skin, p, name, detail, look.first, if (skin.layout.oneKindColor && look.first != Icons.Filled.Folder) accent else look.second.toColor(), picked, bodyFont, own)
                     }
                 }
             }
@@ -1177,6 +1185,7 @@ private fun MiniBadge(skin: Skin, icon: androidx.compose.ui.graphics.vector.Imag
 private fun MiniRow(
     skin: Skin, p: Palette, name: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
     tint: androidx.compose.ui.graphics.Color, picked: Boolean, font: androidx.compose.ui.text.font.FontFamily,
+    picture: androidx.compose.ui.graphics.ImageBitmap? = null,
 ) {
     val accent = (p.parts[Part.SELECTED_ROW] ?: p.accent).toColor()
     val shape = RoundedCornerShape((skin.shape.card / 4f).dp)
@@ -1192,7 +1201,8 @@ private fun MiniRow(
     val onSolid = androidx.compose.ui.graphics.Color(app.strata.skin.Colors.onColor(accent.toArgb()))
     Row(Modifier.fillMaxWidth().then(look).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
-            MiniBadge(skin, icon, if (solid) onSolid else tint, 13.dp)
+            if (picture != null) androidx.compose.foundation.Image(picture, contentDescription = null, modifier = Modifier.size(14.dp))
+            else MiniBadge(skin, icon, if (solid) onSolid else tint, 13.dp)
             if (picked) Box(
                 Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).size(6.dp).clip(CircleShape)
                     .background(if (solid) onSolid else accent),

@@ -981,8 +981,9 @@ private class Tile(
 @Composable
 private fun tilePicture(tile: Tile): androidx.compose.ui.graphics.ImageBitmap? {
     val set = LocalSkin.current.skin.layout.iconSet
-    // Downloads only takes the pack's own Downloads picture; its plain folder looks out of place among the kinds.
-    return tile.role?.let { rememberPackIcon(set, it, exact = it == IconRole.FOLDER_DOWNLOAD) }
+    // Only the pack's own picture for the tile: a pack without one would hand back its plain file or folder,
+    // a grey sheet among the kinds; the tile is then drawn in the pack's look instead (see PackPicture).
+    return tile.role?.let { rememberPackIcon(set, it, exact = true) }
 }
 
 /**
@@ -1007,6 +1008,13 @@ private fun VividBadge(tile: Tile, size: Dp, mask: androidx.compose.ui.graphics.
     val active = LocalSkin.current
     val layout = active.skin.layout
     val dark = active.colors.isDark
+    // A colourless black or white (some skins give the bin and the vault black) would be the one heavy
+    // tile among coloured ones: it takes a calm slate instead.
+    val calm = tile.tint.let { c ->
+        val hsl = FloatArray(3).also { androidx.core.graphics.ColorUtils.colorToHSL(c.toArgb(), it) }
+        if (hsl[1] < 0.12f && (hsl[2] < 0.12f || hsl[2] > 0.9f)) Color(0xFF66748A) else c
+    }
+    val tile = if (calm == tile.tint) tile else Tile(tile.label, tile.note, tile.icon, calm, tile.onClick, tile.role, tile.vivid, tile.symbol)
     val (top, bottom) = tile.vivid ?: (lerp(tile.tint, Color.White, 0.18f) to lerp(tile.tint, Color.Black, 0.12f))
     val shape = layout.iconShape.let { if (it == app.strata.skin.IconShape.SKIN) app.strata.skin.IconShape.SQUIRCLE else it }
         .let { with(it) { toShape(size * 0.3f) } }
