@@ -13,7 +13,7 @@ object SettingsBackup {
     /** The settings files that are copied, by name. Anything holding a secret is left off this list. */
     private val FILES = listOf(
         "browser", "drawer", "home", "menulayout", "viewtuning", "folderlooks", "folderpreview",
-        "iconpacks", "skins", "folder-colours", "feel", "open_with", AppSettings.PREFS,
+        "iconpacks", "skins", "folder-colours", "feel", "open_with", "home_folds", "rename_presets", AppSettings.PREFS,
     )
     private const val KIND = "strata-settings"
 
