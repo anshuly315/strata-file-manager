@@ -1483,6 +1483,9 @@ private fun CompactRow(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+/** How big a file's icon is next to a folder's in the grid. */
+private const val FILE_SHARE = 0.84f
+
 @Composable
 private fun GridCell(
     entry: FileEntry,
@@ -1515,11 +1518,14 @@ private fun GridCell(
             .padding(horizontal = if (tile < 76) 3.dp else 6.dp, vertical = ViewTuning.gridPad),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box {
-            // The icon fills its share of the cell, and never spills over when the skin enlarges icons.
-            val inner = tile - if (tile < 76) 6 else 12
-            val scale = active.skin.layout.iconScale.coerceIn(0.7f, 1.4f)
-            KindIcon(entry, selected, minOf(inner * fill, inner / scale).dp)
+        // The icon fills its share of the cell, and never spills over when the skin enlarges icons.
+        val inner = tile - if (tile < 76) 6 else 12
+        val scale = active.skin.layout.iconScale.coerceIn(0.7f, 1.4f)
+        val full = minOf(inner * fill, inner / scale)
+        // A file's badge is a full square, where a folder picture has air around it: files are drawn a little
+        // smaller so both look the same size, in a box of the same height so names line up across a row.
+        Box(Modifier.padding(top = 4.dp).size((full * scale).dp), contentAlignment = Alignment.Center) {
+            KindIcon(entry, selected, (if (entry.isDirectory) full else full * FILE_SHARE).dp)
             Box(Modifier.align(Alignment.BottomEnd)) { TagDots(entry.path, 7.dp) }
         }
         Spacer(Modifier.height(4.dp))
