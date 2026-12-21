@@ -193,7 +193,14 @@ private fun SkinColors.toScheme(): ColorScheme {
         inverseSurface = strip, inverseOnSurface = parts[Part.SNACKBAR_TEXT] ?: background,
         inversePrimary = Color(Colors.ensureContrast(accent.toArgbInt(), strip.toArgbInt(), 3.0)),
         surfaceTint = accent,
-        outline = line, outlineVariant = line,
+        // Dividers stay soft, but Material draws switches, check boxes and text-field edges in `outline`:
+        // a control's edge needs 3:1 against its card, where the skin's line colour is often near 1.2:1.
+        outline = run {
+            val under = card.copy(alpha = 1f).toArgbInt()
+            val seen = Colors.mix(under, line.copy(alpha = 1f).toArgbInt(), line.alpha)
+            Color(Colors.ensureContrast(seen, under, 3.0))
+        },
+        outlineVariant = line,
         error = error, onError = if (isDark) Color.Black else Color.White,
     )
 }

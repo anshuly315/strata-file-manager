@@ -150,6 +150,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.FormatListNumbered
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -1766,7 +1769,7 @@ private fun SelectionBar(
                 MenuEntry("invert", "Invert", Icons.Outlined.FlipToBack, 0) { onInvert() } to (true),
                 MenuEntry("selectByName", "Select by name", Icons.Outlined.Rule, 0) { onSelectByName() } to (true),
                 MenuEntry("rename", "Rename", Icons.Filled.DriveFileRenameOutline, 1) { onRename() } to (count == 1),
-                MenuEntry("renameAll", "Rename all", Icons.Filled.DriveFileRenameOutline, 1) { onBatchRename?.invoke() } to (onBatchRename != null),
+                MenuEntry("renameAll", "Rename all", Icons.Outlined.FormatListNumbered, 1) { onBatchRename?.invoke() } to (onBatchRename != null),
                 MenuEntry("openWith", "Open with", Icons.AutoMirrored.Outlined.OpenInNew, 1) { onOpenWith?.invoke() } to (onOpenWith != null),
                 MenuEntry("openAs", "Open as", Icons.Outlined.Category, 1) { onOpenAs?.invoke() } to (onOpenAs != null),
                 MenuEntry("editText", "Edit as text", Icons.Outlined.EditNote, 1) { onEditText?.invoke() } to (onEditText != null),
@@ -1797,7 +1800,7 @@ private fun SelectionBar(
                 MenuEntry("delete", "Delete", Icons.Filled.Delete, 5) { onDelete() } to (true),
                 MenuEntry("shred", "Shred", Icons.Outlined.DeleteForever, 5) { onShred?.invoke() } to (onShred != null),
                 MenuEntry("copyPath", if (count == 1) "Copy path" else "Copy paths", Icons.Outlined.ContentCopy, 6) { onCopyPath() } to (true),
-                MenuEntry("copyName", if (count == 1) "Copy name" else "Copy names", Icons.Outlined.ContentCopy, 6) { onCopyName() } to (true),
+                MenuEntry("copyName", if (count == 1) "Copy name" else "Copy names", Icons.Outlined.TextFields, 6) { onCopyName() } to (true),
                 MenuEntry("toOther", "Copy to pane", Icons.AutoMirrored.Outlined.ArrowForward, 6) { onSendToOther(false) } to (hasOtherPane),
                 MenuEntry("moveOther", "Move to pane", Icons.AutoMirrored.Outlined.ArrowForward, 6) { onSendToOther(true) } to (hasOtherPane),
                 MenuEntry("properties", "Properties", Icons.Outlined.Info, 7) { onProperties() } to (true),

@@ -1149,9 +1149,12 @@ private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTi
         // The file stays as it is, picture and all; a small tick pops onto the icon's bottom-right corner.
         val box = base * LocalSkin.current.skin.layout.iconScale.coerceIn(0.7f, 1.4f)
         val shown by animateFloatAsState(if (selected) 1f else 0f, LocalMotion.current.spatial(), label = "corner tick")
-        Box(Modifier.size(box)) {
+        // In a grid the tick sits on the cell's icon box, the folder's size, so a smaller file icon gets the
+        // same tick in the same place instead of one that covers its label.
+        val cell = LocalTickBox.current?.coerceAtLeast(box) ?: box
+        Box(Modifier.size(cell), contentAlignment = Alignment.Center) {
             KindIconCore(entry, false, base, folderTint, stamp, stampTint, bigTick = true)
-            if (shown > 0.01f) CornerTick(box, shown, Modifier.align(Alignment.BottomEnd))
+            if (shown > 0.01f) CornerTick(cell, shown, Modifier.align(Alignment.BottomEnd))
         }
         return
     }
@@ -1486,6 +1489,9 @@ private fun CompactRow(
 /** How big a file's icon is next to a folder's in the grid. */
 private const val FILE_SHARE = 0.84f
 
+/** The icon size of the grid cell being drawn, so a smaller file icon gets the same corner tick as a folder. */
+internal val LocalTickBox = androidx.compose.runtime.compositionLocalOf<Dp?> { null }
+
 @Composable
 private fun GridCell(
     entry: FileEntry,
@@ -1529,7 +1535,9 @@ private fun GridCell(
         Box(Modifier.padding(top = 4.dp).size((full * scale).dp), contentAlignment = Alignment.Center) {
             // An icon pack's pictures are already evened against its own folder (EvenSize), so they keep their size.
             val share = if (entry.isDirectory || active.skin.layout.iconSet.drawn) 1f else FILE_SHARE
-            KindIcon(entry, selected, (full * share).dp)
+            androidx.compose.runtime.CompositionLocalProvider(LocalTickBox provides (full * scale).dp) {
+                KindIcon(entry, selected, (full * share).dp)
+            }
             Box(Modifier.align(Alignment.BottomEnd)) { TagDots(entry.path, 7.dp) }
         }
         Spacer(Modifier.height(4.dp))

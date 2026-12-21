@@ -144,10 +144,12 @@ fun <T> ArrangeList(
                                 .padding(start = 10.dp, end = 8.dp, top = if (compact) 11.dp else 16.dp, bottom = if (compact) 11.dp else 16.dp)
                                 .size(22.dp),
                         )
-                        val faded = Modifier.alpha(if (dim(item)) 0.45f else 1f)
-                        if (leading != null) Row(faded.padding(end = 10.dp)) { leading(item) }
-                        Column(Modifier.weight(1f).then(faded).padding(end = 4.dp)) {
-                            Text(label(item), style = MaterialTheme.typography.bodyLarge, maxLines = 2)
+                        // A hidden row reads in the softer text colour, which still passes 4.5:1, beside its
+                        // crossed-out eye and note: see-through text fell to about 2:1.
+                        val dimmed = dim(item)
+                        if (leading != null) Row(Modifier.alpha(if (dimmed) 0.7f else 1f).padding(end = 10.dp)) { leading(item) }
+                        Column(Modifier.weight(1f).padding(end = 4.dp)) {
+                            Text(label(item), style = MaterialTheme.typography.bodyLarge, maxLines = 2, color = if (dimmed) colors.textSecondary else colors.text)
                             note(item)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 1) }
                         }
                         if (trailing != null) {

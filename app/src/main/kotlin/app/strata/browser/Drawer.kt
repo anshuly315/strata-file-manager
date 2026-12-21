@@ -658,6 +658,7 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
             // A wordmark is a logo, so it keeps its size and stays on one line whatever the text size.
             val mark = with(androidx.compose.ui.platform.LocalDensity.current) { 22.dp.toSp() }
             Text("STRATA", style = MaterialTheme.typography.titleLarge, fontSize = mark, fontWeight = FontWeight.Black, letterSpacing = 5.sp, color = ink, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
             // Light, dark or as the phone: one tap steps to the next.
             Row(
                 Modifier.clip(CircleShape).background(ink.copy(alpha = 0.16f))
@@ -676,7 +677,9 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
                 // With very large text the words would push into the wordmark; the symbol alone says it.
                 if (androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.5f) {
                     Spacer(Modifier.width(6.dp))
-                    Text(dark.label, style = MaterialTheme.typography.labelLarge, color = ink)
+                    // "As the phone" crowds the wordmark in a 316dp panel; "Auto" beside the A symbol says the same.
+                    val short = if (dark == app.strata.settings.DarkChoice.PHONE) "Auto" else dark.label
+                    Text(short, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1)
                 }
             }
         }

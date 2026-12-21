@@ -149,7 +149,8 @@ fun DeleteDialog(count: Int, useTrash: Boolean, onDismiss: () -> Unit, onConfirm
                 )
                 // The rare, final choice on a line of its own, so the usual two always fit beside each other.
                 if (useTrash) {
-                    TextButton(onClick = { onConfirm(true) }, modifier = Modifier.padding(top = 6.dp)) {
+                    // No start padding, so the words line up with the text above; the button keeps its 48dp height.
+                    TextButton(onClick = { onConfirm(true) }, modifier = Modifier.padding(top = 6.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 0.dp, end = 12.dp)) {
                         Text("Delete for good instead", color = MaterialTheme.colorScheme.error)
                     }
                 }
