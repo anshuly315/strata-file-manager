@@ -1255,7 +1255,11 @@ private fun CloudCard(onOpenFolder: (String) -> Unit, onOpenNetwork: () -> Unit,
         ).filter { (kind, _) -> saved.none { it.kind == kind } }.mapIndexed { i, (kind, name) ->
             val (symbol, light, deep) = netLook(kind)
             val tint = own.getOrElse(saved.size + i) { colors.accent }
-            Tile(label = name, note = "Sign in", icon = symbol, tint = if (gradient) deep else tint, vivid = if (gradient) light to deep else null, symbol = symbol, onClick = onOpenNetwork)
+            Tile(label = name, note = "Sign in", icon = symbol, tint = if (gradient) deep else tint, vivid = if (gradient) light to deep else null, symbol = symbol, onClick = {
+                // "Sign in" means sign in: the Network screen opens with the service's own page on its way.
+                app.strata.net.Net.pendingSignIn.value = kind
+                onOpenNetwork()
+            })
         } + (if (saved.any { it.kind in setOf(app.strata.net.NetKind.SMB, app.strata.net.NetKind.FTP, app.strata.net.NetKind.SFTP, app.strata.net.NetKind.WEBDAV) }) emptyList() else {
             val (symbol, light, deep) = netLook(app.strata.net.NetKind.SMB)
             // A PC or NAS is plain kit: the skin's quiet colour, not one of the bright ones.

@@ -65,6 +65,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -190,6 +191,19 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
             }
         }
         cloudSignIn = kind to job
+    }
+
+    // Tapped on Home: go straight to that service's sign-in, with the waiting line and Cancel shown here.
+    val pending by Net.pendingSignIn.collectAsState()
+    LaunchedEffect(pending) {
+        val kind = pending ?: return@LaunchedEffect
+        Net.pendingSignIn.value = null
+        when {
+            data.connections.any { it.kind == kind } -> Unit
+            kind == NetKind.GDRIVE -> addDrive()
+            Clouds.ready(kind) -> addCloud(kind)
+            kind == NetKind.ONEDRIVE -> oneDriveSteps = true
+        }
     }
 
     BackHandler { if (editing != null) editing = null else onBack() }

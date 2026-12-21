@@ -4,6 +4,9 @@ import android.content.Context
 
 /** The app's network storage: saved connections, and the file system that shows them under [ROOT]. */
 object Net {
+    /** A cloud tile on Home asked for this service's sign-in; the Network screen starts it on opening. */
+    val pendingSignIn = kotlinx.coroutines.flow.MutableStateFlow<NetKind?>(null)
+
     /** Every connection is a folder under this path, e.g. "/net/Home NAS". */
     const val ROOT = "/net"
 
