@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,6 +70,10 @@ fun <T> ArrangeList(
     note: (T) -> String? = { if (shown?.invoke(it) == false) "Hidden" else null },
     leading: (@Composable (T) -> Unit)? = null,
     below: (@Composable (T) -> Unit)? = null,
+    /** Something at the row's end in place of the eye (a small pill that cycles a choice). */
+    trailing: (@Composable (T) -> Unit)? = null,
+    /** Tighter rows, for long lists. */
+    compact: Boolean = false,
 ) {
     val colors = LocalSkin.current.colors
     val haptics = LocalHaptics.current
@@ -130,13 +135,13 @@ fun <T> ArrangeList(
                         }
                         .then(if (movable) Modifier.pointerInput(id) { detectDragGesturesAfterLongPress(onDragStart = start, onDragEnd = end, onDragCancel = end, onDrag = drag) } else Modifier),
                 ) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 44.dp else 56.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             Icons.Filled.DragIndicator, contentDescription = null,
                             tint = colors.textSecondary.copy(alpha = if (movable) 1f else 0.25f),
                             modifier = Modifier
                                 .then(if (movable) Modifier.pointerInput(id) { detectDragGestures(onDragStart = start, onDragEnd = end, onDragCancel = end, onDrag = drag) } else Modifier)
-                                .padding(start = 12.dp, end = 8.dp, top = 16.dp, bottom = 16.dp)
+                                .padding(start = 10.dp, end = 8.dp, top = if (compact) 11.dp else 16.dp, bottom = if (compact) 11.dp else 16.dp)
                                 .size(22.dp),
                         )
                         val faded = Modifier.alpha(if (dim(item)) 0.45f else 1f)
@@ -145,7 +150,9 @@ fun <T> ArrangeList(
                             Text(label(item), style = MaterialTheme.typography.bodyLarge, maxLines = 2)
                             note(item)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 1) }
                         }
-                        if (shown != null && onShow != null) {
+                        if (trailing != null) {
+                            Box(Modifier.padding(end = 10.dp)) { trailing(item) }
+                        } else if (shown != null && onShow != null) {
                             val on = shown(item)
                             IconButton(onClick = { onShow(item, !on) }) {
                                 Icon(
@@ -175,7 +182,7 @@ fun ArrangeHint(showHide: Boolean, modifier: Modifier = Modifier) {
         if (showHide) {
             Text("  ", style = MaterialTheme.typography.bodyMedium)
             Icon(Icons.Filled.Visibility, contentDescription = null, tint = soft, modifier = Modifier.size(18.dp))
-            Text(" Tap to show or hide.", style = MaterialTheme.typography.bodyMedium, color = soft)
+            Text(" Show or hide.", style = MaterialTheme.typography.bodyMedium, color = soft)
         }
     }
 }

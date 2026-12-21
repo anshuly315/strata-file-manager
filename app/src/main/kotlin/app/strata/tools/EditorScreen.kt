@@ -324,7 +324,7 @@ fun EditorScreen(
                                     leadingIcon = { PackIcon(IconRole.SEARCH, Icons.Filled.Search, contentDescription = null) },
                                     onClick = { menu = false; finding = true; replacing = false },
                                 )
-                                DropdownMenuItem(text = { Text("Find and replace") }, onClick = { menu = false; finding = true; replacing = true })
+                                DropdownMenuItem(text = { Text("Replace") }, onClick = { menu = false; finding = true; replacing = true })
                                 DropdownMenuItem(text = { Text("Go to line") }, onClick = { menu = false; goToLine = true })
                                 DropdownMenuItem(text = { Text("Encoding") }, onClick = { menu = false; askFormat = true })
                                 DropdownMenuItem(text = { Text(if (wrap) "No wrap" else "Wrap lines") }, onClick = { menu = false; wrap = !wrap })

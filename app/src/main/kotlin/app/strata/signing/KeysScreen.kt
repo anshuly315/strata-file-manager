@@ -245,7 +245,7 @@ private fun KeyCard(key: SigningKey, onRename: () -> Unit, onExport: () -> Unit,
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More for ${key.name}") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; onRename() })
-                    DropdownMenuItem(text = { Text("Export a copy…") }, onClick = { menu = false; onExport() })
+                    DropdownMenuItem(text = { Text("Export copy…") }, onClick = { menu = false; onExport() })
                     DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onDelete() })
                 }
             }

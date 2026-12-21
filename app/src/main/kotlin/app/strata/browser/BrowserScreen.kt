@@ -1431,7 +1431,7 @@ private fun MainBar(
                         app.strata.settings.TitleIcon.REFRESH -> IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, contentDescription = "Refresh") }
                         app.strata.settings.TitleIcon.NEW_TAB -> IconButton(onClick = onNewTab) { Icon(Icons.Outlined.Tab, contentDescription = "New tab") }
                         app.strata.settings.TitleIcon.BOOKMARK -> IconButton(onClick = onToggleBookmark) {
-                            Icon(if (marked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, contentDescription = if (marked) "Remove bookmark" else "Bookmark this folder")
+                            Icon(if (marked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, contentDescription = if (marked) "Remove bookmark" else "Bookmark")
                         }
                         app.strata.settings.TitleIcon.GO_TO -> IconButton(onClick = onGoTo) { Icon(Icons.Outlined.FolderOpen, contentDescription = "Go to folder") }
                         app.strata.settings.TitleIcon.NEW_FILE -> IconButton(onClick = onNewFile) { Icon(Icons.AutoMirrored.Outlined.NoteAdd, contentDescription = "New file") }
@@ -1480,12 +1480,12 @@ private fun MainBar(
                 // Folders that show what is inside them. Single folders can differ: Folder look, or a .strata file.
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 val previews = remember(app.strata.skin.FolderLooks.version) { PreviewChoice.everywhere(ctx) }
-                CheckItem("Folder previews", previews) {
+                CheckItem("Previews", previews) {
                     PreviewChoice.setEverywhere(ctx, !previews); sortMenu = false
                 }
                 if (tab.search == null) {
                     // Ticked: view, sort key and direction chosen here stay with this folder.
-                    CheckItem("Only for this folder", state.lookOf(tab) != null) {
+                    CheckItem("This folder only", state.lookOf(tab) != null) {
                         onOwnLook(state.lookOf(tab) == null); sortMenu = false
                     }
                 }
@@ -1513,7 +1513,7 @@ private fun MainBar(
                 add(MenuEntry("newFile", "New file", Icons.AutoMirrored.Outlined.NoteAdd, 0, onNewFile))
                 if (tab.search == null && power) add(MenuEntry("pasteText", "Paste as file", Icons.Outlined.ContentPaste, 0, onPasteText))
                 if (power) add(MenuEntry("goTo", "Go to folder", Icons.Outlined.FolderOpen, 1, onGoTo))
-                add(MenuEntry("bookmark", if (marked) "Remove bookmark" else "Bookmark this folder", if (marked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, 1, onToggleBookmark))
+                add(MenuEntry("bookmark", if (marked) "Remove bookmark" else "Bookmark", if (marked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, 1, onToggleBookmark))
                 if (marked) add(MenuEntry("bookmarkGroup", "Bookmark group…", Icons.Outlined.Bookmarks, 1) { bookmarkGrouping = tab.path })
                 if (tab.search == null) {
                     if (power) add(MenuEntry("copyPath", "Copy path", Icons.Outlined.ContentCopy, 1, onCopyPath))
@@ -1677,7 +1677,7 @@ private fun SelectionDock(actions: SelectionActions) {
                         MenuItem(entry.label, entry.icon) { menu = false; entry.onClick() }
                     }
                     HorizontalDivider(Modifier.padding(vertical = 2.dp))
-                    MenuItem("Arrange bar and menu…", Icons.Outlined.Tune) { menu = false; editMenu = true }
+                    MenuItem("Arrange…", Icons.Outlined.Tune) { menu = false; editMenu = true }
                 }
             }
         }
@@ -1762,7 +1762,7 @@ private fun SelectionBar(
                 MenuEntry("copy", "Copy", Icons.Filled.ContentCopy, 0) { onCopy() } to (true),
                 MenuEntry("cut", "Move", Icons.Filled.ContentCut, 0) { onCut() } to (true),
                 MenuEntry("selectAll", "Select all", Icons.Filled.SelectAll, 0) { onSelectAll() } to (true),
-                MenuEntry("invert", "Invert selection", Icons.Outlined.FlipToBack, 0) { onInvert() } to (true),
+                MenuEntry("invert", "Invert", Icons.Outlined.FlipToBack, 0) { onInvert() } to (true),
                 MenuEntry("selectByName", "Select by name", Icons.Outlined.Rule, 0) { onSelectByName() } to (true),
                 MenuEntry("rename", "Rename", Icons.Filled.DriveFileRenameOutline, 1) { onRename() } to (count == 1),
                 MenuEntry("renameAll", "Rename all", Icons.Filled.DriveFileRenameOutline, 1) { onBatchRename?.invoke() } to (onBatchRename != null),
@@ -1779,17 +1779,17 @@ private fun SelectionBar(
                 MenuEntry("unhide", "Unhide", Icons.Outlined.Visibility, 3) { onUnhide?.invoke() } to (onUnhide != null),
                 MenuEntry("colour", "Folder look", Icons.Filled.Palette, 3) { onColour?.invoke() } to (onColour != null),
                 MenuEntry("pin", "Home shortcut", Icons.Outlined.AddToHomeScreen, 3) { onPin?.invoke() } to (onPin != null),
-                MenuEntry("explore", "Explore contents", Icons.Outlined.FolderOpen, 4) { onExplore?.invoke() } to (onExplore != null),
+                MenuEntry("explore", "Explore", Icons.Outlined.FolderOpen, 4) { onExplore?.invoke() } to (onExplore != null),
                 MenuEntry("extract", "Extract here", Icons.Outlined.Unarchive, 4) { onExtract?.invoke() } to (onExtract != null),
                 MenuEntry("testArchive", "Test archive", Icons.Outlined.FactCheck, 4) { onTestArchive?.invoke() } to (onTestArchive != null),
                 MenuEntry("runTermux", "Run in Termux", Icons.Outlined.Terminal, 4) { onRunTermux?.invoke() } to (onRunTermux != null),
-                MenuEntry("convertArchive", "Convert archive", Icons.Outlined.Transform, 4) { onConvertArchive?.invoke() } to (onConvertArchive != null),
+                MenuEntry("convertArchive", "Convert", Icons.Outlined.Transform, 4) { onConvertArchive?.invoke() } to (onConvertArchive != null),
                 MenuEntry("compress", "Compress", Icons.Outlined.Archive, 4) { onCompress() } to (true),
-                MenuEntry("compare", "Compare the two", Icons.Outlined.Compare, 4) { onCompare?.invoke() } to (onCompare != null),
+                MenuEntry("compare", "Compare", Icons.Outlined.Compare, 4) { onCompare?.invoke() } to (onCompare != null),
                 MenuEntry("resize", "Smaller copies", Icons.Outlined.PhotoSizeSelectLarge, 4) { onResize?.invoke() } to (onResize != null),
-                MenuEntry("joinPdfs", "Join into one PDF", Icons.Outlined.PictureAsPdf, 4) { onJoinPdfs?.invoke() } to (onJoinPdfs != null),
+                MenuEntry("joinPdfs", "Join PDFs", Icons.Outlined.PictureAsPdf, 4) { onJoinPdfs?.invoke() } to (onJoinPdfs != null),
                 MenuEntry("join", "Join parts", Icons.Outlined.CallMerge, 4) { onJoin?.invoke() } to (onJoin != null),
-                MenuEntry("split", "Split into parts", Icons.Outlined.CallSplit, 4) { onSplit?.invoke() } to (onSplit != null),
+                MenuEntry("split", "Split", Icons.Outlined.CallSplit, 4) { onSplit?.invoke() } to (onSplit != null),
                 MenuEntry("openLocked", "Unlock", Icons.Outlined.LockOpen, 5) { onOpenLocked?.invoke() } to (onOpenLocked != null),
                 MenuEntry("lock", "Lock", Icons.Outlined.Lock, 5) { onLock?.invoke() } to (onLock != null),
                 MenuEntry("vault", "Move to vault", Icons.Outlined.Shield, 5) { onVault?.invoke() } to (onVault != null),
@@ -1797,8 +1797,8 @@ private fun SelectionBar(
                 MenuEntry("shred", "Shred", Icons.Outlined.DeleteForever, 5) { onShred?.invoke() } to (onShred != null),
                 MenuEntry("copyPath", if (count == 1) "Copy path" else "Copy paths", Icons.Outlined.ContentCopy, 6) { onCopyPath() } to (true),
                 MenuEntry("copyName", if (count == 1) "Copy name" else "Copy names", Icons.Outlined.ContentCopy, 6) { onCopyName() } to (true),
-                MenuEntry("toOther", "Copy to other pane", Icons.AutoMirrored.Outlined.ArrowForward, 6) { onSendToOther(false) } to (hasOtherPane),
-                MenuEntry("moveOther", "Move to other pane", Icons.AutoMirrored.Outlined.ArrowForward, 6) { onSendToOther(true) } to (hasOtherPane),
+                MenuEntry("toOther", "Copy to pane", Icons.AutoMirrored.Outlined.ArrowForward, 6) { onSendToOther(false) } to (hasOtherPane),
+                MenuEntry("moveOther", "Move to pane", Icons.AutoMirrored.Outlined.ArrowForward, 6) { onSendToOther(true) } to (hasOtherPane),
                 MenuEntry("properties", "Properties", Icons.Outlined.Info, 7) { onProperties() } to (true),
             )
             // Simple and Power each keep their own arrangement of the More menu.
@@ -1971,7 +1971,7 @@ private fun TabStrip(
                     DropdownMenu(expanded = menuFor == t.id, onDismissRequest = { menuFor = null }) {
                         DropdownMenuItem(text = { Text("Duplicate tab") }, onClick = { menuFor = null; onDuplicate(t.id) })
                         if (state.tabs.size > 1) {
-                            DropdownMenuItem(text = { Text("Close other tabs") }, onClick = { menuFor = null; onCloseOthers(t.id) })
+                            DropdownMenuItem(text = { Text("Close others") }, onClick = { menuFor = null; onCloseOthers(t.id) })
                             DropdownMenuItem(text = { Text("Close tab") }, onClick = { menuFor = null; onClose(t.id) })
                         }
                     }

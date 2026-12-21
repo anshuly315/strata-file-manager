@@ -572,7 +572,7 @@ private fun Breadcrumbs(
                     modifier = stepModifier.padding(horizontal = 6.dp, vertical = 6.dp),
                 )
                 DropdownMenu(expanded = menuFor == target, onDismissRequest = { menuFor = null }) {
-                    DropdownMenuItem(text = { Text("Open in a new tab") }, onClick = { menuFor = null; onNewTab(target) })
+                    DropdownMenuItem(text = { Text("New tab") }, onClick = { menuFor = null; onNewTab(target) })
                     DropdownMenuItem(text = { Text("Copy path") }, onClick = { menuFor = null; onCopy(target) })
                 }
             }

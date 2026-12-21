@@ -676,7 +676,7 @@ fun HomeScreen(
                         if (pinned.isEmpty()) {
                             // Said once, here, so the section is not a mystery while it is empty.
                             Text(
-                                "Folders you bookmark show here. Open a folder, then More, then Bookmark this folder.",
+                                "Folders you bookmark show here. Open a folder, then More, then Bookmark.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary,
                                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),

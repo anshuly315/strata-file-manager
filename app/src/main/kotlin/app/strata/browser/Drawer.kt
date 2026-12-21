@@ -211,7 +211,7 @@ fun BrowserDrawer(
             Item("AI names", Icons.Filled.AutoAwesome, false, chip = Chip.AI, onClick = { aiNames = true })
             if (aiNames) app.strata.ai.AiNamingDialog(onDismiss = { aiNames = false })
             if (app.strata.settings.AppSettings.power || elevatedOn) {
-                Item(if (elevatedOn) "Elevated access (on)" else "Elevated access", Icons.Filled.Security, false, role = IconRole.LOCK, chip = Chip.ELEVATED, onClick = onOpenElevated)
+                Item(if (elevatedOn) "Elevated (on)" else "Elevated", Icons.Filled.Security, false, role = IconRole.LOCK, chip = Chip.ELEVATED, onClick = onOpenElevated)
                 Item("Terminal", Icons.Filled.Terminal, false, onClick = { app.strata.shell.ShellNav.terminal(current) })
                 Item("Logcat", Icons.Filled.BugReport, false, onClick = { app.strata.shell.ShellNav.logcat() })
             }
@@ -258,7 +258,7 @@ fun BrowserDrawer(
                     onRemove = { onDeleteWorkspace(workspace.name) },
                 ) { onOpenWorkspace(workspace.name) }
             }
-            Item(if (state.tabs.size == 1) "Save this tab as a workspace" else "Save these ${state.tabs.size} tabs as a workspace", Icons.Filled.Add, false, onClick = onSaveWorkspace)
+            Item(if (state.tabs.size == 1) "Save tab" else "Save ${state.tabs.size} tabs", Icons.Filled.Add, false, onClick = onSaveWorkspace)
             } }
             // Folders that were deleted or moved since are left out.
             val recents = remember(state.recents) { state.recents.filter { it.startsWith("/net") || File(it).isDirectory }.take(6) }

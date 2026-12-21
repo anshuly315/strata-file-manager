@@ -226,7 +226,7 @@ fun VaultScreen(toAdd: List<String>, onAdded: () -> Unit, onBack: () -> Unit, on
                                             },
                                         )
                                     }
-                                    DropdownMenuItem(text = { Text("Change password") }, onClick = { menu = false; changing = true })
+                                    DropdownMenuItem(text = { Text("Password") }, onClick = { menu = false; changing = true })
                                     DropdownMenuItem(text = { Text("Vault folder") }, onClick = { menu = false; onShowFolder(vaultFolder.absolutePath) })
                                 }
                             }

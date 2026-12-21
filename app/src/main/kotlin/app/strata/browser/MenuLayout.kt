@@ -5,6 +5,9 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -121,11 +124,11 @@ fun MenuEditDialog(menu: String, entries: List<MenuEntry>, onDismiss: () -> Unit
         val onBar = MenuLayout.dock(context, menu, dock)
         MovingDialog(
             onDismissRequest = onDismiss,
-            title = { Text("Arrange the selection bar") },
+            title = { Text("Selection bar") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        "Bar: a button along the bottom (up to $dockMax). Menu: under More. Off: hidden. Drag a row by its handle to change the order. Buttons that don't fit what's selected are left out.",
+                        "Tap the label to switch Bar (along the bottom, up to $dockMax), Menu (under More) or Off. Drag a row to reorder.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     app.strata.ui.ArrangeList(
@@ -137,24 +140,29 @@ fun MenuEditDialog(menu: String, entries: List<MenuEntry>, onDismiss: () -> Unit
                         dim = { MenuLayout.isHidden(context, menu, it.id) && it.id !in onBar },
                         note = { null },
                         leading = { Icon(it.icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                        below = { entry ->
+                        compact = true,
+                        trailing = { entry ->
                             val zone = when {
                                 entry.id in onBar -> Zone.BAR
                                 MenuLayout.isHidden(context, menu, entry.id) -> Zone.OFF
                                 else -> Zone.MENU
                             }
-                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                Zone.entries.forEachIndexed { z, choice ->
-                                    SegmentedButton(
-                                        selected = zone == choice,
-                                        onClick = { MenuLayout.place(context, menu, entry.id, choice, dock) },
-                                        enabled = choice != Zone.BAR || zone == Zone.BAR || onBar.size < dockMax,
-                                        shape = SegmentedButtonDefaults.itemShape(z, Zone.entries.size),
-                                        icon = {},
-                                        label = { Text(choice.label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
-                                        modifier = Modifier.height(34.dp),
-                                    )
-                                }
+                            // One tap moves it on: Bar, then Menu, then Off, then Bar again (Bar is skipped when the bar is full).
+                            val next = Zone.entries.let { all ->
+                                var n = all[(all.indexOf(zone) + 1) % all.size]
+                                if (n == Zone.BAR && onBar.size >= dockMax) n = all[(all.indexOf(n) + 1) % all.size]
+                                n
+                            }
+                            val colors = app.strata.skin.LocalSkin.current.colors
+                            val on = zone == Zone.BAR
+                            androidx.compose.foundation.layout.Box(
+                                Modifier
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                                    .background(if (on) colors.accent.copy(alpha = 0.22f) else colors.text.copy(alpha = 0.08f))
+                                    .clickable(onClickLabel = "Move to ${next.label}") { MenuLayout.place(context, menu, entry.id, next, dock) }
+                                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                            ) {
+                                Text(zone.label, style = MaterialTheme.typography.labelLarge, color = if (on) colors.accent else colors.textSecondary, maxLines = 1)
                             }
                         },
                     )

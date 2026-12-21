@@ -23,7 +23,7 @@ enum class BarAction(val label: String, val short: String) {
     UP("Up a folder", "Up"), BACK("Back", "Back"), HOME("Home screen", "Home"), SEARCH("Search", "Search"),
     NEW("New folder", "New"), NEW_FILE("New file", "File"), PASTE_TEXT("Paste text as a file", "Paste"),
     VIEW("Change view", "View"), REFRESH("Refresh", "Refresh"), SELECT_ALL("Select all", "Select"),
-    HIDDEN("Show or hide hidden files", "Hidden"), NEW_TAB("New tab", "Tab"), BOOKMARK("Bookmark this folder", "Bookmark"),
+    HIDDEN("Hidden files", "Hidden"), NEW_TAB("New tab", "Tab"), BOOKMARK("Bookmark", "Bookmark"),
     GO_TO("Go to folder", "Go to"), MENU("Side panel", "Menu"),
 }
 
