@@ -140,7 +140,8 @@ fun BrowserDrawer(
             Triple("Movies", "Movies", Icons.Filled.Movie),
         ).map { Triple(it.first, Paths.join(state.root, it.second), it.third) }.filter { File(it.second).isDirectory }
     }
-    ModalDrawerSheet(drawerContainerColor = colors.card, drawerContentColor = colors.text, windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)) {
+    // A little narrower than Material's 360dp, so more of the folder stays in view beside it.
+    ModalDrawerSheet(modifier = Modifier.width(316.dp), drawerContainerColor = colors.card, drawerContentColor = colors.text, windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)) {
         val drawerContext = LocalContext.current
         Column(Modifier.fillMaxHeight()) {
         // Strata's banner stays at the top while the sections scroll under it, as Refile's does.
