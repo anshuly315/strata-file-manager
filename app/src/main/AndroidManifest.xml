@@ -112,6 +112,16 @@
                 android:value="File server the person switches on to reach this phone's files from other devices" />
         </service>
 
+        <!-- Keeps Strata awake while it waits for the phone's pairing screen (a minute or so, then it stops). -->
+        <service
+            android:name=".adb.PairingService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Waits for the phone's Wireless debugging pairing screen while the person pairs Strata, then stops" />
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

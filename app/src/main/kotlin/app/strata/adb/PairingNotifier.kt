@@ -23,11 +23,20 @@ internal object PairingNotifier {
     const val KEY_CODE = "code"
     private const val CHANNEL = "pairing"
     private const val ID = 4201
+    const val NOTIFICATION_ID = ID
     private const val FINISHED_TIMEOUT_MS = 10_000L
 
     fun allowed(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
 
     fun show(context: Context, stage: AdbStage, problem: String? = null) {
+        val builder = make(context, stage, problem)
+        if (builder == null) cancel(context) else post(context, builder)
+    }
+
+    /** The "waiting for the pairing screen" notice, for the service that keeps Strata awake while pairing. */
+    fun waiting(context: Context): android.app.Notification? = make(context, AdbStage.WAITING_FOR_CODE_SCREEN, null)?.build()
+
+    private fun make(context: Context, stage: AdbStage, problem: String?): NotificationCompat.Builder? {
         val builder = base(context).setOngoing(true).setOnlyAlertOnce(problem == null && stage != AdbStage.CODE_NEEDED)
         when (stage) {
             AdbStage.WAITING_FOR_CODE_SCREEN -> builder
@@ -46,17 +55,14 @@ internal object PairingNotifier {
                 .setContentText(problem ?: "Type the six-digit code that Settings is showing.")
                 .addAction(replyAction(context, "Six-digit pairing code", "Enter code"))
             AdbStage.PAIRING -> builder.setContentTitle("Pairing…").setProgress(0, 0, true)
-            else -> {
-                cancel(context)
-                return
-            }
+            else -> return null
         }
         val cancel = PendingIntent.getBroadcast(
             context, 2, Intent(context, PairingReceiver::class.java).setAction(ACTION_CANCEL),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         builder.addAction(0, "Cancel", cancel)
-        post(context, builder)
+        return builder
     }
 
     private fun replyAction(context: Context, hint: String, label: String): NotificationCompat.Action {

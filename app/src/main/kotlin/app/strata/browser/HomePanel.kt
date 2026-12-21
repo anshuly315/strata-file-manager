@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
+import app.strata.ui.blurBehind
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -86,7 +87,7 @@ fun HomePanel(
         },
     ) {
         androidx.compose.foundation.layout.Box(
-            Modifier.pointerInput(Unit) {
+            Modifier.blurBehind(drawer).pointerInput(Unit) {
                 // Watches without taking the touch, so lists still scroll; a clearly sideways swipe acts.
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

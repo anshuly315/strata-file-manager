@@ -180,6 +180,7 @@ import app.strata.ui.PaneChoice
 import app.strata.ui.WindowClass
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
+import app.strata.ui.blurBehind
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -522,7 +523,7 @@ fun BrowserScreen(
             if (pinned) {
                 Box(Modifier.width(320.dp).fillMaxHeight()) { drawerSheet() }
             }
-            Box(Modifier.fillMaxSize().padding(start = if (pinned) 320.dp else 0.dp)) {
+            Box(Modifier.fillMaxSize().padding(start = if (pinned) 320.dp else 0.dp).then(if (pinned) Modifier else Modifier.blurBehind(drawer))) {
                 SkinBackdrop {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val window = WindowClass.of(maxWidth)

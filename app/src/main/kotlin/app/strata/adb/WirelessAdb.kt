@@ -100,6 +100,8 @@ object WirelessAdb {
         if (!started || !_state.value.supported) return
         stopSearch()
         _state.update { it.copy(stage = AdbStage.WAITING_FOR_CODE_SCREEN, note = null) }
+        // Stays awake while waiting, so a phone that freezes background apps still notices the pairing screen.
+        PairingService.start(app)
         PairingNotifier.show(app, AdbStage.WAITING_FOR_CODE_SCREEN)
         val search = AdbFinder(app, AdbFinder.PAIRING) { port ->
             val stage = _state.value.stage
@@ -309,6 +311,7 @@ object WirelessAdb {
     }
 
     private fun stopSearch() {
+        PairingService.stop(app)
         searchTimeout?.cancel()
         searchTimeout = null
         pairingSearch?.stop()
