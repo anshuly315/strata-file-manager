@@ -2,6 +2,7 @@ package app.strata.adb
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import android.os.Process
 import android.provider.Settings
 import app.strata.elevated.Elevated
@@ -56,6 +57,7 @@ object WirelessAdb {
     private const val DISCOVER_TIMEOUT_MS = 8_000L
     private const val HELPER_WAIT_MS = 12_000L
     private const val LOOPBACK = "127.0.0.1"
+    private const val TAG = "StrataAdb"
 
     private lateinit var app: Context
     private var started = false
@@ -101,6 +103,7 @@ object WirelessAdb {
         PairingNotifier.show(app, AdbStage.WAITING_FOR_CODE_SCREEN)
         val search = AdbFinder(app, AdbFinder.PAIRING) { port ->
             val stage = _state.value.stage
+            Log.i(TAG, "pairing service port: $port")
             if (port > 0) {
                 pairingPort = port
                 if (stage == AdbStage.WAITING_FOR_CODE_SCREEN) {
@@ -175,9 +178,11 @@ object WirelessAdb {
                     AdbLink.get(app).pair(LOOPBACK, target, digits)
                     null
                 } catch (e: Throwable) {
-                    e.message ?: e.javaClass.simpleName
+                    Log.w(TAG, "pairing with $LOOPBACK:$target failed", e)
+                    e.javaClass.simpleName + (e.message?.let { ": $it" } ?: "")
                 }
             }
+            Log.i(TAG, "pairing result: ${error ?: "paired"}")
             if (error == null) {
                 prefs().edit().putBoolean("paired", true).apply()
                 stopSearch()
@@ -190,14 +195,14 @@ object WirelessAdb {
                 _state.update {
                     it.copy(
                         stage = if (stillOpen) AdbStage.CODE_NEEDED else AdbStage.WAITING_FOR_CODE_SCREEN,
-                        note = "Pairing didn't work. Check the code" + (if (port != null) " and the port" else "") +
+                        note = "Pairing didn't work ($error). Check the code" + (if (port != null) " and the port" else "") +
                             " on the pairing screen and try again.",
                     )
                 }
                 PairingNotifier.show(
                     app,
                     if (stillOpen) AdbStage.CODE_NEEDED else AdbStage.WAITING_FOR_CODE_SCREEN,
-                    "That code didn't work. Try again.",
+                    "That didn't work ($error). Try again.",
                 )
             }
         }

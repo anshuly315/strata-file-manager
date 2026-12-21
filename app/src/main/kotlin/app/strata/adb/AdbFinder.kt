@@ -6,6 +6,7 @@ import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.annotation.RequiresApi
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -46,10 +47,12 @@ internal class AdbFinder(
         override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
 
         override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+            Log.w("StrataAdb", "discovery of $serviceType failed: $errorCode")
             main.post { discovering = false }
         }
 
         override fun onServiceFound(info: NsdServiceInfo) {
+            Log.i("StrataAdb", "found $type: ${info.serviceName}")
             main.post { found(info) }
         }
 
@@ -158,6 +161,7 @@ internal class AdbFinder(
             worker.execute {
                 // Another phone on the same Wi-Fi can offer the same kind of service; only ours is listening here.
                 val ours = portBusy(port)
+                Log.i("StrataAdb", "resolved $name on port $port, ours=$ours")
                 main.post {
                     if (running && ours) {
                         ports[name] = port
