@@ -654,6 +654,8 @@ fun BrowserScreen(
                                                     onCompare = picked.takeIf { it.size == 2 && it.none(FileEntry::isDirectory) }?.let { two -> { vm.clearSelection(); onCompare(two[0], two[1]) } },
                                                     onExtract = oneFile?.takeIf { Archives.canOpen(it.name) }?.let { file -> { vm.extract(file) } },
                                                     onTestArchive = oneFile?.takeIf { Archives.canOpen(it.name) }?.let { file -> { vm.clearSelection(); archiveTest = file } },
+                                                    onRunTermux = oneFile?.takeIf { app.strata.shell.Termux.canRun(it.name) && !Operations.fs.needsCopyToOpen(it.path) && app.strata.shell.Termux.installed(context) }
+                                                        ?.let { file -> { vm.clearSelection(); termuxRun = file } },
                                                     // App packages are zips too, but converting one makes no sense.
                                                     onConvertArchive = oneFile?.takeIf { Archives.canOpen(it.name) && it.extension.lowercase() !in setOf("apk", "apks", "xapk", "apkm", "jar") }
                                                         ?.let { file -> { archiveConvert = file } },
@@ -795,6 +797,7 @@ fun BrowserScreen(
                             topBar = { if (!titleBelow) header() },
                             bottomBar = {
                                 archiveTest?.let { a -> app.strata.tools.ArchiveTestDialog(a.path, a.name, onDismiss = { archiveTest = null }) }
+                                termuxRun?.let { f -> app.strata.shell.TermuxRunDialog(f, onDismiss = { termuxRun = null }) }
                                 bookmarkGrouping?.let { path ->
                                     BookmarkGroupDialog(
                                         name = Paths.name(path).ifEmpty { "/" },
@@ -1625,6 +1628,8 @@ private val DEFAULT_DOCK = setOf("copy", "cut", "rename", "share", "delete")
 
 /** The archive being tested, shown in [app.strata.tools.ArchiveTestDialog]. */
 private var archiveTest by mutableStateOf<FileEntry?>(null)
+/** The script being run in Termux. */
+private var termuxRun by mutableStateOf<FileEntry?>(null)
 
 /** The archive being converted to another format, asked about in [CompressDialog]. */
 private var archiveConvert by mutableStateOf<FileEntry?>(null)
@@ -1693,6 +1698,7 @@ private fun SelectionBar(
     onExtract: (() -> Unit)?,
     /** Null unless one archive is selected. */
     onTestArchive: (() -> Unit)? = null,
+    onRunTermux: (() -> Unit)? = null,
     onConvertArchive: (() -> Unit)? = null,
     onExplore: (() -> Unit)? = null,
     /** Null unless exactly two files are selected. */
@@ -1769,6 +1775,7 @@ private fun SelectionBar(
                 MenuEntry("explore", "Explore contents", Icons.Outlined.FolderOpen, 4) { onExplore?.invoke() } to (onExplore != null),
                 MenuEntry("extract", "Extract here", Icons.Outlined.Unarchive, 4) { onExtract?.invoke() } to (onExtract != null),
                 MenuEntry("testArchive", "Test archive", Icons.Outlined.FactCheck, 4) { onTestArchive?.invoke() } to (onTestArchive != null),
+                MenuEntry("runTermux", "Run in Termux", Icons.Outlined.Terminal, 4) { onRunTermux?.invoke() } to (onRunTermux != null),
                 MenuEntry("convertArchive", "Convert archive", Icons.Outlined.Transform, 4) { onConvertArchive?.invoke() } to (onConvertArchive != null),
                 MenuEntry("compress", "Compress", Icons.Outlined.Archive, 4) { onCompress() } to (true),
                 MenuEntry("compare", "Compare the two", Icons.Outlined.Compare, 4) { onCompare?.invoke() } to (onCompare != null),
@@ -2371,6 +2378,7 @@ private fun shortLabel(entry: MenuEntry): String = when (entry.id) {
     "nearby" -> "Quick Share"
     "convertArchive" -> "Convert"
     "testArchive" -> "Test"
+    "runTermux" -> "Run"
     "extract" -> "Extract"
     "properties" -> "Details"
     "toOther" -> "To other"
