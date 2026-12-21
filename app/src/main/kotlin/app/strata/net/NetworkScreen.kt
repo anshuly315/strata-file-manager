@@ -313,7 +313,9 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                                 TextButton(onClick = { cloudSignIn?.second?.cancel(); cloudSignIn = null }) { Text("Cancel") }
                             }
                         }
-                        if (kind == NetKind.DROPBOX) {
+                        // Once a Dropbox account is in, its side is set up: the help only shows before then, or
+                        // while a sign-in is waiting (another account's error page).
+                        if (kind == NetKind.DROPBOX && (waiting || data.connections.none { it.kind == NetKind.DROPBOX })) {
                             // Dropbox's page says "Invalid redirect_uri" until its App Console has Strata's return address.
                             TextButton(onClick = { dropboxSetup = true }) {
                                 Text(if (waiting) "Dropbox shows an error? How to fix it" else "Setting up Dropbox's side")
