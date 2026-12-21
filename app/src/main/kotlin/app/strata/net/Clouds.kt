@@ -70,6 +70,7 @@ object Clouds {
         try {
             val attempt = app.begin(receiver.redirect)
             withContext(Dispatchers.Main) {
+                SignInService.start(context, kind.label)
                 try {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(attempt.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 } catch (_: ActivityNotFoundException) {
@@ -116,6 +117,7 @@ object Clouds {
             }
         } finally {
             receiver.close()
+            SignInService.stop(context)
         }
     }
 }

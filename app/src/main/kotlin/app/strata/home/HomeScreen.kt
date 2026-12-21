@@ -518,6 +518,8 @@ fun HomeScreen(
                                 note = downloadsCount?.let { if (it == 1) "1 item" else "${NumberFormat.getIntegerInstance().format(it)} items" } ?: "Folder",
                                 icon = Icons.Filled.Download,
                                 tint = colors.accent,
+                                // A skin's own icons draw it like the kinds beside it, not as the one boxed tile.
+                                role = IconRole.FOLDER_DOWNLOAD,
                                 vivid = Color(0xFF35C9C1) to Color(0xFF0E9AA7),
                                 symbol = Icons.Rounded.Download,
                                 onClick = { onOpenFolder(downloadsPath) },
@@ -904,8 +906,14 @@ private class Tile(
 
 /** The skin's icon pack picture for the tile, when the skin uses a pack that has one. */
 @Composable
-private fun tilePicture(tile: Tile): androidx.compose.ui.graphics.ImageBitmap? =
-    tile.role?.let { rememberPackIcon(LocalSkin.current.skin.layout.iconSet, it) }
+private fun tilePicture(tile: Tile): androidx.compose.ui.graphics.ImageBitmap? {
+    val set = LocalSkin.current.skin.layout.iconSet
+    return tile.role?.let { rememberPackIcon(set, it) }
+}
+
+/** The skin draws its own icons (a pack), so a tile the pack has no picture for should be a bare symbol too. */
+@Composable
+private fun skinHasPack(): Boolean = rememberPackIcon(LocalSkin.current.skin.layout.iconSet, IconRole.FOLDER) != null
 
 /**
  * A tile's badge, drawn the way the skin draws its file icons (Skins › Customise › icons), as Refile's Home
@@ -1032,6 +1040,12 @@ private fun TileBadge(tile: Tile, modifier: Modifier = Modifier) {
         val picture = tilePicture(tile)
         if (picture != null) {
             Image(picture, contentDescription = null, modifier = Modifier.size(homeBadge()))
+        } else if (tile.role != null && skinHasPack()) {
+            // Packs made from MiXplorer themes have no Downloads icon: a bare symbol in the accent sits with
+            // the pack's bare icons instead of being the one boxed tile.
+            Box(Modifier.size(homeBadge()), contentAlignment = Alignment.Center) {
+                Icon(tile.symbol ?: tile.icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(homeBadge() * 0.72f))
+            }
         } else {
             VividBadge(tile, homeBadge())
         }

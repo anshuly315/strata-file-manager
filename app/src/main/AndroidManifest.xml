@@ -90,6 +90,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Keeps Strata awake for a few minutes while a cloud's sign-in page is open in the browser. -->
+        <service
+            android:name=".net.SignInService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
+
         <!-- Runs the folder syncs set to repeat, at the times and on the conditions chosen. -->
         <service
             android:name=".ops.SyncJobService"
