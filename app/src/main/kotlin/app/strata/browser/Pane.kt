@@ -2,6 +2,7 @@ package app.strata.browser
 
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Cloud
@@ -1608,7 +1609,16 @@ private fun Modifier.cardSelection(
             SelectedRow.OUTLINE -> drawOutline(outline, tint.copy(alpha = amount), style = stroke)
             SelectedRow.BAR -> {
                 drawOutline(outline, tint.copy(alpha = 0.1f * amount))
-                drawRect(tint.copy(alpha = amount), size = Size(4.dp.toPx(), box.height))
+                // The bar follows the row's rounded corners.
+                clipPath(androidx.compose.ui.graphics.Path().apply {
+                    when (outline) {
+                        is androidx.compose.ui.graphics.Outline.Rectangle -> addRect(outline.rect)
+                        is androidx.compose.ui.graphics.Outline.Rounded -> addRoundRect(outline.roundRect)
+                        is androidx.compose.ui.graphics.Outline.Generic -> addPath(outline.path)
+                    }
+                }) {
+                    drawRect(tint.copy(alpha = amount), size = Size(4.dp.toPx(), box.height))
+                }
             }
         }
     }
