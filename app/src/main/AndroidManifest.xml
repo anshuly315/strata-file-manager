@@ -26,6 +26,8 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Sharing keeps the phone reachable with the screen off. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Only asked when the person taps Allow, to keep long copies going with the screen off. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- The APK screen hands an app to Android's installer, and says whether that app is already installed. -->

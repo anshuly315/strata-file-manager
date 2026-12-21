@@ -25,6 +25,26 @@ import kotlinx.coroutines.launch
 class OperationService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var watching = false
+    private var shown: Pair<List<Long>, Boolean>? = null
+    private var shownAt = 0L
+
+    // Keeps the processor running while a copy goes on with the screen off. Without it the phone's deep sleep
+    // stopped a copy dead until the screen came on (seen on a vivo phone, 21 Dec). Not counted: each refresh
+    // only pushes the time limit on, and one release lets it go.
+    private val wake by lazy {
+        getSystemService(android.os.PowerManager::class.java)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "strata:transfer")
+            .apply { setReferenceCounted(false) }
+    }
+
+    /** Holds the processor for a while longer; called as work starts and on every progress change. */
+    private fun stayAwake() {
+        runCatching { wake.acquire(WAKE_FOR_MS) }
+    }
+
+    private fun letSleep() {
+        runCatching { if (wake.isHeld) wake.release() }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -40,6 +60,7 @@ class OperationService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        stayAwake()
         if (!watching) {
             watching = true
             scope.launch {
@@ -50,11 +71,21 @@ class OperationService : Service() {
                         // Let a queued operation that starts right away keep the service.
                         delay(400)
                         if (Operations.pending.value <= 0) {
+                            letSleep()
                             ServiceCompat.stopForeground(this@OperationService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                             stopSelf()
                         }
                     } else {
-                        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, build(running, waiting))
+                        // A folder of small files moves on hundreds of times a second; the notification needs only
+                        // a few of those, and Android drops updates that come faster. New or ended jobs show at once.
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        val shape = running.map { it.id } to waiting
+                        if (shape != shown || now - shownAt >= NOTIFY_EVERY_MS) {
+                            shown = shape
+                            shownAt = now
+                            stayAwake()
+                            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, build(running, waiting))
+                        }
                     }
                 }
             }
@@ -62,7 +93,19 @@ class OperationService : Service() {
         return START_NOT_STICKY
     }
 
+    /**
+     * Android 15 and later give a data transfer service six hours a day. When they are up, copies and moves
+     * are paused (Transfers can go on with them) rather than the app being stopped with an error.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Operations.active.value.filter { it.pausable }.forEach { Operations.pause(it.id) }
+        letSleep()
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     override fun onDestroy() {
+        letSleep()
         scope.cancel()
         super.onDestroy()
     }
@@ -120,6 +163,10 @@ class OperationService : Service() {
     private companion object {
         const val CHANNEL = "operations"
         const val NOTIFICATION_ID = 1
+
+        /** How long one hold on the processor lasts; renewed with every bit of progress, so only a stuck job lets go. */
+        private const val WAKE_FOR_MS = 10 * 60 * 1000L
+        private const val NOTIFY_EVERY_MS = 400L
         const val ACTION_CANCEL = "app.strata.CANCEL_OPERATION"
     }
 }

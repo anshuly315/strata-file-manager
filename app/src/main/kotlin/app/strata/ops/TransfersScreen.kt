@@ -87,6 +87,7 @@ fun TransfersScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
                 if (records.isEmpty()) {
+                    ScreenOffCard(Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
                     app.strata.ui.EmptyState(
                         androidx.compose.material.icons.Icons.Outlined.SwapVert,
                         "No transfers yet",
@@ -98,6 +99,7 @@ fun TransfersScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        item(key = "screen-off") { ScreenOffCard() }
                         items(records, key = { it.id }) { r ->
                             Surface(
                                 color = colors.card,

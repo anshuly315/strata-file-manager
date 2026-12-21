@@ -205,6 +205,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                             )
                         }
                     }
+                    app.strata.ops.ScreenOffCard(Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
                 }
                 Card("Toolbars and panels", "") {
                     Link(
