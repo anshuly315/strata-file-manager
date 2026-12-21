@@ -110,6 +110,8 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
     val driveScope = rememberCoroutineScope()
     var signingIn by remember { mutableStateOf(false) }
     var oneDriveSteps by remember { mutableStateOf(false) }
+    // What has to be set in Dropbox's App Console before its sign-in page lets Strata in.
+    var dropboxSetup by remember { mutableStateOf(false) }
     var findingComputers by remember { mutableStateOf(false) }
     // Signed in: learn the account's address from Drive itself, then save the connection and open it.
     fun driveReady(token: String?) {
@@ -311,6 +313,12 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                                 TextButton(onClick = { cloudSignIn?.second?.cancel(); cloudSignIn = null }) { Text("Cancel") }
                             }
                         }
+                        if (kind == NetKind.DROPBOX) {
+                            // Dropbox's page says "Invalid redirect_uri" until its App Console has Strata's return address.
+                            TextButton(onClick = { dropboxSetup = true }) {
+                                Text(if (waiting) "Dropbox shows an error? How to fix it" else "Setting up Dropbox's side")
+                            }
+                        }
                     }
                     // Without its own sign-in, OneDrive comes in through the OneDrive app's folders in Android's chooser.
                     if (!Clouds.ready(NetKind.ONEDRIVE)) {
@@ -346,6 +354,69 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
             onPick = { config ->
                 findingComputers = false
                 editing = config
+            },
+        )
+    }
+
+    if (dropboxSetup) {
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        @Composable
+        fun Copyable(label: String, value: String) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                    Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace))
+                }
+                TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(value)) }) { Text("Copy") }
+            }
+        }
+        val redirect = "http://localhost:${LoopbackReceiver.PORT}/"
+        MovingDialog(
+            onDismissRequest = { dropboxSetup = false },
+            title = { Text("Setting up Dropbox") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "If Dropbox's page says \"Error connecting app\" or \"Invalid redirect_uri\", its App Console is " +
+                            "missing Strata's return address. Do this once, signed in to the Dropbox account that made the app:",
+                    )
+                    Text("1. Tap Open App Console below (or go to dropbox.com/developers/apps) and open Strata File Manager.")
+                    Text("2. On the Settings tab, check that App key is exactly this; if not, you're in another app:")
+                    Copyable("App key", Clouds.DROPBOX_KEY)
+                    Text("3. Scroll to OAuth 2 → Redirect URIs. Paste this address in the box and tap Add:")
+                    Copyable("Redirect URI", redirect)
+                    Text(
+                        "It must appear in the list under the box afterwards; if it is still sitting in the box, it wasn't saved. " +
+                            "It has to match exactly: http (not https), localhost (not 127.0.0.1), the slash at the end, no spaces.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                    Text("4. In the same OAuth 2 part, set Allow public clients (Implicit Grant & PKCE) to Allow.")
+                    Text(
+                        "5. On the Permissions tab, tick account_info.read, files.metadata.read, files.metadata.write, " +
+                            "files.content.read and files.content.write, then tap Submit at the bottom.",
+                    )
+                    Text("6. Come back and tap Try again. Development status is fine for your own account.")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    dropboxSetup = false
+                    addCloud(NetKind.DROPBOX)
+                }) { Text("Try again") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.dropbox.com/developers/apps"))
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    }) { Text("Open App Console") }
+                    TextButton(onClick = { dropboxSetup = false }) { Text("Close") }
+                }
             },
         )
     }
