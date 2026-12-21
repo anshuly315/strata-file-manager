@@ -1507,8 +1507,10 @@ private fun GridCell(
         modifier
             .fillMaxWidth()
             .squeeze(press)
+            // Picked cells are square boxes that reach the gap, so neighbours meet exactly, as in MiXplorer.
+            .then(if (ViewTuning.cornerTick) Modifier.squareSelection(selected, ViewTuning.gridGap / 2) else Modifier)
             .clip(RoundedCornerShape(press.corner))
-            .selectedLook(selected, RoundedCornerShape(press.corner))
+            .then(if (ViewTuning.cornerTick) Modifier else Modifier.selectedLook(selected, RoundedCornerShape(press.corner)))
             .combinedClickable(
                 interactionSource = press.interaction,
                 indication = LocalIndication.current,
@@ -1525,7 +1527,9 @@ private fun GridCell(
         // A file's badge is a full square, where a folder picture has air around it: files are drawn a little
         // smaller so both look the same size, in a box of the same height so names line up across a row.
         Box(Modifier.padding(top = 4.dp).size((full * scale).dp), contentAlignment = Alignment.Center) {
-            KindIcon(entry, selected, (if (entry.isDirectory) full else full * FILE_SHARE).dp)
+            // An icon pack's pictures are already evened against its own folder (EvenSize), so they keep their size.
+            val share = if (entry.isDirectory || active.skin.layout.iconSet.drawn) 1f else FILE_SHARE
+            KindIcon(entry, selected, (full * share).dp)
             Box(Modifier.align(Alignment.BottomEnd)) { TagDots(entry.path, 7.dp) }
         }
         Spacer(Modifier.height(4.dp))
@@ -1571,6 +1575,24 @@ private fun CornerTick(box: Dp, shown: Float, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Filled.Check, contentDescription = null, tint = mark, modifier = Modifier.size(size * 0.62f))
+    }
+}
+
+/**
+ * A picked grid cell: a plain square fill in the skin's selection colour, grown by [bleed] on every side so
+ * picked neighbours touch with no gap and no rounded corners. Nothing is cut off or left outside it.
+ */
+@Composable
+private fun Modifier.squareSelection(selected: Boolean, bleed: Dp): Modifier {
+    val active = LocalSkin.current
+    val amount by animateFloatAsState(if (selected) 1f else 0f, LocalMotion.current.effect<Float>(160), label = "square selection")
+    if (amount <= 0f) return this
+    val own = active.colors.parts[Part.SELECTED_ROW]
+    val tint = own ?: active.colors.accent
+    val fill = if (active.skin.layout.selected == SelectedRow.SOLID) tint else (own?.takeIf { it.alpha < 0.5f } ?: tint.copy(alpha = 0.26f))
+    return drawBehind {
+        val b = bleed.toPx()
+        drawRect(fill.copy(alpha = fill.alpha * amount), topLeft = Offset(-b, -b), size = Size(size.width + b * 2, size.height + b * 2))
     }
 }
 
