@@ -164,6 +164,10 @@ fun PropertiesDialog(entries: List<FileEntry>, onDismiss: () -> Unit) {
                         val label by androidx.compose.runtime.produceState("", one.path) { value = app.strata.shell.Shell.label(app.strata.vfs.Paths.real(one.path)) }
                         if (label.isNotEmpty()) Fact("SELinux label", label, mono = true)
                     }
+                    // Where it is mounted and whether that can be written (Power user); with root, made writable.
+                    if (app.strata.settings.AppSettings.power && !RoutingFileSystem.isRemote(one.path)) {
+                        MountFacts(app.strata.vfs.Paths.real(one.path))
+                    }
                     val notes = listOfNotNull("Hidden".takeIf { one.isHidden }, "Link".takeIf { one.isSymlink })
                     if (notes.isNotEmpty()) Fact("Also", notes.joinToString(", "))
                 }
@@ -386,5 +390,52 @@ private fun androidIdName(id: Int): String? {
         in 20000..29999 -> "u${user}_a${app - 20000}_cache"
         in 50000..59999 -> "all_a${app - 50000}"
         else -> null
+    }
+}
+
+
+/** The mount a file lives on, and with root a switch between read-only and writable, after a warning. */
+@androidx.compose.runtime.Composable
+private fun MountFacts(path: String) {
+    var mount by androidx.compose.runtime.remember(path) { androidx.compose.runtime.mutableStateOf<app.strata.vfs.Mount?>(null) }
+    var asking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var working by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var said by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.runtime.LaunchedEffect(path) { mount = app.strata.shell.Mounts.of(path) }
+    val m = mount ?: return
+    Fact("Mounted at", m.summary, mono = true)
+    if (app.strata.shell.Mounts.canRemount && m.point != "/storage/emulated" && !m.point.startsWith("/storage/emulated/")) {
+        androidx.compose.material3.TextButton(enabled = !working, onClick = { if (m.readOnly) asking = true else scope.launch {
+            working = true
+            said = app.strata.shell.Mounts.remount(m, writable = false) ?: "Read-only again"
+            mount = app.strata.shell.Mounts.of(path)
+            working = false
+        } }) { androidx.compose.material3.Text(if (m.readOnly) "Make writable" else "Make read-only again") }
+    }
+    said?.let { androidx.compose.material3.Text(it, style = androidx.compose.material3.MaterialTheme.typography.bodySmall) }
+    if (asking) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { androidx.compose.material3.Text("Make ${m.point} writable?") },
+            text = {
+                androidx.compose.material3.Text(
+                    "Changing system files can stop apps working or the phone starting. It stays writable until you make it " +
+                        "read-only again or restart the phone.",
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    asking = false
+                    scope.launch {
+                        working = true
+                        said = app.strata.shell.Mounts.remount(m, writable = true) ?: "Writable until the phone restarts"
+                        mount = app.strata.shell.Mounts.of(path)
+                        working = false
+                    }
+                }) { androidx.compose.material3.Text("Make writable") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { asking = false }) { androidx.compose.material3.Text("Cancel") } },
+        )
     }
 }
