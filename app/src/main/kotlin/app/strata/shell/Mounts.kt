@@ -12,9 +12,25 @@ import java.io.File
  * one again as writable (or back), as MiXplorer's "Mount R/W" does.
  */
 object Mounts {
-    suspend fun of(path: String): Mount? = withContext(Dispatchers.IO) {
-        val table = runCatching { File("/proc/self/mounts").readText() }.getOrNull() ?: return@withContext null
-        MountTable.of(path, MountTable.parse(table))
+    suspend fun of(path: String): Mount? {
+        val table = table() ?: return null
+        return MountTable.of(path, MountTable.parse(table))
+    }
+
+    /**
+     * The mount table as the one who writes the files sees it. Apps each have their own view of the
+     * mounts, so with a helper connected it is read through the helper, which a remount changes.
+     */
+    private suspend fun table(): String? {
+        if (Shell.elevated) {
+            val seen = runCatching {
+                val run = Shell.start("cat /proc/self/mounts", "/")
+                val text = withContext(Dispatchers.IO) { run.output.bufferedReader().readText() }
+                text.takeIf { run.exitCode() == 0 && it.isNotBlank() }
+            }.getOrNull()
+            if (seen != null) return seen
+        }
+        return withContext(Dispatchers.IO) { runCatching { File("/proc/self/mounts").readText() }.getOrNull() }
     }
 
     /** True when the helper runs as root, the only rights that can remount. */
