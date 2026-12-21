@@ -1560,7 +1560,7 @@ private fun CornerTick(box: Dp, shown: Float, modifier: Modifier = Modifier) {
     val size = (box * 0.38f).coerceIn(16.dp, 26.dp)
     Box(
         modifier
-            .offset(x = size * 0.18f, y = size * 0.18f)
+            .offset(x = size * 0.3f, y = size * 0.3f)
             .size(size)
             .graphicsLayer { scaleX = shown; scaleY = shown; alpha = shown.coerceIn(0f, 1f) }
             .clip(CircleShape)
@@ -1603,16 +1603,14 @@ private fun Modifier.cardSelection(
     val inset = 3.dp.toPx()
     val box = Size(size.width - inset * 2, size.height - inset * 2)
     val outline = shape.createOutline(box, layoutDirection, this)
-    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())
     translate(inset, inset) {
         when (style) {
-            SelectedRow.WASH -> {
-                val wash = own ?: tint.copy(alpha = 0.08f)
+            // As MiXplorer does: a soft fill of the skin's colour and no line round it; the round tick says the rest.
+            SelectedRow.WASH, SelectedRow.OUTLINE -> {
+                val wash = own?.takeIf { it.alpha < 0.5f } ?: tint.copy(alpha = 0.22f)
                 drawOutline(outline, wash.copy(alpha = wash.alpha * amount))
-                drawOutline(outline, tint.copy(alpha = amount), style = stroke)
             }
             SelectedRow.SOLID -> drawOutline(outline, tint.copy(alpha = tint.alpha * amount))
-            SelectedRow.OUTLINE -> drawOutline(outline, tint.copy(alpha = amount), style = stroke)
             SelectedRow.BAR -> {
                 drawOutline(outline, tint.copy(alpha = 0.1f * amount))
                 // The bar follows the row's rounded corners.
