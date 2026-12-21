@@ -908,7 +908,8 @@ private class Tile(
 @Composable
 private fun tilePicture(tile: Tile): androidx.compose.ui.graphics.ImageBitmap? {
     val set = LocalSkin.current.skin.layout.iconSet
-    return tile.role?.let { rememberPackIcon(set, it) }
+    // Downloads only takes the pack's own Downloads picture; its plain folder looks out of place among the kinds.
+    return tile.role?.let { rememberPackIcon(set, it, exact = it == IconRole.FOLDER_DOWNLOAD) }
 }
 
 /** The skin draws its own icons (a pack), so a tile the pack has no picture for should be a bare symbol too. */

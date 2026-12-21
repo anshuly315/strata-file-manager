@@ -76,7 +76,8 @@ object IconPacks {
     private val missing = Any()
 
     /** The picture for [role] in [pack], or its [IconRole.fallback], or null if the pack has neither. */
-    fun load(context: Context, pack: String, role: IconRole): ImageBitmap? {
+    /** [exact]: only this role's own picture, not the more general one it would fall back to. */
+    fun load(context: Context, pack: String, role: IconRole, exact: Boolean = false): ImageBitmap? {
         var r: IconRole? = role
         while (r != null) {
             val key = "$pack/${r.asset}"
@@ -92,7 +93,7 @@ object IconPacks {
                 (bitmap ?: missing).also { cache.put(key, it) }
             }
             if (hit is ImageBitmap) return hit
-            r = r.fallback
+            r = if (exact) null else r.fallback
         }
         return null
     }
@@ -123,7 +124,7 @@ object IconPacks {
 
 /** The pack picture for [role], or null when [set] is not a pack. */
 @Composable
-fun rememberPackIcon(set: IconSet, role: IconRole): ImageBitmap? {
+fun rememberPackIcon(set: IconSet, role: IconRole, exact: Boolean = false): ImageBitmap? {
     val base = set.pack ?: return null
     val context = LocalContext.current
     // A skin made from a MiXplorer theme names its own imported pack, and maybe another for dark mode.
@@ -138,7 +139,7 @@ fun rememberPackIcon(set: IconSet, role: IconRole): ImageBitmap? {
         else -> "custom:$own"
     }
     val version = if (base == "custom") CustomIconPacks.version else 0
-    return remember(pack, role, version) { IconPacks.load(context, pack, role) }
+    return remember(pack, role, version, exact) { IconPacks.load(context, pack, role, exact) }
 }
 
 /**

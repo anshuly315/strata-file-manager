@@ -67,8 +67,10 @@ object PaletteModes {
     fun bothModes(skin: Skin): Skin = when {
         skin.light != null && skin.dark == null ->
             skin.copy(dark = ContrastCheck.fix(darkFrom(skin.light)), description = skin.description + ". Its dark mode is made to match")
+        // A theme made only for the dark stays dark when the phone is light: a light side worked out from it
+        // looked strange (Ayu, Dracula, Glass), and its icons were drawn for a dark page.
         skin.dark != null && skin.light == null ->
-            skin.copy(light = ContrastCheck.fix(lightFrom(skin.dark)), description = skin.description + ". Its light mode is made to match")
+            skin.copy(description = skin.description + ". Dark only, as it was made")
         else -> skin
     }
 
