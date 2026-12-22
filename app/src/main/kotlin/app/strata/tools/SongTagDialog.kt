@@ -149,7 +149,7 @@ fun SongTagDialog(paths: List<String>, onDismiss: () -> Unit, onDone: (String) -
                         OutlinedTextField(
                             value = typed[i] ?: same.orEmpty(),
                             onValueChange = { typed[i] = if (field.number) it.filter(Char::isDigit).take(4) else it },
-                            label = { Text(field.label) },
+                            label = { Text(if (same == null && typed[i] == null) field.label.substringBefore(",") + " (different in each)" else field.label) },
                             placeholder = if (same == null) ({ Text("Different in each") }) else null,
                             singleLine = field.lines == 1,
                             maxLines = field.lines,

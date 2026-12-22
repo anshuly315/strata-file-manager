@@ -260,7 +260,8 @@ fun PhotoEditScreen(path: String, binOn: Boolean, onClose: () -> Unit, onSaved: 
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
+    // Drags beside the controls stop here instead of turning the pages of the viewer behind.
+    Column(Modifier.fillMaxSize().pointerInput(Unit) { detectDragGestures { event, _ -> event.consume() } }.background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = ::leave) { Icon(Icons.Filled.Close, contentDescription = "Leave without saving", tint = Color.White) }
             Text(problem ?: "Edit photo", color = if (problem != null) Color(0xFFFFB4AB) else Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))

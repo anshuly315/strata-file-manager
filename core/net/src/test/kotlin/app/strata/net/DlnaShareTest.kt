@@ -59,6 +59,16 @@ class DlnaShareTest {
     }
 
     @Test
+    fun answersFromThePortThatWasAsked() = DatagramSocket().use { s ->
+        s.connect(InetSocketAddress("127.0.0.1", find))
+        s.soTimeout = 3000
+        val ask = "M-SEARCH * HTTP/1.1\r\nMAN: \"ssdp:discover\"\r\nST: ssdp:all\r\n\r\n".toByteArray()
+        s.send(java.net.DatagramPacket(ask, ask.size))
+        val got = java.net.DatagramPacket(ByteArray(2048), 2048).also(s::receive)
+        assertTrue(String(got.data, 0, got.length).contains("LOCATION: http://127.0.0.1:$port/device.xml"))
+    }
+
+    @Test
     fun jumpsInsideAFile() = assertEquals(206 to "345", code("/media/song.mp3", "bytes=3-5"))
 
     @Test

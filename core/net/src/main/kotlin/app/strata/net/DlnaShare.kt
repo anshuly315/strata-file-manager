@@ -220,14 +220,13 @@ class DlnaShare(
             val wanted = text.lineSequence().firstOrNull { it.startsWith("ST:", ignoreCase = true) }?.substringAfter(':')?.trim() ?: return
             val asked = if (wanted == "ssdp:all") names else names.filter { it == wanted }
             if (asked.isEmpty()) return
-            DatagramSocket().use { out ->
-                // Which of the phone's addresses that device can reach.
-                val mine = DatagramSocket().use { it.connect(from); it.localAddress.hostAddress }
-                for (target in asked) {
-                    val answer = "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nEXT:\r\nLOCATION: http://$mine:${settings.port}/device.xml\r\n" +
-                        "SERVER: Android/1 UPnP/1.0 Strata/1\r\nST: $target\r\nUSN: ${usn(target)}\r\n\r\n"
-                    out.send(DatagramPacket(answer.toByteArray(), answer.toByteArray().size, from))
-                }
+            // Which of the phone's addresses that device can reach.
+            val mine = DatagramSocket().use { it.connect(from); it.localAddress.hostAddress }
+            for (target in asked) {
+                val answer = "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nEXT:\r\nLOCATION: http://$mine:${settings.port}/device.xml\r\n" +
+                    "SERVER: Android/1 UPnP/1.0 Strata/1\r\nST: $target\r\nUSN: ${usn(target)}\r\n\r\n"
+                // From the port that was asked: firewalls and strict players drop an answer from any other.
+                socket.send(DatagramPacket(answer.toByteArray(), answer.toByteArray().size, from))
             }
         }
 

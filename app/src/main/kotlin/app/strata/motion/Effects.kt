@@ -1,6 +1,8 @@
 package app.strata.motion
 
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -159,10 +161,12 @@ fun MovingDialog(
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = confirmButton,
-        modifier = modifier.popIn(),
+        // A tall dialog shrinks to the room above the keyboard, so its buttons are never behind it.
+        modifier = modifier.safeDrawingPadding().popIn(),
         dismissButton = dismissButton,
         icon = icon,
         title = title,
         text = text,
+        properties = DialogProperties(decorFitsSystemWindows = false),
     )
 }

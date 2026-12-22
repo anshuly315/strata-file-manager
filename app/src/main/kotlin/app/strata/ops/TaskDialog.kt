@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material3.Checkbox
@@ -61,12 +64,15 @@ fun TaskDialog(from: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     var problem by remember { mutableStateOf<String?>(null) }
 
     @Composable
-    fun folder(label: String, value: String, set: (String) -> Unit) {
+    fun folder(label: String, value: String, wrong: String?, set: (String) -> Unit) {
         val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             if (uri != null) pathOf(uri).let { if (it == null) problem = "Type the path for folders that aren't on this phone" else { set(it); problem = null } }
         }
         OutlinedTextField(
             value, { set(it); problem = null }, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            isError = wrong != null, supportingText = wrong?.let { { Text(it) } },
+            // A keyboard's word corrections would spoil a path.
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
             trailingIcon = { IconButton(onClick = { runCatching { pick.launch(null) } }) { Icon(Icons.Outlined.FolderOpen, contentDescription = "Choose the folder") } },
         )
     }
@@ -89,8 +95,8 @@ fun TaskDialog(from: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
                         Text(k.detail, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                folder("From folder", here) { here = it }
-                folder("To folder", there) { there = it }
+                folder("From folder", here, null) { here = it }
+                folder("To folder", there, problem) { there = it }
                 if (kind == TaskKind.MOVE) OutlinedTextField(
                     days, { days = it.filter(Char::isDigit).take(4) }, label = { Text("Move files older than (days)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
@@ -103,7 +109,6 @@ fun TaskDialog(from: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
                 }
                 tick("Only on Wi-Fi", wifi) { wifi = it }
                 tick("Only while charging", charging) { charging = it }
-                problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
             }
         },
         confirmButton = {
