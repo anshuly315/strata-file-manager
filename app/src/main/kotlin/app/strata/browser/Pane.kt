@@ -1116,6 +1116,22 @@ private fun Modifier.morphing(path: String): Modifier {
     }
 }
 
+/** What a tap on a file's icon does when it isn't the same as a tap on its name (Settings: select by icon). */
+internal val LocalIconTap = androidx.compose.runtime.compositionLocalOf<((FileEntry) -> Unit)?> { null }
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun Modifier.iconTap(entry: FileEntry, onLongClick: () -> Unit): Modifier {
+    val tap = LocalIconTap.current ?: return this
+    val haptics = LocalHaptics.current
+    return clip(RoundedCornerShape(10.dp)).combinedClickable(onClickLabel = "Select", onClick = { haptics.tick(); tap(entry) }, onLongClick = onLongClick)
+}
+
+/** A name's colour: the accent's for a folder already opened, when Settings marks those. */
+@Composable
+internal fun nameTint(entry: FileEntry, plain: Color, selected: Boolean): Color =
+    if (!selected && entry.isDirectory && app.strata.settings.AppSettings.markVisited && entry.path in Visited) lerp(plain, LocalSkin.current.colors.accent, 0.7f) else plain
+
 /** True for what is drawn inside the grid, where icons are sized to fill their cells. */
 internal val LocalInGrid = androidx.compose.runtime.staticCompositionLocalOf { false }
 
@@ -1422,14 +1438,14 @@ private fun FileRow(
             .padding(horizontal = if (layout.rowCards || join != null) 16.dp else 12.dp, vertical = ViewTuning.rowPad),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        KindIcon(entry, selected, (layout.rowHeight - 24).coerceIn(28, 48).dp * scale)
+        Box(Modifier.iconTap(entry, onLongClick)) { KindIcon(entry, selected, (layout.rowHeight - 24).coerceIn(28, 48).dp * scale) }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FileNameText(
                     app.strata.settings.AppSettings.shownName(entry.name, entry.isDirectory),
                     style = if (scale >= 1.4f) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                    color = nameColor,
+                    color = nameTint(entry, nameColor, selected),
                     fontWeight = if (layout.boldNames) FontWeight.SemiBold else null,
                     // Wrapped: a long name runs on to more lines instead of being cut.
                     maxLines = if (LocalRowStyle.current == RowStyle.WRAPPED) 6 else 1,
@@ -1478,13 +1494,13 @@ private fun CompactRow(
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        KindIcon(entry, selected, if (minimal) 18.dp else 24.dp)
+        Box(Modifier.iconTap(entry, onLongClick)) { KindIcon(entry, selected, if (minimal) 18.dp else 24.dp) }
         Spacer(Modifier.width(if (minimal) 10.dp else 12.dp))
         FileNameText(
             app.strata.settings.AppSettings.shownName(entry.name, entry.isDirectory),
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
-            color = nameColor,
+            color = nameTint(entry, nameColor, selected),
             fontWeight = if (LocalSkin.current.skin.layout.boldNames) FontWeight.SemiBold else null,
             maxLines = 1,
         )
@@ -1547,7 +1563,7 @@ private fun GridCell(
         val full = minOf(inner * fill, inner / scale)
         // A file's badge is a full square, where a folder picture has air around it: files are drawn a little
         // smaller so both look the same size, in a box of the same height so names line up across a row.
-        Box(Modifier.padding(top = 4.dp).size((full * scale).dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(top = 4.dp).size((full * scale).dp).iconTap(entry, onLongClick), contentAlignment = Alignment.Center) {
             // An icon pack's pictures are already evened against its own folder (EvenSize), so they keep their size.
             val share = if (entry.isDirectory || active.skin.layout.iconSet.drawn) 1f else FILE_SHARE
             androidx.compose.runtime.CompositionLocalProvider(LocalTickBox provides (full * scale).dp) {
@@ -1564,7 +1580,7 @@ private fun GridCell(
                 tile >= 72 -> MaterialTheme.typography.bodySmall
                 else -> MaterialTheme.typography.labelSmall
             },
-            color = nameColor,
+            color = nameTint(entry, nameColor, selected),
             fontWeight = if (active.skin.layout.boldNames) FontWeight.SemiBold else null,
             maxLines = ViewTuning.nameLines,
             textAlign = TextAlign.Center,

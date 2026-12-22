@@ -6,6 +6,7 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,8 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -109,6 +112,14 @@ private fun readSong(file: java.io.File): Song {
     }
 }
 
+/** The words of the song at [path]: from a .lrc file of the same name beside it, or from the song itself. */
+private suspend fun readWords(path: String, file: java.io.File): Pair<List<Pair<Long, String>>, String>? {
+    val beside = path.substringBeforeLast('.') + ".lrc"
+    val text = runCatching { if (Operations.fs.stat(beside) == null) null else Operations.fs.openInput(beside).use { it.readBytes().decodeToString() } }.getOrNull()
+        ?: runCatching { app.strata.vfs.SongTagFiles.read(file).lyrics }.getOrNull()
+    return text?.takeIf { it.isNotBlank() }?.let { app.strata.vfs.Lyrics.timed(it) to it.trim() }
+}
+
 private enum class Again { OFF, ALL, ONE }
 
 /**
@@ -155,6 +166,12 @@ fun AudioScreen(
     var problem by remember { mutableStateOf<String?>(null) }
     var song by remember { mutableStateOf<Song?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
+    var tagging by remember { mutableStateOf<String?>(null) }
+    /** Goes up when the song's tags were changed, so they are read again. */
+    var retold by remember { mutableIntStateOf(0) }
+    /** The song's words: timed lines, or plain text with no times. */
+    var words by remember { mutableStateOf<Pair<List<Pair<Long, String>>, String>?>(null) }
+    var showWords by rememberSaveable { mutableStateOf(false) }
 
     val songs = remember(all, gone) { all.orEmpty().filter { it !in gone } }
 
@@ -194,7 +211,6 @@ fun AudioScreen(
             problem = e.message ?: "Couldn't open this file"
             return@LaunchedEffect
         }
-        launch { song = withContext(Dispatchers.IO) { readSong(file) } }
         try {
             val made = MediaPlayer()
             made.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -217,6 +233,12 @@ fun AudioScreen(
             problem = "Android can't play this file. Try another app."
         }
     }
+    LaunchedEffect(now, retold) {
+        words = null
+        val file = runCatching { localCopy(context, now) }.getOrNull() ?: return@LaunchedEffect
+        song = withContext(Dispatchers.IO) { readSong(file) }
+        words = withContext(Dispatchers.IO) { readWords(now, file) }
+    }
     LaunchedEffect(player, playing) {
         while (playing) {
             if (dragging == null) player?.let { p -> runCatching { positionMs = p.currentPosition } }
@@ -230,12 +252,19 @@ fun AudioScreen(
         if (p.isPlaying) { p.pause(); playing = false; wantPlay = false } else { runCatching { p.start() }; playing = true; wantPlay = true }
     }
 
+    tagging?.let { target -> SongTagDialog(listOf(target), onDismiss = { tagging = null }, onDone = { note = it; tagging = null; retold++ }) }
     val at = songs.indexOf(now)
     ViewerScaffold(
         title = Paths.name(now),
         subtitle = note ?: if (songs.size > 1 && at >= 0) "${at + 1} of ${songs.size}" else null,
         onBack = onBack,
         actions = {
+            if (words != null) IconButton(onClick = { showWords = !showWords }) {
+                Icon(Icons.Outlined.Lyrics, contentDescription = if (showWords) "Show the cover" else "Show the lyrics", tint = if (showWords) colors.accent else colors.barText)
+            }
+            if (app.strata.vfs.SongTagFiles.canEdit(now) && !Operations.fs.needsCopyToOpen(now)) {
+                IconButton(onClick = { tagging = now }) { Icon(Icons.Outlined.Edit, contentDescription = "Edit tags") }
+            }
             IconButton(onClick = { onOpenElsewhere(now) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open with another app") }
         },
     ) {
@@ -245,7 +274,9 @@ fun AudioScreen(
         ) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                 val art = song?.art
-                Box(
+                val said = words
+                if (showWords && said != null) SongWords(said.first, said.second, positionMs) { at -> runCatching { player?.seekTo(at.toInt()) }; positionMs = at.toInt() }
+                else Box(
                     Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp)).background(colors.card),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -344,6 +375,27 @@ fun AudioScreen(
                 }
             }
             Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+/** The song's words. Timed ones follow the music, with the line being sung lit; a tap on a line plays from there. */
+@Composable
+private fun SongWords(lines: List<Pair<Long, String>>, plain: String, positionMs: Int, onSeek: (Long) -> Unit) {
+    val colors = LocalSkin.current.colors
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val at = app.strata.vfs.Lyrics.at(lines, positionMs.toLong())
+    LaunchedEffect(at) { if (at >= 0 && !list.isScrollInProgress) list.animateScrollToItem((at - 3).coerceAtLeast(0)) }
+    androidx.compose.foundation.lazy.LazyColumn(state = list, modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (lines.isEmpty()) item { Text(plain, style = MaterialTheme.typography.bodyLarge, color = colors.text, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
+        else items(lines.size) { i ->
+            Text(
+                lines[i].second.ifEmpty { "♪" },
+                style = MaterialTheme.typography.titleMedium,
+                color = if (i == at) colors.accent else colors.textSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onSeek(lines[i].first) }.padding(vertical = 8.dp),
+            )
         }
     }
 }

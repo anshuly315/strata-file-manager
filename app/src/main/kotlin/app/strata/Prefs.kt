@@ -56,6 +56,16 @@ class Prefs(context: Context) {
         }
         set(value) = p.edit().putInt("gridCols", value).apply()
 
+    /** The same with the screen on its side. Until it is set by itself it follows the upright one. */
+    var gridSizeWide: Int
+        get() = p.getInt("gridColsWide", gridSize).coerceIn(0, GRID_COLUMNS.lastIndex)
+        set(value) = p.edit().putInt("gridColsWide", value).apply()
+
+    /** Folders whose tabs are pinned: they open again each time Strata starts. */
+    var pinnedTabs: List<String>
+        get() = readList("pinnedTabs")
+        set(value) = writeList("pinnedTabs", value)
+
     /** How much of its cell a grid icon fills: an index into [GRID_FILLS]. */
     var gridFill: Int
         get() = p.getInt("gridFill", GRID_FILL_DEFAULT).coerceIn(0, GRID_FILLS.lastIndex)

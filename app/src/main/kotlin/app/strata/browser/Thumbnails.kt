@@ -99,7 +99,17 @@ object Thumbnails {
     }
 
     /** Rows and tiles share a few sizes, so a picture made for one is reused by the next. */
-    fun bucket(px: Int): Int = when {
+    fun bucket(px: Int): Int = when (app.strata.settings.AppSettings.pictureQuality) {
+        0 -> if (px <= 160) 96 else 192
+        2 -> when {
+            px <= 128 -> 192
+            px <= 256 -> 384
+            else -> 640
+        }
+        else -> usual(px)
+    }
+
+    private fun usual(px: Int): Int = when {
         px <= 128 -> 128
         px <= 256 -> 256
         else -> 384
@@ -114,6 +124,8 @@ object Thumbnails {
         if (key in failed) return null
         return gate.withPermit {
             withContext(Dispatchers.IO) {
+                // MiXplorer's empty .nothumbnail file: the files of that folder keep their plain icons.
+                if (withoutPictures(entry.path)) return@withContext null
                 val made = try {
                     if (Operations.fs.needsCopyToOpen(entry.path)) remote(context, entry, px, key) else when (entry.extension) {
                         "apk" -> appIcon(context, entry.path, px)
@@ -129,6 +141,16 @@ object Thumbnails {
                 made
             }
         }
+    }
+
+    private val plainFolders = LruCache<String, Pair<Long, Boolean>>(64)
+
+    private fun withoutPictures(path: String): Boolean {
+        if (!FolderDots.supports(path)) return false
+        val folder = File(path).parentFile ?: return false
+        val changed = folder.lastModified()
+        plainFolders.get(folder.path)?.let { (at, plain) -> if (at == changed) return plain }
+        return File(folder, ".nothumbnail").exists().also { plainFolders.put(folder.path, changed to it) }
     }
 
     private fun picture(path: String, px: Int): Bitmap? {

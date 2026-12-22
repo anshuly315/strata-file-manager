@@ -85,13 +85,38 @@ object BatchRename {
         return if (v >= 10) "${v.toLong()}${units[i]}" else String.format(Locale.US, "%.1f%s", v, units[i])
     }
 
-    fun plan(entries: List<FileEntry>, rule: RenameRule, siblings: Collection<String> = emptyList(), facts: Facts? = null): RenamePlan {
+    fun plan(entries: List<FileEntry>, rule: RenameRule, siblings: Collection<String> = emptyList(), facts: Facts? = null): RenamePlan =
+        plan(entries, listOf(rule), siblings, facts)
+
+    /**
+     * Several [rules] one after another, as ReFile chains them: each works on the names the one before it made,
+     * so "take out the brackets", then "number them", then "capital letters" is one rename. Only the names at the
+     * end are checked for clashes; dates, sizes and tags stay the file's own at every step.
+     */
+    fun plan(entries: List<FileEntry>, rules: List<RenameRule>, siblings: Collection<String> = emptyList(), facts: Facts? = null): RenamePlan {
+        var now = entries
+        var first: List<FileEntry>? = null
+        val original = entries.associateBy { it.path }
+        for (rule in rules) {
+            val (steps, wrong) = work(now, rule, facts)
+            if (wrong != null) return RenamePlan(entries.map { RenameStep(it, it.name) }, wrong)
+            now = steps.map { it.entry.copy(name = it.newName) }
+            if (first == null) first = now
+        }
+        // Shown in the order the first step counts in.
+        val names = now.associate { it.path to it.name }
+        val steps = (first ?: entries).map { RenameStep(original.getValue(it.path), names.getValue(it.path)) }
+        return RenamePlan(steps, problem(steps, siblings))
+    }
+
+    /** The names one [rule] gives, or what is wrong with the rule itself. */
+    private fun work(entries: List<FileEntry>, rule: RenameRule, facts: Facts?): Pair<List<RenameStep>, String?> {
         @Suppress("NAME_SHADOWING") val entries = ordered(entries, rule.order)
         val pattern = if (rule.regex && rule.find.isNotEmpty()) {
             try {
                 if (rule.matchCase) Regex(rule.find) else Regex(rule.find, RegexOption.IGNORE_CASE)
             } catch (_: Exception) {
-                return RenamePlan(entries.map { RenameStep(it, it.name) }, "The search pattern isn't a valid regular expression")
+                return Pair(emptyList(), "The search pattern isn't a valid regular expression")
             }
         } else {
             null
@@ -140,7 +165,7 @@ object BatchRename {
                 pattern != null -> try {
                     pattern.replace(name, rule.replace)
                 } catch (_: Exception) {
-                    return RenamePlan(entries.map { RenameStep(it, it.name) }, "The replacement text refers to a group the pattern doesn't have")
+                    return Pair(emptyList(), "The replacement text refers to a group the pattern doesn't have")
                 }
                 else -> name.replace(rule.find, rule.replace, ignoreCase = !rule.matchCase)
             }
@@ -163,7 +188,7 @@ object BatchRename {
             }
             RenameStep(entry, if (newExt.isEmpty()) name else "$name.$newExt")
         }
-        return RenamePlan(steps, problem(steps, siblings))
+        return Pair(steps, null)
     }
 
     private fun problem(steps: List<RenameStep>, siblings: Collection<String>): String? {

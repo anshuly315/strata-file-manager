@@ -52,6 +52,12 @@ import org.json.JSONObject
 
 private const val PREVIEW_ROWS = 6
 
+/** Reads and changes the step being set as if it were a rule on its own. */
+private class CurrentStep(private val get: () -> RenameRule, private val set: (RenameRule) -> Unit) {
+    operator fun getValue(owner: Any?, property: kotlin.reflect.KProperty<*>): RenameRule = get()
+    operator fun setValue(owner: Any?, property: kotlin.reflect.KProperty<*>, value: RenameRule) = set(value)
+}
+
 /** Placeholders offered as chips: what goes in, and what the chip says. */
 private val TOKENS = listOf(
     "{name}" to "Old name", "{n}" to "Number", "{ext}" to "Extension", "{parent}" to "Folder",
@@ -73,7 +79,13 @@ fun BatchRenameDialog(entries: List<FileEntry>, siblings: Collection<String>, on
     val context = LocalContext.current
     // An APK's name is read through the package manager.
     RenameFacts.context = context.applicationContext
-    var rule by remember { mutableStateOf(RenameRule()) }
+    // One or more steps, each working on the names the one before it made; [at] is the one being set.
+    var rules by remember { mutableStateOf(listOf(RenameRule())) }
+    var at by remember { mutableStateOf(0) }
+    var rule by CurrentStep(
+        get = { rules[at.coerceIn(0, rules.lastIndex)] },
+        set = { value -> rules = rules.toMutableList().also { it[at.coerceIn(0, it.lastIndex)] = value } },
+    )
     var open by remember { mutableStateOf(setOf<String>()) }
     var presets by remember { mutableStateOf(RenamePresets.load(context)) }
     var naming by remember { mutableStateOf(false) }
@@ -82,7 +94,7 @@ fun BatchRenameDialog(entries: List<FileEntry>, siblings: Collection<String>, on
     // Photo dates and music tags are read once, off the main thread, when the pattern first asks for them.
     val facts = remember { mutableStateMapOf<String, Map<String, String>>() }
     var reading by remember { mutableStateOf(false) }
-    val needsFacts = BatchRename.needsFacts(rule)
+    val needsFacts = rules.any(BatchRename::needsFacts)
     LaunchedEffect(needsFacts) {
         if (needsFacts && facts.isEmpty()) {
             reading = true
@@ -94,9 +106,9 @@ fun BatchRenameDialog(entries: List<FileEntry>, siblings: Collection<String>, on
     // "Edit as text": every name on a line of its own, changed by hand. Null while the rules are in use.
     var lines by remember { mutableStateOf<String?>(null) }
     val typed = lines
-    val plan = remember(entries, rule, siblings, facts.size, typed) {
+    val plan = remember(entries, rules, siblings, facts.size, typed) {
         if (typed != null) BatchRename.fromLines(entries, typed, siblings)
-        else BatchRename.plan(entries, rule, siblings, facts = BatchRename.Facts { facts[it.path].orEmpty() })
+        else BatchRename.plan(entries, rules, siblings, facts = BatchRename.Facts { facts[it.path].orEmpty() })
     }
 
     fun section(key: String) { open = if (key in open) open - key else open + key }
@@ -110,8 +122,8 @@ fun BatchRenameDialog(entries: List<FileEntry>, siblings: Collection<String>, on
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((name, saved) in presets) {
                             InputChip(
-                                selected = rule == saved,
-                                onClick = { rule = saved },
+                                selected = rules == saved,
+                                onClick = { rules = saved; at = 0 },
                                 label = { Text(name) },
                                 trailingIcon = {
                                     Text("×", modifier = Modifier.clickable { presets = RenamePresets.remove(context, name) }.padding(horizontal = 4.dp))
@@ -136,6 +148,26 @@ fun BatchRenameDialog(entries: List<FileEntry>, siblings: Collection<String>, on
                     }
                 } else {
                 TextButton(onClick = { lines = plan.steps.joinToString("\n") { it.newName } }) { Text("Edit the names as text") }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (rules.size > 1) for (i in rules.indices) {
+                        InputChip(
+                            selected = i == at,
+                            onClick = { at = i },
+                            label = { Text("Step ${i + 1}") },
+                            trailingIcon = {
+                                Text("×", modifier = Modifier.clickable {
+                                    rules = rules.filterIndexed { n, _ -> n != i }
+                                    at = (if (at > i) at - 1 else at).coerceIn(0, rules.lastIndex)
+                                }.padding(horizontal = 4.dp))
+                            },
+                        )
+                    }
+                    if (rules.size < 8) AssistChip(onClick = { rules = rules + RenameRule(); at = rules.lastIndex }, label = { Text("Add a step") })
+                }
+                if (rules.size > 1) Text(
+                    if (at == 0) "Works on the names as they are now." else "Works on the names step $at made.",
+                    style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
+                )
                 OutlinedTextField(
                     value = rule.template,
                     onValueChange = { rule = rule.copy(template = it) },
@@ -234,12 +266,12 @@ fun BatchRenameDialog(entries: List<FileEntry>, siblings: Collection<String>, on
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(presetName, { presetName = it.take(30) }, label = { Text("Preset name") }, singleLine = true, modifier = Modifier.weight(1f))
                         TextButton(enabled = presetName.isNotBlank(), onClick = {
-                            presets = RenamePresets.save(context, presetName.trim(), rule)
+                            presets = RenamePresets.save(context, presetName.trim(), rules)
                             naming = false
                             presetName = ""
                         }) { Text("Save") }
                     }
-                } else if (typed == null && rule != RenameRule() && presets.none { it.second == rule }) {
+                } else if (typed == null && rules.any { it != RenameRule() } && presets.none { it.second == rules }) {
                     TextButton(onClick = { naming = true }) { Text("Save as a preset") }
                 }
             }
@@ -297,25 +329,34 @@ private fun NumberField(label: String, value: Int, modifier: Modifier, signed: B
 object RenamePresets {
     private fun prefs(context: Context) = context.getSharedPreferences("rename_presets", Context.MODE_PRIVATE)
 
-    fun load(context: Context): List<Pair<String, RenameRule>> {
+    fun load(context: Context): List<Pair<String, List<RenameRule>>> {
         val text = prefs(context).getString("presets", null) ?: return emptyList()
         return runCatching {
             val root = JSONObject(text)
-            root.keys().asSequence().map { name -> name to decode(root.getJSONObject(name)) }.toList()
+            root.keys().asSequence().map { name -> name to decodeAll(root.getJSONObject(name)) }.toList()
         }.getOrDefault(emptyList())
     }
 
-    fun save(context: Context, name: String, rule: RenameRule): List<Pair<String, RenameRule>> =
-        write(context, load(context).filter { it.first != name } + (name to rule))
+    fun save(context: Context, name: String, rules: List<RenameRule>): List<Pair<String, List<RenameRule>>> =
+        write(context, load(context).filter { it.first != name } + (name to rules))
 
-    fun remove(context: Context, name: String): List<Pair<String, RenameRule>> =
+    fun remove(context: Context, name: String): List<Pair<String, List<RenameRule>>> =
         write(context, load(context).filter { it.first != name })
 
-    private fun write(context: Context, list: List<Pair<String, RenameRule>>): List<Pair<String, RenameRule>> {
+    private fun write(context: Context, list: List<Pair<String, List<RenameRule>>>): List<Pair<String, List<RenameRule>>> {
         val root = JSONObject()
-        for ((name, rule) in list) root.put(name, encode(rule))
+        for ((name, rules) in list) root.put(name, encodeAll(rules))
         prefs(context).edit().putString("presets", root.toString()).apply()
         return list
+    }
+
+    /** The first step with the others under "then", so presets saved before there were steps still read. */
+    private fun encodeAll(rules: List<RenameRule>): JSONObject =
+        encode(rules.first()).also { o -> if (rules.size > 1) o.put("then", org.json.JSONArray(rules.drop(1).map(::encode))) }
+
+    private fun decodeAll(o: JSONObject): List<RenameRule> {
+        val then = o.optJSONArray("then")
+        return listOf(decode(o)) + (0 until (then?.length() ?: 0)).map { decode(then!!.getJSONObject(it)) }
     }
 
     private fun encode(r: RenameRule) = JSONObject()

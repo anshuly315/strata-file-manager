@@ -342,6 +342,14 @@ fun EditorScreen(
                                 DropdownMenuItem(text = { Text("Larger text") }, enabled = fontSize < 28, onClick = { fontSize += 2 })
                                 DropdownMenuItem(text = { Text("Smaller text") }, enabled = fontSize > 8, onClick = { fontSize -= 2 })
                                 HorizontalDivider()
+                                // The file as it was last saved; unsaved changes are not in it.
+                                DropdownMenuItem(text = { Text("Print") }, enabled = !dirty, onClick = {
+                                    menu = false
+                                    scope.launch {
+                                        val said = runCatching { localCopy(context, path) }.fold({ Printing.print(context, it, name.substringBeforeLast('.') + ".txt") }, { it.message ?: "Couldn't print" })
+                                        if (said != null) android.widget.Toast.makeText(context, said, android.widget.Toast.LENGTH_LONG).show()
+                                    }
+                                })
                                 DropdownMenuItem(text = { Text("Open with…") }, onClick = { menu = false; onOpenElsewhere() })
                             }
                         }

@@ -1,6 +1,10 @@
 package app.strata.tools
 
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -81,7 +86,7 @@ import kotlinx.coroutines.withContext
 /** Photos are read at up to this many pixels on the longer side: sharp when zoomed, light on memory. */
 private const val LONGEST = 2560
 
-private fun decodePhoto(path: String): ImageBitmap? = try {
+internal fun decodePhoto(path: String): ImageBitmap? = try {
     val fs = Operations.fs
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     fs.openInput(path).use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -164,7 +169,17 @@ private fun PhotoPager(
 ) {
     // Pictures deleted from here leave the row at once; the deletion itself runs in the queue.
     var gone by remember { mutableStateOf(emptySet<String>()) }
-    val photos = remember(all, gone) { all.filter { it !in gone } }
+    // Copies made by the editor join the row beside the photo they came from.
+    var made by remember { mutableStateOf(emptyMap<String, String>()) }
+    /** Goes up when a photo was changed in place, so it is read again. */
+    var changed by remember { mutableStateOf(emptyMap<String, Int>()) }
+    var editing by remember { mutableStateOf<String?>(null) }
+    var notes by remember { mutableStateOf<String?>(null) }
+    var goTo by remember { mutableStateOf<String?>(null) }
+    val photos = remember(all, gone, made) {
+        fun withCopies(p: String): List<String> = listOf(p) + made.filterValues { it == p }.keys.sorted().flatMap(::withCopies)
+        all.flatMap(::withCopies).filter { it !in gone }
+    }
     if (photos.isEmpty()) {
         androidx.compose.runtime.LaunchedEffect(Unit) { onBack() }
         return
@@ -180,6 +195,7 @@ private fun PhotoPager(
             note = null
         }
     }
+    LaunchedEffect(goTo, photos) { goTo?.let { to -> photos.indexOf(to).takeIf { it >= 0 }?.let { pager.scrollToPage(it); goTo = null } } }
     // A slide show moves on by itself and starts again after the last picture; a tap stops it.
     LaunchedEffect(playing, photos.size) {
         if (!playing) return@LaunchedEffect
@@ -202,6 +218,7 @@ private fun PhotoPager(
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { photos[it] }) { page ->
             PhotoPage(
                 photos[page],
+                version = changed[photos[page]] ?: 0,
                 active = pager.settledPage == page,
                 onTap = { if (playing) { playing = false; bars = true } else bars = !bars },
                 onClose = onBack,
@@ -233,14 +250,29 @@ private fun PhotoPager(
                     }
                 }
                 val context = LocalContext.current
-                // Wallpaper and contact apps read the file itself, so not for pictures behind the helper or on a server.
-                if (!Operations.fs.needsCopyToOpen(photos[pager.currentPage])) {
-                    IconButton(onClick = { setPictureAs(context, photos[pager.currentPage]) }) {
-                        Icon(Icons.Filled.Wallpaper, contentDescription = "Use as wallpaper", tint = Color.White)
-                    }
+                // Editing, wallpaper and contact apps need the file itself, so not for pictures behind the helper or on a server.
+                val local = !Operations.fs.needsCopyToOpen(photos[pager.currentPage])
+                if (local) IconButton(onClick = { playing = false; editing = photos[pager.currentPage] }) {
+                    Icon(Icons.Outlined.Edit, contentDescription = "Edit", tint = Color.White)
                 }
                 IconButton(onClick = { onOpenElsewhere(photos[pager.currentPage]) }) {
                     PackIcon(IconRole.OPEN_WITH, Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open with another app", tint = Color.White)
+                }
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = Color.White) }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (local) DropdownMenuItem(text = { Text("Use as…") }, leadingIcon = { Icon(Icons.Filled.Wallpaper, contentDescription = null) }, onClick = { menu = false; setPictureAs(context, photos[pager.currentPage]) })
+                        DropdownMenuItem(text = { Text("Print") }, onClick = {
+                            menu = false
+                            val target = photos[pager.currentPage]
+                            scope.launch {
+                                val picture = withContext(Dispatchers.IO) { decodePhoto(target) }
+                                note = Printing.print(context, java.io.File(target), Paths.name(target)) { picture?.let { it.asAndroidBitmap() } }
+                            }
+                        })
+                        if (local) DropdownMenuItem(text = { Text("Caption, date and place") }, onClick = { menu = false; notes = photos[pager.currentPage] })
+                    }
                 }
             }
         }
@@ -278,6 +310,16 @@ private fun PhotoPager(
             }
         }
     }
+    notes?.let { target ->
+        PhotoNotesDialog(target, onDismiss = { notes = null }, onDone = { note = it; notes = null })
+    }
+    editing?.let { target ->
+        PhotoEditScreen(target, binOn = binOn, onClose = { editing = null }, onSaved = { path, said ->
+            editing = null
+            note = said
+            if (path == target) changed = changed + (path to (changed[path] ?: 0) + 1) else { made = made + (path to target); goTo = path }
+        })
+    }
     details?.let { entry -> PropertiesDialog(listOf(entry)) { details = null } }
 }
 
@@ -294,10 +336,10 @@ private fun PhotoAction(label: String, icon: androidx.compose.ui.graphics.vector
 }
 
 @Composable
-private fun PhotoPage(path: String, active: Boolean, onTap: () -> Unit, onClose: () -> Unit) {
+private fun PhotoPage(path: String, version: Int, active: Boolean, onTap: () -> Unit, onClose: () -> Unit) {
     // False until the first try has finished, so the spinner and "can't show" don't swap places.
     var tried by remember(path) { mutableStateOf(false) }
-    val photo by produceState<ImageBitmap?>(null, path) {
+    val photo by produceState<ImageBitmap?>(null, path, version) {
         value = withContext(Dispatchers.IO) { decodePhoto(path) }
         tried = true
     }
@@ -384,3 +426,6 @@ private fun PhotoPage(path: String, active: Boolean, onTap: () -> Unit, onClose:
         }
     }
 }
+
+/** The picture at [path] the right way up, at the viewer's size, or null when it can't be read. */
+fun photoBitmap(path: String): Bitmap? = decodePhoto(path)?.asAndroidBitmap()

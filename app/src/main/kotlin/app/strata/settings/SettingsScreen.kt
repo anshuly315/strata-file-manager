@@ -159,6 +159,19 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                             )
                         }
                     }
+                    if (AppSettings.dateStyle == DateStyle.CUSTOM) {
+                        var typed by remember { mutableStateOf(AppSettings.datePattern) }
+                        var fits by remember { mutableStateOf(true) }
+                        androidx.compose.material3.OutlinedTextField(
+                            typed,
+                            { typed = it.take(60); fits = AppSettings.setDatePattern(context, typed) },
+                            label = { Text("Pattern") },
+                            singleLine = true,
+                            isError = !fits,
+                            supportingText = { Text(if (fits) "d day · M month · y year · EEE weekday · H hour (h with a for am/pm) · m minute" else "That pattern can't be read; the last good one stays.") },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        )
+                    }
                     Text(
                         "Looks like " + AppSettings.date(context, System.currentTimeMillis()),
                         style = MaterialTheme.typography.bodySmall,
@@ -172,6 +185,12 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                     ) { AppSettings.setBinarySizes(context, it) }
                     Toggle("Open at your folders", "Strata starts in the folders you left open instead of Home. Back still goes to Home.", AppSettings.startInFolders) {
                         AppSettings.setStartInFolders(context, it)
+                    }
+                    Label("Pictures of files")
+                    FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Lighter", "Usual", "Sharpest").forEachIndexed { i, name ->
+                            FilterChip(selected = AppSettings.pictureQuality == i, onClick = { AppSettings.setPictureQuality(context, i) }, label = { Text(name) })
+                        }
                     }
                     val storage = android.os.Environment.getExternalStorageDirectory().path
                     val index = app.strata.browser.SearchIndex
@@ -213,6 +232,24 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                     }
                     Toggle("Folders coloured by type", "Downloads green, Pictures blue, Music orange…", ViewTuning.folderTypes) {
                         ViewTuning.setFolderTypes(context, it)
+                    }
+                }
+
+                Card("Getting around", "") {
+                    Toggle("Back goes to the last folder", "Back returns to the folder you were in before. Off: Back goes up to the folder above.", AppSettings.backByHistory) {
+                        AppSettings.setBackByHistory(context, it)
+                    }
+                    Toggle("Select by the icon", "Tap a file's icon to select it, its name to open it.", AppSettings.selectByIcon) {
+                        AppSettings.setSelectByIcon(context, it)
+                    }
+                    Toggle("Mark visited folders", "Folders you opened since Strata started have coloured names.", AppSettings.markVisited) {
+                        AppSettings.setMarkVisited(context, it)
+                    }
+                    Toggle("Press Back twice to leave", "On Home, the first press only says so.", AppSettings.exitTwice) {
+                        AppSettings.setExitTwice(context, it)
+                    }
+                    Toggle("Keep out of recent apps", "Strata isn't shown among recent apps after you leave it.", AppSettings.hideFromRecents) {
+                        AppSettings.setHideFromRecents(context, it)
                     }
                 }
 
@@ -261,7 +298,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                     }
                 }
 
-                Card("Scheduled syncs", "Folders kept in step by themselves. Set one up from Sync folders, with two folders side by side.") {
+                Card("Scheduled tasks", "Copying, moving and archiving that runs by itself.") {
+                    var adding by remember { mutableStateOf(false) }
+                    if (adding) app.strata.ops.TaskDialog("", onDismiss = { adding = false }, onDone = { adding = false; scope.launch { snackbar.showSnackbar(it) } })
                     LaunchedEffect(Unit) { app.strata.ops.SyncSchedules.load(context) }
                     val syncs = app.strata.ops.SyncSchedules.all
                     if (syncs.isEmpty()) {
@@ -274,7 +313,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                             Text(
                                 buildString {
                                     append(app.strata.ops.SYNC_REPEATS.firstOrNull { it.second == sync.everyHours }?.first ?: "Every ${sync.everyHours} hours")
-                                    append(" · ").append(sync.mode.label)
+                                    append(" · ").append(sync.what)
                                     if (sync.wifiOnly) append(" · Wi-Fi")
                                     if (sync.chargingOnly) append(" · charging")
                                     append("\n")
@@ -294,11 +333,12 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                                         busy = false
                                         snackbar.showSnackbar(result)
                                     }
-                                }) { Text(if (busy) "Syncing…" else "Run now") }
+                                }) { Text(if (busy) "Working…" else "Run now") }
                                 TextButton(onClick = { app.strata.ops.SyncSchedules.remove(context, sync) }) { Text("Stop") }
                             }
                         }
                     }
+                    TextButton(onClick = { adding = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Add a task") }
                 }
 
                 Card("Backup and restore", "Keeps the look, layouts, menus, bookmarks and sorting in one file.") {

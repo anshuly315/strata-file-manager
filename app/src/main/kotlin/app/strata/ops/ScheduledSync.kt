@@ -25,6 +25,13 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** What a scheduled task does. */
+enum class TaskKind(val label: String, val detail: String) {
+    SYNC("Copy what is new", "Files missing or older in the second folder are copied there."),
+    MOVE("Move old files away", "Files directly in the first folder move once they are old enough. Nothing is replaced."),
+    ARCHIVE("Keep dated archives", "The first folder is packed into a new zip with the date in its name."),
+}
+
 /** Two folders kept in step on a schedule, as set up from the Sync dialog. */
 data class SyncSchedule(
     val id: Int,
@@ -37,7 +44,18 @@ data class SyncSchedule(
     val chargingOnly: Boolean = false,
     val lastRun: Long = 0,
     val lastResult: String = "",
+    val kind: TaskKind = TaskKind.SYNC,
+    /** For moving: how old a file must be, in days. */
+    val olderDays: Int = 0,
+    /** For archives: how many to keep, 0 for all. */
+    val keep: Int = 0,
 ) {
+    val what: String get() = when (kind) {
+        TaskKind.SYNC -> mode.label
+        TaskKind.MOVE -> if (olderDays > 0) "Move files older than $olderDays days" else "Move files"
+        TaskKind.ARCHIVE -> if (keep > 0) "Archive, keeping the last $keep" else "Archive"
+    }
+
     val title: String get() = "${Paths.name(here).ifEmpty { here }} → ${Paths.name(there).ifEmpty { there }}"
 }
 
@@ -69,6 +87,7 @@ object SyncSchedules {
                     o.getInt("id"), o.getString("here"), o.getString("there"),
                     runCatching { SyncMode.valueOf(o.getString("mode")) }.getOrDefault(SyncMode.ONE_WAY),
                     o.getInt("every"), o.optBoolean("wifi"), o.optBoolean("charging"), o.optLong("last"), o.optString("result"),
+                    runCatching { TaskKind.valueOf(o.getString("kind")) }.getOrDefault(TaskKind.SYNC), o.optInt("older"), o.optInt("keep"),
                 )
             }
         }.getOrDefault(emptyList())
@@ -79,23 +98,24 @@ object SyncSchedules {
         val array = JSONArray()
         for (s in list) array.put(
             JSONObject().put("id", s.id).put("here", s.here).put("there", s.there).put("mode", s.mode.name).put("every", s.everyHours)
-                .put("wifi", s.wifiOnly).put("charging", s.chargingOnly).put("last", s.lastRun).put("result", s.lastResult),
+                .put("wifi", s.wifiOnly).put("charging", s.chargingOnly).put("last", s.lastRun).put("result", s.lastResult)
+                .put("kind", s.kind.name).put("older", s.olderDays).put("keep", s.keep),
         )
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("list", array.toString()).apply()
     }
 
     /** The schedule for this pair of folders, if there is one. */
-    fun find(context: Context, here: String, there: String): SyncSchedule? {
+    fun find(context: Context, here: String, there: String, kind: TaskKind = TaskKind.SYNC): SyncSchedule? {
         load(context)
-        return all.firstOrNull { it.here == here && it.there == there }
+        return all.firstOrNull { it.here == here && it.there == there && it.kind == kind }
     }
 
     /** Saves [schedule] (replacing one for the same folders) and tells Android when to run it. */
-    fun put(context: Context, here: String, there: String, mode: SyncMode, everyHours: Int, wifiOnly: Boolean, chargingOnly: Boolean) {
+    fun put(context: Context, here: String, there: String, mode: SyncMode, everyHours: Int, wifiOnly: Boolean, chargingOnly: Boolean, kind: TaskKind = TaskKind.SYNC, olderDays: Int = 0, keep: Int = 0) {
         load(context)
-        val old = find(context, here, there)
+        val old = find(context, here, there, kind)
         val id = old?.id ?: ((all.maxOfOrNull { it.id } ?: 0) + 1)
-        val schedule = SyncSchedule(id, here, there, mode, everyHours, wifiOnly, chargingOnly, old?.lastRun ?: 0, old?.lastResult.orEmpty())
+        val schedule = SyncSchedule(id, here, there, mode, everyHours, wifiOnly, chargingOnly, old?.lastRun ?: 0, old?.lastResult.orEmpty(), kind, olderDays, keep)
         save(context, all.filter { it.id != id } + schedule)
         val remote = Net.isRemote(here) || Net.isRemote(there)
         val info = JobInfo.Builder(JOB_BASE + id, ComponentName(context, SyncJobService::class.java))
@@ -139,6 +159,15 @@ object SyncSchedules {
                 "${schedule.here} isn't there"
             } else if (fs.stat(schedule.there) == null) {
                 "${schedule.there} isn't there"
+            } else if (schedule.kind == TaskKind.MOVE) {
+                val done = app.strata.vfs.FolderTasks.clearOut(fs, schedule.here, schedule.there, schedule.olderDays)
+                when {
+                    done.failed.isNotEmpty() -> "${done.done} moved; ${done.failed.size} failed: ${done.failed.first().second}"
+                    done.done == 0 -> NOTHING
+                    else -> "${done.done} moved"
+                }
+            } else if (schedule.kind == TaskKind.ARCHIVE) {
+                "Made " + app.strata.vfs.FolderTasks.archive(fs, schedule.here, schedule.there, schedule.keep)
             } else {
                 val sync = FolderSync()
                 val plan = sync.plan(fs, schedule.here, fs, schedule.there, schedule.mode)
@@ -158,7 +187,7 @@ object SyncSchedules {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            "Couldn't sync: ${e.message ?: e.javaClass.simpleName}"
+            (if (schedule.kind == TaskKind.SYNC) "Couldn't sync: " else "Couldn't finish: ") + "${e.message ?: e.javaClass.simpleName}"
         }
         record(context, schedule.id, result)
         return result
@@ -166,11 +195,11 @@ object SyncSchedules {
 
     /** A quiet note that a scheduled sync ran, unless there was nothing to do. */
     internal fun notify(context: Context, schedule: SyncSchedule, result: String) {
-        if (result == "Already in step") return
+        if (result == "Already in step" || result == NOTHING) return
         val manager = context.getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) == null) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Scheduled syncs", NotificationManager.IMPORTANCE_LOW).apply {
+                NotificationChannel(CHANNEL, "Scheduled tasks", NotificationManager.IMPORTANCE_LOW).apply {
                     description = "What each scheduled folder sync did"
                 },
             )
@@ -180,7 +209,7 @@ object SyncSchedules {
         }
         val note = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle("Synced ${schedule.title}")
+            .setContentTitle((if (schedule.kind == TaskKind.SYNC) "Synced " else "Scheduled task: ") + schedule.title)
             .setContentText(result)
             .setContentIntent(open)
             .setAutoCancel(true)
@@ -188,6 +217,7 @@ object SyncSchedules {
         runCatching { manager.notify(NOTE_BASE + schedule.id, note) }
     }
 
+    private const val NOTHING = "Nothing to move"
     private const val CHANNEL = "syncs"
     private const val NOTE_BASE = 7_000
 }

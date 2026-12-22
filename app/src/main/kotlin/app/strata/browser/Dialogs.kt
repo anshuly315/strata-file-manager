@@ -687,6 +687,7 @@ private val NEW_TYPES = listOf(
 private val NEW_DOT_FILES = listOf(
     NewKind(".nomedia", dotName = ".nomedia", note = "Gallery and music apps skip this folder's pictures, videos and songs."),
     NewKind(".nopreview", dotName = ".nopreview", note = "Strata and MiXplorer show plain icons here instead of previews."),
+    NewKind(".nothumbnail", dotName = ".nothumbnail", note = "Files in this folder show their type's icon, not a picture of what is in them."),
     NewKind(".nosearch", dotName = ".nosearch", note = "Searches pass over this folder and everything in it."),
     NewKind(".gitignore", dotName = ".gitignore", note = "Lists files Git should leave out."),
     NewKind(".editorconfig", dotName = ".editorconfig", note = "Sets indents and line ends for code editors."),

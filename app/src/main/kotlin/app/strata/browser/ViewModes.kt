@@ -181,13 +181,13 @@ internal fun DetailRow(
             .padding(start = 12.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        KindIcon(entry, selected, 24.dp * scale)
+        Box(Modifier.iconTap(entry, onLongClick)) { KindIcon(entry, selected, 24.dp * scale) }
         Spacer(Modifier.width(12.dp))
         FileNameText(
             app.strata.settings.AppSettings.shownName(entry.name, entry.isDirectory),
             modifier = Modifier.weight(1f),
             style = if (scale >= 1.4f) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
-            color = nameColor,
+            color = nameTint(entry, nameColor, selected),
             maxLines = 1,
         )
         TagDots(entry.path, 6.dp)

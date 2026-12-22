@@ -25,6 +25,28 @@ class BatchRenameTest {
         org.junit.Assert.assertNotNull(BatchRename.fromLines(items, "\nb.txt\nc.txt").problem)
     }
 
+    @Test
+    fun rulesWorkOneAfterAnother() {
+        fun f(name: String, date: Long) = FileEntry("/d/$name", name, false, 1, date)
+        val items = listOf(f("b (copy).txt", 20), f("a (copy).txt", 10))
+        val rules = listOf(
+            RenameRule(find = " (copy)"),
+            RenameRule(template = "{n}_{name}", digits = 2, order = RenameOrder.DATE),
+            RenameRule(case = LetterCase.UPPER, newExtension = "md"),
+        )
+        val plan = BatchRename.plan(items, rules)
+        assertNull(plan.problem)
+        assertEquals(mapOf("b (copy).txt" to "02_B.md", "a (copy).txt" to "01_A.md"), plan.steps.associate { it.entry.name to it.newName })
+        // Two that pass through the same name on the way are fine; only the last names count.
+        val same = BatchRename.plan(items, listOf(RenameRule(template = "x"), RenameRule(template = "{name}{n}")))
+        assertNull(same.problem)
+        assertEquals(setOf("x1.txt", "x2.txt"), same.steps.map { it.newName }.toSet())
+        // A step with a bad pattern stops the whole chain and changes nothing.
+        val bad = BatchRename.plan(items, listOf(RenameRule(template = "x{n}"), RenameRule(find = "(", regex = true)))
+        assertNotNull(bad.problem)
+        assertEquals(0, bad.changed)
+    }
+
     @get:Rule
     val tmp = TemporaryFolder()
 

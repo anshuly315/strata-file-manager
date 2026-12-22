@@ -7,10 +7,14 @@ import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.RemoveRedEye
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.Transform
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.TableRows
 import androidx.compose.material.icons.outlined.FactCheck
@@ -322,6 +326,7 @@ fun BrowserScreen(
     var quickLook by remember { mutableStateOf<FileEntry?>(null) }
     /** How many files are selected for Organise; 0 means the whole folder; null when the question isn't up. */
     var askOrganise by remember { mutableStateOf<Int?>(null) }
+    var songTags by remember { mutableStateOf<List<String>?>(null) }
     var askHideNames by remember { mutableStateOf(false) }
     // Files carried by a finger, and the folder they were let go on, waiting for "move or copy".
     val carry = remember { CarryState() }
@@ -345,7 +350,9 @@ fun BrowserScreen(
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     // Internal storage, the list of network connections and the top of each cloud or server are where the
     // browser starts, so Back leaves from there (to Home).
-    val atStart = Paths.normalize(tab.path).let { it == Paths.normalize(state.root) || it == Net.ROOT || Paths.parent(it) == Net.ROOT }
+    // The grid keeps one number of columns upright and another on its side.
+    val onSide = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+    val atStart = Paths.normalize(tab.path).let { it == Paths.normalize(state.root) || it == Net.ROOT || Paths.parent(it) == Net.ROOT } && !vm.backByHistory(tab)
     BackSwipe(enabled = !drawer.isOpen && (searching || tab.selecting || tab.search != null || !atStart)) {
         if (searching && !tab.selecting && tab.search == null) {
             searching = false
@@ -636,6 +643,9 @@ fun BrowserScreen(
                                     onDuplicate = { id -> state.tabs.firstOrNull { it.id == id }?.let { vm.newTab(it.path) } },
                                     onCloseOthers = vm::closeOtherTabs,
                                     onMove = { id, by -> haptics.tick(); vm.moveTab(id, by) },
+                                    onCloseBeside = vm::closeTabsBeside,
+                                    onPin = vm::pinTab,
+                                    onReopen = if (vm.canReopen) vm::reopenTab else null,
                                 )
                             }
                         }
@@ -724,6 +734,18 @@ fun BrowserScreen(
                                                     onPinTop = if (tab.search == null && picked.isNotEmpty()) Pair(picked.all { it.path in state.options.pinned }, { haptics.tick(); vm.togglePinned() }) else null,
                                                     onChangeDate = if (picked.isNotEmpty() && picked.none { RoutingFileSystem.isRemote(it.path) }) ({ askDate = picked.first().lastModified }) else null,
                                                     onQuickLook = picked.singleOrNull()?.let { one -> { quickLook = one } },
+                                                    onEditTags = if (picked.isNotEmpty() && picked.all { !it.isDirectory && app.strata.vfs.SongTagFiles.canEdit(it.name) && !Operations.fs.needsCopyToOpen(it.path) }) ({ songTags = picked.map { it.path } }) else null,
+                                                    onPrint = oneFile?.takeIf { app.strata.tools.Printing.canPrint(it) }?.let { file -> {
+                                                        vm.clearSelection()
+                                                        scope.launch {
+                                                            val said = runCatching {
+                                                                val local = app.strata.tools.localCopy(context, file.path)
+                                                                val photo = if (file.extension in app.strata.tools.Tools.photoTypes) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.strata.tools.photoBitmap(file.path) } else null
+                                                                app.strata.tools.Printing.print(context, local, file.name) { photo }
+                                                            }.getOrElse { it.message ?: "Couldn't print" }
+                                                            if (said != null) vm.showMessage(said)
+                                                        }
+                                                    } },
                                                     onOrganise = if (tab.search == null && picked.any { !it.isDirectory }) ({ askOrganise = picked.count { !it.isDirectory } }) else null,
                                                     onCopyPath = { vm.showMessage(copyText(context, "Path", picked.joinToString("\n") { it.path })) },
                                                     onCopyName = { vm.showMessage(copyText(context, "Name", picked.joinToString("\n") { it.name })) },
@@ -771,7 +793,7 @@ fun BrowserScreen(
                                                     onSearchDeep = { if (tab.filter.isNotBlank()) vm.searchDeep(tab.filter.trim()) },
                                                     onOptions = vm::setOptions,
                                                     onViewMode = { mode -> haptics.tick(); vm.setViewMode(mode) },
-                                                    onResize = { step, vertical -> if (vm.resize(step, vertical)) haptics.tick() else haptics.reject() },
+                                                    onResize = { step, vertical -> if (vm.resize(step, vertical, onSide)) haptics.tick() else haptics.reject() },
                                                     onOwnLook = { on -> haptics.toggle(on); vm.setOwnLook(on) },
                                                     onHideNames = { askHideNames = true },
                                                     onOrganise = if (tab.search == null && !RoutingFileSystem.isRemote(tab.path)) ({ askOrganise = 0 }) else null,
@@ -1001,10 +1023,13 @@ fun BrowserScreen(
                                 )
                             }
                             val body: @Composable (TabState, Modifier, PaddingValues) -> Unit = { t, modifier, room ->
+                                androidx.compose.runtime.CompositionLocalProvider(
+                                    LocalIconTap provides if (app.strata.settings.AppSettings.selectByIcon) ({ entry -> onItemLongClick(t, entry) }) else null,
+                                ) {
                                 PaneBody(
                                     tab = t,
                                     viewMode = state.viewFor(t),
-                                    gridStep = state.gridSize,
+                                    gridStep = if (onSide) state.gridSizeWide else state.gridSize,
                                     gridFill = GRID_FILLS[state.gridFill.coerceIn(0, GRID_FILLS.lastIndex)],
                                     listScale = LIST_SCALES[state.listSize.coerceIn(0, LIST_SCALES.lastIndex)],
                                     sortKey = state.optionsFor(t).sortKey,
@@ -1018,7 +1043,7 @@ fun BrowserScreen(
                                         if (t.id == state.activeId) vm.setSelection(t.id, paths)
                                     },
                                     onSwipe = { entry, choice -> onItemSwipe(t, entry, choice) },
-                                    onPinch = { step, vertical -> if (vm.pinch(step, vertical)) haptics.tick() },
+                                    onPinch = { step, vertical -> if (vm.pinch(step, vertical, onSide)) haptics.tick() },
                                     onSetUpElevated = onOpenElevated,
                                     onRefresh = {
                                         if (app.strata.settings.AppSettings.pullShowsHidden) {
@@ -1035,6 +1060,7 @@ fun BrowserScreen(
                                     toTop = t.toTop,
                                     onEmptyDoubleTap = onEmptyDoubleTap?.let { run -> { if (t.id == state.activeId) run() else { haptics.tick(); vm.focus(t.id) } } },
                                 )
+                                }
                             }
                             if (stacked) {
                                 Column(Modifier.fillMaxSize().padding(padding).onGloballyPositioned { c -> rowWidth = c.size.height; rowOrigin = c.positionInWindow().y.toInt() }) {
@@ -1101,6 +1127,9 @@ fun BrowserScreen(
     }
     }
 
+    songTags?.let { songs ->
+        app.strata.tools.SongTagDialog(songs, onDismiss = { songTags = null }, onDone = { songTags = null; vm.clearSelection(); vm.refresh(); vm.showMessage(it) })
+    }
     when (nameDialog) {
         NameDialog.NEW_FOLDER -> NameInputDialog("New folder", "", "Create", validate = ::nameProblem, onDismiss = { nameDialog = null }) {
             vm.createFolder(it); nameDialog = null
@@ -1277,7 +1306,7 @@ fun BrowserScreen(
                     vm.runSync(plan)
                     if (everyHours > 0) {
                         app.strata.ops.SyncSchedules.put(context, pair.first, pair.second, mode, everyHours, wifiOnly, chargingOnly)
-                        vm.showMessage("Syncing now, then ${app.strata.ops.SYNC_REPEATS.first { it.second == everyHours }.first.lowercase()}. Settings › Scheduled syncs lists it.")
+                        vm.showMessage("Syncing now, then ${app.strata.ops.SYNC_REPEATS.first { it.second == everyHours }.first.lowercase()}. Settings › Scheduled tasks lists it.")
                     }
                 },
                 onDismiss = { askSync = false },
@@ -1575,6 +1604,7 @@ private fun MainBar(
             val marked = Paths.normalize(tab.path) in state.bookmarks
             // Simple mode leaves the advanced items out (see AppSettings); Power shows them all.
             val power = app.strata.settings.AppSettings.power
+            var taskFrom by remember { mutableStateOf<String?>(null) }
             val menuEntries = buildList {
                 add(MenuEntry("newTab", "New tab", Icons.Outlined.Tab, 0, onNewTab))
                 add(MenuEntry("newFile", "New file", Icons.AutoMirrored.Outlined.NoteAdd, 0, onNewFile))
@@ -1588,6 +1618,7 @@ private fun MainBar(
                     if (onAnalyze != null) add(MenuEntry("analyse", "Storage use", Icons.Outlined.DonutLarge, 2, onAnalyze))
                     if (onOrganise != null) add(MenuEntry("organise", "Organise", Icons.Outlined.CreateNewFolder, 2, onOrganise))
                     if (onCompare != null && power) add(MenuEntry("compare", "Compare panes", Icons.Outlined.Compare, 2, onCompare))
+                    if (power) add(MenuEntry("task", "Schedule a task…", Icons.Outlined.Schedule, 2) { taskFrom = Paths.real(tab.path) })
                     if (onSync != null && power) add(MenuEntry("sync", "Sync panes", Icons.Outlined.Sync, 2, onSync))
                     if (power && !RoutingFileSystem.isRemote(tab.path)) {
                         add(MenuEntry("terminal", "Terminal here", Icons.Outlined.Terminal, 2) { app.strata.shell.ShellNav.terminal(Paths.real(tab.path)) })
@@ -1597,6 +1628,12 @@ private fun MainBar(
                 add(MenuEntry("refresh", "Refresh", Icons.Outlined.Refresh, 3, onRefresh))
             }
             val menuContext = androidx.compose.ui.platform.LocalContext.current
+            taskFrom?.let { from ->
+                app.strata.ops.TaskDialog(from, onDismiss = { taskFrom = null }, onDone = {
+                    taskFrom = null
+                    android.widget.Toast.makeText(menuContext, "$it Settings lists it.", android.widget.Toast.LENGTH_LONG).show()
+                })
+            }
             var editMenu by remember { mutableStateOf(false) }
             if (editMenu) MenuEditDialog("browser", menuEntries, onDismiss = { editMenu = false })
             DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
@@ -1798,6 +1835,9 @@ private fun SelectionBar(
     onPinTop: Pair<Boolean, () -> Unit>? = null,
     onChangeDate: (() -> Unit)? = null,
     onQuickLook: (() -> Unit)? = null,
+    /** Null unless every selected file is a song whose tags can be changed. */
+    onEditTags: (() -> Unit)? = null,
+    onPrint: (() -> Unit)? = null,
     onOrganise: (() -> Unit)? = null,
     onCopyPath: () -> Unit = {},
     onCopyName: () -> Unit = {},
@@ -1852,6 +1892,8 @@ private fun SelectionBar(
                 MenuEntry("openWith", "Open with", Icons.AutoMirrored.Outlined.OpenInNew, 1) { onOpenWith?.invoke() } to (onOpenWith != null),
                 MenuEntry("openAs", "Open as", Icons.Outlined.Category, 1) { onOpenAs?.invoke() } to (onOpenAs != null),
                 MenuEntry("editText", "Edit as text", Icons.Outlined.EditNote, 1) { onEditText?.invoke() } to (onEditText != null),
+                MenuEntry("songTags", "Edit song tags", Icons.Outlined.MusicNote, 1) { onEditTags?.invoke() } to (onEditTags != null),
+                MenuEntry("print", "Print", Icons.Outlined.Print, 2) { onPrint?.invoke() } to (onPrint != null),
                 MenuEntry("share", "Share", Icons.Outlined.Share, 2) { onShare?.invoke() } to (onShare != null),
                 MenuEntry("nearby", "Quick Share", Icons.Outlined.Devices, 2) { onNearby?.invoke() } to (onNearby != null),
                 MenuEntry("copyLink", "Share link", Icons.Filled.Link, 2) { onCopyLink?.invoke() } to (onCopyLink != null),
@@ -1926,6 +1968,10 @@ private fun TabStrip(
     onDuplicate: (Long) -> Unit,
     onCloseOthers: (Long) -> Unit,
     onMove: (Long, Int) -> Unit = { _, _ -> },
+    onCloseBeside: (Long, right: Boolean) -> Unit = { _, _ -> },
+    onPin: (Long) -> Unit = {},
+    /** Brings back the tab closed last; null when none was closed. */
+    onReopen: (() -> Unit)? = null,
 ) {
     val haptics = LocalHaptics.current
     val carry = LocalCarry.current
@@ -2028,12 +2074,15 @@ private fun TabStrip(
                                         if (moved < 12f) menuFor = t.id
                                     },
                                     onDragCancel = {
+                                        // The tap below uses up the finger's lift, so a hold with no slide ends here.
+                                        if (draggingId == t.id && moved < 12f) menuFor = t.id
                                         draggingId = null
                                         dragX = 0f
                                     },
                                 )
                             }
-                            .clickable { onFocus(t.id) }
+                            .semantics { onLongClick("Tab menu") { menuFor = t.id; true } }
+                            .combinedClickable(onClick = { onFocus(t.id) }, onLongClick = {})
                             .padding(start = 12.dp, end = if (state.tabs.size > 1) 2.dp else 12.dp)
                             .widthIn(max = 180.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -2046,7 +2095,13 @@ private fun TabStrip(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false).padding(vertical = 8.dp),
                         )
-                        if (state.tabs.size > 1) {
+                        // A pinned tab shows its pin where the others have their cross; its menu lets it go or closes it.
+                        if (t.pinned) {
+                            Icon(
+                                Icons.Outlined.PushPin, contentDescription = "Pinned", tint = colors.barMuted,
+                                modifier = Modifier.padding(start = 2.dp).padding(6.dp).size(14.dp),
+                            )
+                        } else if (state.tabs.size > 1) {
                             PackIcon(IconRole.CLOSE, Icons.Filled.Close,
                                 contentDescription = "Close tab",
                                 tint = colors.barMuted,
@@ -2056,10 +2111,24 @@ private fun TabStrip(
                     }
                     DropdownMenu(expanded = menuFor == t.id, onDismissRequest = { menuFor = null }) {
                         DropdownMenuItem(text = { Text("Duplicate tab") }, onClick = { menuFor = null; onDuplicate(t.id) })
+                        DropdownMenuItem(text = { Text(if (t.pinned) "Unpin tab" else "Pin tab") }, onClick = { menuFor = null; onPin(t.id) })
+                        val pins = state.tabs.count { it.pinned }
+                        if (index > if (t.pinned) 0 else pins) DropdownMenuItem(text = { Text("Move left") }, onClick = { menuFor = null; onMove(t.id, -1) })
+                        if (index < if (t.pinned) pins - 1 else state.tabs.lastIndex) DropdownMenuItem(text = { Text("Move right") }, onClick = { menuFor = null; onMove(t.id, 1) })
                         if (state.tabs.size > 1) {
-                            DropdownMenuItem(text = { Text("Close others") }, onClick = { menuFor = null; onCloseOthers(t.id) })
+                            androidx.compose.material3.HorizontalDivider()
                             DropdownMenuItem(text = { Text("Close tab") }, onClick = { menuFor = null; onClose(t.id) })
+                            if (state.tabs.any { it.id != t.id && !it.pinned }) {
+                                DropdownMenuItem(text = { Text("Close others") }, onClick = { menuFor = null; onCloseOthers(t.id) })
+                            }
+                            if (state.tabs.take(index).any { !it.pinned }) {
+                                DropdownMenuItem(text = { Text("Close to the left") }, onClick = { menuFor = null; onCloseBeside(t.id, false) })
+                            }
+                            if (state.tabs.drop(index + 1).any { !it.pinned }) {
+                                DropdownMenuItem(text = { Text("Close to the right") }, onClick = { menuFor = null; onCloseBeside(t.id, true) })
+                            }
                         }
+                        onReopen?.let { DropdownMenuItem(text = { Text("Reopen closed tab") }, onClick = { menuFor = null; it() }) }
                     }
                     }
                 }

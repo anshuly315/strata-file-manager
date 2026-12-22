@@ -21,6 +21,8 @@ enum class DateStyle(val label: String, val sample: String) {
     AUTO("Automatic", "14 Dec 2026, 21:40"),
     NUMERIC("Numeric", "14/12/2026 21:40"),
     ISO("ISO", "2026-12-14 21:40"),
+    /** Written by hand, in Android's own pattern letters. */
+    CUSTOM("My own", "Mon 14.12.26 21:40"),
 }
 
 /**
@@ -72,6 +74,56 @@ object AppSettings {
     var pullShowsHidden by mutableStateOf(false)
     fun setPullShowsHidden(context: Context, on: Boolean) { pullShowsHidden = on; prefs(context).edit().putBoolean("pullShowsHidden", on).apply() }
 
+    /** Back in a folder goes to the folder visited before it, not to the folder above. */
+    var backByHistory by mutableStateOf(false)
+    fun setBackByHistory(context: Context, on: Boolean) { backByHistory = on; prefs(context).edit().putBoolean("backByHistory", on).apply() }
+
+    /** A tap on a file's icon selects it; a tap on its name opens it. */
+    var selectByIcon by mutableStateOf(false)
+    fun setSelectByIcon(context: Context, on: Boolean) { selectByIcon = on; prefs(context).edit().putBoolean("selectByIcon", on).apply() }
+
+    /** Folders opened since Strata started have their names in the skin's accent colour. */
+    var markVisited by mutableStateOf(false)
+    fun setMarkVisited(context: Context, on: Boolean) {
+        markVisited = on
+        if (!on) app.strata.browser.Visited.clear()
+        prefs(context).edit().putBoolean("markVisited", on).apply()
+    }
+
+    /** Leaving Strata from Home takes two presses of Back. */
+    var exitTwice by mutableStateOf(false)
+    fun setExitTwice(context: Context, on: Boolean) { exitTwice = on; prefs(context).edit().putBoolean("exitTwice", on).apply() }
+
+    /** Strata isn't among the phone's recent apps after you leave it. */
+    var hideFromRecents by mutableStateOf(false)
+    fun setHideFromRecents(context: Context, on: Boolean) {
+        hideFromRecents = on
+        prefs(context).edit().putBoolean("hideFromRecents", on).apply()
+        applyRecents(context)
+    }
+
+    fun applyRecents(context: Context) {
+        val manager = context.getSystemService(android.app.ActivityManager::class.java)
+        runCatching { manager.appTasks.forEach { it.setExcludeFromRecents(hideFromRecents) } }
+    }
+
+    /** How sharp file pictures are made: 0 saves memory, 1 is usual, 2 is sharpest. */
+    var pictureQuality by mutableStateOf(1)
+    fun setPictureQuality(context: Context, n: Int) { pictureQuality = n.coerceIn(0, 2); prefs(context).edit().putInt("pictureQuality", pictureQuality).apply() }
+
+    /** The date pattern of [DateStyle.CUSTOM], time and all. */
+    var datePattern by mutableStateOf(DEFAULT_PATTERN)
+        private set
+    const val DEFAULT_PATTERN = "EEE dd.MM.yy HH:mm"
+
+    /** Keeps [text] as the date pattern if Android can read it. False, and nothing changes, when it can't. */
+    fun setDatePattern(context: Context, text: String): Boolean {
+        if (text.isBlank() || runCatching { SimpleDateFormat(text, Locale.getDefault()).format(Date()) }.getOrNull().isNullOrBlank()) return false
+        datePattern = text
+        prefs(context).edit().putString("datePattern", text).apply()
+        return true
+    }
+
     val power: Boolean get() = mode == UserMode.POWER
 
     fun load(context: Context) {
@@ -88,6 +140,13 @@ object AppSettings {
         startInFolders = p.getBoolean("startInFolders", false)
         pullShowsHidden = p.getBoolean("pullShowsHidden", false)
         transfersAtOnce = p.getInt("transfersAtOnce", 2).coerceIn(1, 4)
+        backByHistory = p.getBoolean("backByHistory", false)
+        selectByIcon = p.getBoolean("selectByIcon", false)
+        markVisited = p.getBoolean("markVisited", false)
+        exitTwice = p.getBoolean("exitTwice", false)
+        hideFromRecents = p.getBoolean("hideFromRecents", false)
+        pictureQuality = p.getInt("pictureQuality", 1).coerceIn(0, 2)
+        datePattern = p.getString("datePattern", null) ?: DEFAULT_PATTERN
         darkChoice = runCatching { DarkChoice.valueOf(p.getString("darkChoice", null) ?: "PHONE") }.getOrDefault(DarkChoice.PHONE)
     }
 
@@ -132,6 +191,8 @@ object AppSettings {
                 DateUtils.formatDateTime(context, millis, flags)
             }
             DateStyle.NUMERIC -> pattern(if (dropYear) "dd/MM" else "dd/MM/yyyy", withTime, millis)
+            // The pattern says itself whether it has a year or a time, so it is used as typed.
+            DateStyle.CUSTOM -> runCatching { SimpleDateFormat(datePattern, Locale.getDefault()).format(Date(millis)) }.getOrDefault("")
             DateStyle.ISO -> pattern(if (dropYear) "MM-dd" else "yyyy-MM-dd", withTime, millis)
         }
     }

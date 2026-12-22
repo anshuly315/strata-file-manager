@@ -121,6 +121,7 @@ class MainActivity : ComponentActivity() {
         app.strata.browser.ViewTuning.load(this)
         app.strata.settings.AppSettings.load(this)
         app.strata.settings.AppLock.load(this)
+        app.strata.settings.AppSettings.applyRecents(this)
         app.strata.settings.Customise.load(this)
         // Only a fresh start follows the shortcut; coming back after a turn of the phone stays where it was.
         if (savedInstanceState == null) wantsShare(intent)
@@ -251,8 +252,17 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(asked) {
                         asked?.let { folder ->
                             askedFolder.value = null
-                            vm.open(folder)
+                            vm.enter(folder)
                             go(Screen.BROWSER)
+                        }
+                    }
+                    // Set in Settings: the first Back on Home only says that a second one leaves.
+                    var backAt by remember { mutableStateOf(0L) }
+                    BackHandler(enabled = app.strata.settings.AppSettings.exitTwice && stack.size == 1) {
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (now - backAt < 2500) finish() else {
+                            backAt = now
+                            android.widget.Toast.makeText(this@MainActivity, "Press Back again to leave", android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }
                     val storage = remember { android.os.Environment.getExternalStorageDirectory().absolutePath }
@@ -273,7 +283,7 @@ class MainActivity : ComponentActivity() {
                         when (shown) {
                             Screen.HOME -> app.strata.browser.HomePanel(
                                 vm = vm,
-                                onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                onOpenFolder = { path -> vm.enter(path); go(Screen.BROWSER) },
                                 onOpenTabs = { go(Screen.BROWSER) },
                                 onOpenTrash = { go(Screen.TRASH) },
                                 onOpenTransfers = { go(Screen.TRANSFERS) },
@@ -287,7 +297,7 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 HomeScreen(
                                     vm = home,
-                                    onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                    onOpenFolder = { path -> vm.enter(path); go(Screen.BROWSER) },
                                     onOpenFiles = { view -> files = view; go(Screen.FILES) },
                                     onOpenSource = { source -> sourceLabel = source.label; sourcePath = source.path; go(Screen.SOURCE) },
                                     onOpenSkins = { go(Screen.SKINS) },
@@ -308,7 +318,7 @@ class MainActivity : ComponentActivity() {
                                     label = sourceLabel,
                                     path = sourcePath,
                                     onBack = { back() },
-                                    onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                    onOpenFolder = { path -> vm.enter(path); go(Screen.BROWSER) },
                                     onOpenFile = ::openBuiltIn,
                                 )
                             }
@@ -318,7 +328,7 @@ class MainActivity : ComponentActivity() {
                                     view = files,
                                     vm = home,
                                     onBack = { back() },
-                                    onShowInFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                    onShowInFolder = { path -> vm.enter(path); go(Screen.BROWSER) },
                                     onOpenFile = ::openBuiltIn,
                                 )
                             }
@@ -353,7 +363,7 @@ class MainActivity : ComponentActivity() {
                                     if (!openBuiltIn(entry)) vm.openPathElsewhere(path)
                                 },
                                 onBack = { back() },
-                                onShowFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                onShowFolder = { path -> vm.enter(path); go(Screen.BROWSER) },
                                 copied = vm.state.collectAsStateWithLifecycle().value.clipboard?.takeIf { !it.cut }?.paths.orEmpty(),
                                 onPasted = { vm.clearClipboard() },
                             )
@@ -492,7 +502,7 @@ class MainActivity : ComponentActivity() {
                             // Handles Back itself: it closes the connection form first.
                             Screen.NETWORK -> NetworkScreen(
                                 onBack = { back() },
-                                onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                onOpenFolder = { path -> vm.enter(path); go(Screen.BROWSER) },
                             )
                             Screen.VAULT -> {
                                 BackSwipe { back() }
@@ -501,7 +511,7 @@ class MainActivity : ComponentActivity() {
                                     onAdded = { vaultPaths = emptyList(); vm.refresh() },
                                     onBack = { back() },
                                     onOpenFile = { entry -> if (!openBuiltIn(entry)) vm.openPathElsewhere(entry.path) },
-                                    onShowFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                    onShowFolder = { path -> vm.enter(path); go(Screen.BROWSER) },
                                 )
                             }
                             Screen.APPS -> {
@@ -511,7 +521,7 @@ class MainActivity : ComponentActivity() {
                                     onBack = { back() },
                                     onOpenApk = { path -> openTool(BuiltIn.APK, path) },
                                     onExplore = { path -> openTool(BuiltIn.ARCHIVE, path) },
-                                    onShowFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                    onShowFolder = { path -> vm.enter(path); go(Screen.BROWSER) },
                                 )
                             }
                             Screen.ANALYZER -> {
@@ -520,7 +530,7 @@ class MainActivity : ComponentActivity() {
                                 AnalyzerScreen(
                                     root = analyzePath,
                                     onBack = { back() },
-                                    onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                    onOpenFolder = { path -> vm.enter(path); go(Screen.BROWSER) },
                                 )
                             }
                             Screen.KEYS -> {
@@ -555,7 +565,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Screen.TRANSFERS -> app.strata.ops.TransfersScreen(
                                 onBack = { back() },
-                                onOpenFolder = { path -> vm.open(path); go(Screen.BROWSER) },
+                                onOpenFolder = { path -> vm.enter(path); go(Screen.BROWSER) },
                             )
                             Screen.TRASH -> {
                                 BackSwipe { back() }

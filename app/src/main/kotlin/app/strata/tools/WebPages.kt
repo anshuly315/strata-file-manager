@@ -209,6 +209,7 @@ fun HtmlScreen(path: String, onBack: () -> Unit, onEditAsText: (String) -> Unit,
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 MenuTick("Allow scripts", scripts) { menu = false; scripts = !scripts }
                 MenuTick("Allow the internet", internet) { menu = false; internet = !internet }
+                DropdownMenuItem(text = { Text("Print") }, enabled = file != null, onClick = { menu = false; runCatching { Printing.page(context, webView, Paths.name(path)) }.onFailure { problem = it.message } })
                 DropdownMenuItem(text = { Text("Open with…") }, onClick = { menu = false; onOpenElsewhere() })
             }
         },

@@ -127,6 +127,14 @@ val AGE_FILTERS: List<Pair<String, Int?>> = listOf(
 )
 
 /** A set of tabs saved under a name, to bring back later in one tap. */
+/** Folders opened since Strata started, for marking them in lists when Settings asks for it. */
+object Visited {
+    private val paths = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    fun add(path: String) { if (app.strata.settings.AppSettings.markVisited) paths[path] = true }
+    operator fun contains(path: String) = path in paths
+    fun clear() = paths.clear()
+}
+
 data class Workspace(val name: String, val paths: List<String>)
 
 /** A folder's own sort order and view, kept apart from the general choice. */
@@ -147,6 +155,10 @@ data class TabState(
     val past: List<String> = emptyList(),
     /** Folders left by going back, nearest first, for Forward. */
     val ahead: List<String> = emptyList(),
+    /** How much of [past] was there when the tab was last entered from Home: Back by history stops at it. */
+    val entered: Int = 0,
+    /** Kept at the front, left out of "Close others", and opened again the next time Strata starts. */
+    val pinned: Boolean = false,
 ) {
     val selecting: Boolean get() = selection.isNotEmpty()
     /** What the list shows: search results while searching, otherwise the folder. */
@@ -163,6 +175,8 @@ data class BrowserState(
     val viewMode: ViewMode = ViewMode.LIST,
     /** Sizes set by pinching: an index into GRID_COLUMNS, GRID_FILLS and LIST_SCALES. */
     val gridSize: Int = GRID_DEFAULT,
+    /** The same with the screen on its side. */
+    val gridSizeWide: Int = GRID_DEFAULT,
     val gridFill: Int = GRID_FILL_DEFAULT,
     val listSize: Int = 0,
     /** Folders that keep a sort order and view of their own, by path. */
@@ -222,11 +236,13 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(
         BrowserState(
             root = root,
-            tabs = listOf(TabState(id = 0, path = root)),
+            // Pinned tabs come back at the front, then a tab at the phone's storage to start in.
+            tabs = prefs.pinnedTabs.mapIndexed { i, p -> TabState(id = -1L - i, path = p, pinned = true) } + TabState(id = 0, path = root),
             activeId = 0,
             options = prefs.listOptions.copy(pinned = prefs.pinned.toSet(), hide = prefs.hidePatterns, shuffleSeed = System.nanoTime()),
             viewMode = prefs.viewMode,
             gridSize = prefs.gridSize,
+            gridSizeWide = prefs.gridSizeWide,
             gridFill = prefs.gridFill,
             listSize = prefs.listSize,
             folderLooks = prefs.folderLooks,
@@ -244,7 +260,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<BrowserState> = _state.asStateFlow()
 
     init {
-        load(0)
+        _state.value.tabs.forEach { load(it.id) }
         SearchIndex.start(getApplication(), root)
         viewModelScope.launch {
             Operations.finished.collect { message ->
@@ -289,11 +305,51 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     /** Sends a tab's list back to its top, as after a tap on the open tab or a double tap on the path. */
     fun scrollToTop(tabId: Long) = updateTab(tabId) { it.copy(toTop = it.toTop + 1) }
 
+    /** Tabs closed since Strata started, newest last, to bring back. */
+    private val closed = ArrayDeque<Pair<Int, TabState>>()
+    val canReopen: Boolean get() = closed.isNotEmpty()
+
+    /** Opens the tab closed last again, in its old place with its history. */
+    fun reopenTab() {
+        val (at, old) = closed.removeLastOrNull() ?: return
+        val id = nextId++
+        _state.update { s ->
+            val front = s.tabs.count { it.pinned }
+            val tab = TabState(id = id, path = old.path, past = old.past, ahead = old.ahead)
+            s.copy(tabs = s.tabs.toMutableList().apply { add(at.coerceIn(front, size), tab) }, activeId = id, companionId = s.companionId ?: s.activeId)
+        }
+        load(id)
+    }
+
+    /** Pins a tab to the front of the strip, or lets it go again. */
+    fun pinTab(tabId: Long) {
+        _state.update { s ->
+            val tab = s.tabs.firstOrNull { it.id == tabId } ?: return@update s
+            val rest = s.tabs.filter { it.id != tabId }
+            val at = rest.count { it.pinned }
+            s.copy(tabs = rest.toMutableList().apply { add(at, tab.copy(pinned = !tab.pinned)) })
+        }
+        savePins()
+    }
+
+    private fun savePins() { prefs.pinnedTabs = _state.value.tabs.filter { it.pinned }.map { it.path }.distinct() }
+
+    /** Closes the tabs to one side of [tabId]; pinned ones stay. */
+    fun closeTabsBeside(tabId: Long, right: Boolean) {
+        val tabs = _state.value.tabs
+        val i = tabs.indexOfFirst { it.id == tabId }.takeIf { it >= 0 } ?: return
+        val going = (if (right) tabs.drop(i + 1) else tabs.take(i)).filter { !it.pinned }.map { it.id }
+        if (_state.value.activeId in going) focus(tabId)
+        going.forEach(::closeTab)
+    }
+
     /** Moves a tab [by] places along the strip (negative is left). */
     fun moveTab(tabId: Long, by: Int) {
         _state.update { s ->
             val i = s.tabs.indexOfFirst { it.id == tabId }
-            val j = (i + by).coerceIn(0, s.tabs.lastIndex)
+            val front = s.tabs.count { it.pinned }
+            // Pinned tabs stay together at the front, the others after them.
+            val j = (i + by).let { if (i >= 0 && s.tabs[i].pinned) it.coerceIn(0, front - 1) else it.coerceIn(front, s.tabs.lastIndex.coerceAtLeast(front)) }
             if (i < 0 || i == j) s else s.copy(tabs = s.tabs.toMutableList().apply { add(j, removeAt(i)) })
         }
     }
@@ -307,9 +363,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Closes every tab but [tabId]. */
+    /** Closes every tab but [tabId] and the pinned ones. */
     fun closeOtherTabs(tabId: Long) {
-        val others = _state.value.tabs.filter { it.id != tabId }.map { it.id }
+        val others = _state.value.tabs.filter { it.id != tabId && !it.pinned }.map { it.id }
         focus(tabId)
         others.forEach(::closeTab)
     }
@@ -380,6 +436,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun closeTab(tabId: Long) {
         searchJobs.remove(tabId)?.cancel()
         raw.remove(tabId)
+        val before = _state.value.tabs
+        if (before.size > 1) before.indexOfFirst { it.id == tabId }.takeIf { it >= 0 }?.let { i ->
+            closed.addLast(i to before[i].copy(entries = emptyList(), selection = emptySet(), search = null))
+            while (closed.size > 10) closed.removeFirst()
+        }
         _state.update { s ->
             if (s.tabs.size <= 1) return@update s
             val index = s.tabs.indexOfFirst { it.id == tabId }
@@ -393,6 +454,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             }
             s.copy(tabs = tabs, activeId = active, companionId = companion)
         }
+        if (before.any { it.id == tabId && it.pinned }) savePins()
     }
 
     /** Keeps the selected cloud files on this phone, or stops keeping them when all of them already are. */
@@ -573,6 +635,19 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     fun open(path: String, tabId: Long = _state.value.activeId) = open(path, tabId, fromHistory = false)
 
+    /** Opens a folder from Home or another screen, so Back by history ends there instead of in older folders. */
+    fun enter(path: String) {
+        // A pinned tab keeps its folder; what is opened from elsewhere goes to a tab of its own.
+        if (_state.value.active.pinned && Paths.real(path, storageRoot) != _state.value.active.path) {
+            _state.value.tabs.lastOrNull { !it.pinned }?.let { focus(it.id) } ?: newTab(path)
+        }
+        open(path)
+        updateTab(_state.value.activeId) { it.copy(entered = it.past.size) }
+    }
+
+    /** Whether Back goes to the folder visited before, as set in Settings. */
+    fun backByHistory(tab: TabState): Boolean = app.strata.settings.AppSettings.backByHistory && tab.past.size > tab.entered
+
     /** Back through the folders visited in this tab, as in Explorer and Finder (not up to the parent). */
     fun historyBack(tabId: Long = _state.value.activeId) {
         val tab = _state.value.tabs.firstOrNull { it.id == tabId } ?: return
@@ -614,6 +689,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         remember(normalized)
+        Visited.add(normalized)
         load(tabId)
     }
 
@@ -625,6 +701,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             tab.selecting -> { clearSelection(); true }
             tab.search != null -> { closeSearch(); true }
             tab.filter.isNotEmpty() -> { setFilter(""); true }
+            backByHistory(tab) -> { historyBack(tab.id); true }
             // The list of network connections is a starting point of its own, not a folder under "/".
             Paths.normalize(tab.path) == Net.ROOT -> false
             // The top of a cloud or server goes back to where it was opened from (Home), not to that list.
@@ -857,13 +934,14 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
      * A pinch, as MiXplorer has it: sideways makes everything bigger or smaller ([resize]), up and down only
      * the names. A gallery has no names, so there either way changes how many pictures are across.
      */
-    fun pinch(step: Int, vertical: Boolean): Boolean {
+    fun pinch(step: Int, vertical: Boolean, wide: Boolean = false): Boolean {
         val s = _state.value
         return if (vertical && s.viewFor(s.active) != ViewMode.GALLERY) ViewTuning.stepText(getApplication(), step)
-        else resize(step, false)
+        else resize(step, false, wide)
     }
 
-    fun resize(step: Int, vertical: Boolean = false): Boolean {
+    /** [wide]: the screen is on its side, which keeps a number of columns of its own. */
+    fun resize(step: Int, vertical: Boolean = false, wide: Boolean = false): Boolean {
         val s = _state.value
         when (s.viewFor(s.active)) {
             // A gallery's squares are always full, so either pinch changes how many there are across.
@@ -873,10 +951,17 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 prefs.gridFill = next
                 _state.update { it.copy(gridFill = next) }
             } else {
-                val next = (s.gridSize + step).coerceIn(0, GRID_COLUMNS.lastIndex)
-                if (next == s.gridSize) return false
-                prefs.gridSize = next
-                _state.update { it.copy(gridSize = next) }
+                val now = if (wide) s.gridSizeWide else s.gridSize
+                val next = (now + step).coerceIn(0, GRID_COLUMNS.lastIndex)
+                if (next == now) return false
+                if (wide) {
+                    prefs.gridSizeWide = next
+                    _state.update { it.copy(gridSizeWide = next) }
+                } else {
+                    prefs.gridSize = next
+                    // The other way up follows until it has a number of its own.
+                    _state.update { it.copy(gridSize = next, gridSizeWide = prefs.gridSizeWide) }
+                }
             }
             // Details stays a table: a pinch makes its rows bigger or smaller, never another view.
             ViewMode.DETAILS -> {

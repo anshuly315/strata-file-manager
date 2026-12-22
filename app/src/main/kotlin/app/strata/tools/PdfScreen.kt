@@ -300,6 +300,12 @@ fun PdfScreen(
                         note = if (text.isBlank()) "Page $current has no text to copy; it may be a scan" else app.strata.browser.copyText(context, "Page $current", text).let { if (it.endsWith("copied")) "Copied the text of page $current" else it }
                     }
                 })
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Print") }, onClick = {
+                    menu = false
+                    scope.launch {
+                        note = runCatching { localCopy(context, path) }.fold({ Printing.print(context, it, Paths.name(path)) }, { it.message ?: "Couldn't open this PDF" })
+                    }
+                })
                 androidx.compose.material3.DropdownMenuItem(text = { Text("Open with…") }, onClick = { menu = false; onOpenElsewhere() })
             }
         },
