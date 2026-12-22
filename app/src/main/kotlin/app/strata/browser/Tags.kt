@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,8 +50,17 @@ fun tagTitle(colour: Int): String = "${TAG_COLOURS[colour].first} tag"
 fun TagDots(path: String, size: Dp = 8.dp) {
     val kept = app.strata.net.OfflineFiles.kept.containsKey(path)
     val bits = LocalTags.current[path]
-    if (bits == null && !kept) return
+    val pinned = path in LocalPinned.current
+    if (bits == null && !kept && !pinned) return
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.padding(start = 6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        if (pinned) {
+            androidx.compose.material3.Icon(
+                androidx.compose.material.icons.Icons.Filled.PushPin,
+                contentDescription = "Pinned to the top",
+                tint = app.strata.skin.LocalSkin.current.colors.accent,
+                modifier = Modifier.size(size * 1.75f),
+            )
+        }
         // Kept on this phone: opens without a connection.
         if (kept) {
             androidx.compose.material3.Icon(

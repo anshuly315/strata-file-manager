@@ -1,5 +1,7 @@
 # Strata, MiXplorer and ReFile side by side (22 December 2026)
 
+> **Updated 22 December 2026, evening.** Built since this table was first written: the HTML viewer, EPUB reader, comic reader, a folder music player, photo slide show and map, one-tap delete in the photo, video, PDF and music viewers, PDF swipe to the next file; and in file handling: select between / same type / only files, shuffle, Minimal and Wrapped views, smart folders, hide by pattern, pin to top, organise a folder, change date, quick look, the search index and rename-as-text. Two rows were wrong before and are corrected: Strata already had a clipboard history (the "+N" on the paste bar) and full drag and drop.
+
 One table of what each app does. **Yes** = has it, **Part** = has some of it (the note says what), **No** = doesn't,
 **?** = not confirmed.
 
@@ -81,33 +83,33 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | Recycle bin | Yes | Yes | Yes |
 | Bin size / item limits, search the bin | No | No | Yes |
 | Undo recent operations | Part | Part | Yes ("Recent changes") |
-| Clipboard history | No | Part (several clips) | Yes |
-| Batch rename | Yes | Yes | Yes (rule chains, presets) |
+| Clipboard history | Yes (earlier sets wait on the paste bar) | Part (several clips) | Yes |
+| Batch rename | Yes (presets, edit names as text) | Yes | Yes (rule chains, presets) |
 | Select all, invert, by name | Yes | Yes | Yes |
-| Select between, same type, only files | No | Yes | Part (type, files, folders) |
-| Sort and group | Yes | Yes (also shuffled) | Yes |
-| View modes | 5 | 8 (also columned, wrapped, minimal) | Grid and list with sizes |
+| Select between, same type, only files | Yes | Yes | Part (type, files, folders) |
+| Sort and group | Yes (also shuffled) | Yes (also shuffled) | Yes |
+| View modes | 7 (also minimal, wrapped), with pinch sizes | 8 (also columned, wrapped, minimal) | Grid and list with sizes |
 | Per-folder view | Yes | Yes | Yes |
 | Tags | Yes (fixed colours) | Yes | Yes (named) |
 | Bookmarks | Yes | Yes | Yes |
-| Smart folders / saved searches | No | Yes ("custom queries") | Yes |
-| Hide items in the app | Yes | Yes | Yes (also by pattern) |
-| Pin items to the top of a folder | No | No | Yes |
-| Organise a folder by type or month | No | No | Yes |
+| Smart folders / saved searches | Yes | Yes ("custom queries") | Yes |
+| Hide items in the app | Yes (also by pattern) | Yes | Yes (also by pattern) |
+| Pin items to the top of a folder | Yes | No | Yes |
+| Organise a folder by type or month | Yes (type, month, year, first letter) | No | Yes |
 | Type a path / go to folder | Yes | Yes | Yes |
 | New file with types and dot-files | Yes | Yes (also documents, database) | Part |
 | Symlinks | Yes | Yes | Yes |
-| Change a file's date | No | Yes | Yes |
+| Change a file's date | Yes | Yes | Yes |
 | Hashes in properties | Yes | Yes | Yes |
 | Write and verify checksum files | No | No | Yes |
 | Lock / unlock a single file | Yes (AES Crypt) | Yes | Yes (AES Crypt) |
 | Split and join files | Yes | Yes | Yes |
 | Shred | Yes | ? | ? |
 | Folder colour, symbol, cover | Yes | Part (custom icons) | Yes |
-| Quick look (peek without opening) | Part (archives) | No | Yes |
+| Quick look (peek without opening) | Yes | No | Yes |
 | New-files notice | No | Part (app added/removed) | Yes |
 | Tasker / automation plugin | No | No | Yes |
-| Drag and drop | Part | Yes | ? |
+| Drag and drop | Yes (folders, other pane, path, tabs, bin, share, other apps) | Yes | ? |
 | Keyboard shortcuts | No | ? | Yes |
 
 ## 5. Search and storage
@@ -116,7 +118,7 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 |---|---|---|---|
 | Search with filters and regex | Yes | Yes | Yes |
 | Search inside files | Yes | Yes | Yes (indexed) |
-| Search index | No | No | Yes |
+| Search index | Yes | No | Yes |
 | Storage analyser | Yes | Yes | Yes |
 | Duplicates | Yes | Yes | Yes |
 | App leftovers | Yes | Part | Yes |
@@ -149,23 +151,23 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | Hex viewer and editor | Yes | Yes | Yes |
 | SQLite viewer with queries | Yes | Yes | Yes |
 | Markdown | Yes | Yes | Yes |
-| HTML viewer | No | Yes | Yes |
+| HTML viewer | Yes | Yes | Yes |
 | Font viewer | Yes | Yes | Yes |
 | Photo viewer | Yes | Yes | Yes |
 | Photo editor (crop, draw, filters) | No (rotate, smaller copies) | Part (rotate, sharpen) | Yes |
-| Slide show | No | Yes | Yes |
-| Show photo on a map | No | Yes | Yes |
+| Slide show | Yes | Yes | Yes |
+| Show photo on a map | Yes (opens the maps app) | Yes | Yes |
 | Edit photo metadata | No | No | Yes |
 | Video player | Part (play, subtitles, picture-in-picture) | Yes | Yes (full) |
-| Music player with queue and playlists | No | Yes | Yes |
+| Music player with queue and playlists | Part (plays a folder: shuffle, repeat; no playlists) | Yes | Yes |
 | Equaliser, lyrics | No | Yes | Yes |
 | Music tag editor | No | Yes | Part (shows tags) |
 | PDF viewer | Yes | Yes | Yes |
 | PDF: join | Yes | ? | Yes |
 | PDF: extract, split, rotate, export pages | No | No | Yes |
 | Print | No | Yes | Yes |
-| EPUB reader | No | Yes | Yes |
-| Comic reader | No | ? | Yes |
+| EPUB reader | Yes | Yes | Yes |
+| Comic reader | Yes (cbz, cbr, cb7, cbt) | ? | Yes |
 | Read aloud | No | Yes | Yes |
 | Document scanner | No | No | Yes |
 
@@ -223,12 +225,15 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 
 ## Where Strata stands
 
-- **Level with both:** connections, the main clouds, archives, batch rename, root and Shizuku, analyser, vault, skins.
-- **Ahead of both:** logcat, auto-off for servers, arranging Home by holding a card.
-- **Behind both:** music player, slide show, show on map, print, EPUB reader, HTML viewer, DLNA, casting, download from
-  a link, send to a browser, Wi-Fi Direct, tab clone/move/pin, smart folders, change a file's date, in-app language,
-  showing in Android's file picker, hiding from recent apps.
-- **Behind MiXplorer only:** SMB server, Bluetooth, Wake on LAN, Shared drives, extra clouds, select between, extra
-  view modes, music tag editor, key bar, general scheduled tasks.
-- **Behind ReFile only:** photo editor, PDF page tools, full video player, clipboard history, undo list, widgets,
-  HTTPS web sharing, LocalSend, NFS, MTP, checksum files, own-PIN app lock, vault backup, keyboard shortcuts.
+- **Level with both:** connections, the main clouds, archives, batch rename, root and Shizuku, analyser, vault, skins,
+  HTML viewer, EPUB reader, slide show, show on map, smart folders, change a file's date, quick look, drag and drop.
+- **Ahead of both:** logcat, auto-off for servers, arranging Home by holding a card, one-tap delete in every viewer
+  with a swipe to the next file.
+- **Behind both:** a music player with playlists and background play, print, DLNA, casting, download from a link,
+  send to a browser, Wi-Fi Direct, tab clone/move/pin, in-app language, showing in Android's file picker, hiding
+  from recent apps.
+- **Behind MiXplorer only:** SMB server, Bluetooth, Wake on LAN, Shared drives, extra clouds, music tag editor,
+  key bar, general scheduled tasks.
+- **Behind ReFile only:** photo editor, PDF page tools (not wanted), full video player, undo list, widgets, HTTPS
+  web sharing, LocalSend, NFS, MTP, checksum files, own-PIN app lock, vault backup, keyboard shortcuts, rename
+  rule chains.

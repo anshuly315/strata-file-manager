@@ -53,7 +53,7 @@ object MenuLayout {
     /** What a menu leaves out before the person has arranged it: Simple mode's menus start short. */
     private val startHidden: Map<String, Set<String>> = mapOf(
         "selection.simple" to setOf(
-            "invert", "selectByName", "openAs", "editText", "nearby", "tags", "colour", "pin", "explore", "compare", "resize",
+            "invert", "selectByName", "selectBetween", "sameType", "onlyFiles", "changeDate", "organise", "openAs", "editText", "nearby", "tags", "colour", "pin", "explore", "compare", "resize",
             "joinPdfs", "join", "split", "openLocked", "lock", "shred", "copyPath", "copyName", "toOther", "moveOther",
         ),
     )

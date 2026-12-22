@@ -171,6 +171,8 @@ data class BrowserState(
     val dotLooks: Map<String, FolderLook> = emptyMap(),
     val clipboard: Clipboard? = null,
     val workspaces: List<Workspace> = emptyList(),
+    /** Searches kept under a name ("smart folders"), in the order they were saved. */
+    val smart: List<SavedSearch> = emptyList(),
     /** Files and folders marked as favourites, by path, oldest first. */
     val favourites: List<String> = emptyList(),
     /** Tagged paths, each with its tag colours as bits (see TAG_COLOURS). */
@@ -222,13 +224,14 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             root = root,
             tabs = listOf(TabState(id = 0, path = root)),
             activeId = 0,
-            options = prefs.listOptions,
+            options = prefs.listOptions.copy(pinned = prefs.pinned.toSet(), hide = prefs.hidePatterns, shuffleSeed = System.nanoTime()),
             viewMode = prefs.viewMode,
             gridSize = prefs.gridSize,
             gridFill = prefs.gridFill,
             listSize = prefs.listSize,
             folderLooks = prefs.folderLooks,
             workspaces = prefs.workspaces,
+            smart = readSmart(),
             favourites = prefs.favourites,
             tags = prefs.tags,
             bookmarks = prefs.bookmarks,
@@ -242,6 +245,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         load(0)
+        SearchIndex.start(getApplication(), root)
         viewModelScope.launch {
             Operations.finished.collect { message ->
                 _state.update { it.copy(message = message) }
@@ -486,6 +490,47 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(workspaces = all, message = "Saved ${count(saved.paths.size).replace("item", "tab")} as \"${saved.name}\"") }
     }
 
+    // ---- Smart folders ----
+
+    private fun readSmart(): List<SavedSearch> {
+        val p = prefsOf("smart_folders")
+        if (!p.getBoolean("seeded", false)) {
+            // "Old downloads" looks in the phone's Download folder, wherever the storage is.
+            val starters = SavedSearch.STARTERS.map { if (it.where.isEmpty()) it else it.copy(where = Paths.join(root, it.where)) }
+            p.edit().putBoolean("seeded", true).putString("list", SavedSearch.writeAll(starters)).apply()
+            return starters
+        }
+        return SavedSearch.readAll(p.getString("list", null))
+    }
+
+    private fun writeSmart(all: List<SavedSearch>) = prefsOf("smart_folders").edit().putString("list", SavedSearch.writeAll(all)).apply()
+
+    /** Keeps the search showing in the open tab under [name]; a smart folder of that name is replaced. */
+    fun saveSearch(name: String) {
+        val s = _state.value
+        val search = s.active.search?.takeIf { it.title == null } ?: return
+        val saved = SavedSearch(
+            name.trim(), search.text, search.size, search.age, search.inside,
+            where = if (search.options.everywhere) "" else s.active.path, options = search.options,
+        )
+        val all = (s.smart.filter { !it.name.equals(saved.name, ignoreCase = true) } + saved).takeLast(MAX_SMART)
+        writeSmart(all)
+        _state.update { it.copy(smart = all, message = "Saved as the smart folder \"${saved.name}\"") }
+    }
+
+    fun deleteSmart(name: String) {
+        val all = _state.value.smart.filter { it.name != name }
+        writeSmart(all)
+        _state.update { it.copy(smart = all) }
+    }
+
+    /** Runs a smart folder's search in the open tab, from the folder it was saved in. */
+    fun openSmart(name: String) {
+        val saved = _state.value.smart.firstOrNull { it.name == name } ?: return
+        if (saved.where.isNotEmpty() && Paths.normalize(saved.where) != Paths.normalize(_state.value.active.path)) open(saved.where)
+        searchDeep(saved.text, saved.size, saved.age, saved.inside, saved.options.copy(everywhere = saved.where.isEmpty()))
+    }
+
     /** Closes the open tabs and opens the workspace's folders in their place. */
     fun openWorkspace(name: String) {
         val s = _state.value
@@ -651,7 +696,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(options = options).rearranged() }
         } else {
             // Sort key and direction belong to this folder; the other switches stay general.
-            val general = s.options.copy(foldersFirst = options.foldersFirst, showHidden = options.showHidden, grouped = options.grouped)
+            val general = s.options.copy(foldersFirst = options.foldersFirst, showHidden = options.showHidden, grouped = options.grouped, shuffleSeed = options.shuffleSeed)
             val looks = s.folderLooks + (Paths.normalize(s.active.path) to own.copy(sortKey = options.sortKey, descending = options.descending))
             prefs.listOptions = general
             prefs.folderLooks = looks
@@ -762,12 +807,21 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
         val from = if (options.everywhere) s.root else tab.path
         searchJobs[tabId] = viewModelScope.launch {
+            // The index answers name, kind, size and date searches at once; the walk below then checks
+            // the answer against the storage as it is now, and its result is the one that stays.
+            val index = SearchIndex.usable(from)?.takeIf { query.contains.isEmpty() && !query.insideArchives }
+            val quick = index?.let { withContext(Dispatchers.Default) { it.search(from, query, skip = { p -> trash.contains(p) }).take(MAX_RESULTS).toList() } }
+            if (quick != null) {
+                currentCoroutineContext().ensureActive()
+                updateTab(tabId) { t -> t.copy(search = t.search?.copy(results = quick)) }
+            }
             val found = ArrayList<FileEntry>()
             var lastPublish = 0L
             fs.search(from, query, skip = { trash.contains(it) }).take(MAX_RESULTS).collect { entry ->
                 found += entry
                 val now = System.nanoTime()
-                if (now - lastPublish > 150_000_000L) {
+                // With the index's answer already showing, the half-done walk is not shown over it.
+                if (quick == null && now - lastPublish > 150_000_000L) {
                     lastPublish = now
                     val snapshot = found.toList()
                     updateTab(tabId) { t -> t.copy(search = t.search?.copy(results = snapshot)) }
@@ -831,8 +885,22 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 prefs.listSize = next
                 _state.update { it.copy(listSize = next) }
             }
-            ViewMode.COMPACT -> {
+            // Minimal is the smallest list there is; a pinch outwards goes to Compact.
+            ViewMode.MINIMAL -> {
                 if (step < 0) return false
+                setViewMode(ViewMode.COMPACT)
+            }
+            ViewMode.WRAPPED -> {
+                val next = (s.listSize + step).coerceIn(0, LIST_SCALES.lastIndex)
+                if (next == s.listSize) return false
+                prefs.listSize = next
+                _state.update { it.copy(listSize = next) }
+            }
+            ViewMode.COMPACT -> {
+                if (step < 0) {
+                    setViewMode(ViewMode.MINIMAL)
+                    return true
+                }
                 prefs.listSize = 0
                 _state.update { it.copy(listSize = 0) }
                 setViewMode(ViewMode.LIST)
@@ -870,6 +938,119 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearSelection() = updateTab(_state.value.activeId) { it.copy(selection = emptySet()) }
+
+    /** Selects everything from the first selected item to the last, as shown. False when fewer than two are selected. */
+    fun selectBetween(): Boolean {
+        val tab = _state.value.active
+        val at = tab.shown.indices.filter { tab.shown[it].path in tab.selection }
+        if (at.size < 2) return false
+        updateTab(tab.id) { t -> t.copy(selection = t.selection + t.shown.subList(at.first(), at.last() + 1).map { it.path }) }
+        return true
+    }
+
+    /** Adds every shown item of the same kind as a selected one: folders for a folder, the same ending for a file. */
+    fun selectSameType(): Int {
+        val tab = _state.value.active
+        val picked = tab.shown.filter { it.path in tab.selection }
+        val folders = picked.any { it.isDirectory }
+        val endings = picked.filter { !it.isDirectory }.map { it.extension.lowercase() }.toSet()
+        val more = tab.shown.filter { it.path !in tab.selection && (if (it.isDirectory) folders else it.extension.lowercase() in endings) }.map { it.path }
+        if (more.isNotEmpty()) updateTab(tab.id) { it.copy(selection = it.selection + more) }
+        return more.size
+    }
+
+    /** Selects every file shown and no folder. */
+    fun selectFilesOnly(): Int {
+        val files = _state.value.active.shown.filter { !it.isDirectory }.map { it.path }.toSet()
+        if (files.isNotEmpty()) updateTab(_state.value.activeId) { it.copy(selection = files) }
+        return files.size
+    }
+
+    /** Pins the selected items to the top of their folder, or unpins them when all are pinned already. */
+    fun togglePinned() {
+        val s = _state.value
+        val paths = s.active.selection
+        if (paths.isEmpty()) return
+        val now = s.options.pinned
+        val all = if (now.containsAll(paths)) now - paths else (now.toList() - paths + paths).takeLast(MAX_PINNED).toSet()
+        prefs.pinned = all.toList()
+        val pinnedNow = !now.containsAll(paths)
+        _state.update { it.copy(options = it.options.copy(pinned = all), message = if (pinnedNow) "Pinned to the top" else "Unpinned").rearranged() }
+        clearSelection()
+    }
+
+    /** Sets the names and patterns left out of every list while hidden files are not shown. */
+    fun setHidePatterns(patterns: List<String>) {
+        val clean = patterns.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(100)
+        prefs.hidePatterns = clean
+        _state.update { it.copy(options = it.options.copy(hide = clean)).rearranged() }
+    }
+
+    /** Sets when the selected items say they were last changed. */
+    fun changeDate(time: Long) {
+        val paths = _state.value.active.selection.toList()
+        if (paths.isEmpty()) return
+        clearSelection()
+        simple {
+            var done = 0
+            val failed = mutableListOf<Pair<String, String>>()
+            for (path in paths) {
+                try {
+                    fs.setLastModified(path, time)
+                    // Some places take the request and change nothing; only count what really changed.
+                    val after = fs.stat(path)?.lastModified ?: 0
+                    if (kotlin.math.abs(after - time) < 2000) done++ else failed += path to "this place keeps its own dates"
+                } catch (e: Exception) {
+                    failed += path to (e.message ?: "couldn't change it")
+                }
+            }
+            _state.update { it.copy(message = summary("Changed the date of", done, 0, failed)) }
+        }
+    }
+
+    /**
+     * Sorts the open folder's loose files into subfolders. With a selection only those files are
+     * moved. Folders are never moved, and a file is left where it is when its place is taken.
+     */
+    fun organise(by: app.strata.vfs.OrganiseBy) {
+        val tab = _state.value.active
+        if (tab.search != null) return
+        val folder = tab.path
+        val files = (if (tab.selecting) tab.entries.filter { it.path in tab.selection } else tab.entries).filter { !it.isDirectory }
+        if (files.isEmpty()) { showMessage("There are no loose files here to organise"); return }
+        val plan = app.strata.vfs.Organise.plan(files, by)
+        clearSelection()
+        Operations.enqueue(getApplication(), "Organising ${count(files.size)}", touches = listOf(folder)) {
+            var done = 0
+            var skipped = 0
+            var i = 0
+            val failed = mutableListOf<Pair<String, String>>()
+            for ((name, group) in plan) {
+                val target = Paths.join(folder, name)
+                try {
+                    val there = fs.stat(target)
+                    if (there == null) fs.createDirectory(folder, name) else if (!there.isDirectory) throw IllegalStateException("$name is a file here")
+                } catch (e: Exception) {
+                    group.forEach { failed += it.path to (e.message ?: "Couldn't make $name") }
+                    i += group.size
+                    continue
+                }
+                for (file in group) {
+                    currentCoroutineContext().ensureActive()
+                    report(Progress(i, files.size, i.toLong(), files.size.toLong(), file.name))
+                    i++
+                    try {
+                        val to = Paths.join(target, file.name)
+                        if (fs.stat(to) != null) { skipped++; continue }
+                        if (fs.moveFast(file.path, to)) done++ else failed += file.path to "can't be moved here without a copy"
+                    } catch (e: Exception) {
+                        failed += file.path to (e.message ?: "Move failed")
+                    }
+                }
+            }
+            summary("Organised", done, skipped, failed)
+        }
+    }
 
     fun copySelection(cut: Boolean) {
         val paths = _state.value.active.selection.toList()
@@ -1784,6 +1965,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         /** Folders kept per tab for Back and Forward. */
         const val HISTORY = 50
         const val TRASH_DIR = ".strata-recycle-bin"
+        const val MAX_PINNED = 500
+        const val MAX_SMART = 30
         const val TRASH_DAYS = 30
         private const val MAX_RESULTS = 2000
         private const val MAX_HISTORY = 15

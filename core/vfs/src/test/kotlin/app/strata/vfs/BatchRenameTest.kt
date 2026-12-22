@@ -10,6 +10,21 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 
 class BatchRenameTest {
+    @Test
+    fun namesTypedAsLines() {
+        fun f(name: String) = FileEntry("/d/$name", name, false, 1, 0)
+        val items = listOf(f("a.txt"), f("b.txt"), f("c.txt"))
+        val plan = BatchRename.fromLines(items, "one.txt\nb.txt\r\n three.txt \n", listOf("a.txt", "b.txt", "c.txt", "z.txt"))
+        org.junit.Assert.assertNull(plan.problem)
+        org.junit.Assert.assertEquals(listOf("one.txt", "b.txt", "three.txt"), plan.steps.map { it.newName })
+        org.junit.Assert.assertEquals(2, plan.changed)
+        org.junit.Assert.assertTrue(BatchRename.fromLines(items, "x\ny").problem!!.contains("2 lines for 3 items"))
+        org.junit.Assert.assertNotNull(BatchRename.fromLines(items, "x\nx\ny").problem)
+        org.junit.Assert.assertNotNull(BatchRename.fromLines(items, "z.txt\nb.txt\nc.txt", listOf("a.txt", "b.txt", "c.txt", "z.txt")).problem)
+        org.junit.Assert.assertNotNull(BatchRename.fromLines(items, "a/b\nb.txt\nc.txt").problem)
+        org.junit.Assert.assertNotNull(BatchRename.fromLines(items, "\nb.txt\nc.txt").problem)
+    }
+
     @get:Rule
     val tmp = TemporaryFolder()
 

@@ -162,6 +162,8 @@ fun ViewOptionsDialog(view: app.strata.ViewMode, onResize: (step: Int, vertical:
                         app.strata.ViewMode.DETAILS -> "Or pinch with two fingers: sideways for row size, up and down for the size of names. The table stays a table."
                         app.strata.ViewMode.COMPACT -> "Or pinch with two fingers: spreading them sideways goes to the bigger List view, up and down changes the size of names."
                         app.strata.ViewMode.LIST -> "Or pinch with two fingers: sideways for row size (past the smallest goes to Compact), up and down for the size of names."
+                        app.strata.ViewMode.MINIMAL -> "Names only. Spreading two fingers sideways goes to the bigger Compact view."
+                        app.strata.ViewMode.WRAPPED -> "Long names run on to more lines. Pinch sideways for row size, up and down for the size of names."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

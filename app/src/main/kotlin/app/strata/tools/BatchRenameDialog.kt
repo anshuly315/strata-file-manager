@@ -91,8 +91,12 @@ fun BatchRenameDialog(entries: List<FileEntry>, siblings: Collection<String>, on
             reading = false
         }
     }
-    val plan = remember(entries, rule, siblings, facts.size) {
-        BatchRename.plan(entries, rule, siblings, facts = BatchRename.Facts { facts[it.path].orEmpty() })
+    // "Edit as text": every name on a line of its own, changed by hand. Null while the rules are in use.
+    var lines by remember { mutableStateOf<String?>(null) }
+    val typed = lines
+    val plan = remember(entries, rule, siblings, facts.size, typed) {
+        if (typed != null) BatchRename.fromLines(entries, typed, siblings)
+        else BatchRename.plan(entries, rule, siblings, facts = BatchRename.Facts { facts[it.path].orEmpty() })
     }
 
     fun section(key: String) { open = if (key in open) open - key else open + key }
@@ -116,6 +120,22 @@ fun BatchRenameDialog(entries: List<FileEntry>, siblings: Collection<String>, on
                         }
                     }
                 }
+                if (typed != null) {
+                    OutlinedTextField(
+                        value = typed,
+                        onValueChange = { lines = it },
+                        label = { Text("One name on each line") },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                        minLines = 4,
+                        maxLines = 12,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row {
+                        TextButton(onClick = { lines = entries.joinToString("\n") { it.name } }) { Text("Start again") }
+                        TextButton(onClick = { lines = null }) { Text("Use rules instead") }
+                    }
+                } else {
+                TextButton(onClick = { lines = plan.steps.joinToString("\n") { it.newName } }) { Text("Edit the names as text") }
                 OutlinedTextField(
                     value = rule.template,
                     onValueChange = { rule = rule.copy(template = it) },
@@ -189,6 +209,8 @@ fun BatchRenameDialog(entries: List<FileEntry>, siblings: Collection<String>, on
                     }
                 }
 
+                }
+
                 Text("Preview", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
                 for (step in plan.steps.take(PREVIEW_ROWS)) {
                     Column {
@@ -217,7 +239,7 @@ fun BatchRenameDialog(entries: List<FileEntry>, siblings: Collection<String>, on
                             presetName = ""
                         }) { Text("Save") }
                     }
-                } else if (rule != RenameRule() && presets.none { it.second == rule }) {
+                } else if (typed == null && rule != RenameRule() && presets.none { it.second == rule }) {
                     TextButton(onClick = { naming = true }) { Text("Save as a preset") }
                 }
             }

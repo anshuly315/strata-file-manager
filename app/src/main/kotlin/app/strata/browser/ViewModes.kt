@@ -52,7 +52,8 @@ import java.util.Calendar
 
 /** Where each group starts in [shown], with its heading. Empty when the list isn't grouped. */
 internal fun groupHeads(shown: List<FileEntry>, sortKey: SortKey, foldersFirst: Boolean, context: Context): Map<Int, String> {
-    if (shown.isEmpty()) return emptyMap()
+    // A shuffled list has no order to make groups from.
+    if (shown.isEmpty() || sortKey == SortKey.SHUFFLE) return emptyMap()
     val now = Calendar.getInstance()
     val heads = LinkedHashMap<Int, String>()
     var last: String? = null

@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.filled.SavedSearch
 import androidx.compose.material.icons.filled.SdCard
 import androidx.compose.material.icons.filled.Usb
 import app.strata.skin.toShape
@@ -120,6 +121,8 @@ fun BrowserDrawer(
     onOpenWorkspace: (String) -> Unit = {},
     onDeleteWorkspace: (String) -> Unit = {},
     onSaveWorkspace: () -> Unit = {},
+    onOpenSmart: (String) -> Unit = {},
+    onDeleteSmart: (String) -> Unit = {},
     /** A bookmark held and dragged to another place in the list. */
     onMoveBookmark: (from: Int, to: Int) -> Unit = { _, _ -> },
     onShowTag: (colour: Int) -> Unit = {},
@@ -250,6 +253,14 @@ fun BrowserDrawer(
                 blocks += "Tags" to { first -> Section("Tags", first) {
                 for ((i, n) in tagCounts) {
                     Item("${TAG_COLOURS[i].first} ($n)", Icons.AutoMirrored.Filled.Label, false, tint = TAG_COLOURS[i].second) { onShowTag(i) }
+                }
+                } }
+            }
+            // Searches kept under a name; a tap runs one again. Save adds the search on screen (its Save chip).
+            if (state.smart.isNotEmpty()) {
+                blocks += "Smart folders" to { first -> Section("Smart folders", first) {
+                for (saved in state.smart) {
+                    Item(saved.name, Icons.Filled.SavedSearch, false, onRemove = { onDeleteSmart(saved.name) }) { onOpenSmart(saved.name) }
                 }
                 } }
             }

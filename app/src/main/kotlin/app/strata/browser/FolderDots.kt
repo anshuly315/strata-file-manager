@@ -85,6 +85,8 @@ object FolderDots {
             "details", "columns", "table" -> ViewMode.DETAILS
             "grid", "icons" -> ViewMode.GRID
             "gallery", "photos" -> ViewMode.GALLERY
+            "minimal", "names" -> ViewMode.MINIMAL
+            "wrapped", "wrap" -> ViewMode.WRAPPED
             else -> null
         }
         val sortWords = values["sort"]?.lowercase()?.split(' ', ',')?.filter { it.isNotBlank() }.orEmpty()
@@ -93,6 +95,7 @@ object FolderDots {
             "size" -> SortKey.SIZE
             "date", "modified", "time" -> SortKey.DATE
             "type", "kind", "extension" -> SortKey.TYPE
+            "shuffle", "shuffled", "random" -> SortKey.SHUFFLE
             else -> null
         }
         val descending = when (sortWords.getOrNull(1)) {

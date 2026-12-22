@@ -7,7 +7,13 @@ import app.strata.vfs.ListOptions
 import app.strata.vfs.SortKey
 
 /** How a folder is shown. Details and Gallery follow MiXplorer's Columned and Gallery views. */
-enum class ViewMode(val label: String) { LIST("List"), COMPACT("Compact"), DETAILS("Details"), GRID("Grid"), GALLERY("Gallery") }
+enum class ViewMode(val label: String) {
+    LIST("List"), COMPACT("Compact"), DETAILS("Details"), GRID("Grid"), GALLERY("Gallery"),
+    /** Names only, in the thinnest rows: the most files on a screen. As MiXplorer's Minimal. */
+    MINIMAL("Minimal"),
+    /** A list whose long names run on to more lines instead of being cut. As MiXplorer's Wrapped. */
+    WRAPPED("Wrapped"),
+}
 
 /**
  * How many columns a grid has on a phone held upright (a pane about 400 dp wide), from many small tiles
@@ -136,6 +142,16 @@ class Prefs(context: Context) {
         set(value) = p.edit().putBoolean("askedNotifications", value).apply()
 
     // Paths can't contain a NUL, so it is a safe separator.
+    /** Paths pinned to the top of their folders. */
+    var pinned: List<String>
+        get() = readList("pinned")
+        set(value) = writeList("pinned", value)
+
+    /** Names and patterns left out of every list unless hidden files are shown. */
+    var hidePatterns: List<String>
+        get() = readList("hidePatterns")
+        set(value) = writeList("hidePatterns", value)
+
     private fun readList(key: String): List<String> =
         p.getString(key, null)?.split('\u0000')?.filter { it.isNotEmpty() } ?: emptyList()
 

@@ -187,6 +187,20 @@ object BatchRename {
         return null
     }
 
+    /**
+     * New names typed as text, one line for each item in the order given. A line left as it was
+     * leaves that item alone. The plan carries a problem when the lines don't match the items.
+     */
+    fun fromLines(entries: List<FileEntry>, text: String, siblings: Collection<String> = emptyList()): RenamePlan {
+        val lines = text.split('\n').map { it.trimEnd('\r') }.let { all -> if (all.lastOrNull()?.isEmpty() == true) all.dropLast(1) else all }
+        if (lines.size != entries.size) {
+            val steps = entries.mapIndexed { i, entry -> RenameStep(entry, lines.getOrNull(i)?.trim()?.takeIf { it.isNotEmpty() } ?: entry.name) }
+            return RenamePlan(steps, "There are ${lines.size} lines for ${entries.size} items. Give one line for each item.")
+        }
+        val steps = entries.mapIndexed { i, entry -> RenameStep(entry, lines[i].trim()) }
+        return RenamePlan(steps, problem(steps, siblings))
+    }
+
     /** The plan that puts [plan]'s names back, once it has been carried out. */
     fun reverse(plan: RenamePlan): RenamePlan = RenamePlan(
         plan.steps.filter { it.changes }.map { step ->

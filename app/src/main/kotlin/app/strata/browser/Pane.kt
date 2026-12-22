@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -430,12 +431,15 @@ fun PaneBody(
                             gallery = mode == ViewMode.GALLERY, groups = rememberGroups(shown, grouped, sortKey, foldersFirst),
                         )
                     } else {
-                        FileList(
-                            t, shown, mode == ViewMode.COMPACT, listScale, sortKey, contentPadding, spots, onClick, onLongClick,
-                            onSelect, onSwipe, onCarry, toTop,
-                            details = mode == ViewMode.DETAILS, descending = descending,
-                            groups = rememberGroups(shown, grouped, sortKey, foldersFirst),
-                        )
+                        val style = when (mode) { ViewMode.MINIMAL -> RowStyle.MINIMAL; ViewMode.WRAPPED -> RowStyle.WRAPPED; else -> RowStyle.NORMAL }
+                        androidx.compose.runtime.CompositionLocalProvider(LocalRowStyle provides style) {
+                            FileList(
+                                t, shown, mode == ViewMode.COMPACT || mode == ViewMode.MINIMAL, listScale, sortKey, contentPadding, spots, onClick, onLongClick,
+                                onSelect, onSwipe, onCarry, toTop,
+                                details = mode == ViewMode.DETAILS, descending = descending,
+                                groups = rememberGroups(shown, grouped, sortKey, foldersFirst),
+                            )
+                        }
                     }
                 }
             }
@@ -639,6 +643,14 @@ private fun SearchHeader(tab: TabState, search: DeepSearch, onChange: (Int, Int,
                 onClick = { onChange(search.size, search.age, !search.inside) },
                 label = { Text(if (search.inside) "Inside files" else "In names") },
             )
+            // Keeps this search as a smart folder in the side panel, to run again in one tap.
+            LocalSaveSearch.current?.let { save ->
+                AssistChip(
+                    onClick = save,
+                    label = { Text("Save") },
+                    leadingIcon = { Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                )
+            }
         }
     }
 }
@@ -1419,7 +1431,8 @@ private fun FileRow(
                     style = if (scale >= 1.4f) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
                     color = nameColor,
                     fontWeight = if (layout.boldNames) FontWeight.SemiBold else null,
-                    maxLines = 1,
+                    // Wrapped: a long name runs on to more lines instead of being cut.
+                    maxLines = if (LocalRowStyle.current == RowStyle.WRAPPED) 6 else 1,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 TagDots(entry.path)
@@ -1428,7 +1441,7 @@ private fun FileRow(
                 details,
                 style = if (scale >= 1.4f) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
                 color = detailColor,
-                maxLines = 1,
+                maxLines = if (LocalRowStyle.current == RowStyle.WRAPPED) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -1453,18 +1466,20 @@ private fun CompactRow(
     val context = LocalContext.current
     val (nameColor, detailColor) = rowTextColors(selected)
     val shape = join ?: RoundedCornerShape(rowCorner(LocalSkin.current.skin.shape.card, compact = true))
+    // Minimal: names only, in thinner rows.
+    val minimal = LocalRowStyle.current == RowStyle.MINIMAL
     Row(
         modifier
             .fillMaxWidth()
             .then(if (join != null) Modifier.joinedRow(join) else Modifier.clip(shape))
             .selectedLook(selected, shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .height(40.dp)
+            .height(if (minimal) 32.dp else 40.dp)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        KindIcon(entry, selected, 24.dp)
-        Spacer(Modifier.width(12.dp))
+        KindIcon(entry, selected, if (minimal) 18.dp else 24.dp)
+        Spacer(Modifier.width(if (minimal) 10.dp else 12.dp))
         FileNameText(
             app.strata.settings.AppSettings.shownName(entry.name, entry.isDirectory),
             modifier = Modifier.weight(1f),
@@ -1474,7 +1489,7 @@ private fun CompactRow(
             maxLines = 1,
         )
         TagDots(entry.path, 6.dp)
-        if (!entry.isDirectory) {
+        if (!entry.isDirectory && !minimal) {
             Spacer(Modifier.width(8.dp))
             Text(
                 remember(entry.size) { app.strata.settings.Sizes.short(context, entry.size) },

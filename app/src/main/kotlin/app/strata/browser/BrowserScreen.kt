@@ -1,5 +1,13 @@
 package app.strata.browser
 
+import androidx.compose.material.icons.outlined.Reorder
+import androidx.compose.material.icons.automirrored.outlined.WrapText
+import androidx.compose.material.icons.outlined.UnfoldMore
+import androidx.compose.material.icons.outlined.FilterAlt
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.RemoveRedEye
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.Transform
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -259,7 +267,7 @@ import app.strata.vfs.Paths
 import app.strata.vfs.SortKey
 import kotlinx.coroutines.launch
 
-private enum class NameDialog { NEW_FOLDER, NEW_FILE, RENAME, GO_TO, COMPRESS, SELECT, WORKSPACE }
+private enum class NameDialog { NEW_FOLDER, NEW_FILE, RENAME, GO_TO, COMPRESS, SELECT, WORKSPACE, SMART }
 
 @Composable
 fun BrowserScreen(
@@ -310,6 +318,11 @@ fun BrowserScreen(
     var askOpenAs by remember { mutableStateOf<FileEntry?>(null) }
     var askResize by remember { mutableStateOf(0) }
     var askTags by remember { mutableStateOf(false) }
+    var askDate by remember { mutableStateOf<Long?>(null) }
+    var quickLook by remember { mutableStateOf<FileEntry?>(null) }
+    /** How many files are selected for Organise; 0 means the whole folder; null when the question isn't up. */
+    var askOrganise by remember { mutableStateOf<Int?>(null) }
+    var askHideNames by remember { mutableStateOf(false) }
     // Files carried by a finger, and the folder they were let go on, waiting for "move or copy".
     val carry = remember { CarryState() }
     var askDrop by remember { mutableStateOf<Pair<List<String>, DropSpot.Folder>?>(null) }
@@ -482,7 +495,7 @@ fun BrowserScreen(
     }
     LaunchedEffect(configuration.screenWidthDp >= 840 && panelPinned && !bookFold) { if (configuration.screenWidthDp >= 840 && panelPinned && !bookFold) drawer.snapTo(DrawerValue.Closed) }
     val besideOtherApp = remember(configuration) { context.findActivity()?.isInMultiWindowMode == true }
-    CompositionLocalProvider(LocalCarry provides carry, LocalTags provides state.tags) {
+    CompositionLocalProvider(LocalCarry provides carry, LocalTags provides state.tags, LocalPinned provides state.options.pinned, LocalSaveSearch provides { nameDialog = NameDialog.SMART }) {
     Box(Modifier.fillMaxSize()) {
     // On a tablet or a wide window the side panel stays open at the left, as in Files apps on large screens;
     // the menu button hides and shows it. Narrower windows keep it sliding over the files.
@@ -502,6 +515,8 @@ fun BrowserScreen(
                 onOpenApps = { scope.launch { drawer.close() }; onOpenApps() },
                 onShowFavourites = { scope.launch { drawer.close() }; searching = false; vm.showFavourites() },
                 onOpenWorkspace = { name -> scope.launch { drawer.close() }; searching = false; haptics.confirm(); vm.openWorkspace(name) },
+                onOpenSmart = { name -> scope.launch { drawer.close() }; searching = false; haptics.confirm(); vm.openSmart(name) },
+                onDeleteSmart = vm::deleteSmart,
                 onDeleteWorkspace = vm::deleteWorkspace,
                 onMoveBookmark = vm::moveBookmark,
                 onShowTag = { colour -> scope.launch { drawer.close() }; searching = false; vm.showTag(colour) },
@@ -581,6 +596,8 @@ fun BrowserScreen(
                                         ViewMode.LIST -> Icons.AutoMirrored.Outlined.List
                                         ViewMode.DETAILS -> Icons.Outlined.TableRows
                                         ViewMode.GALLERY -> Icons.Outlined.PhotoLibrary
+                                        ViewMode.MINIMAL -> Icons.Outlined.Reorder
+                                        ViewMode.WRAPPED -> Icons.AutoMirrored.Outlined.WrapText
                                     },
                                 ) { haptics.tick(); vm.setViewMode(nextView) }
                                 app.strata.settings.BarAction.REFRESH -> BarButton(action, Icons.Outlined.Refresh) { haptics.tick(); vm.refresh() }
@@ -697,6 +714,17 @@ fun BrowserScreen(
                                                     onUnhide = if (tab.search == null && picked.any { it.isHidden }) ({ haptics.tick(); vm.setHidden(false) }) else null,
                                                     onShred = if (picked.isNotEmpty() && picked.all { !it.isDirectory && !Operations.fs.needsCopyToOpen(it.path) }) ({ askShred = true }) else null,
                                                     onSelectByName = { nameDialog = NameDialog.SELECT },
+                                                    onSelectBetween = if (picked.size >= 2) ({ haptics.tick(); vm.selectBetween() }) else null,
+                                                    onSameType = {
+                                                        val more = vm.selectSameType()
+                                                        if (more == 0) haptics.reject() else haptics.tick()
+                                                        vm.showMessage(if (more == 0) "Nothing else here is of the same type" else if (more == 1) "1 more selected" else "$more more selected")
+                                                    },
+                                                    onOnlyFiles = { if (vm.selectFilesOnly() == 0) { haptics.reject(); vm.showMessage("There are no files here, only folders") } else haptics.tick() },
+                                                    onPinTop = if (tab.search == null && picked.isNotEmpty()) Pair(picked.all { it.path in state.options.pinned }, { haptics.tick(); vm.togglePinned() }) else null,
+                                                    onChangeDate = if (picked.isNotEmpty() && picked.none { RoutingFileSystem.isRemote(it.path) }) ({ askDate = picked.first().lastModified }) else null,
+                                                    onQuickLook = picked.singleOrNull()?.let { one -> { quickLook = one } },
+                                                    onOrganise = if (tab.search == null && picked.any { !it.isDirectory }) ({ askOrganise = picked.count { !it.isDirectory } }) else null,
                                                     onCopyPath = { vm.showMessage(copyText(context, "Path", picked.joinToString("\n") { it.path })) },
                                                     onCopyName = { vm.showMessage(copyText(context, "Name", picked.joinToString("\n") { it.name })) },
                                                     // One item on a cloud that makes links: a link others can open, copied.
@@ -745,6 +773,8 @@ fun BrowserScreen(
                                                     onViewMode = { mode -> haptics.tick(); vm.setViewMode(mode) },
                                                     onResize = { step, vertical -> if (vm.resize(step, vertical)) haptics.tick() else haptics.reject() },
                                                     onOwnLook = { on -> haptics.toggle(on); vm.setOwnLook(on) },
+                                                    onHideNames = { askHideNames = true },
+                                                    onOrganise = if (tab.search == null && !RoutingFileSystem.isRemote(tab.path)) ({ askOrganise = 0 }) else null,
                                                     onPinFolder = { vm.showMessage(pinFolder(context, tab.path)) },
                                                     onCopyPath = { vm.showMessage(copyText(context, "Path", tab.path)) },
                                                     onCompare = if (companion != null) ({ vm.selectDifferences()?.let(vm::showMessage) }) else null,
@@ -1112,6 +1142,13 @@ fun BrowserScreen(
         ) {
             vm.saveWorkspace(it); nameDialog = null
         }
+        NameDialog.SMART -> NameInputDialog(
+            "Save as a smart folder", state.active.search?.let { s -> s.understood.joinToString(" ").ifBlank { s.text } }.orEmpty().take(40), "Save",
+            label = "Name, such as Big videos", allowInitial = true,
+            onDismiss = { nameDialog = null },
+        ) {
+            vm.saveSearch(it); nameDialog = null
+        }
         NameDialog.SELECT -> NameInputDialog(
             "Select by name", "*.", "Select", label = "Name, or a pattern like *.jpg", allowInitial = false,
             onDismiss = { nameDialog = null },
@@ -1292,6 +1329,17 @@ fun BrowserScreen(
             vm.dropInto(paths, folder.path, move)
         }
     }
+    askDate?.let { from -> ChangeDateDialog(from, onDismiss = { askDate = null }) { time -> askDate = null; vm.changeDate(time) } }
+    quickLook?.let { one ->
+        QuickLookDialog(
+            one,
+            onDismiss = { quickLook = null },
+            onOpen = { quickLook = null; vm.clearSelection(); if (one.isDirectory) vm.open(one.path) else if (!onOpenBuiltIn(one)) vm.openFile(one) },
+            onDetails = { quickLook = null; properties = listOf(one) },
+        )
+    }
+    askOrganise?.let { selected -> OrganiseDialog(selected, onDismiss = { askOrganise = null }) { by -> askOrganise = null; vm.organise(by) } }
+    if (askHideNames) HidePatternsDialog(state.options.hide, onDismiss = { askHideNames = false }) { askHideNames = false; vm.setHidePatterns(it) }
     if (askTags) {
         val picked = tab.selection
         if (picked.isEmpty()) {
@@ -1352,6 +1400,8 @@ private fun MainBar(
     onResize: (Int, Boolean) -> Unit = { _, _ -> },
     /** Gives the open folder its own view and sort order, or takes them away. */
     onOwnLook: (Boolean) -> Unit = {},
+    onHideNames: () -> Unit = {},
+    onOrganise: (() -> Unit)? = null,
     onPinFolder: () -> Unit = {},
     onCopyPath: () -> Unit = {},
     onAnalyze: (() -> Unit)? = null,
@@ -1459,7 +1509,8 @@ private fun MainBar(
                 val view = state.viewFor(tab)
                 // Kept short: the views and the sort keys are rows of small buttons, the switches slim lines.
                 MenuLabel("View \u00b7 ${view.label}")
-                Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 8.dp).widthIn(max = 300.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
                     for (mode in ViewMode.entries) {
                         MenuChoice(viewIcon(mode), mode.label, view == mode) { onViewMode(mode); sortMenu = false }
                     }
@@ -1476,6 +1527,12 @@ private fun MainBar(
                         }
                     }
                 }
+                // Shuffle puts the list in a chance order; another tap deals a new one.
+                Row(Modifier.padding(horizontal = 8.dp).padding(top = 2.dp)) {
+                    SortChip("Shuffle", options.sortKey == SortKey.SHUFFLE, false) {
+                        onOptions(options.copy(sortKey = SortKey.SHUFFLE, descending = false, shuffleSeed = System.nanoTime()))
+                    }
+                }
                 HorizontalDivider(Modifier.padding(top = 6.dp, bottom = 2.dp))
                 CheckItem("Group by ${when (options.sortKey) { SortKey.NAME -> "first letter"; SortKey.SIZE -> "size"; SortKey.TYPE -> "type"; else -> "day" }}", options.grouped) {
                     onOptions(options.copy(grouped = !options.grouped)); sortMenu = false
@@ -1486,6 +1543,7 @@ private fun MainBar(
                 CheckItem("Hidden files", options.showHidden) {
                     onOptions(options.copy(showHidden = !options.showHidden)); sortMenu = false
                 }
+                CheckItem(if (options.hide.isEmpty()) "Hide by name…" else "Hide by name (${options.hide.size})…", false) { sortMenu = false; onHideNames() }
                 // Folders that show what is inside them. Single folders can differ: Folder look, or a .strata file.
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 val previews = remember(app.strata.skin.FolderLooks.version) { PreviewChoice.everywhere(ctx) }
@@ -1528,6 +1586,7 @@ private fun MainBar(
                     if (power) add(MenuEntry("copyPath", "Copy path", Icons.Outlined.ContentCopy, 1, onCopyPath))
                     add(MenuEntry("pin", "Home shortcut", Icons.Outlined.AddToHomeScreen, 1, onPinFolder))
                     if (onAnalyze != null) add(MenuEntry("analyse", "Storage use", Icons.Outlined.DonutLarge, 2, onAnalyze))
+                    if (onOrganise != null) add(MenuEntry("organise", "Organise", Icons.Outlined.CreateNewFolder, 2, onOrganise))
                     if (onCompare != null && power) add(MenuEntry("compare", "Compare panes", Icons.Outlined.Compare, 2, onCompare))
                     if (onSync != null && power) add(MenuEntry("sync", "Sync panes", Icons.Outlined.Sync, 2, onSync))
                     if (power && !RoutingFileSystem.isRemote(tab.path)) {
@@ -1634,6 +1693,8 @@ private fun viewIcon(mode: ViewMode): ImageVector = when (mode) {
     ViewMode.DETAILS -> Icons.Outlined.TableRows
     ViewMode.GRID -> Icons.Outlined.GridView
     ViewMode.GALLERY -> Icons.Outlined.PhotoLibrary
+    ViewMode.MINIMAL -> Icons.Outlined.Reorder
+    ViewMode.WRAPPED -> Icons.AutoMirrored.Outlined.WrapText
 }
 
 /** What the bottom bar offers while files are selected: the common actions as buttons, the rest under More. */
@@ -1729,6 +1790,15 @@ private fun SelectionBar(
     onProperties: () -> Unit,
     onInvert: () -> Unit = {},
     onSelectByName: () -> Unit = {},
+    /** Null with fewer than two selected: there is nothing between one item. */
+    onSelectBetween: (() -> Unit)? = null,
+    onSameType: () -> Unit = {},
+    onOnlyFiles: () -> Unit = {},
+    /** Whether everything selected is pinned already, and the action that pins or unpins. Null in search results. */
+    onPinTop: Pair<Boolean, () -> Unit>? = null,
+    onChangeDate: (() -> Unit)? = null,
+    onQuickLook: (() -> Unit)? = null,
+    onOrganise: (() -> Unit)? = null,
     onCopyPath: () -> Unit = {},
     onCopyName: () -> Unit = {},
     /** Null unless only cloud or server files are selected; true when all of them are kept already. */
@@ -1773,6 +1843,10 @@ private fun SelectionBar(
                 MenuEntry("selectAll", "Select all", Icons.Filled.SelectAll, 0) { onSelectAll() } to (true),
                 MenuEntry("invert", "Invert", Icons.Outlined.FlipToBack, 0) { onInvert() } to (true),
                 MenuEntry("selectByName", "Select by name", Icons.Outlined.Rule, 0) { onSelectByName() } to (true),
+                MenuEntry("selectBetween", "Select between", Icons.Outlined.UnfoldMore, 0) { onSelectBetween?.invoke() } to (onSelectBetween != null),
+                MenuEntry("sameType", "Same type", Icons.Outlined.FilterAlt, 0) { onSameType() } to (true),
+                MenuEntry("onlyFiles", "Only files", Icons.AutoMirrored.Outlined.InsertDriveFile, 0) { onOnlyFiles() } to (true),
+                MenuEntry("quickLook", "Quick look", Icons.Outlined.RemoveRedEye, 1) { onQuickLook?.invoke() } to (onQuickLook != null),
                 MenuEntry("rename", "Rename", Icons.Filled.DriveFileRenameOutline, 1) { onRename() } to (count == 1),
                 MenuEntry("renameAll", "Rename all", Icons.Outlined.FormatListNumbered, 1) { onBatchRename?.invoke() } to (onBatchRename != null),
                 MenuEntry("openWith", "Open with", Icons.AutoMirrored.Outlined.OpenInNew, 1) { onOpenWith?.invoke() } to (onOpenWith != null),
@@ -1784,6 +1858,9 @@ private fun SelectionBar(
                 MenuEntry("offline", if (onOffline?.first == true) "Remove offline copy" else "Keep offline", Icons.Filled.DownloadForOffline, 2) { onOffline?.second?.invoke() } to (onOffline != null),
                 MenuEntry("favourite", if (allFavourites) "Unfavourite" else "Favourite", Icons.Outlined.StarBorder, 3) { onFavourite() } to (true),
                 MenuEntry("tags", "Tags", Icons.AutoMirrored.Outlined.Label, 3) { onTags() } to (true),
+                MenuEntry("pinTop", if (onPinTop?.first == true) "Unpin" else "Pin to top", Icons.Outlined.PushPin, 3) { onPinTop?.second?.invoke() } to (onPinTop != null),
+                MenuEntry("changeDate", "Change date", Icons.Outlined.EditCalendar, 3) { onChangeDate?.invoke() } to (onChangeDate != null),
+                MenuEntry("organise", "Organise", Icons.Outlined.CreateNewFolder, 4) { onOrganise?.invoke() } to (onOrganise != null),
                 MenuEntry("hide", "Hide", Icons.Outlined.VisibilityOff, 3) { onHide?.invoke() } to (onHide != null),
                 MenuEntry("unhide", "Unhide", Icons.Outlined.Visibility, 3) { onUnhide?.invoke() } to (onUnhide != null),
                 MenuEntry("colour", "Folder look", Icons.Filled.Palette, 3) { onColour?.invoke() } to (onColour != null),
@@ -2402,6 +2479,11 @@ private fun shortLabel(entry: MenuEntry): String = when (entry.id) {
     "copyPath" -> "Path"
     "copyName" -> "Name"
     "selectByName" -> "By name"
+    "selectBetween" -> "Between"
+    "onlyFiles" -> "Files"
+    "pinTop" -> "Pin"
+    "changeDate" -> "Date"
+    "quickLook" -> "Look"
     "invert" -> "Invert"
     "joinPdfs" -> "Join PDF"
     "resize" -> "Smaller"

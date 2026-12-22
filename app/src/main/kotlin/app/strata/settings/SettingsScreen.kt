@@ -173,6 +173,25 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                     Toggle("Open at your folders", "Strata starts in the folders you left open instead of Home. Back still goes to Home.", AppSettings.startInFolders) {
                         AppSettings.setStartInFolders(context, it)
                     }
+                    val storage = android.os.Environment.getExternalStorageDirectory().path
+                    val index = app.strata.browser.SearchIndex
+                    Toggle(
+                        "Search index",
+                        when {
+                            !index.on -> "Keeps a list of every file so searches answer at once. Off: each search walks the storage."
+                            index.building >= 0 -> "Listing your files… %,d so far.".format(index.building)
+                            index.items >= 0 -> "%,d items listed, %s. Made again when Strata is opened after 12 hours; a search still checks the storage itself.".format(
+                                index.items, android.text.format.DateUtils.getRelativeTimeSpanString(index.builtAt, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString().lowercase(),
+                            )
+                            else -> "Keeps a list of every file so searches answer at once."
+                        },
+                        index.on,
+                    ) { index.setOn(context, it, storage) }
+                    if (index.on) androidx.compose.material3.TextButton(
+                        onClick = { index.rebuild(context, storage) },
+                        enabled = index.building < 0,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    ) { Text("List the files again now") }
                     Toggle("Pull down for hidden files", "Pulling a folder down also shows hidden files, or hides them again.", AppSettings.pullShowsHidden) {
                         AppSettings.setPullShowsHidden(context, it)
                     }
