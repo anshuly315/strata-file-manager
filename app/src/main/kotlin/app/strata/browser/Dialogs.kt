@@ -63,6 +63,8 @@ fun NameInputDialog(
     validate: (String) -> String? = { null },
     /** The file being renamed, for suggested names under the field. */
     renaming: String? = null,
+    /** Offer quick picks under the field for a new file: common types and folder dot-files, as MiXplorer does. */
+    newFileKinds: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
@@ -116,6 +118,12 @@ fun NameInputDialog(
             )
             // Names offered for a long or untidy name, as in Samsung's My Files. A tap puts one in the field
             // with the part before the extension picked, so it can still be changed.
+            if (newFileKinds) {
+                NewFileKinds(text) { name, base ->
+                    field = TextFieldValue(name, TextRange(0, base))
+                    problem = null
+                }
+            }
             if (renaming != null) {
                 app.strata.ai.NameSuggestions(renaming) { picked ->
                     val dot = picked.lastIndexOf('.')
@@ -666,4 +674,68 @@ fun SyncDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** A kind of new file: an extension added to the name, or a dot-file with a fixed name and what it does. */
+private class NewKind(val label: String, val ext: String? = null, val dotName: String? = null, val note: String? = null)
+
+private val NEW_TYPES = listOf(
+    NewKind("Text", ".txt"), NewKind("Markdown", ".md"), NewKind("HTML", ".html"), NewKind("JSON", ".json"),
+    NewKind("CSV", ".csv"), NewKind("XML", ".xml"), NewKind("Script", ".sh"), NewKind("Kotlin", ".kt"),
+)
+
+private val NEW_DOT_FILES = listOf(
+    NewKind(".nomedia", dotName = ".nomedia", note = "Gallery and music apps skip this folder's pictures, videos and songs."),
+    NewKind(".nopreview", dotName = ".nopreview", note = "Strata and MiXplorer show plain icons here instead of previews."),
+    NewKind(".nosearch", dotName = ".nosearch", note = "Searches pass over this folder and everything in it."),
+    NewKind(".gitignore", dotName = ".gitignore", note = "Lists files Git should leave out."),
+    NewKind(".editorconfig", dotName = ".editorconfig", note = "Sets indents and line ends for code editors."),
+)
+
+/**
+ * Quick picks for a new file. A type swaps the name's extension and leaves the name before it picked, so typing
+ * replaces it; a dot-file sets the whole name and says what it does.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun NewFileKinds(name: String, onPick: (name: String, baseEnd: Int) -> Unit) {
+    val soft = app.strata.skin.LocalSkin.current.colors.textSecondary
+    @Composable
+    fun chips(kinds: List<NewKind>) {
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
+            for (k in kinds) {
+                val on = if (k.dotName != null) name.trim() == k.dotName else name.trim().endsWith(k.ext!!, ignoreCase = true) && !name.trim().startsWith(".")
+                androidx.compose.material3.FilterChip(
+                    selected = on,
+                    onClick = {
+                        if (k.dotName != null) {
+                            onPick(k.dotName, k.dotName.length)
+                        } else {
+                            val current = name.trim()
+                            val dot = current.lastIndexOf('.')
+                            val base = when {
+                                current.isEmpty() || current.startsWith(".") -> "New file"
+                                dot > 0 -> current.substring(0, dot)
+                                else -> current
+                            }
+                            onPick(base + k.ext, base.length)
+                        }
+                    },
+                    label = { Text(k.label) },
+                )
+            }
+        }
+    }
+    Column(Modifier.padding(top = 8.dp)) {
+        Text("Type", style = MaterialTheme.typography.labelLarge, color = soft)
+        chips(NEW_TYPES)
+        Text("Folder files", style = MaterialTheme.typography.labelLarge, color = soft, modifier = Modifier.padding(top = 6.dp))
+        chips(NEW_DOT_FILES)
+        NEW_DOT_FILES.firstOrNull { it.dotName == name.trim() }?.note?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = soft, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
 }

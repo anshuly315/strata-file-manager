@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +43,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SyncAlt
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Share
@@ -254,7 +257,6 @@ fun HomeScreen(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val entrance = rememberEntrance()
-    var more by remember { mutableStateOf(false) }
     var arranging by remember { mutableStateOf(false) }
     var addingSource by remember { mutableStateOf(false) }
     var sourcesFound by remember { mutableStateOf(emptyList<AppSource>()) }
@@ -297,33 +299,13 @@ fun HomeScreen(
                             if (app.strata.settings.AppSettings.power) {
                                 IconButton(onClick = onOpenElevated) { Icon(Icons.Filled.Security, contentDescription = "Elevated access") }
                             }
-                            IconButton(onClick = { more = true }) { PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More") }
-                            DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
-                                DropdownMenuItem(
-                                    text = { Text("Transfers") },
-                                    leadingIcon = { Icon(Icons.Filled.SwapVert, contentDescription = null) },
-                                    onClick = { more = false; onOpenTransfers() },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Scan again") },
-                                    leadingIcon = { PackIcon(IconRole.REFRESH, Icons.Filled.Refresh, contentDescription = null) },
-                                    onClick = { more = false; vm.refresh() },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Arrange Home") },
-                                    leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null) },
-                                    onClick = { more = false; arranging = true },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Skins") },
-                                    leadingIcon = { Icon(Icons.Filled.Palette, contentDescription = null) },
-                                    onClick = { more = false; onOpenSkins() },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Settings") },
-                                    leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                                    onClick = { more = false; onOpenFeel() },
-                                )
+                            // Transfers is the only thing Home's bar needs beyond these: Skins and Settings sit at the
+                            // bottom of the side panel, Arrange Home at the end of the page, and pulling Home down scans again.
+                            // A dot on it while something is copying or moving.
+                            IconButton(onClick = onOpenTransfers) {
+                                androidx.compose.material3.BadgedBox(badge = { if (operation != null) androidx.compose.material3.Badge(containerColor = colors.accent) }) {
+                                    Icon(Icons.Filled.SyncAlt, contentDescription = if (operation != null) "Transfers, one running" else "Transfers")
+                                }
                             }
                         },
                     )
@@ -381,18 +363,32 @@ fun HomeScreen(
             }
             val transfers by app.strata.ops.TransferLog.records.collectAsStateWithLifecycle()
             var seenStopped by remember { mutableStateOf(context.getSharedPreferences("home", android.content.Context.MODE_PRIVATE).getLong("seenStopped", 0L)) }
+            // Each size step zooms everything on the cards (text, badges, tiles) along with the badges to a row,
+            // as a folder's pinch does. Very large phone text keeps the zoom at or below the usual size.
+            val outer = androidx.compose.ui.platform.LocalDensity.current
+            val zoomTo = if (outer.fontScale >= 1.5f) minOf(HomeArrange.zoom, 1f) else HomeArrange.zoom
+            val zoom by androidx.compose.animation.core.animateFloatAsState(zoomTo, LocalMotion.current.spatial(), label = "home zoom")
+            val zoomedPadding = PaddingValues(
+                start = padding.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) / zoom,
+                top = padding.calculateTopPadding() / zoom,
+                end = padding.calculateEndPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) / zoom,
+                bottom = padding.calculateBottomPadding() / zoom,
+            )
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(outer.density * zoom, outer.fontScale),
+            ) {
             androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid(
                 state = homeGrid,
                 columns = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells.Fixed(homeColumns),
                 // Two fingers apart make the badges on Home's cards fewer to a row and larger; together, the other way.
                 // The cards swell or shrink a little under the fingers, as files do in a folder, so the size is felt
                 // before it changes; a tick marks each change and a firmer one the end of the range.
-                modifier = Modifier.fillMaxSize().padding(padding)
+                modifier = Modifier.fillMaxSize().padding(zoomedPadding)
                     .graphicsLayer { scaleX = pinchSwell; scaleY = pinchSwell }
                     .pinchSteps(pinchOn, onStretch = { pinchStretch = it }) { step, _ ->
-                        val before = HomeArrange.columns
-                        HomeArrange.setColumns(context, before - step)
-                        if (HomeArrange.columns != before) pinchHaptics.tick() else pinchHaptics.reject()
+                        val before = HomeArrange.size
+                        HomeArrange.setSize(context, before + step)
+                        if (HomeArrange.size != before) pinchHaptics.tick() else pinchHaptics.reject()
                     },
                 contentPadding = PaddingValues(16.dp),
                 verticalItemSpacing = 12.dp,
@@ -749,6 +745,7 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
             }
             }
         }

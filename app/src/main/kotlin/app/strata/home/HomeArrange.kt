@@ -90,21 +90,30 @@ object HomeArrange {
         sections = read("sections")
         categories = read("categories")
         shortcuts = read("shortcuts")
-        columns = p.getInt("columns", 4).coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+        // The older setting kept only badges to a row (3, 4 or 5); it becomes the nearest size step.
+        val old = when (p.getInt("columns", 4)) { 3 -> 4; 5 -> 1; else -> DEFAULT_SIZE }
+        size = p.getInt("size", old).coerceIn(0, SIZES.lastIndex)
     }
 
-    const val MIN_COLUMNS = 3
-    const val MAX_COLUMNS = 5
+    /** Home's size steps, smallest first: badges to a row, and how much every card's contents are zoomed. */
+    private val SIZES = listOf(5 to 0.9f, 5 to 1f, 4 to 1f, 4 to 1.1f, 3 to 1.1f, 3 to 1.22f)
+    private const val DEFAULT_SIZE = 2
 
-    /** Badges to a row on Home's cards: pinching out makes fewer, larger ones. */
-    var columns by androidx.compose.runtime.mutableIntStateOf(4)
+    /** Which size step Home is at; pinching apart goes up a step, together down one. */
+    var size by androidx.compose.runtime.mutableIntStateOf(DEFAULT_SIZE)
         private set
 
-    fun setColumns(context: Context, value: Int) {
-        val n = value.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
-        if (n == columns) return
-        columns = n
-        prefs(context).edit().putInt("columns", n).apply()
+    /** Badges to a row on Home's cards: larger steps have fewer, larger ones. */
+    val columns: Int get() = SIZES[size].first
+
+    /** How much the cards' text, badges and tiles are enlarged or reduced at this step. */
+    val zoom: Float get() = SIZES[size].second
+
+    fun setSize(context: Context, value: Int) {
+        val n = value.coerceIn(0, SIZES.lastIndex)
+        if (n == size) return
+        size = n
+        prefs(context).edit().putInt("size", n).apply()
     }
 
     /** How big a badge is at the current number to a row. */

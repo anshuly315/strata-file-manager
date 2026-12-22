@@ -582,6 +582,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             tab.filter.isNotEmpty() -> { setFilter(""); true }
             // The list of network connections is a starting point of its own, not a folder under "/".
             Paths.normalize(tab.path) == Net.ROOT -> false
+            // The top of a cloud or server goes back to where it was opened from (Home), not to that list.
+            Paths.parent(Paths.normalize(tab.path)) == Net.ROOT -> false
             Paths.normalize(tab.path) != Paths.normalize(s.root) && s.canGoUp(tab) -> {
                 open(Paths.parent(tab.path) ?: "/"); true
             }

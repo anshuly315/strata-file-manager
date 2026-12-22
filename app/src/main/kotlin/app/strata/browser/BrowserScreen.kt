@@ -330,8 +330,9 @@ fun BrowserScreen(
     }
 
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
-    // Internal storage and the list of network connections are where the browser starts, so Back leaves from there.
-    val atStart = Paths.normalize(tab.path).let { it == Paths.normalize(state.root) || it == Net.ROOT }
+    // Internal storage, the list of network connections and the top of each cloud or server are where the
+    // browser starts, so Back leaves from there (to Home).
+    val atStart = Paths.normalize(tab.path).let { it == Paths.normalize(state.root) || it == Net.ROOT || Paths.parent(it) == Net.ROOT }
     BackSwipe(enabled = !drawer.isOpen && (searching || tab.selecting || tab.search != null || !atStart)) {
         if (searching && !tab.selecting && tab.search == null) {
             searching = false
@@ -1074,7 +1075,7 @@ fun BrowserScreen(
         NameDialog.NEW_FOLDER -> NameInputDialog("New folder", "", "Create", validate = ::nameProblem, onDismiss = { nameDialog = null }) {
             vm.createFolder(it); nameDialog = null
         }
-        NameDialog.NEW_FILE -> NameInputDialog("New file", "", "Create", validate = ::nameProblem, onDismiss = { nameDialog = null }) {
+        NameDialog.NEW_FILE -> NameInputDialog("New file", "", "Create", validate = ::nameProblem, newFileKinds = true, onDismiss = { nameDialog = null }) {
             vm.createFile(it); nameDialog = null
         }
         NameDialog.RENAME -> {
