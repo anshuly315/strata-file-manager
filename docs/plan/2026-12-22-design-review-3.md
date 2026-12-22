@@ -52,10 +52,9 @@ Scores out of 10: **V**isual, **U**sability, **C**onsistency, **I**nteraction.
 
 ### Still open (not changed: decisions for the owner or larger work)
 
-1. **Home has no on-screen way to the side panel.** It opens with a sideways swipe; in folders there is a
-   menu button. `accessibility.md › Mobility`: "Offer alternatives to gestures". Everything in the panel
-   is also reachable from Home's cards and More menu, so nothing is lost, but a menu button on Home would
-   match folders. Not added: the owner asked not to change his bars unasked.
+1. **Home had no on-screen way to the side panel** (`accessibility.md › Mobility`: "Offer alternatives to
+   gestures"). **Fixed** after the owner chose it from a mockup: Home's bar has the folders' menu button
+   in the same place; the sideways swipe still works.
 2. **Bottom bar "Rename" with several items selected** opens Rename all under the short bar label
    "Rename". Decided, no change: bar labels stay one word; the numbered-list symbol now tells it apart.
 3. **TalkBack walk-through** of whole screens is still not done (switch names were fixed on 22 December).

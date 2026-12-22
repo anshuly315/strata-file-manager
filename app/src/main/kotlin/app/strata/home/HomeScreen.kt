@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Apps
@@ -282,6 +283,12 @@ fun HomeScreen(
                     androidx.compose.material3.TopAppBar(
                         colors = skinTopBarColors(),
                         scrollBehavior = collapse,
+                        // The same menu button as in folders: the sideways swipe still works, but needn't be known.
+                        navigationIcon = {
+                            app.strata.browser.LocalOpenPanel.current?.let { open ->
+                                IconButton(onClick = open) { PackIcon(IconRole.MENU, Icons.Filled.Menu, contentDescription = "Menu") }
+                            }
+                        },
                         title = { Text(barTitle("Strata"), fontWeight = FontWeight.SemiBold) },
                         actions = {
                             IconButton(onClick = onOpenNetwork) { Icon(Icons.Filled.Router, contentDescription = "Network") }

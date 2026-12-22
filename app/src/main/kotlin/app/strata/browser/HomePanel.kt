@@ -21,6 +21,9 @@ import app.strata.feel.LocalHaptics
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+/** Opens Home's side panel from a button on Home itself, so the swipe isn't the only way in. */
+val LocalOpenPanel = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
+
 /**
  * Home with the same side panel as the folders. A swipe to the right opens the panel; a swipe to the left
  * goes to the folders open in the tabs, as if they were the page beside Home. Rows that scroll sideways
@@ -112,6 +115,8 @@ fun HomePanel(
                     }
                 }
             },
-        ) { content() }
+        ) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalOpenPanel provides { scope.launch { drawer.open() } }) { content() }
+        }
     }
 }
