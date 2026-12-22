@@ -68,7 +68,7 @@ interface FileSystem {
 /** A link made to share a file. [expires] is when it stops working, in epoch millis, or null for never. */
 data class ShareLink(val url: String, val expires: Long? = null)
 
-class FileSystemException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class FileSystemException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /** How full a storage is. [total] is null when the service sets no limit. */
 data class StorageSpace(val used: Long, val total: Long?) {

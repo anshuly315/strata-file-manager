@@ -197,6 +197,7 @@ class NfsFileSystem(config: NetConfig) : RemoteFileSystem(config) {
         val c = connectTo(100003, 3, if (config.port > 0) config.port else if (mountPort > 0) 2049 else 0)
         rootHandle = handle
         handles.clear()
+        askSizes(c, handle)
         nfs = c
         return c
     }
@@ -205,6 +206,23 @@ class NfsFileSystem(config: NetConfig) : RemoteFileSystem(config) {
 
     /** Tests point this at a stand-in server; 0 asks the server's port mapper as usual. */
     internal var mountPort: Int = 0
+
+    /** How much the server takes in one read and one write; sending more than it said can hang or crash it. */
+    @Volatile private var readSize = SAFE_SIZE
+    @Volatile private var writeSize = SAFE_SIZE
+
+    private fun askSizes(c: RpcClient, root: ByteArray) {
+        val x = c.call(19) { opaque(root) }
+        val told = runCatching {
+            if (x.int() != 0) return@runCatching null
+            optAttr(x)
+            val read = x.int(); x.skip(8)
+            read to x.int()
+        }.getOrNull()
+        fun fit(n: Int?) = if (n == null || n <= 0) SAFE_SIZE else n.coerceIn(512, MAX_SIZE)
+        readSize = fit(told?.first)
+        writeSize = fit(told?.second)
+    }
 
     /** Runs [block]; a dropped connection is opened again once. */
     private fun <T> run(block: (RpcClient) -> T): T = guarded {
@@ -388,12 +406,14 @@ class NfsFileSystem(config: NetConfig) : RemoteFileSystem(config) {
                 if (at < chunk.size) return true
                 if (done) return false
                 run { c ->
-                    val x = c.call(6) { opaque(fh); long(offset); int(READ_SIZE) }
+                    val x = c.call(6) { opaque(fh); long(offset); int(readSize) }
                     val status = x.int(); optAttr(x)
                     if (status != 0) say(status, name)
-                    x.int()
+                    val count = x.int()
                     done = x.bool()
-                    chunk = x.opaque(); at = 0
+                    // Some servers pad the last block to its full size; only the count says how much is the file's.
+                    chunk = x.opaque().let { if (count in 0 until it.size) it.copyOf(count) else it }
+                    at = 0
                     offset += chunk.size
                     if (chunk.isEmpty()) done = true
                 }
@@ -443,7 +463,7 @@ class NfsFileSystem(config: NetConfig) : RemoteFileSystem(config) {
             }
         }
         return object : OutputStream() {
-            private val buffer = ByteArray(WRITE_SIZE)
+            private val buffer = ByteArray(writeSize)
             private var used = 0
             private var closed = false
 
@@ -518,7 +538,7 @@ class NfsFileSystem(config: NetConfig) : RemoteFileSystem(config) {
     override fun close() { nfs?.close(); nfs = null }
 
     private companion object {
-        const val READ_SIZE = 256 * 1024
-        const val WRITE_SIZE = 256 * 1024
+        const val SAFE_SIZE = 32 * 1024
+        const val MAX_SIZE = 256 * 1024
     }
 }

@@ -2,7 +2,9 @@
 
 > **Updated 22 December 2026, evening.** Built since this table was first written: the HTML viewer, EPUB reader, comic reader, a folder music player, photo slide show and map, one-tap delete in the photo, video, PDF and music viewers, PDF swipe to the next file; and in file handling: select between / same type / only files, shuffle, Minimal and Wrapped views, smart folders, hide by pattern, pin to top, organise a folder, change date, quick look, the search index and rename-as-text. Two rows were wrong before and are corrected: Strata already had a clipboard history (the "+N" on the paste bar) and full drag and drop.
 >
-> **Updated 22 December 2026, night (connections).** Added: a step-by-step connection check in the server form, DLNA media servers in "Find on this Wi-Fi", and 19 more WebDAV presets (28 in all), each with a line on how to sign in. Later the same night: NFS version 3, MTP, Bluetooth file browsing and an own FAT32 USB driver were added. NFS and Bluetooth are tested against stand-in servers written from the protocol descriptions; MTP, Bluetooth and the USB driver have not been tried on real hardware. Clouds with their own sign-in are left out (they need app registrations in the owner's name). MEGA is free to add but not built.
+> **Updated 22 December 2026, night (connections).** Added: a step-by-step connection check in the server form, DLNA media servers in "Find on this Wi-Fi", and 19 more WebDAV presets (28 in all), each with a line on how to sign in. Later the same night: NFS version 3, MTP, Bluetooth file browsing and an own FAT32 USB driver were added. NFS and Bluetooth are tested against stand-in servers written from the protocol descriptions; MTP, Bluetooth and the USB driver have not been tried on real hardware. Clouds with their own sign-in are left out (they need app registrations in the owner's name). 
+>
+> **Updated 22 December 2026, later.** MEGA added (e-mail, password and two-step code; no app registration), tested against a stand-in server and values worked out separately; the real service answers, but no real account has been tried. NFS now passes against a real server (WinNFSd), which found and fixed two faults: too-large writes, and junk at the end of files from servers that pad their last block. Strata also has a Quick Settings tile for sharing the phone.
 
 One table of what each app does. **Yes** = has it, **Part** = has some of it (the note says what), **No** = doesn't,
 **?** = not confirmed.
@@ -32,7 +34,7 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | Web page: folder as ZIP, send text | No | ? | Yes |
 | Start on boot | Yes | Yes | ? |
 | Home-screen widget for servers | Yes (one) | Yes (per server) | No |
-| Quick Settings tiles for servers | No | No | Yes |
+| Quick Settings tiles for servers | Yes (one tile: last-used servers) | No | Yes |
 | Turn off by itself when unused | Yes | No | No |
 
 ## 2. Places to connect to
@@ -43,7 +45,7 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | S3-compatible storage | Yes | Part (Backblaze) | Yes |
 | Google Drive, Dropbox, OneDrive | Yes | Yes | Yes |
 | Box, pCloud, Yandex and other clouds with own sign-in | No (28 WebDAV presets with sign-in hints) | Yes (about 15) | No (WebDAV presets) |
-| MEGA | No (free to add; needs the owner's account to test) | Yes | Yes (Labs) |
+| MEGA | Yes (own files; not yet tried with a real account) | Yes | Yes (Labs) |
 | Google Shared drives | No | Yes | ? |
 | Folders from other apps and USB (Android's chooser) | Yes | Yes | Yes |
 | NFS | Yes (version 3) | No | Yes |

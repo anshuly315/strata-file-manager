@@ -47,6 +47,8 @@ private val LIBRARIES = listOf(
     Credit("Apache Commons Net", "FTP", "Apache-2.0", "https://commons.apache.org/proper/commons-net/"),
     Credit("SSHJ", "Hierynomus: SFTP", "Apache-2.0", "https://github.com/hierynomus/sshj"),
     Credit("SMBJ", "Hierynomus: Windows shares", "Apache-2.0", "https://github.com/hierynomus/smbj"),
+    Credit("libaums", "Magnus Jahnen: USB drives read by Strata itself", "Apache-2.0", "https://github.com/magnusja/libaums"),
+    Credit("go-mega", "Sarath Lakshman: how MEGA is spoken to", "MIT", "https://github.com/t3rm1n4l/go-mega"),
     Credit("dcerpc", "Rapid7: listing Windows shares", "BSD-3-Clause", "https://github.com/rapid7/smbj-rpc"),
     Credit("OkHttp", "Square: WebDAV and cloud storage", "Apache-2.0", "https://square.github.io/okhttp/"),
     Credit("Apache FtpServer", "Sharing files over FTP", "Apache-2.0", "https://mina.apache.org/ftpserver-project/"),

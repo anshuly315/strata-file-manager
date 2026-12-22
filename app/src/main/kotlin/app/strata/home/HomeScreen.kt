@@ -1727,6 +1727,7 @@ private fun netLook(kind: app.strata.net.NetKind): Triple<ImageVector, Color, Co
     app.strata.net.NetKind.ONEDRIVE -> Triple(Icons.Rounded.Cloud, Color(0xFF52B4F5), Color(0xFF0A6CCB))
     app.strata.net.NetKind.DOCUMENTS -> Triple(Icons.Rounded.Cloud, Color(0xFF8C9BFF), Color(0xFF4B5BE0))
     app.strata.net.NetKind.S3 -> Triple(Icons.Rounded.Storage, Color(0xFFFFB04D), Color(0xFFE8730C))
+    app.strata.net.NetKind.MEGA -> Triple(Icons.Rounded.Lock, Color(0xFFFF6B6B), Color(0xFFD9272E))
     app.strata.net.NetKind.DLNA -> Triple(Icons.Rounded.Tv, Color(0xFFC08CFF), Color(0xFF7A3FE0))
     else -> Triple(Icons.Rounded.Dns, Color(0xFF9AA8B6), Color(0xFF5F6E7E))
 }
@@ -1754,6 +1755,7 @@ private fun CloudCard(onOpenFolder: (String) -> Unit, onOpenNetwork: () -> Unit,
             app.strata.net.NetKind.GDRIVE to "Google Drive",
             app.strata.net.NetKind.DROPBOX to "Dropbox",
             app.strata.net.NetKind.ONEDRIVE to "OneDrive",
+            app.strata.net.NetKind.MEGA to "MEGA",
         ).filter { (kind, _) -> saved.none { it.kind == kind } }.mapIndexed { i, (kind, name) ->
             val (symbol, light, deep) = netLook(kind)
             val tint = own.getOrElse(saved.size + i) { colors.accent }

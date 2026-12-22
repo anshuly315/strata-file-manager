@@ -72,6 +72,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Holding the Quick Settings tile. -->
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
 
         <!-- Invisible, in its own process: lets a Shizuku that started later notice Strata. -->
@@ -159,6 +164,21 @@
         </receiver>
 
         <!-- Starts the servers the person ticked "Start when the phone starts". -->
+        <!-- Quick Settings: one tap shares this phone or stops; holding it opens the share page. -->
+        <service
+            android:name=".widget.ShareTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_share"
+            android:label="Share this phone"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+
         <receiver
             android:name=".widget.BootReceiver"
             android:exported="false">

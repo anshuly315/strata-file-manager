@@ -38,6 +38,8 @@ enum class NetKind(val label: String, val defaultPort: Int, val securePort: Int)
     USBDRIVE("USB drive (Strata's driver)", 0, 0),
     /** A paired device that offers its files over Bluetooth. [NetConfig.host] is its Bluetooth address. */
     BLUETOOTH("Bluetooth device", 0, 0),
+    /** MEGA. [NetConfig.user] is the e-mail address, password a [MegaSession.secret]; the real password isn't kept. */
+    MEGA("MEGA", 443, 443),
     ;
 
     /** Plugged into the phone rather than reached over a network. */
@@ -45,7 +47,7 @@ enum class NetKind(val label: String, val defaultPort: Int, val securePort: Int)
 
 
     /** Cloud services signed in to on their own pages rather than typed in. */
-    val signsIn: Boolean get() = this == GDRIVE || this == DROPBOX || this == ONEDRIVE
+    val signsIn: Boolean get() = this == GDRIVE || this == DROPBOX || this == ONEDRIVE || this == MEGA
 
     /** Kinds that are typed into the connection form, as opposed to picked in Android's chooser or signed in to. */
     val typed: Boolean get() = this != DOCUMENTS && this != DLNA && this != BLUETOOTH && !onCable && !signsIn
@@ -115,7 +117,7 @@ data class NetConfig(
                 NetKind.NFS -> "nfs"
                 NetKind.MTP, NetKind.USBDRIVE -> "usb"
                 NetKind.BLUETOOTH -> "bluetooth"
-                NetKind.GDRIVE, NetKind.DROPBOX, NetKind.ONEDRIVE -> "https"
+                NetKind.GDRIVE, NetKind.DROPBOX, NetKind.ONEDRIVE, NetKind.MEGA -> "https"
             }
             val who = if (user.isEmpty()) "" else "$user@"
             val where = when (kind) {

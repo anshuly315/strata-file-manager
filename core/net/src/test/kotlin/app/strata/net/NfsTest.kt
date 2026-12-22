@@ -16,8 +16,8 @@ import kotlin.concurrent.thread
 
 /**
  * A small NFS version 3 server kept in memory, written from the protocol's description (RFC 1813), answering
- * the mount and the file service on one port. It hands lists over two names at a time and takes at most
- * 100 000 bytes a write, so the client's loops are used.
+ * the mount and the file service on one port. It hands lists over two names at a time allows 65 536
+ * bytes a write and takes only 50 000 of them, so the client's loops are used.
  */
 private class FakeNfs : AutoCloseable {
     class Node(val id: Long, var name: String, var parent: Node?, val dir: Boolean) {
@@ -76,12 +76,15 @@ private class FakeNfs : AutoCloseable {
                 val n = find() ?: return out.int(70).post(null)
                 val from = a.long().toInt().coerceAtMost(n.data.size); val count = a.int().coerceAtMost(150_000)
                 val to = minOf(n.data.size, from + count)
-                out.int(0).post(n).int(to - from).bool(to == n.data.size).opaque(n.data, from, to - from)
+                out.int(0).post(n).int(to - from).bool(to == n.data.size).opaque(n.data.copyOfRange(from, to) + ByteArray(if (to == n.data.size) 1000 else 0))
             }
             7 -> {
                 val n = find() ?: return out.int(70).wcc(null)
                 val offset = a.long().toInt(); a.int(); a.int()
-                val bytes = a.opaque().let { if (it.size > 100_000) it.copyOf(100_000) else it }
+                val sentBytes = a.opaque()
+                // More than it said it takes: a real server may hang or crash, so the client must never do it.
+                if (sentBytes.size > 65_536) return out.int(22).wcc(n)
+                val bytes = if (sentBytes.size > 50_000) sentBytes.copyOf(50_000) else sentBytes
                 if (n.data.size < offset + bytes.size) n.data = n.data.copyOf(offset + bytes.size)
                 System.arraycopy(bytes, 0, n.data, offset, bytes.size)
                 out.int(0).wcc(n).int(bytes.size).int(0).long(1)
@@ -120,6 +123,7 @@ private class FakeNfs : AutoCloseable {
                 out.bool(false).bool(cookie + 2 >= all.size)
             }
             18 -> out.int(0).post(root).long(1000).long(400).long(400).long(9).long(9).long(9).int(0)
+            19 -> out.int(0).post(root).int(65_536).int(65_536).int(4096).int(65_536).int(65_536).int(4096).int(8192).long(1L shl 40).int(1).int(0).int(27)
             21 -> out.int(0).wcc(find()).long(1)
             else -> out.int(10004)
         }

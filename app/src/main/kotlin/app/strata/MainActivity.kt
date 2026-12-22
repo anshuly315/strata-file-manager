@@ -103,8 +103,14 @@ class MainActivity : ComponentActivity() {
         if (!app.strata.settings.AppLock.onActivityResult(requestCode, resultCode)) super.onActivityResult(requestCode, resultCode, data)
     }
 
+    /** Holding the Quick Settings tile asks for the share page. */
+    private fun wantsShare(intent: Intent?) {
+        if (intent?.action == android.service.quicksettings.TileService.ACTION_QS_TILE_PREFERENCES) Net.pendingShare.value = true
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        wantsShare(intent)
         intent.getStringExtra(EXTRA_FOLDER)?.let { askedFolder.value = it }
     }
 
@@ -117,6 +123,7 @@ class MainActivity : ComponentActivity() {
         app.strata.settings.AppLock.load(this)
         app.strata.settings.Customise.load(this)
         // Only a fresh start follows the shortcut; coming back after a turn of the phone stays where it was.
+        if (savedInstanceState == null) wantsShare(intent)
         if (savedInstanceState == null) intent?.getStringExtra(EXTRA_FOLDER)?.let { askedFolder.value = it }
         enableEdgeToEdge()
         val store = SkinStore(applicationContext)
@@ -238,6 +245,8 @@ class MainActivity : ComponentActivity() {
                             app.strata.shell.ShellNav.Kind.LICENCES -> go(Screen.LICENCES)
                         }
                     }
+                    val shareAsked by Net.pendingShare.collectAsStateWithLifecycle()
+                    LaunchedEffect(shareAsked) { if (shareAsked && stack.last() != Screen.NETWORK.name) go(Screen.NETWORK) }
                     val asked by askedFolder.collectAsStateWithLifecycle()
                     LaunchedEffect(asked) {
                         asked?.let { folder ->

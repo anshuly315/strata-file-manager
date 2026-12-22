@@ -1,6 +1,7 @@
 package app.strata.net
 
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Cable
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Tv
@@ -121,6 +122,9 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
     // Opened straight on "Share this phone" (from Tools): Back then leaves the screen instead of showing the list.
     val shareOnly = remember { Net.pendingShare.value.also { Net.pendingShare.value = false } }
     var sharing by remember { mutableStateOf(shareOnly) }
+    // Asked for while this screen is already open (the Quick Settings tile held down).
+    val shareAsked by Net.pendingShare.collectAsState()
+    LaunchedEffect(shareAsked) { if (shareAsked) { Net.pendingShare.value = false; editing = null; sharing = true } }
     fun leave() {
         when {
             editing != null -> editing = null
@@ -130,6 +134,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
     }
     var pickProblem by remember { mutableStateOf<String?>(null) }
     var onCable by remember { mutableStateOf(false) }
+    var megaSignIn by remember { mutableStateOf(false) }
     var onBluetooth by remember { mutableStateOf(false) }
     val driveScope = rememberCoroutineScope()
     var signingIn by remember { mutableStateOf(false) }
@@ -227,6 +232,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
         when {
             data.connections.any { it.kind == kind } -> Unit
             kind == NetKind.GDRIVE -> addDrive()
+            kind == NetKind.MEGA -> megaSignIn = true
             Clouds.ready(kind) -> addCloud(kind)
             kind == NetKind.ONEDRIVE -> oneDriveSteps = true
         }
@@ -316,6 +322,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                                 onClick = { if (Clouds.ready(NetKind.ONEDRIVE)) addCloud(NetKind.ONEDRIVE) else oneDriveSteps = true },
                             )
                         }
+                        add { m -> CloudTile(iconFor(NetKind.MEGA), "MEGA", "Add", m, adding = true, onClick = { megaSignIn = true }) }
                     }
                     val perRow = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 2 else 3
                     for (row in tiles.chunked(perRow)) {
@@ -430,6 +437,18 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                 }
             }
         }
+    }
+
+    if (megaSignIn) {
+        MegaDialog(
+            taken = data.connections.map { it.name }.toSet(),
+            onDismiss = { megaSignIn = false },
+            onSignedIn = { config ->
+                megaSignIn = false
+                store.save(config)
+                onOpenFolder(Net.folderOf(config))
+            },
+        )
     }
 
     if (onBluetooth) {
@@ -599,6 +618,8 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                     store.remove(config.id)
                     Net.mounts.forget(config.id)
                     Clouds.forget(config.id)
+                    // Not the screen's own scope: this should finish even if the screen is left.
+                    if (config.kind == NetKind.MEGA) kotlin.concurrent.thread { Mega.signOut(config.password) }
                     SharedFolderFileSystem.disconnect(context, config)
                     removing = null
                 }) { Text("Remove") }
@@ -637,6 +658,7 @@ private fun iconFor(kind: NetKind): ImageVector = when (kind) {
     NetKind.GDRIVE -> Icons.Filled.AddToDrive
     NetKind.DROPBOX -> Icons.Filled.CloudQueue
     NetKind.ONEDRIVE -> Icons.Filled.CloudCircle
+    NetKind.MEGA -> Icons.Filled.Lock
 }
 
 @Composable
@@ -1239,6 +1261,16 @@ private fun SharePage(setup: ShareSetup, onChange: (ShareSetup) -> Unit, modifie
                 setup.autoOff,
                 enabled = !locked,
             ) { onChange(setup.copy(autoOff = it)) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Quick Settings tile", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        if (app.strata.widget.ShareTile.canOffer) "One tap in the pull-down panel shares or stops." else "Pull the panel down twice, tap edit, and drag in \"Share this phone\".",
+                        style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
+                    )
+                }
+                if (android.os.Build.VERSION.SDK_INT >= 33) TextButton(onClick = { app.strata.widget.ShareTile.offer(context) }) { Text("Add") }
+            }
             Text("Start when the phone starts", style = MaterialTheme.typography.bodyLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (kind in ShareKind.entries) {

@@ -197,6 +197,7 @@ object Remotes {
         NetKind.S3 -> S3FileSystem(config)
         NetKind.DLNA -> DlnaFileSystem(config)
         NetKind.NFS -> NfsFileSystem(config)
+        NetKind.MEGA -> MegaFileSystem(config)
         // Only Android can open these; the app passes its own opener to NetMounts.
         NetKind.DOCUMENTS, NetKind.GDRIVE, NetKind.DROPBOX, NetKind.ONEDRIVE, NetKind.MTP, NetKind.USBDRIVE, NetKind.BLUETOOTH -> throw app.strata.vfs.FileSystemException("${config.name} can only be opened on the phone")
     }
