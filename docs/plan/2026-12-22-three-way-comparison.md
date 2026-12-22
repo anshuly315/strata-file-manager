@@ -1,0 +1,234 @@
+# Strata, MiXplorer and ReFile side by side (22 December 2026)
+
+One table of what each app does. **Yes** = has it, **Part** = has some of it (the note says what), **No** = doesn't,
+**?** = not confirmed.
+
+How it was made: Strata from its source (commit `c610d68`); MiXplorer Silver 6.71.15 and ReFile 1.13 from the copies on
+the owner's phone, read with the Android SDK's `aapt2` only (their on-screen texts, menus and declared parts). Nothing was
+decompiled. A feature an app hides behind no visible text can be missed, so a "No" for the other two apps means "no sign
+of it in its texts". The fuller lists are in `2026-12-22-mixplorer-gaps.md` and `2026-12-22-refile-gaps.md`.
+
+Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK toolkit, Dhizuku, a faster editor.
+
+## 1. Phone as a server
+
+| Feature | Strata | MiXplorer | ReFile |
+|---|---|---|---|
+| FTP server | Yes | Yes | Yes |
+| FTPS (encrypted FTP) server | Yes | Yes | Yes |
+| SFTP server | Yes | Yes | Yes |
+| Web server for browsers | Yes | Yes | Yes ("View on PC") |
+| WebDAV server | Yes (inside web sharing) | Yes | Yes |
+| HTTPS for the web server | No | ? | Yes |
+| Approve each new device on the phone | Yes | No | Yes (QR or code) |
+| SMB server | No | Yes | No |
+| DLNA media server | No | Yes | Yes |
+| Torrent server | No | Yes | No |
+| Several shared folders | No (one) | ? | Yes |
+| Web page: folder as ZIP, send text | No | ? | Yes |
+| Start on boot | Yes | Yes | ? |
+| Home-screen widget for servers | Yes (one) | Yes (per server) | No |
+| Quick Settings tiles for servers | No | No | Yes |
+| Turn off by itself when unused | Yes | No | No |
+
+## 2. Places to connect to
+
+| Feature | Strata | MiXplorer | ReFile |
+|---|---|---|---|
+| SMB, FTP/FTPS, SFTP, WebDAV | Yes | Yes | Yes |
+| S3-compatible storage | Yes | Part (Backblaze) | Yes |
+| Google Drive, Dropbox, OneDrive | Yes | Yes | Yes |
+| Box, pCloud, Yandex and other clouds with own sign-in | No (WebDAV presets) | Yes (about 15) | No (WebDAV presets) |
+| MEGA | Dropped | Yes | Yes (Labs) |
+| Google Shared drives | No | Yes | ? |
+| Folders from other apps and USB (Android's chooser) | Yes | Yes | Yes |
+| NFS | No | No | Yes |
+| MTP (phone or camera on a cable) | No | No | Yes |
+| Own USB driver for drives Android can't read | No | Yes | Yes (FAT32) |
+| Bluetooth file browsing | No | Yes | No |
+| DLNA browsing | No | Yes | Yes |
+| Find computers on the Wi-Fi | Yes | Yes | Yes |
+| Wake on LAN | No | Yes | No |
+| SSH shell on a saved server | No | ? | Yes |
+| SFTP key files | Yes | Yes | Yes (also makes keys) |
+| Encrypted volumes (EncFS, gocryptfs, Cryptomator) | No | Yes (EncFS, gocryptfs) | Yes (Cryptomator) |
+| Keep cloud files offline | Yes | ? | Yes |
+| Cloud share links | Yes | Yes | Yes |
+| Step-by-step connection check | Part (Test button) | No | Yes |
+
+## 3. Sending and receiving
+
+| Feature | Strata | MiXplorer | ReFile |
+|---|---|---|---|
+| Android share sheet / Quick Share | Yes | Yes | Yes |
+| LocalSend | No | No | Yes |
+| Phone to phone over Wi-Fi Direct | No | Yes | Yes |
+| Send to a browser (link and QR) | No | Yes ("Share local link") | Yes |
+| Cast to a TV | No | Yes | Yes |
+| Download from a link | No | Yes | Yes |
+| Keys so only one person can open a file | No | No | Yes ("Secure share") |
+
+## 4. Everyday file handling
+
+| Feature | Strata | MiXplorer | ReFile |
+|---|---|---|---|
+| Tabs | Yes | Yes | Yes ("windows") |
+| Tab clone, move, close others / to one side, pin | Part (new, close) | Yes | Yes |
+| Saved sets of tabs (workspaces) | Yes | No | Yes |
+| Two panes | Yes | Yes | Yes |
+| Operation queue, pause and resume | Yes | Yes | Yes |
+| Tasks on a schedule (copy, move, archive) | Part (sync only) | Yes | Part (backup and sync pairs) |
+| Recycle bin | Yes | Yes | Yes |
+| Bin size / item limits, search the bin | No | No | Yes |
+| Undo recent operations | Part | Part | Yes ("Recent changes") |
+| Clipboard history | No | Part (several clips) | Yes |
+| Batch rename | Yes | Yes | Yes (rule chains, presets) |
+| Select all, invert, by name | Yes | Yes | Yes |
+| Select between, same type, only files | No | Yes | Part (type, files, folders) |
+| Sort and group | Yes | Yes (also shuffled) | Yes |
+| View modes | 5 | 8 (also columned, wrapped, minimal) | Grid and list with sizes |
+| Per-folder view | Yes | Yes | Yes |
+| Tags | Yes (fixed colours) | Yes | Yes (named) |
+| Bookmarks | Yes | Yes | Yes |
+| Smart folders / saved searches | No | Yes ("custom queries") | Yes |
+| Hide items in the app | Yes | Yes | Yes (also by pattern) |
+| Pin items to the top of a folder | No | No | Yes |
+| Organise a folder by type or month | No | No | Yes |
+| Type a path / go to folder | Yes | Yes | Yes |
+| New file with types and dot-files | Yes | Yes (also documents, database) | Part |
+| Symlinks | Yes | Yes | Yes |
+| Change a file's date | No | Yes | Yes |
+| Hashes in properties | Yes | Yes | Yes |
+| Write and verify checksum files | No | No | Yes |
+| Lock / unlock a single file | Yes (AES Crypt) | Yes | Yes (AES Crypt) |
+| Split and join files | Yes | Yes | Yes |
+| Shred | Yes | ? | ? |
+| Folder colour, symbol, cover | Yes | Part (custom icons) | Yes |
+| Quick look (peek without opening) | Part (archives) | No | Yes |
+| New-files notice | No | Part (app added/removed) | Yes |
+| Tasker / automation plugin | No | No | Yes |
+| Drag and drop | Part | Yes | ? |
+| Keyboard shortcuts | No | ? | Yes |
+
+## 5. Search and storage
+
+| Feature | Strata | MiXplorer | ReFile |
+|---|---|---|---|
+| Search with filters and regex | Yes | Yes | Yes |
+| Search inside files | Yes | Yes | Yes (indexed) |
+| Search index | No | No | Yes |
+| Storage analyser | Yes | Yes | Yes |
+| Duplicates | Yes | Yes | Yes |
+| App leftovers | Yes | Part | Yes |
+| Unused apps, app caches | No | Yes (unused) | Yes |
+| Storage speed test | No | No | Yes |
+| Compare files, compare folders | Yes | Part | Yes |
+| Folder sync | Yes (scheduled) | Yes | Yes |
+
+## 6. Archives
+
+| Feature | Strata | MiXplorer | ReFile |
+|---|---|---|---|
+| Zip, 7z, rar, tar, zstd | Yes | Yes (with add-on) | Yes |
+| Passwords | Yes | Yes | Yes |
+| Split into parts | Yes | Yes | Yes (zip) |
+| Test archive | Yes | Yes | Yes |
+| Change an archive in place | Yes | Yes | Yes (zip) |
+| One archive per item | No | Yes | Yes |
+| Dictionary / word / block size | No | Yes | No |
+| File-name encoding choice | Yes | Yes | Yes |
+
+## 7. Viewers and editors
+
+| Feature | Strata | MiXplorer | ReFile |
+|---|---|---|---|
+| Text editor | Yes | Yes | Yes |
+| Syntax colours | Yes | Yes | Yes (TextMate) |
+| Key bar above the keyboard | No | Yes | ? |
+| Big text files | Yes | Yes | Yes |
+| Hex viewer and editor | Yes | Yes | Yes |
+| SQLite viewer with queries | Yes | Yes | Yes |
+| Markdown | Yes | Yes | Yes |
+| HTML viewer | No | Yes | Yes |
+| Font viewer | Yes | Yes | Yes |
+| Photo viewer | Yes | Yes | Yes |
+| Photo editor (crop, draw, filters) | No (rotate, smaller copies) | Part (rotate, sharpen) | Yes |
+| Slide show | No | Yes | Yes |
+| Show photo on a map | No | Yes | Yes |
+| Edit photo metadata | No | No | Yes |
+| Video player | Part (play, subtitles, picture-in-picture) | Yes | Yes (full) |
+| Music player with queue and playlists | No | Yes | Yes |
+| Equaliser, lyrics | No | Yes | Yes |
+| Music tag editor | No | Yes | Part (shows tags) |
+| PDF viewer | Yes | Yes | Yes |
+| PDF: join | Yes | ? | Yes |
+| PDF: extract, split, rotate, export pages | No | No | Yes |
+| Print | No | Yes | Yes |
+| EPUB reader | No | Yes | Yes |
+| Comic reader | No | ? | Yes |
+| Read aloud | No | Yes | Yes |
+| Document scanner | No | No | Yes |
+
+## 8. Apps, root and power tools
+
+| Feature | Strata | MiXplorer | ReFile |
+|---|---|---|---|
+| App manager: back up, uninstall | Yes | Yes | Yes |
+| Install split APKs, copy OBB | Yes | Yes | Yes |
+| App parts (activities, permissions) | Yes | Part | Yes |
+| Export / import app list | No | No | Yes |
+| Root | Yes | Yes | Yes |
+| Shizuku | Yes | Yes | Yes |
+| Wireless debugging pairing | Yes | No | Yes |
+| Terminal | Yes | Part (run scripts) | Yes |
+| Logcat | Yes | No | No |
+
+## 9. Security
+
+| Feature | Strata | MiXplorer | ReFile |
+|---|---|---|---|
+| Vault | Yes | Part (encrypted folders) | Yes |
+| Vault backup export / import | No | — | Yes |
+| App lock | Yes (phone's lock) | Yes | Yes (own PIN, pattern, password) |
+| Hide from recent apps | No | Yes | Yes |
+| Settings backup | Yes (by hand) | Yes | Yes (also scheduled) |
+
+## 10. Look and customising
+
+| Feature | Strata | MiXplorer | ReFile |
+|---|---|---|---|
+| Skins / themes | Yes | Yes | Yes |
+| Icon packs | Yes | Yes | Part |
+| Arrange menus, bars, side panel | Yes | Yes | Yes |
+| Arrange Home | Yes (hold a card) | — (no Home page) | Yes |
+| Simple and Power modes | Yes | No | Yes |
+| Swipe actions on rows | Part | No | Yes |
+| In-app language | No | Yes | Yes |
+| Dark theme on a schedule | No | No | Yes |
+| Custom date format | Part (presets) | Yes (typed) | Part (presets) |
+| Select by tapping the icon | No | Yes | No |
+| Highlight visited folders | No | Yes | No |
+| Press back twice to exit | No | Yes | No |
+| Other app icons | No | No | Yes |
+
+## 11. Home screen and system
+
+| Feature | Strata | MiXplorer | ReFile |
+|---|---|---|---|
+| Folder shortcuts on the home screen | Yes | Yes | Yes |
+| App icon menu (long-press) | No | No | Yes |
+| Widgets: storage, bookmarks, recent, folder | No | No | Yes |
+| Shows as a place in Android's file picker | No | Yes | Yes |
+| Tablet and foldable layouts | Yes | Yes | Yes |
+
+## Where Strata stands
+
+- **Level with both:** connections, the main clouds, archives, batch rename, root and Shizuku, analyser, vault, skins.
+- **Ahead of both:** logcat, auto-off for servers, arranging Home by holding a card.
+- **Behind both:** music player, slide show, show on map, print, EPUB reader, HTML viewer, DLNA, casting, download from
+  a link, send to a browser, Wi-Fi Direct, tab clone/move/pin, smart folders, change a file's date, in-app language,
+  showing in Android's file picker, hiding from recent apps.
+- **Behind MiXplorer only:** SMB server, Bluetooth, Wake on LAN, Shared drives, extra clouds, select between, extra
+  view modes, music tag editor, key bar, general scheduled tasks.
+- **Behind ReFile only:** photo editor, PDF page tools, full video player, clipboard history, undo list, widgets,
+  HTTPS web sharing, LocalSend, NFS, MTP, checksum files, own-PIN app lock, vault backup, keyboard shortcuts.
