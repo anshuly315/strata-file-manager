@@ -3,6 +3,37 @@ package app.strata.home
 import androidx.compose.ui.graphics.graphicsLayer
 import app.strata.feel.pinchSteps
 import java.text.NumberFormat
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Compare
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SyncAlt
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.Dp
@@ -258,6 +289,14 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val entrance = rememberEntrance()
     var arranging by remember { mutableStateOf(false) }
+    // Arranging Home on the page itself: hold a card, then drag the cards and tap their eyes.
+    var arrangeMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val homeDrag = remember { HomeDrag() }
+    // Home's two pages: the files, and every tool.
+    var tab by HomePage.shown
+    // A tool that works on picked files, tapped in Tools: says where to find it.
+    var toolHelp by remember { mutableStateOf<Pair<String, String>?>(null) }
+    androidx.activity.compose.BackHandler(arrangeMode || tab == 1) { if (arrangeMode) arrangeMode = false else tab = 0 }
     var addingSource by remember { mutableStateOf(false) }
     var sourcesFound by remember { mutableStateOf(emptyList<AppSource>()) }
     HomeArrange.load(context)
@@ -287,12 +326,18 @@ fun HomeScreen(
                         scrollBehavior = collapse,
                         // The same menu button as in folders: the sideways swipe still works, but needn't be known.
                         navigationIcon = {
-                            app.strata.browser.LocalOpenPanel.current?.let { open ->
+                            if (!arrangeMode) app.strata.browser.LocalOpenPanel.current?.let { open ->
                                 IconButton(onClick = open) { PackIcon(IconRole.MENU, Icons.Filled.Menu, contentDescription = "Menu") }
                             }
                         },
-                        title = { Text(barTitle("Strata"), fontWeight = FontWeight.SemiBold) },
+                        title = {
+                            Text(barTitle(if (arrangeMode) "Arrange Home" else if (tab == 1) "Tools" else "Strata"), fontWeight = FontWeight.SemiBold)
+                        },
                         actions = {
+                            if (arrangeMode) {
+                                TextButton(onClick = { HomeArrange.reset(context) }) { Text("Reset") }
+                                TextButton(onClick = { arrangeMode = false }) { Text("Done", fontWeight = FontWeight.SemiBold) }
+                            } else {
                             IconButton(onClick = onOpenNetwork) { Icon(Icons.Filled.Router, contentDescription = "Network") }
                             // The recycle bin is among the categories below, so it has no button here.
                             // Elevated access is a Power user tool. In Simple mode it is only in the side panel's Tools (while it is on).
@@ -307,6 +352,7 @@ fun HomeScreen(
                                     Icon(Icons.Filled.SyncAlt, contentDescription = if (operation != null) "Transfers, one running" else "Transfers")
                                 }
                             }
+                            }
                         },
                     )
                     if (state.scanning || operation != null) {
@@ -314,6 +360,7 @@ fun HomeScreen(
                     }
                 }
             },
+            bottomBar = { if (!arrangeMode) HomeTabs(tab) { tab = it } },
         ) { padding ->
             val scan = state.scan
             val recent = remember(scan) { scan?.recent.orEmpty().take(RECENT_ON_HOME) }
@@ -333,6 +380,68 @@ fun HomeScreen(
             // Pull down to scan again, as in a folder. The spinner goes once the drives are read; the longer scan
             // of what is on them carries on with its own progress line.
             var homePulled by remember { mutableStateOf(false) }
+            if (tab == 1 && !arrangeMode) {
+                val storagePath = storage ?: android.os.Environment.getExternalStorageDirectory().path
+                var aiNames by remember { mutableStateOf(false) }
+                if (aiNames) app.strata.ai.AiNamingDialog(onDismiss = { aiNames = false })
+                fun needsFiles(tool: String, how: String): () -> Unit = { toolHelp = tool to how }
+                val tools = buildList {
+                    add(Tile("Clean up", "Free up space", Icons.Filled.CleaningServices, colors.accent2, { onOpenFiles(FilesView.CLEANUP) }, vivid = Color(0xFF5CC8FF) to Color(0xFF2A8DF0), symbol = Icons.Rounded.CleaningServices))
+                    add(Tile("Analyser", "Space by folder", Icons.Filled.DonutLarge, colors.accent, onOpenAnalyzer, vivid = Color(0xFFFFA24D) to Color(0xFFEE6A1B), symbol = Icons.Rounded.DonutLarge))
+                    add(Tile("Installed apps", "Back up, remove", Icons.Filled.Apps, colors.accent3, onOpenApps, vivid = Color(0xFF8C9BFF) to Color(0xFF4B5BE0), symbol = Icons.Rounded.Apps))
+                    add(Tile("Vault", "Locked files", Icons.Filled.Lock, colors.accent2, onOpenVault, vivid = Color(0xFF8FA3B8) to Color(0xFF55697F), symbol = Icons.Rounded.Lock))
+                    add(Tile("Transfers", "Copy and move", Icons.Filled.SyncAlt, colors.accent, onOpenTransfers, vivid = Color(0xFF5FD67B) to Color(0xFF239B4E), symbol = Icons.Rounded.SyncAlt))
+                    add(
+                        Tile(
+                            "Share this phone", "Web, FTP, SFTP", Icons.Filled.Share, colors.accent3,
+                            { app.strata.net.Net.pendingShare.value = true; onOpenNetwork() },
+                            vivid = Color(0xFFFF8A5C) to Color(0xFFF2512A), symbol = Icons.Rounded.Share,
+                        ),
+                    )
+                    add(Tile("Network", "Cloud and servers", Icons.Filled.Router, colors.accent, onOpenNetwork, vivid = Color(0xFF4FB6FF) to Color(0xFF1F7AEC), symbol = Icons.Rounded.Cloud))
+                    add(Tile("Recycle bin", "Kept 30 days", Icons.Filled.Delete, colors.textSecondary, onOpenTrash, role = IconRole.TRASH, vivid = Color(0xFFFF7B7B) to Color(0xFFD93C3C), symbol = Icons.Rounded.Delete))
+                    add(Tile("Compare", "Files or folders", Icons.Rounded.Compare, colors.accent2, needsFiles("Compare", "Open a folder and select two files or two folders. Then tap More and pick Compare."), vivid = Color(0xFFFF6FA5) to Color(0xFFE0267A), symbol = Icons.Rounded.Compare))
+                    add(Tile("Rename all", "Many files at once", Icons.Rounded.FormatListNumbered, colors.accent3, needsFiles("Rename all", "Open a folder and select the files to rename. Then tap More and pick Rename all."), vivid = Color(0xFFFFC53D) to Color(0xFFF68B0B), symbol = Icons.Rounded.FormatListNumbered))
+                    add(Tile("Join PDFs", "Into one file", Icons.Rounded.PictureAsPdf, colors.error, needsFiles("Join PDFs", "Open a folder and select two or more PDFs. Then tap More and pick Join PDFs."), vivid = Color(0xFFFF7B7B) to Color(0xFFD93C3C), symbol = Icons.Rounded.PictureAsPdf))
+                    add(Tile("AI names", "Suggest names", Icons.Rounded.AutoAwesome, colors.accent, { aiNames = true }, vivid = Color(0xFFA98BF5) to Color(0xFF6C47D9), symbol = Icons.Rounded.AutoAwesome))
+                    add(Tile("Skins", "Looks and icons", Icons.Filled.Palette, colors.accent2, onOpenSkins, vivid = Color(0xFF35C9C1) to Color(0xFF0E9AA7), symbol = Icons.Rounded.Palette))
+                    add(Tile("Settings", "App options", Icons.Rounded.Settings, colors.textSecondary, onOpenFeel, vivid = Color(0xFF8FA3B8) to Color(0xFF55697F), symbol = Icons.Rounded.Settings))
+                    // Power user tools, as in the side panel.
+                    if (app.strata.settings.AppSettings.power) {
+                        add(Tile("Elevated", "Root, Shizuku", Icons.Filled.Security, colors.accent, onOpenElevated, vivid = Color(0xFF6B7280) to Color(0xFF3F4652), symbol = Icons.Rounded.Security))
+                        add(Tile("Terminal", "Run commands", Icons.Rounded.Terminal, colors.accent2, { app.strata.shell.ShellNav.terminal(storagePath) }, vivid = Color(0xFF6B7280) to Color(0xFF3F4652), symbol = Icons.Rounded.Terminal))
+                        add(Tile("Logcat", "The phone's log", Icons.Rounded.BugReport, colors.accent3, { app.strata.shell.ShellNav.logcat() }, vivid = Color(0xFF6B7280) to Color(0xFF3F4652), symbol = Icons.Rounded.BugReport))
+                    }
+                }
+                // Two tiles to a row on a phone, more on a wide screen; one when the phone's text is very large.
+                val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+                val across = when {
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f -> 1
+                    wide >= 840 -> 4
+                    wide >= 600 -> 3
+                    else -> 2
+                }
+                Column(
+                    Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    for (row in tools.chunked(across)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            for (tile in row) TileCard(tile, Modifier.weight(1f))
+                            repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+                toolHelp?.let { (tool, how) ->
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { toolHelp = null },
+                        title = { Text(tool) },
+                        text = { Text(how) },
+                        confirmButton = { TextButton(onClick = { toolHelp = null; onOpenFolder(storagePath) }) { Text("Open files") } },
+                        dismissButton = { TextButton(onClick = { toolHelp = null }) { Text("Close") } },
+                    )
+                }
+            } else {
             val homePull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
             androidx.compose.material3.pulltorefresh.PullToRefreshBox(
                 isRefreshing = homePulled,
@@ -354,7 +463,9 @@ fun HomeScreen(
                 },
             ) {
             // On a tablet or a wide window Home's cards sit in two columns, each card going to the shorter one.
-            val homeColumns = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840) 2 else 1
+            // While arranging, the cards stand in one column so their order is plain.
+            val homeColumns = if (!arrangeMode && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840) 2 else 1
+            val holdClaim = remember { BooleanArray(1) }
             val homeGrid = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState()
             // Recent files arrive a moment after the rest and go in near the top. Left alone the list would keep
             // its place on the card below and open part-way down; if nobody has scrolled yet, stay at the top.
@@ -376,6 +487,7 @@ fun HomeScreen(
             )
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(outer.density * zoom, outer.fontScale),
+                LocalHoldClaim provides holdClaim,
             ) {
             androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid(
                 state = homeGrid,
@@ -385,7 +497,9 @@ fun HomeScreen(
                 // before it changes; a tick marks each change and a firmer one the end of the range.
                 modifier = Modifier.fillMaxSize().padding(zoomedPadding)
                     .graphicsLayer { scaleX = pinchSwell; scaleY = pinchSwell }
-                    .pinchSteps(pinchOn, onStretch = { pinchStretch = it }) { step, _ ->
+                    // Holding a card starts arranging, the way holding an icon does on the phone's home screen.
+                    .holdToArrange(!arrangeMode, holdClaim) { pinchHaptics.tick(); arrangeMode = true }
+                    .pinchSteps(pinchOn && !arrangeMode, onStretch = { pinchStretch = it }) { step, _ ->
                         val before = HomeArrange.size
                         HomeArrange.setSize(context, before + step)
                         if (HomeArrange.size != before) pinchHaptics.tick() else pinchHaptics.reject()
@@ -396,6 +510,22 @@ fun HomeScreen(
             ) {
                 // Each section of Home, by name; they are laid out in the order the person arranged them.
                 val parts = LinkedHashMap<String, () -> Unit>()
+                // The sections below say "item" as usual. While arranging, what they would add to the page is
+                // gathered instead, so each section can be drawn inside one card that moves as a whole.
+                val grid = this
+                var into: MutableList<@Composable () -> Unit>? = null
+                fun item(key: Any? = null, content: @Composable () -> Unit) {
+                    val sink = into
+                    if (sink != null) sink += content else grid.item(key = key) { content() }
+                }
+                fun <T> itemsIndexed(list: List<T>, key: (Int, T) -> Any, content: @Composable (Int, T) -> Unit) {
+                    val sink = into
+                    if (sink != null) {
+                        list.forEachIndexed { i, each -> sink += { content(i, each) } }
+                    } else {
+                        grid.itemsIndexed(list, key = key) { i, each -> content(i, each) }
+                    }
+                }
                 parts["storage"] = {
                 itemsIndexed(state.volumes, key = { _, v -> "volume:${v.path}" }) { index, volume ->
                     VolumeCard(
@@ -612,56 +742,6 @@ fun HomeScreen(
                     }
                 }
                 }
-                parts["shortcuts"] = {
-                item(key = "shortcuts") {
-                    Column(Modifier.entrance(entrance, 3), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val tiles = listOf(
-                            Tile(
-                                label = "Clean up",
-                                vivid = Color(0xFF5CC8FF) to Color(0xFF2A8DF0),
-                                symbol = Icons.Rounded.CleaningServices,
-                                note = "Free up space",
-                                icon = Icons.Filled.CleaningServices,
-                                tint = colors.accent2,
-                                onClick = { onOpenFiles(FilesView.CLEANUP) },
-                            ),
-                            Tile(
-                                label = "Installed apps",
-                                vivid = Color(0xFF8C9BFF) to Color(0xFF4B5BE0),
-                                symbol = Icons.Rounded.Apps,
-                                note = "Back up, remove",
-                                icon = Icons.Filled.Apps,
-                                tint = colors.accent3,
-                                onClick = onOpenApps,
-                            ),
-                            Tile(
-                                label = "Analyser",
-                                vivid = Color(0xFFFFA24D) to Color(0xFFEE6A1B),
-                                symbol = Icons.Rounded.DonutLarge,
-                                note = "Space by folder",
-                                icon = Icons.Filled.DonutLarge,
-                                tint = colors.accent,
-                                onClick = onOpenAnalyzer,
-                            ),
-                            Tile(
-                                label = "Vault",
-                                vivid = Color(0xFF8FA3B8) to Color(0xFF55697F),
-                                symbol = Icons.Rounded.Lock,
-                                note = "Locked files",
-                                icon = Icons.Filled.Lock,
-                                tint = colors.accent2,
-                                onClick = onOpenVault,
-                            ),
-                        )
-                        for (pair in HomeArrange.shortcuts.arrange(tiles) { it.label }.chunked(2)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                // An odd one out at the end takes the whole row rather than leaving a hole.
-                                for (tile in pair) TileCard(tile, Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-                }
                 // Cloud drives and network places: those saved, or a way to add the usual ones.
                 parts["cloud"] = {
                 item(key = "cloud") { CloudCard(onOpenFolder = onOpenFolder, onOpenNetwork = onOpenNetwork, modifier = Modifier.entrance(entrance, 4)) }
@@ -719,7 +799,7 @@ fun HomeScreen(
                 }
                 // A copy or move the phone stopped part way, offered first so it isn't forgotten.
                 val stopped = transfers.firstOrNull { it.state == app.strata.ops.TransferState.INTERRUPTED && it.id > seenStopped }
-                if (stopped != null) item(key = "interrupted") {
+                if (stopped != null && !arrangeMode) grid.item(key = "interrupted") {
                     InterruptedCard(
                         count = transfers.count { it.state == app.strata.ops.TransferState.INTERRUPTED && it.id > seenStopped },
                         title = stopped.title,
@@ -734,17 +814,63 @@ fun HomeScreen(
                         modifier = Modifier.animateItem(),
                     )
                 }
+                if (arrangeMode) {
+                    val ids = HomeArrange.SECTIONS.map { it.id }
+                    grid.item(key = "arrange:hint") {
+                        app.strata.ui.ArrangeHint(showHide = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+                    }
+                    for (part in HomeArrange.sections.sorted(HomeArrange.SECTIONS) { it.id }) {
+                        val hidden = part.id in HomeArrange.sections.hidden
+                        val sink = ArrayList<@Composable () -> Unit>()
+                        if (!hidden) {
+                            into = sink
+                            parts[part.id]?.invoke()
+                            into = null
+                        }
+                        grid.item(key = "arrange:${part.id}") {
+                            ArrangeFrame(
+                                id = part.id,
+                                label = part.label,
+                                hidden = hidden,
+                                empty = sink.isEmpty(),
+                                drag = homeDrag,
+                                grid = homeGrid,
+                                modifier = if (homeDrag.id == part.id) Modifier else Modifier.animateItem(),
+                                onShow = { HomeArrange.setSections(context, HomeArrange.sections.shown(part.id, hidden)) },
+                                onMove = { by ->
+                                    val before = HomeArrange.sections
+                                    HomeArrange.setSections(context, before.moved(ids, part.id, by))
+                                    if (HomeArrange.sections != before) pinchHaptics.tick()
+                                    HomeArrange.sections != before
+                                },
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { for (piece in sink) piece() }
+                            }
+                        }
+                    }
+                    grid.item(key = "arrange:more") {
+                        Box(Modifier.fillMaxWidth().animateItem(), contentAlignment = Alignment.Center) {
+                            TextButton(onClick = { arranging = true }) {
+                                Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Arrange the categories")
+                            }
+                        }
+                    }
+                } else {
                 for (part in HomeArrange.sections.arrange(HomeArrange.SECTIONS) { it.id }) parts[part.id]?.invoke()
-                // Where people look for it: at the end of Home, as well as in More.
-                item("arrange") {
+                // Where people look for it: at the end of Home. Holding any card does the same.
+                grid.item("arrange") {
                     Box(Modifier.fillMaxWidth().animateItem(), contentAlignment = Alignment.Center) {
-                        TextButton(onClick = { arranging = true }) {
+                        TextButton(onClick = { arrangeMode = true }) {
                             Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Arrange Home")
                         }
                     }
                 }
+                }
+            }
             }
             }
             }
@@ -760,7 +886,6 @@ fun HomeScreen(
     if (arranging) {
         ArrangeHomeDialog(
             categories = Category.entries.map { HomePart(it.name, it.label) },
-            shortcuts = SHORTCUTS.map { HomePart(it, it) },
             onDismiss = { arranging = false },
         )
     }
@@ -886,6 +1011,7 @@ private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier =
     val size = homeBadge() - 2.dp
     Column(
         modifier
+            .claimsHold(LocalHoldClaim.current)
             .squeeze(press)
             .clip(RoundedCornerShape(press.corner))
             .combinedClickable(
@@ -973,9 +1099,267 @@ private fun AddSourceItem(tint: Color, modifier: Modifier = Modifier, onClick: (
 }
 
 
-/** The shortcut tiles on Home, by their labels, for arranging them. */
-// Nearby share left Home at the owner's wish: a selection's Quick Share uses the phone's own.
-private val SHORTCUTS = listOf("Clean up", "Installed apps", "Analyser", "Vault")
+/** Which of Home's pages is showing. Kept while the app runs, so coming back from a tool returns to Tools. */
+private object HomePage {
+    val shown = androidx.compose.runtime.mutableIntStateOf(0)
+}
+
+/** The card being dragged while Home is arranged, and how far the finger has taken it. */
+private class HomeDrag {
+    var id by mutableStateOf<String?>(null)
+
+    /** Where the card's top was, in the list's window, when the drag began. */
+    var startY = 0f
+
+    /** How far down the card the finger took hold. */
+    var grab = 0f
+    var total by androidx.compose.runtime.mutableFloatStateOf(0f)
+
+    /** The place in the list the card is on its way to; nothing more moves until it is there. */
+    var awaiting = -1
+}
+
+/**
+ * Starts [onHold] when a finger rests on the page for as long as a long press. A child that has a
+ * long press of its own (an app's folder, with its menu) sets [claim] and keeps it.
+ */
+private fun Modifier.holdToArrange(enabled: Boolean, claim: BooleanArray, onHold: () -> Unit): Modifier =
+    if (!enabled) {
+        this
+    } else {
+        pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                claim[0] = false
+                val lifted = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                    while (true) {
+                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        val finger = event.changes.firstOrNull { it.id == down.id }
+                        if (finger == null || !finger.pressed || event.changes.size > 1 ||
+                            (finger.position - down.position).getDistance() > viewConfiguration.touchSlop
+                        ) {
+                            break
+                        }
+                    }
+                    true
+                }
+                if (lifted == null && !claim[0]) {
+                    onHold()
+                    // The rest of this touch belongs to arranging: nothing under the finger opens when it lifts.
+                    while (true) {
+                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        event.changes.forEach { it.consume() }
+                        if (event.changes.none { it.pressed }) break
+                    }
+                }
+            }
+        }
+    }
+
+/** Says that this spot has a long press of its own, so holding it doesn't start arranging Home. */
+private fun Modifier.claimsHold(claim: BooleanArray?): Modifier =
+    if (claim == null) {
+        this
+    } else {
+        pointerInput(claim) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                claim[0] = true
+            }
+        }
+    }
+
+private val LocalHoldClaim = androidx.compose.runtime.compositionLocalOf<BooleanArray?> { null }
+
+/**
+ * One section of Home while it is being arranged: a strip with a handle, its name and an eye, and the
+ * section's own card under it. Drag by the handle, or hold the card and drag; the eye hides the section
+ * (it stays here, folded, so it can be brought back). TalkBack gets "Move up" and "Move down" instead.
+ */
+@Composable
+private fun ArrangeFrame(
+    id: String,
+    label: String,
+    hidden: Boolean,
+    empty: Boolean,
+    drag: HomeDrag,
+    grid: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState,
+    modifier: Modifier,
+    onShow: () -> Unit,
+    onMove: (Int) -> Boolean,
+    content: @Composable () -> Unit,
+) {
+    val colors = LocalSkin.current.colors
+    val key = "arrange:$id"
+    val dragging = drag.id == id
+    val move by androidx.compose.runtime.rememberUpdatedState(onMove)
+    var stripHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    fun sections() = grid.layoutInfo.visibleItemsInfo.filter {
+        val k = it.key as? String
+        k != null && k.startsWith("arrange:") && k != "arrange:hint" && k != "arrange:more"
+    }
+    fun begin(grabbedAt: Float) {
+        val me = sections().firstOrNull { it.key == key } ?: return
+        drag.startY = me.offset.y.toFloat()
+        drag.grab = grabbedAt
+        drag.total = 0f
+        drag.awaiting = -1
+        drag.id = id
+    }
+    fun along(by: Float) {
+        if (drag.id != id) return
+        drag.total += by
+        val all = sections()
+        val me = all.firstOrNull { it.key == key } ?: return
+        if (drag.awaiting >= 0) {
+            if (me.index != drag.awaiting) return
+            drag.awaiting = -1
+        }
+        val top = drag.startY + drag.total
+        val next = all.firstOrNull { it.index == me.index + 1 }
+        val before = all.firstOrNull { it.index == me.index - 1 }
+        if (next != null && top + me.size.height > next.offset.y + next.size.height / 2) {
+            if (move(1)) drag.awaiting = me.index + 1
+        } else if (before != null && top < before.offset.y + before.size.height / 2) {
+            if (move(-1)) drag.awaiting = me.index - 1
+        }
+    }
+    fun end() {
+        if (drag.id == id) drag.id = null
+    }
+    // Near the top or bottom edge the page scrolls under the finger, so a card can go anywhere.
+    if (dragging) {
+        LaunchedEffect(Unit) {
+            while (true) {
+                androidx.compose.runtime.withFrameNanos { }
+                val finger = drag.startY + drag.grab + drag.total
+                val height = grid.layoutInfo.viewportSize.height
+                val edge = height * 0.12f
+                val push = when {
+                    finger < edge -> -(edge - finger).coerceAtMost(edge) * 0.25f
+                    finger > height - edge -> (finger - (height - edge)).coerceAtMost(edge) * 0.25f
+                    else -> 0f
+                }
+                if (push != 0f) {
+                    grid.scroll { scrollBy(push) }
+                    along(0f)
+                }
+            }
+        }
+    }
+    val lift by animateFloatAsState(if (dragging) 1f else 0f, label = "arrange lift")
+    Column(
+        modifier
+            .fillMaxWidth()
+            .zIndex(if (dragging) 1f else 0f)
+            .graphicsLayer {
+                if (drag.id == id) {
+                    val now = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.offset?.y
+                    if (now != null) translationY = drag.startY + drag.total - now
+                }
+                scaleX = 1f + 0.02f * lift
+                scaleY = 1f + 0.02f * lift
+                alpha = 1f - 0.06f * lift
+            }
+            .semantics {
+                customActions = listOf(
+                    androidx.compose.ui.semantics.CustomAccessibilityAction("Move up") { move(-1) },
+                    androidx.compose.ui.semantics.CustomAccessibilityAction("Move down") { move(1) },
+                )
+            },
+    ) {
+        Row(
+            Modifier.fillMaxWidth().onSizeChanged { stripHeight = it.height },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .pointerInput(id) {
+                        detectDragGestures(
+                            onDragStart = { at -> begin(at.y) },
+                            onDragEnd = { end() },
+                            onDragCancel = { end() },
+                        ) { change, amount ->
+                            change.consume()
+                            along(amount.y)
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.DragIndicator, contentDescription = "Drag to move $label", tint = if (dragging) colors.accent else colors.textSecondary)
+            }
+            Text(
+                label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (hidden) colors.textSecondary else colors.text,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onShow) {
+                Icon(
+                    if (hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                    contentDescription = if (hidden) "Show $label on Home" else "Hide $label from Home",
+                    tint = if (hidden) colors.textSecondary else colors.accent,
+                )
+            }
+        }
+        if (hidden || empty) {
+            Text(
+                if (hidden) "Hidden from Home" else "Nothing to show here yet",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+                modifier = Modifier.fillMaxWidth().skinCard().padding(16.dp),
+            )
+        } else {
+            Box(
+                if (dragging) Modifier.border(1.5.dp, colors.accent, RoundedCornerShape(LocalSkin.current.skin.shape.card.dp)) else Modifier,
+            ) {
+                content()
+                // Over the card: nothing on it opens while arranging; holding it picks the whole card up.
+                Box(
+                    Modifier.matchParentSize().pointerInput(id) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { at -> begin(stripHeight + at.y) },
+                            onDragEnd = { end() },
+                            onDragCancel = { end() },
+                        ) { change, amount ->
+                            change.consume()
+                            along(amount.y)
+                        }
+                    }.pointerInput(Unit) { detectTapGestures { } },
+                )
+            }
+        }
+    }
+}
+
+/** Home's two pages, at the bottom where a thumb reaches. */
+@Composable
+private fun HomeTabs(tab: Int, onPick: (Int) -> Unit) {
+    val colors = LocalSkin.current.colors
+    Row(
+        Modifier.fillMaxWidth().background(app.strata.skin.skinBarColor()).navigationBarsPadding().height(64.dp).selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for ((index, page) in listOf("Home" to Icons.Rounded.Home, "Tools" to Icons.Rounded.Handyman).withIndex()) {
+            val on = tab == index
+            val tint = if (on) colors.barAccent else colors.barMuted
+            Column(
+                Modifier.weight(1f).fillMaxHeight().selectable(selected = on, role = androidx.compose.ui.semantics.Role.Tab, onClick = { onPick(index) }),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(if (on) colors.barAccent.copy(alpha = 0.18f) else Color.Transparent).padding(horizontal = 20.dp, vertical = 4.dp),
+                ) {
+                    Icon(page.second, contentDescription = null, tint = tint)
+                }
+                Text(page.first, style = MaterialTheme.typography.labelMedium, color = tint, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+            }
+        }
+    }
+}
 
 private class Tile(
     val label: String,

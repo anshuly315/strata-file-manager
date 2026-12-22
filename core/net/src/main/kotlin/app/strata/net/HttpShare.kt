@@ -88,11 +88,20 @@ class HttpShare(private val settings: ShareSettings, private val title: String =
     )
 
     private fun serve(client: Socket) {
+        val gate = settings.gate
+        gate?.entered()
         try {
             client.soTimeout = 60_000
             client.tcpNoDelay = true
             val input = BufferedInputStream(client.getInputStream(), 64 * 1024)
             val output = BufferedOutputStream(client.getOutputStream(), 64 * 1024)
+            if (gate != null && !gate.admit(client.inetAddress?.hostAddress.orEmpty())) {
+                val text = "This phone's owner hasn't allowed this device. Ask them, then try again.".toByteArray()
+                output.write("HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${text.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                output.write(text)
+                output.flush()
+                return
+            }
             while (true) {
                 val request = readRequest(input, output) ?: break
                 val reply = try {
@@ -110,6 +119,7 @@ class HttpShare(private val settings: ShareSettings, private val title: String =
         } catch (_: IOException) {
         } finally {
             runCatching { client.close() }
+            gate?.left()
         }
     }
 

@@ -168,6 +168,139 @@ class NetTest {
     }
 
     @Test
+    fun sftpShareServesAndRefuses() {
+        val port = freePort()
+        val key = ShareKeys.sshKey(File(dir.parentFile, "sshkey-${System.nanoTime()}"))
+        val server = SftpShare(ShareSettings(dir, port, "me", "secret"), key)
+        server.start()
+        closers += { server.stop() }
+        var seen = ""
+        val fs = SftpFileSystem(config(NetKind.SFTP, port)) { seen = it }
+        closers += { fs.close() }
+        exercise(fs)
+        assertTrue(seen.isNotEmpty())
+        assertTrue(ShareKeys.sshPrint(key).startsWith("SHA256:"))
+        // A second and third visitor, while the first is still connected and after it has left.
+        val second = SftpFileSystem(config(NetKind.SFTP, port))
+        closers += { second.close() }
+        runBlocking { assertTrue(second.list("/").isNotEmpty()) }
+        fs.close()
+        second.close()
+        val third = SftpFileSystem(config(NetKind.SFTP, port))
+        closers += { third.close() }
+        runBlocking { assertTrue(third.list("/").isNotEmpty()) }
+
+        val wrong = SftpFileSystem(config(NetKind.SFTP, port, password = "no"))
+        closers += { wrong.close() }
+        runBlocking {
+            try {
+                wrong.list("/")
+                fail("Signed in with the wrong password")
+            } catch (_: FileSystemException) {
+            }
+        }
+    }
+
+    @Test
+    fun sftpShareReadOnlyAndKeptKey() {
+        val port = freePort()
+        val keyFile = File(dir.parentFile, "sshkey-${System.nanoTime()}")
+        val key = ShareKeys.sshKey(keyFile)
+        // Read again from the file, it is the same key.
+        assertEquals(ShareKeys.sshPrint(key), ShareKeys.sshPrint(ShareKeys.sshKey(keyFile)))
+        val server = SftpShare(ShareSettings(dir, port, "me", "secret", readOnly = true), key)
+        server.start()
+        closers += { server.stop() }
+        val fs = SftpFileSystem(config(NetKind.SFTP, port))
+        closers += { fs.close() }
+        runBlocking {
+            val before = fs.list("/")
+            assertEquals(3, before.size)
+            try {
+                fs.createDirectory("/", "nope")
+                fail("A read-only share let a folder be made")
+            } catch (_: FileSystemException) {
+            }
+            try {
+                fs.delete(before.first { !it.isDirectory }.path)
+                fail("A read-only share let a file be deleted")
+            } catch (_: FileSystemException) {
+            }
+            assertEquals(3, fs.list("/").size)
+        }
+        assertFalse(File(dir, "nope").exists())
+        try {
+            SftpShare(ShareSettings(dir, freePort()), key).start()
+            fail("SFTP started without a password")
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+
+    @Test
+    fun ftpsShareBothWays() {
+        val store = ShareKeys.tlsStore(File(dir.parentFile, "tls-${System.nanoTime()}.p12"))
+        assertTrue(ShareKeys.tlsPrint(store)!!.length > 60)
+        // Only encrypted, on its own port.
+        val port = freePort()
+        val server = FtpShare(ShareSettings(dir, port, "me", "secret"), tls = store, secureOnly = true)
+        server.start()
+        closers += { server.stop() }
+        val fs = FtpFileSystem(config(NetKind.FTP, port).copy(secure = true, implicitTls = true, trustAll = true))
+        closers += { fs.close() }
+        exercise(fs)
+
+        // The ordinary port: encryption when the program asks for it, plain otherwise.
+        val port2 = freePort()
+        val both = FtpShare(ShareSettings(dir, port2, "me", "secret"), tls = store)
+        both.start()
+        closers += { both.stop() }
+        val asked = FtpFileSystem(config(NetKind.FTP, port2).copy(secure = true, trustAll = true))
+        closers += { asked.close() }
+        runBlocking { assertEquals(3, asked.list("/").size) }
+        val plain = FtpFileSystem(config(NetKind.FTP, port2))
+        closers += { plain.close() }
+        runBlocking { assertEquals(3, plain.list("/").size) }
+    }
+
+    @Test
+    fun gateAsksOnceAndRemembers() {
+        val gate = ShareGate(askFirst = true, waitMillis = 3_000)
+        assertTrue(gate.admit("127.0.0.1"))
+        val answers = java.util.concurrent.Executors.newSingleThreadExecutor()
+        answers.execute {
+            while (gate.waiting.value.isEmpty()) Thread.sleep(20)
+            gate.answer(gate.waiting.value.first(), allow = true)
+        }
+        assertTrue(gate.admit("192.168.1.7"))
+        assertTrue(gate.admit("192.168.1.7"))
+        answers.shutdown()
+        gate.answer("192.168.1.9", allow = false)
+        assertFalse(gate.admit("192.168.1.9"))
+        // No answer in time is a no, and the question stays up.
+        val quick = ShareGate(askFirst = true, waitMillis = 100)
+        assertFalse(quick.admit("192.168.1.8"))
+        assertEquals(listOf("192.168.1.8"), quick.waiting.value)
+        quick.entered()
+        assertFalse(quick.idleFor(0))
+        quick.left()
+        assertTrue(quick.idleFor(0))
+        assertTrue(ShareGate().admit("192.168.1.8"))
+    }
+
+    @Test
+    fun webShareWaitsForTheGate() {
+        val port = freePort()
+        // Requests from this computer count as the phone itself, so the gate lets them through and counts them.
+        val gate = ShareGate(askFirst = true)
+        val server = HttpShare(ShareSettings(dir, port, gate = gate))
+        server.start()
+        closers += { server.stop() }
+        val text = java.net.URL("http://127.0.0.1:$port/").readText()
+        assertTrue(text.isNotEmpty())
+        assertTrue(gate.waiting.value.isEmpty())
+    }
+
+    @Test
     fun ftpAnonymousReadOnly() = runBlocking {
         val port = freePort()
         val server = FtpShare(ShareSettings(dir, port, readOnly = true))

@@ -14,10 +14,21 @@ data class ShareSetup(
     val user: String = "",
     val password: String = "",
     val readOnly: Boolean = false,
+    val sftpPort: Int = 2222,
+    /** The port for FTP that only speaks encrypted. */
+    val ftpsPort: Int = 2990,
+    /** Ask on the phone before a device that hasn't connected before gets in. */
+    val askFirst: Boolean = false,
+    /** Stop sharing when nothing has connected for half an hour. */
+    val autoOff: Boolean = false,
+    /** Which servers to start again when the phone restarts: any of "web", "ftp", "sftp", "ftps". */
+    val onBoot: Set<String> = emptySet(),
 ) {
+    val ports: List<Int> get() = listOf(ftpPort, httpPort, sftpPort, ftpsPort)
+
     fun problem(): String? = when {
-        ftpPort !in 1024..65535 || httpPort !in 1024..65535 -> "Ports must be between 1024 and 65535"
-        ftpPort == httpPort -> "FTP and web sharing need different ports"
+        ports.any { it !in 1024..65535 } -> "Ports must be between 1024 and 65535"
+        ports.distinct().size != ports.size -> "Each server needs its own port"
         user.isNotEmpty() && password.isEmpty() -> "Set a password for $user, or clear the user name to let anyone in"
         else -> null
     }

@@ -4,6 +4,12 @@ Source: MiXplorer Silver 6.71.15 from the owner's phone. Read with the Android S
 on-screen texts, 28 menus and declared components. No code was decompiled or copied; this is a list of
 features, to be built in Strata's own way. Each "missing" line was checked against Strata's source by search.
 
+**Corrections, same day:** a second check against Strata's menus found four items listed here as missing
+that Strata already has. They are struck from the lists below: locking and unlocking a file on its own
+(Lock / Unlock, in the open AES Crypt format), joining split files (Join parts), typing a path (Go to
+folder, in Power mode), and split archives (a part size when compressing). Since then Strata also gained
+SFTP and FTPS servers, start on boot and a home-screen widget (section 1).
+
 Left out on purpose (owner's decisions): MEGA, the APK toolkit (clone, zip-align, code browsing), on-device AI,
 Dhizuku, a faster editor.
 
@@ -15,13 +21,13 @@ torrent server. Each has a home-screen **widget** to switch it on, and "Start on
 | MiXplorer | Strata today |
 |---|---|
 | FTP server | Have |
-| FTPS (FTP with encryption) | **Missing** as a server (Strata can connect *to* FTPS) |
+| FTPS (FTP with encryption) | Have (added 22 Dec) |
 | HTTP/WebDAV server | Have |
-| SFTP/SSH server | **Missing** |
+| SFTP/SSH server | Have (added 22 Dec; files only, no shell) |
 | SMB server (phone shows up as a Windows share) | **Missing** |
 | DLNA server/renderer (play phone media on a TV) | **Missing** |
-| Home-screen widgets to start/stop a server | **Missing** (Strata has no widgets at all) |
-| Start on boot | **Missing** for servers |
+| Home-screen widgets to start/stop a server | Have (added 22 Dec; one widget for all servers) |
+| Start on boot | Have (added 22 Dec) |
 | Passive IP/port, timeout, per-server settings | Partly (ports only) |
 
 ## 2. Places to connect to
@@ -49,14 +55,14 @@ screen. **Missing:** new empty SQLite database, new encrypted folder, new docume
 ## 4. Actions on selected files
 
 **Missing in Strata:**
-- **Encrypt / Decrypt** a file or folder on its own (Strata encrypts only inside archives and the Vault)
+- Encrypt / Decrypt a file on its own: have (Lock / Unlock). A whole folder at once: missing
 - **Encrypted folders**: EncFS and gocryptfs volumes opened like a folder
 - **Metadata**: edit music tags (title, artist, album art, lyrics), "Auto Tag" from the sound, rename from tags
 - **Set as**: Strata hands the file to Android's chooser; missing its own ringtone, alarm and notification
   choices, and **Set app icon**
 - **Print**
 - **Cast** to a TV
-- **Merge** (join split or plain files), **Execute** a script, **Mail to**
+- **Execute** a script (Strata runs scripts through Termux), **Mail to**. Merge: have (Join parts)
 - **Share local link** (a link others on the Wi-Fi can open)
 - **Send to** another device (Wi-Fi Direct / Bluetooth)
 - **UnShare** a cloud link
@@ -74,7 +80,7 @@ Details, Grid, Gallery).
 ## 6. Tabs and the path bar
 
 **Missing:** Clone tab, Move tab left/right, Close tabs to the left/right, Set as default, Set as home, Jump to,
-tab properties, **Tab loop**, swipe past the last tab to make a new one. Path bar menu: **Enter the path**,
+tab properties, **Tab loop**, swipe past the last tab to make a new one. Path bar menu: Enter the path (have, as Go to folder),
 Refresh Android media store, Clear thumbnails cache, Filter extensions for thumbnails, Show full path.
 
 ## 7. Search and clean-up
@@ -91,7 +97,7 @@ tasks" (join same-type jobs), "Tap to execute" the last task, pause/resume is th
 
 ## 9. Archives
 
-**Missing:** **split archives** (set a part size), "Archive files separately", dictionary and word size,
+Split archives: have. **Missing:** "Archive files separately", dictionary and word size,
 block size, **encrypt file names**. Have: levels, passwords, test, paste into archives.
 
 ## 10. Viewers and editors
@@ -128,8 +134,8 @@ spell check, insert colour, print; HTML viewer; SQLite import/export.
 
 1. **Servers** (owner asked, item 8): SFTP and FTPS servers, password required, per-server page; then widgets
    and start on boot; SMB and DLNA after.
-2. **Everyday file handling:** select Between / Same type / Only files; Enter the path; clone and move tabs;
-   Encrypt/Decrypt a file; split archives; the four extra dot-files.
+2. **Everyday file handling:** select Between / Same type / Only files; clone and move tabs; the four extra
+   dot-files; archive files separately.
 3. **Settings people expect from MiXplorer:** back to visited folder, select by icon, highlight visited,
    custom date format, exit twice, hide from recents, thumbnail quality, auto dual panel in landscape.
 4. **Network extras:** Google Shared drives, Wake on LAN, Bluetooth, DLNA browsing.

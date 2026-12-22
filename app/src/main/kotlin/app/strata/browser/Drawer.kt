@@ -8,6 +8,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.statusBarsPadding
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Cloud
@@ -770,30 +771,31 @@ private class Place(
 private fun PlaceTiles(places: List<Place>) {
     val colors = LocalSkin.current.colors
     val pack = LocalSkin.current.skin.layout.iconSet.drawn
-    Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // Two to a row when the phone's text is very large, so the names fit.
-        val across = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 2 else 3
+    // Two-column chips, icon and name side by side: half the height of the old tall tiles, and names fit
+    // at any text size. One to a row when the phone's text is very large.
+    Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val across = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 1 else 2
         for (row in places.chunked(across)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (place in row) {
-                    val shape = RoundedCornerShape(16.dp)
-                    Column(
+                    val shape = RoundedCornerShape(14.dp)
+                    Row(
                         Modifier
                             .weight(1f)
+                            .heightIn(min = 44.dp)
                             .clip(shape)
-                            // Flat on the card, like the rows above and below: a fill only marks where you are.
-                            .background(if (place.selected) place.chip.color.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent)
+                            .background(if (place.selected) place.chip.color.copy(alpha = 0.18f) else colors.text.copy(alpha = 0.05f))
                             .clickable(onClick = place.onClick)
-                            .padding(vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         // The pack's own picture for this place, else a badge in the skin's style: a pack's plain
                         // folder for every place would make Downloads, Camera and Pictures look the same.
-                        if (!(pack && !glyphPack() && app.strata.skin.PackPicture(place.role, place.icon, Modifier.size(34.dp)))) {
-                            ChipBadge(place.icon, place.chip.pair, 36.dp)
+                        if (!(pack && !glyphPack() && app.strata.skin.PackPicture(place.role, place.icon, Modifier.size(28.dp)))) {
+                            ChipBadge(place.icon, place.chip.pair, 28.dp)
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(place.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.width(8.dp))
+                        Text(place.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 repeat(across - row.size) { Spacer(Modifier.weight(1f)) }

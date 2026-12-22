@@ -155,6 +155,8 @@ class MainActivity : ComponentActivity() {
               CompositionLocalProvider(LocalFolderColors provides folderColors) {
                // App lock covers everything until the phone's lock is passed (see AppLock).
                app.strata.settings.AppLockCover(this@MainActivity)
+               // A device asking to reach the phone while sharing is on is answered from any screen.
+               app.strata.net.ShareAskDialog()
                ProvideFeel {
                 // The screens opened on top of home, newest last. Back closes the newest.
                 var stack by rememberSaveable {

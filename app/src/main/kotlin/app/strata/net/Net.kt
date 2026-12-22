@@ -7,6 +7,9 @@ object Net {
     /** A cloud tile on Home asked for this service's sign-in; the Network screen starts it on opening. */
     val pendingSignIn = kotlinx.coroutines.flow.MutableStateFlow<NetKind?>(null)
 
+    /** Tools asked for "Share this phone": the Network screen opens straight on that page. */
+    val pendingShare = kotlinx.coroutines.flow.MutableStateFlow(false)
+
     /** Every connection is a folder under this path, e.g. "/net/Home NAS". */
     const val ROOT = "/net"
 

@@ -32,13 +32,14 @@ dependencies {
     implementation(libs.okhttp)
     // The FTP server Strata runs on the phone (Apache 2.0).
     implementation(libs.ftpserver.core)
+    // The SFTP server Strata runs on the phone (Apache 2.0).
+    implementation(libs.sshd.sftp)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     // An https server with a self-made certificate, for WebDAV certificate memory.
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.okhttp.tls)
-    // An SFTP server to test the client against.
-    testImplementation(libs.sshd.sftp)
+    // (The SFTP server above doubles as the one the client is tested against.)
     testImplementation(libs.slf4j.nop)
 }
 

@@ -64,7 +64,6 @@ object HomeArrange {
         HomePart("recent", "Recent files"),
         HomePart("categories", "Categories"),
         HomePart("sources", "From apps"),
-        HomePart("shortcuts", "Shortcuts"),
         HomePart("cloud", "Cloud and network"),
         HomePart("bookmarks", "Bookmarks"),
     )
@@ -149,7 +148,7 @@ object HomeArrange {
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun ArrangeHomeDialog(categories: List<HomePart>, shortcuts: List<HomePart>, onDismiss: () -> Unit) {
+fun ArrangeHomeDialog(categories: List<HomePart>, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val colors = app.strata.skin.LocalSkin.current.colors
     androidx.compose.material3.ModalBottomSheet(
@@ -158,14 +157,12 @@ fun ArrangeHomeDialog(categories: List<HomePart>, shortcuts: List<HomePart>, onD
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Arrange Home", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                TextButton(onClick = { HomeArrange.reset(context) }) { Text("Reset") }
+                Text("Arrange the categories", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = { HomeArrange.setCategories(context, PartOrder()) }) { Text("Reset") }
                 TextButton(onClick = onDismiss) { Text("Done") }
             }
             app.strata.ui.ArrangeHint(showHide = true, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
-            PartList("Sections", HomeArrange.SECTIONS, HomeArrange.sections) { HomeArrange.setSections(context, it) }
             PartList("Categories", categories, HomeArrange.categories) { HomeArrange.setCategories(context, it) }
-            PartList("Shortcuts", shortcuts, HomeArrange.shortcuts) { HomeArrange.setShortcuts(context, it) }
             androidx.compose.foundation.layout.Spacer(Modifier.size(24.dp))
         }
     }

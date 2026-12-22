@@ -20,6 +20,12 @@ import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Usb
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -106,6 +112,16 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
     val data by store.data.collectAsStateWithLifecycle()
     val colors = LocalSkin.current.colors
     var editing by remember { mutableStateOf<NetConfig?>(null) }
+    // Opened straight on "Share this phone" (from Tools): Back then leaves the screen instead of showing the list.
+    val shareOnly = remember { Net.pendingShare.value.also { Net.pendingShare.value = false } }
+    var sharing by remember { mutableStateOf(shareOnly) }
+    fun leave() {
+        when {
+            editing != null -> editing = null
+            sharing && !shareOnly -> sharing = false
+            else -> onBack()
+        }
+    }
     var pickProblem by remember { mutableStateOf<String?>(null) }
     val driveScope = rememberCoroutineScope()
     var signingIn by remember { mutableStateOf(false) }
@@ -208,7 +224,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
         }
     }
 
-    BackHandler { if (editing != null) editing = null else onBack() }
+    BackHandler { leave() }
 
     SkinBackdrop {
         Scaffold(
@@ -219,7 +235,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                 TopAppBar(
                     colors = skinTopBarColors(),
                     navigationIcon = {
-                        IconButton(onClick = { if (editing != null) editing = null else onBack() }) {
+                        IconButton(onClick = { leave() }) {
                             PackIcon(IconRole.BACK, Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
@@ -227,6 +243,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                         Text(
                             barTitle(
                                 when {
+                                    form == null && sharing -> "Share this phone"
                                     form == null -> "Network"
                                     data.connections.any { it.id == form.id } -> "Edit connection"
                                     else -> "New connection"
@@ -249,20 +266,82 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                         editing = null
                     },
                 )
+            } else if (sharing) {
+                SharePage(data.share, onChange = store::setShare, modifier = Modifier.fillMaxSize().padding(padding))
             } else {
                 Column(
                     Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text("Connections", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    if (data.connections.isEmpty()) {
+                    // ---- Cloud ----
+                    SectionTitle("Cloud")
+                    val clouds = data.connections.filter { it.kind.signsIn }
+                    val tiles = buildList<@Composable (Modifier) -> Unit> {
+                        for (config in clouds) {
+                            add { m ->
+                                CloudTile(
+                                    icon = iconFor(config.kind),
+                                    title = config.name,
+                                    detail = config.user.ifEmpty { config.kind.label },
+                                    modifier = m,
+                                    onClick = { onOpenFolder(Net.folderOf(config)) },
+                                    onRemove = { removing = config },
+                                )
+                            }
+                        }
+                        if (clouds.none { it.kind == NetKind.GDRIVE }) {
+                            add { m ->
+                                CloudTile(iconFor(NetKind.GDRIVE), "Google Drive", if (signingIn) "Signing in…" else "Add", m, adding = true, enabled = !signingIn, onClick = { addDrive() })
+                            }
+                        }
+                        if (Clouds.ready(NetKind.DROPBOX)) {
+                            val waiting = cloudSignIn?.first == NetKind.DROPBOX
+                            add { m ->
+                                CloudTile(iconFor(NetKind.DROPBOX), "Dropbox", if (waiting) "Waiting…" else "Add", m, adding = true, enabled = !waiting, onClick = { addCloud(NetKind.DROPBOX) })
+                            }
+                        }
+                        val waitingOneDrive = cloudSignIn?.first == NetKind.ONEDRIVE
+                        add { m ->
+                            // Without its own sign-in, OneDrive comes in through the OneDrive app's folders in Android's chooser.
+                            CloudTile(
+                                iconFor(NetKind.ONEDRIVE), "OneDrive", if (waitingOneDrive) "Waiting…" else "Add", m, adding = true, enabled = !waitingOneDrive,
+                                onClick = { if (Clouds.ready(NetKind.ONEDRIVE)) addCloud(NetKind.ONEDRIVE) else oneDriveSteps = true },
+                            )
+                        }
+                    }
+                    val perRow = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 2 else 3
+                    for (row in tiles.chunked(perRow)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            for (tile in row) tile(Modifier.weight(1f))
+                            repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                    cloudSignIn?.let { (kind, job) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Waiting for ${kind.label} in the browser…", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { job.cancel(); cloudSignIn = null }) { Text("Cancel") }
+                        }
+                    }
+                    // Once a Dropbox account is in, its side is set up: the help only shows before then, or
+                    // while a sign-in is waiting (another account's error page).
+                    if (Clouds.ready(NetKind.DROPBOX) && (cloudSignIn?.first == NetKind.DROPBOX || clouds.none { it.kind == NetKind.DROPBOX })) {
+                        // Dropbox's page says "Invalid redirect_uri" until its App Console has Strata's return address.
+                        TextButton(onClick = { dropboxSetup = true }) {
+                            Text(if (cloudSignIn?.first == NetKind.DROPBOX) "Dropbox shows an error? How to fix it" else "Setting up Dropbox's side")
+                        }
+                    }
+
+                    // ---- Computers and servers ----
+                    SectionTitle("Computers and servers")
+                    val servers = data.connections.filter { it.kind.typed }
+                    if (servers.isEmpty()) {
                         Text(
                             "Add a computer, NAS or server to browse it like a folder: copy, move, rename and search work the same as on the phone.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
                         )
                     }
-                    for (config in data.connections) {
+                    for (config in servers) {
                         ConnectionCard(
                             config = config,
                             onOpen = { onOpenFolder(Net.folderOf(config)) },
@@ -270,7 +349,55 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                             onRemove = { removing = config },
                         )
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            onClick = { editing = NetConfig(id = UUID.randomUUID().toString(), name = "", kind = NetKind.SMB, host = "") },
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Add server")
+                        }
+                        OutlinedButton(onClick = { findingComputers = true }) {
+                            Icon(Icons.Filled.Computer, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Find on this Wi-Fi", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+
+                    // ---- This phone ----
+                    SectionTitle("This phone")
+                    val shareState by Shares.state.collectAsStateWithLifecycle()
+                    PhoneRow(
+                        icon = Icons.Filled.Share,
+                        title = "Share this phone",
+                        detail = if (shareState.any) {
+                            "On: " + shareState.on.joinToString(", ") { it.label }
+                        } else {
+                            "Reach this phone's files from a computer: web, FTP, SFTP"
+                        },
+                        highlighted = shareState.any,
+                        onClick = { sharing = true },
+                    )
+                    // Cloud apps (Nextcloud...), USB drives and SD cards share folders through Android's chooser.
+                    PhoneRow(
+                        icon = Icons.Filled.Usb,
+                        title = "USB drives and other apps",
+                        detail = "Add a folder that a USB drive, SD card or another app shares with Android",
+                        onClick = { pickFolder.launch(null) },
+                    )
+                    for (config in data.connections.filter { it.kind == NetKind.DOCUMENTS }) {
+                        ConnectionCard(
+                            config = config,
+                            onOpen = { onOpenFolder(Net.folderOf(config)) },
+                            onEdit = { editing = config },
+                            onRemove = { removing = config },
+                        )
+                    }
+                    OfflineList()
+
+                    // ---- Options ----
                     if (data.connections.isNotEmpty()) {
+                        SectionTitle("Options")
                         val context = androidx.compose.ui.platform.LocalContext.current
                         Toggle(
                             "Show previews",
@@ -278,71 +405,6 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                             app.strata.settings.AppSettings.cloudPreviews,
                         ) { app.strata.settings.AppSettings.setCloudPreviews(context, it) }
                     }
-                    FilledTonalButton(
-                        onClick = {
-                            editing = NetConfig(id = UUID.randomUUID().toString(), name = "", kind = NetKind.SMB, host = "")
-                        },
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Add connection")
-                    }
-                    OfflineList()
-                    OutlinedButton(onClick = { findingComputers = true }) {
-                        Icon(Icons.Filled.Computer, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Find computers on this Wi-Fi")
-                    }
-                    if (data.connections.none { it.kind == NetKind.GDRIVE }) {
-                        OutlinedButton(onClick = { addDrive() }, enabled = !signingIn) {
-                            Icon(Icons.Filled.AddToDrive, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (signingIn) "Signing in to Google Drive…" else "Add Google Drive")
-                        }
-                    }
-                    for (kind in listOf(NetKind.DROPBOX, NetKind.ONEDRIVE)) {
-                        if (!Clouds.ready(kind)) continue
-                        val waiting = cloudSignIn?.first == kind
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedButton(onClick = { addCloud(kind) }, enabled = !waiting) {
-                                Icon(iconFor(kind), contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(if (waiting) "Waiting for ${kind.label} in the browser…" else "Add ${kind.label}")
-                            }
-                            if (waiting) {
-                                TextButton(onClick = { cloudSignIn?.second?.cancel(); cloudSignIn = null }) { Text("Cancel") }
-                            }
-                        }
-                        // Once a Dropbox account is in, its side is set up: the help only shows before then, or
-                        // while a sign-in is waiting (another account's error page).
-                        if (kind == NetKind.DROPBOX && (waiting || data.connections.none { it.kind == NetKind.DROPBOX })) {
-                            // Dropbox's page says "Invalid redirect_uri" until its App Console has Strata's return address.
-                            TextButton(onClick = { dropboxSetup = true }) {
-                                Text(if (waiting) "Dropbox shows an error? How to fix it" else "Setting up Dropbox's side")
-                            }
-                        }
-                    }
-                    // Without its own sign-in, OneDrive comes in through the OneDrive app's folders in Android's chooser.
-                    if (!Clouds.ready(NetKind.ONEDRIVE)) {
-                        OutlinedButton(onClick = { oneDriveSteps = true }) {
-                            Icon(iconFor(NetKind.ONEDRIVE), contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Add OneDrive")
-                        }
-                    }
-                    // Cloud apps (OneDrive, Nextcloud...), USB drives and SD cards share folders through Android's chooser.
-                    OutlinedButton(onClick = { pickFolder.launch(null) }) {
-                        Icon(Icons.Filled.FolderShared, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Add a folder from another app or USB drive")
-                    }
-                    Text(
-                        "Works with apps that share their folders with Android, such as Nextcloud or a USB drive. Google Drive doesn't share whole folders this way.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    ShareCard(data.share, onChange = store::setShare)
                     Spacer(Modifier.height(24.dp))
                 }
             }
@@ -869,20 +931,104 @@ private fun Toggle(title: String, detail: String, checked: Boolean, enabled: Boo
     }
 }
 
-/** The FTP server and the web share, with what other devices need to type to reach them. */
 @Composable
-private fun ShareCard(setup: ShareSetup, onChange: (ShareSetup) -> Unit) {
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = LocalSkin.current.colors.textSecondary,
+        modifier = Modifier.padding(top = 10.dp),
+    )
+}
+
+/** One cloud account, or the way to add one. Hold an account to remove it. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun CloudTile(
+    icon: ImageVector,
+    title: String,
+    detail: String,
+    modifier: Modifier = Modifier,
+    adding: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    onRemove: (() -> Unit)? = null,
+) {
+    val colors = LocalSkin.current.colors
+    var menu by remember { mutableStateOf(false) }
+    Column(
+        modifier
+            .skinCard()
+            .combinedClickable(
+                enabled = enabled,
+                onClickLabel = if (adding) "Add $title" else "Open $title",
+                onLongClickLabel = if (onRemove != null) "More for $title" else null,
+                onLongClick = if (onRemove != null) ({ menu = true }) else null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 8.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = if (adding) colors.textSecondary else colors.accent, modifier = Modifier.size(30.dp))
+        Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            detail,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (adding) colors.accent else colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (onRemove != null) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; onClick() })
+                DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove() })
+            }
+        }
+    }
+}
+
+/** A row that leads somewhere, in the "This phone" group. */
+@Composable
+private fun PhoneRow(icon: ImageVector, title: String, detail: String, highlighted: Boolean = false, onClick: () -> Unit) {
+    val colors = LocalSkin.current.colors
+    Row(
+        Modifier.fillMaxWidth().skinCard().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(28.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = if (highlighted) colors.accent else colors.textSecondary)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.textSecondary)
+    }
+}
+
+private fun about(kind: ShareKind): String = when (kind) {
+    ShareKind.WEB -> "Open the address in any browser to download and upload, or add it as a WebDAV drive."
+    ShareKind.FTP -> "For file managers and FTP programs. Encrypted only if the program asks for it."
+    ShareKind.SFTP -> "Encrypted from start to finish, and always asks for the user name and password. The safest choice."
+    ShareKind.FTPS -> "FTP that only speaks encrypted. Programs ask once whether to trust this phone's certificate."
+}
+
+/** The servers that share this phone, with what other devices need to type to reach them. */
+@Composable
+private fun SharePage(setup: ShareSetup, onChange: (ShareSetup) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val colors = LocalSkin.current.colors
     val state by Shares.state.collectAsStateWithLifecycle()
-    var ftpPort by remember { mutableStateOf(setup.ftpPort.toString()) }
-    var httpPort by remember { mutableStateOf(setup.httpPort.toString()) }
     val locked = state.any || state.busy
+    // The address whose QR code is showing.
+    var qr by remember { mutableStateOf<ShareKind?>(ShareKind.WEB) }
 
     LaunchedEffect(Unit) { if (state.any) Shares.refreshAddresses() }
 
-    Column(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Share this phone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Column(
+        modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Text(
             "Lets a computer or another phone on the same Wi-Fi reach this phone's files. Sharing stays on, with a notification, until you turn it off.",
             style = MaterialTheme.typography.bodyMedium,
@@ -894,95 +1040,171 @@ private fun ShareCard(setup: ShareSetup, onChange: (ShareSetup) -> Unit) {
             val what = if (setup.folder.isEmpty()) "all of this phone's storage" else "the shared folder"
             Text(
                 if (setup.readOnly) {
-                    "No user name is set: while sharing is on, anyone on this Wi-Fi can open and download $what. Set a user name and password below to ask for a login."
+                    "No user name is set: with web sharing or FTP on, anyone on this Wi-Fi can open and download $what. Set a user name and password below to ask for a login."
                 } else {
-                    "No user name is set: while sharing is on, anyone on this Wi-Fi can open, change and delete $what. Set a user name and password below to ask for a login."
+                    "No user name is set: with web sharing or FTP on, anyone on this Wi-Fi can open, change and delete $what. Set a user name and password below to ask for a login."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.error,
             )
         }
 
-        Toggle(
-            "Web sharing",
-            "Open the address in any browser to download and upload, or add it as a WebDAV drive.",
-            state.http,
-            enabled = !state.busy,
-        ) { Shares.set(context, wantFtp = state.ftp, wantHttp = it) }
-        state.httpAddress()?.let { address ->
-            Address(address)
-            // Point another phone's camera at it to open the page without typing.
-            QrCode(address, Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp).size(184.dp))
+        Column(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Servers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            for (kind in ShareKind.entries) {
+                Toggle(kind.label, about(kind), kind in state.on, enabled = !state.busy) { Shares.set(context, kind, it) }
+                state.address(kind)?.let { address ->
+                    Address(address, showingQr = qr == kind, onQr = { qr = if (qr == kind) null else kind })
+                    if (qr == kind) {
+                        // Point another phone's camera at it to open or add the address without typing.
+                        QrCode(address, Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp).size(184.dp))
+                    }
+                    val print = when (kind) {
+                        ShareKind.SFTP -> state.sshPrint?.let { "This phone's key, to compare when the program asks: $it" }
+                        ShareKind.FTPS -> state.tlsPrint?.let { "This phone's certificate (SHA-256), to compare when the program asks: $it" }
+                        else -> null
+                    }
+                    print?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary) }
+                }
+            }
+            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.progress, trackColor = colors.progressTrack)
+            if (state.any && state.addresses.isEmpty()) {
+                Text("This phone isn't on Wi-Fi, so nothing can reach it yet.", style = MaterialTheme.typography.bodyMedium, color = colors.error)
+            }
+            state.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.error) }
         }
 
-        Toggle(
-            "FTP server",
-            "For file managers and FTP programs.",
-            state.ftp,
-            enabled = !state.busy,
-        ) { Shares.set(context, wantFtp = it, wantHttp = state.http) }
-        state.ftpAddress()?.let { Address(it) }
+        if (locked) {
+            Text("Turn sharing off to change what follows.", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
+        }
 
-        if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.progress, trackColor = colors.progressTrack)
-        if (state.any && state.addresses.isEmpty()) {
-            Text("This phone isn't on Wi-Fi, so nothing can reach it yet.", style = MaterialTheme.typography.bodyMedium, color = colors.error)
-        }
-        state.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.error) }
-
-        Text(
-            if (locked) "Turn sharing off to change these." else "What is shared, and who may connect:",
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.textSecondary,
-        )
-        Field("Folder to share", setup.folder, placeholder = "Internal storage", enabled = !locked) { onChange(setup.copy(folder = it.trim())) }
-        Field("User name", setup.user, placeholder = "Leave empty to let anyone on the Wi-Fi in", enabled = !locked) {
-            onChange(setup.copy(user = it.trim()))
-        }
-        if (setup.user.isNotEmpty()) {
-            Field("Password", setup.password, secret = true, enabled = !locked) { onChange(setup.copy(password = it)) }
-        }
-        Toggle("Read-only", "Others can look and download, not change anything.", setup.readOnly, enabled = !locked) {
-            onChange(setup.copy(readOnly = it))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = httpPort,
-                onValueChange = { text ->
-                    httpPort = text.filter { it.isDigit() }.take(5)
-                    httpPort.toIntOrNull()?.let { onChange(setup.copy(httpPort = it)) }
-                },
+        Column(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Who may connect", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Field("User name", setup.user, placeholder = "Leave empty to let anyone on the Wi-Fi in", enabled = !locked) {
+                onChange(setup.copy(user = it.trim()))
+            }
+            if (setup.user.isNotEmpty()) {
+                Field("Password", setup.password, secret = true, enabled = !locked) { onChange(setup.copy(password = it)) }
+            }
+            Toggle("Read-only", "Others can look and download, not change anything.", setup.readOnly, enabled = !locked) {
+                onChange(setup.copy(readOnly = it))
+            }
+            Toggle(
+                "Ask before each new device",
+                "The first time a device connects, the phone asks whether to let it in.",
+                setup.askFirst,
                 enabled = !locked,
-                label = { Text("Web port") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                value = ftpPort,
-                onValueChange = { text ->
-                    ftpPort = text.filter { it.isDigit() }.take(5)
-                    ftpPort.toIntOrNull()?.let { onChange(setup.copy(ftpPort = it)) }
-                },
+            ) { onChange(setup.copy(askFirst = it)) }
+        }
+
+        Column(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("What is shared", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Field("Folder to share", setup.folder, placeholder = "Internal storage", enabled = !locked) { onChange(setup.copy(folder = it.trim())) }
+        }
+
+        Column(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("More", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Toggle(
+                "Turn off by itself",
+                "Stops sharing when nothing has connected for 30 minutes.",
+                setup.autoOff,
                 enabled = !locked,
-                label = { Text("FTP port") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.weight(1f),
+            ) { onChange(setup.copy(autoOff = it)) }
+            Text("Start when the phone starts", style = MaterialTheme.typography.bodyLarge)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (kind in ShareKind.entries) {
+                    FilterChip(
+                        selected = kind.key in setup.onBoot,
+                        onClick = { onChange(setup.copy(onBoot = if (kind.key in setup.onBoot) setup.onBoot - kind.key else setup.onBoot + kind.key)) },
+                        label = { Text(kind.label) },
+                    )
+                }
+            }
+            Text("Ports", style = MaterialTheme.typography.bodyLarge)
+            for (pair in ShareKind.entries.chunked(2)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (kind in pair) {
+                        PortField(
+                            label = when (kind) {
+                                ShareKind.WEB -> "Web"
+                                ShareKind.FTP -> "FTP"
+                                ShareKind.SFTP -> "SFTP"
+                                ShareKind.FTPS -> "Encrypted FTP"
+                            },
+                            value = kind.port(setup),
+                            enabled = !locked,
+                            modifier = Modifier.weight(1f),
+                        ) { port ->
+                            onChange(
+                                when (kind) {
+                                    ShareKind.WEB -> setup.copy(httpPort = port)
+                                    ShareKind.FTP -> setup.copy(ftpPort = port)
+                                    ShareKind.SFTP -> setup.copy(sftpPort = port)
+                                    ShareKind.FTPS -> setup.copy(ftpsPort = port)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            setup.problem()?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error) }
+            Text(
+                "For a one-tap switch, add the \"Share this phone\" widget to your home screen.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
             )
         }
+        Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
-private fun Address(text: String) {
-    SelectionContainer {
-        Text(
-            text,
-            style = MaterialTheme.typography.titleMedium,
-            fontFamily = FontFamily.Monospace,
-            color = LocalSkin.current.colors.accent,
-        )
+private fun PortField(label: String, value: Int, enabled: Boolean, modifier: Modifier, onChange: (Int) -> Unit) {
+    var text by remember { mutableStateOf(value.toString()) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { typed ->
+            text = typed.filter { it.isDigit() }.take(5)
+            text.toIntOrNull()?.let(onChange)
+        },
+        enabled = enabled,
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = modifier,
+    )
+}
+
+/** An address to type on the other device, with Copy and its QR code a tap away. */
+@Composable
+private fun Address(text: String, showingQr: Boolean, onQr: () -> Unit) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val colors = LocalSkin.current.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SelectionContainer(Modifier.weight(1f)) {
+            Text(text, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace, color = colors.accent)
+        }
+        IconButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(text)) }) {
+            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy $text")
+        }
+        IconButton(onClick = onQr) {
+            Icon(Icons.Filled.QrCode2, contentDescription = if (showingQr) "Hide the QR code" else "Show the QR code", tint = if (showingQr) colors.accent else colors.text)
+        }
     }
+}
+
+/** Asks, over whatever screen is open, whether a device that just connected may come in. */
+@Composable
+fun ShareAskDialog() {
+    val state by Shares.state.collectAsStateWithLifecycle()
+    val address = state.waiting.firstOrNull() ?: return
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = {},
+        title = { Text("Let this device in?") },
+        text = { Text("$address is trying to reach this phone's files. Allow it only if it is a device you are setting up now.") },
+        confirmButton = { TextButton(onClick = { Shares.answer(address, allow = true) }) { Text("Allow") } },
+        dismissButton = { TextButton(onClick = { Shares.answer(address, allow = false) }) { Text("Refuse") } },
+    )
 }
 
 /** A cloud service reached over WebDAV: its address and the folder its files start in. An empty host is typed by hand. */

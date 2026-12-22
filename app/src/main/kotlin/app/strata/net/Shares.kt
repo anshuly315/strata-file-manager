@@ -27,39 +27,79 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import app.strata.widget.ShareWidget
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import java.io.Closeable
 import java.io.File
 import java.net.BindException
 
+/** The servers Strata can run on the phone. [key] is what settings and widgets store. */
+enum class ShareKind(val key: String, val label: String, val scheme: String) {
+    WEB("web", "Web sharing", "http"),
+    FTP("ftp", "FTP server", "ftp"),
+    SFTP("sftp", "SFTP server", "sftp"),
+    FTPS("ftps", "Encrypted FTP", "ftps"),
+    ;
+
+    fun port(setup: ShareSetup): Int = when (this) {
+        WEB -> setup.httpPort
+        FTP -> setup.ftpPort
+        SFTP -> setup.sftpPort
+        FTPS -> setup.ftpsPort
+    }
+
+    companion object {
+        fun of(keys: Collection<String>): Set<ShareKind> = entries.filter { it.key in keys }.toSet()
+    }
+}
+
 data class ShareState(
-    val ftp: Boolean = false,
-    val http: Boolean = false,
+    val on: Set<ShareKind> = emptySet(),
     /** True while a server is starting or stopping. */
     val busy: Boolean = false,
     val error: String? = null,
     /** This phone's addresses on the local network, when a server was last started. */
     val addresses: List<String> = emptyList(),
-    val ftpPort: Int = 0,
-    val httpPort: Int = 0,
+    val ports: Map<ShareKind, Int> = emptyMap(),
+    /** What an SFTP program shows the first time it connects, to check it reached this phone. */
+    val sshPrint: String? = null,
+    /** The same for encrypted FTP's certificate. */
+    val tlsPrint: String? = null,
+    /** Devices waiting for a yes or no. */
+    val waiting: List<String> = emptyList(),
 ) {
-    val any: Boolean get() = ftp || http
+    val any: Boolean get() = on.isNotEmpty()
+    val ftp: Boolean get() = ShareKind.FTP in on
+    val http: Boolean get() = ShareKind.WEB in on
 
-    fun ftpAddress(): String? = if (ftp) addresses.firstOrNull()?.let { "ftp://$it:$ftpPort" } else null
+    fun address(kind: ShareKind): String? =
+        if (kind in on) addresses.firstOrNull()?.let { "${kind.scheme}://$it:${ports[kind]}" } else null
 
-    fun httpAddress(): String? = if (http) addresses.firstOrNull()?.let { "http://$it:$httpPort" } else null
+    fun ftpAddress(): String? = address(ShareKind.FTP)
+
+    fun httpAddress(): String? = address(ShareKind.WEB)
 }
 
-/** The FTP server and the web share that let other devices reach this phone's files. */
+/** The servers that let other devices reach this phone's files. */
 object Shares {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
-    private var ftp: FtpShare? = null
-    private var http: HttpShare? = null
+    private val servers = LinkedHashMap<ShareKind, Closeable>()
+    private var gate: ShareGate? = null
+    private var watching: Job? = null
 
     private val _state = MutableStateFlow(ShareState())
     val state: StateFlow<ShareState> = _state.asStateFlow()
 
-    /** Turns each server on or off. Settings come from [NetStore]; they are read when a server starts. */
-    fun set(context: Context, wantFtp: Boolean, wantHttp: Boolean) {
+    /** Turns one server on or off, leaving the others as they are. */
+    fun set(context: Context, kind: ShareKind, on: Boolean) {
+        val now = _state.value.on
+        want(context, if (on) now + kind else now - kind)
+    }
+
+    /** Makes exactly [wanted] run. Settings come from [NetStore]; they are read when a server starts. */
+    fun want(context: Context, wanted: Set<ShareKind>) {
         val app = context.applicationContext
         _state.value = _state.value.copy(busy = true, error = null)
         scope.launch {
@@ -68,53 +108,118 @@ object Shares {
                 val setup = Net.store.data.value.share
                 val root = File(setup.folder.ifBlank { Environment.getExternalStorageDirectory().absolutePath })
                 var error: String? = setup.problem()
-                if (error == null && (wantFtp || wantHttp) && !root.isDirectory) error = "${root.path} isn't a folder"
+                if (error == null && wanted.isNotEmpty() && !root.isDirectory) error = "${root.path} isn't a folder"
 
-                if (!wantFtp || error != null) {
-                    ftp?.stop()
-                    ftp = null
-                } else if (ftp == null) {
-                    try {
-                        ftp = FtpShare(ShareSettings(root, setup.ftpPort, setup.user, setup.password, setup.readOnly)).also { it.start() }
-                    } catch (e: Exception) {
-                        ftp = null
-                        error = explain(e, "FTP", setup.ftpPort)
+                for (kind in ShareKind.entries) {
+                    if (kind !in wanted) {
+                        servers.remove(kind)?.let { runCatching { it.close() } }
+                    } else if (kind !in servers && error == null) {
+                        try {
+                            servers[kind] = start(app, kind, setup, root)
+                        } catch (e: Exception) {
+                            error = explain(e, kind.label, kind.port(setup))
+                        }
                     }
                 }
-                if (!wantHttp || error != null && http == null) {
-                    http?.stop()
-                    http = null
-                } else if (http == null) {
-                    try {
-                        http = HttpShare(ShareSettings(root, setup.httpPort, setup.user, setup.password, setup.readOnly)).also { it.start() }
-                    } catch (e: Exception) {
-                        http = null
-                        error = explain(e, "Web sharing", setup.httpPort)
-                    }
+                if (servers.isEmpty()) {
+                    watching?.cancel()
+                    watching = null
+                    gate = null
                 }
+                val dir = File(app.filesDir, "share")
                 val next = ShareState(
-                    ftp = ftp != null,
-                    http = http != null,
+                    on = servers.keys.toSet(),
                     error = error,
                     addresses = LocalAddresses.find(),
-                    ftpPort = setup.ftpPort,
-                    httpPort = setup.httpPort,
+                    ports = ShareKind.entries.associateWith { it.port(setup) },
+                    sshPrint = if (ShareKind.SFTP in servers) runCatching { ShareKeys.sshPrint(ShareKeys.sshKey(File(dir, SSH_KEY))) }.getOrNull() else null,
+                    tlsPrint = if (ShareKind.FTPS in servers || ShareKind.FTP in servers) ShareKeys.tlsPrint(File(dir, TLS_STORE)) else null,
+                    waiting = gate?.waiting?.value.orEmpty(),
                 )
                 _state.value = next
                 if (next.any) {
+                    remember(app, next.on)
                     try {
                         ContextCompat.startForegroundService(app, Intent(app, ShareService::class.java))
                     } catch (_: Exception) {
                         // Not allowed from the background; the servers run while the app is open.
                     }
                 } else {
+                    ShareService.clearAsks(app, emptyList())
                     app.stopService(Intent(app, ShareService::class.java))
+                }
+                ShareWidget.refresh(app)
+            }
+        }
+    }
+
+    private fun start(app: Context, kind: ShareKind, setup: ShareSetup, root: File): Closeable {
+        val door = gate ?: ShareGate(setup.askFirst).also {
+            gate = it
+            watch(app, it, setup.autoOff)
+        }
+        val dir = File(app.filesDir, "share")
+        val settings = ShareSettings(root, kind.port(setup), setup.user, setup.password, setup.readOnly, door)
+        return when (kind) {
+            ShareKind.WEB -> HttpShare(settings).also { it.start() }
+            // The ordinary FTP port also encrypts for programs that ask ("explicit" FTPS).
+            ShareKind.FTP -> FtpShare(settings, tls = ShareKeys.tlsStore(File(dir, TLS_STORE))).also { it.start() }
+            ShareKind.FTPS -> FtpShare(settings, tls = ShareKeys.tlsStore(File(dir, TLS_STORE)), secureOnly = true).also { it.start() }
+            ShareKind.SFTP -> {
+                if (setup.user.isEmpty() || setup.password.isEmpty()) throw NeedsLogin()
+                SftpShare(settings, ShareKeys.sshKey(File(dir, SSH_KEY))).also { it.start() }
+            }
+        }
+    }
+
+    private class NeedsLogin : Exception()
+
+    /** Follows the gate: shows who is waiting, and turns sharing off when it has sat unused. */
+    private fun watch(app: Context, door: ShareGate, autoOff: Boolean) {
+        watching?.cancel()
+        watching = scope.launch {
+            launch {
+                door.waiting.collect { waiting ->
+                    _state.value = _state.value.copy(waiting = waiting)
+                    ShareService.showAsks(app, waiting)
+                }
+            }
+            if (autoOff) {
+                while (true) {
+                    delay(60_000)
+                    if (door.idleFor(IDLE_OFF_MS)) {
+                        stopAll(app)
+                        break
+                    }
                 }
             }
         }
     }
 
-    fun stopAll(context: Context) = set(context, wantFtp = false, wantHttp = false)
+    /** The owner's answer about a waiting device. */
+    fun answer(address: String, allow: Boolean) {
+        gate?.answer(address, allow)
+    }
+
+    fun stopAll(context: Context) = want(context, emptySet())
+
+    /** Starts what was running last time, for the widget's switch. */
+    fun startLast(context: Context) = want(context, last(context).ifEmpty { setOf(ShareKind.WEB) })
+
+    /** After the phone restarts: the servers ticked "Start when the phone starts". */
+    fun startOnBoot(context: Context) {
+        Net.init(context.applicationContext)
+        val kinds = ShareKind.of(Net.store.data.value.share.onBoot)
+        if (kinds.isNotEmpty()) want(context, kinds)
+    }
+
+    private fun prefs(context: Context) = context.getSharedPreferences("share", Context.MODE_PRIVATE)
+
+    private fun remember(context: Context, on: Set<ShareKind>) {
+        prefs(context).edit().putStringSet("last", on.map { it.key }.toSet()).apply()
+    }
+
+    fun last(context: Context): Set<ShareKind> = ShareKind.of(prefs(context).getStringSet("last", emptySet()).orEmpty())
 
     /** Looks up the phone's addresses again, for when Wi-Fi changed while a server runs. */
     fun refreshAddresses() {
@@ -122,6 +227,7 @@ object Shares {
     }
 
     private fun explain(e: Exception, what: String, port: Int): String {
+        if (e is NeedsLogin) return "$what needs a user name and password. Set them under Who may connect."
         var cause: Throwable? = e
         repeat(5) {
             if (cause is BindException) return "$what couldn't start: port $port is already in use. Pick another port."
@@ -129,6 +235,10 @@ object Shares {
         }
         return "$what couldn't start: ${e.message ?: "unknown reason"}"
     }
+
+    private const val SSH_KEY = "ssh_host_key"
+    private const val TLS_STORE = "ftps.p12"
+    private const val IDLE_OFF_MS = 30 * 60 * 1000L
 }
 
 /** Keeps the servers alive, and the phone reachable, while sharing is on. */
@@ -139,6 +249,12 @@ class ShareService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_ALLOW || intent?.action == ACTION_REFUSE) {
+            intent.getStringExtra(EXTRA_ADDRESS)?.let { Shares.answer(it, allow = intent.action == ACTION_ALLOW) }
+            // Nothing is being shared any more: this start was only the answer.
+            if (!Shares.state.value.any) stopSelf()
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             Shares.stopAll(this)
             stopSelf()
@@ -198,7 +314,7 @@ class ShareService : Service() {
             this, 2, Intent(this, ShareService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val where = listOfNotNull(state.ftpAddress(), state.httpAddress()).joinToString("  ·  ")
+        val where = ShareKind.entries.mapNotNull { state.address(it) }.joinToString("  ·  ")
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_strata)
             .setContentTitle("Sharing this phone's files")
@@ -222,9 +338,63 @@ class ShareService : Service() {
         }
     }
 
-    private companion object {
-        const val CHANNEL = "sharing"
-        const val NOTIFICATION_ID = 3
-        const val ACTION_STOP = "app.strata.STOP_SHARING"
+    companion object {
+        private const val CHANNEL = "sharing"
+        private const val ASK_CHANNEL = "sharing_ask"
+        private const val NOTIFICATION_ID = 3
+        private const val ACTION_STOP = "app.strata.STOP_SHARING"
+        private const val ACTION_ALLOW = "app.strata.SHARE_ALLOW"
+        private const val ACTION_REFUSE = "app.strata.SHARE_REFUSE"
+        private const val EXTRA_ADDRESS = "address"
+        private const val ASK_TAG = "share-ask"
+        private val asked = HashSet<String>()
+
+        /** One notification per waiting device, with Allow and Refuse on it; gone once answered. */
+        @Synchronized
+        fun showAsks(context: Context, waiting: List<String>) {
+            clearAsks(context, waiting)
+            val manager = context.getSystemService(NotificationManager::class.java)
+            if (manager.getNotificationChannel(ASK_CHANNEL) == null) {
+                manager.createNotificationChannel(
+                    NotificationChannel(ASK_CHANNEL, "Devices asking to connect", NotificationManager.IMPORTANCE_HIGH).apply {
+                        description = "Shown when a new device wants to reach this phone's files"
+                    },
+                )
+            }
+            for (address in waiting) {
+                if (!asked.add(address)) continue
+                fun action(what: String, code: Int) = PendingIntent.getService(
+                    context, address.hashCode() * 2 + code,
+                    Intent(context, ShareService::class.java).setAction(what).putExtra(EXTRA_ADDRESS, address),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                val open = PendingIntent.getActivity(
+                    context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                val note = NotificationCompat.Builder(context, ASK_CHANNEL)
+                    .setSmallIcon(R.drawable.ic_stat_strata)
+                    .setContentTitle("Let $address reach this phone's files?")
+                    .setContentText("A device on this Wi-Fi is trying to connect.")
+                    .setContentIntent(open)
+                    .setAutoCancel(false)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .addAction(0, "Allow", action(ACTION_ALLOW, 0))
+                    .addAction(0, "Refuse", action(ACTION_REFUSE, 1))
+                    .build()
+                runCatching { manager.notify(ASK_TAG, address.hashCode(), note) }
+            }
+        }
+
+        /** Takes down the questions for devices no longer in [stillWaiting]. */
+        @Synchronized
+        fun clearAsks(context: Context, stillWaiting: List<String>) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            val gone = asked.filter { it !in stillWaiting }
+            for (address in gone) {
+                manager.cancel(ASK_TAG, address.hashCode())
+                asked -= address
+            }
+        }
     }
 }
