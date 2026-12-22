@@ -196,6 +196,7 @@ object Remotes {
         NetKind.WEBDAV -> WebDavFileSystem(config) { key -> onHostKey(config, key) }
         NetKind.S3 -> S3FileSystem(config)
         NetKind.DLNA -> DlnaFileSystem(config)
+        NetKind.NFS -> NfsFileSystem(config)
         // Only Android can open these; the app passes its own opener to NetMounts.
         NetKind.DOCUMENTS, NetKind.GDRIVE, NetKind.DROPBOX, NetKind.ONEDRIVE -> throw app.strata.vfs.FileSystemException("${config.name} can only be opened on the phone")
     }

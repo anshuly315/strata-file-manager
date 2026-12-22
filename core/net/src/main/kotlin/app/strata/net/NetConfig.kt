@@ -30,6 +30,8 @@ enum class NetKind(val label: String, val defaultPort: Int, val securePort: Int)
      * [NetConfig.share] is the path browsing requests go to, domain the server's lasting name. Read only.
      */
     DLNA("Media server (DLNA)", 80, 80),
+    /** NFS version 3. [NetConfig.share] is the exported folder, user an optional "uid" or "uid:gid". No password. */
+    NFS("NFS", 0, 0),
     ;
 
     /** Cloud services signed in to on their own pages rather than typed in. */
@@ -98,14 +100,16 @@ data class NetConfig(
                 NetKind.S3 -> "s3"
                 NetKind.DOCUMENTS -> "content"
                 NetKind.DLNA -> "http"
+                NetKind.NFS -> "nfs"
                 NetKind.GDRIVE, NetKind.DROPBOX, NetKind.ONEDRIVE -> "https"
             }
             val who = if (user.isEmpty()) "" else "$user@"
             val where = when (kind) {
-                NetKind.SMB -> "/" + share.trim('/') + cleanPath(path).let { if (it == "/") "" else it }
+                NetKind.SMB, NetKind.NFS -> "/" + share.trim('/') + cleanPath(path).let { if (it == "/") "" else it }
                 NetKind.S3 -> (if (share.isBlank()) "" else "/" + share.trim('/')) + cleanPath(path).let { if (it == "/") "" else it }
                 else -> cleanPath(path).let { if (it == "/") "" else it }
             }
+            if (kind == NetKind.NFS) return "nfs://$host" + (if (port > 0) ":$port" else "") + where
             return "$scheme://$who$host:$effectivePort$where"
         }
 
@@ -117,6 +121,8 @@ data class NetConfig(
         host.isBlank() && !kind.signsIn -> "Enter the server's address"
         port !in 0..65535 -> "The port must be between 1 and 65535"
         kind == NetKind.SMB && share.isBlank() -> "Enter the shared folder's name"
+        kind == NetKind.NFS && share.isBlank() -> "Enter the shared folder's path on the server, such as /volume1/files"
+        kind == NetKind.NFS && user.isNotBlank() && !Regex("\\d+(:\\d+)?").matches(user.trim()) -> "The user number is digits, or two numbers as 1000:100"
         kind == NetKind.S3 && (user.isBlank() || password.isEmpty()) -> "Enter the access key and the secret key"
         kind == NetKind.S3 && share.contains('/') -> "The bucket's name can't contain /"
         else -> null

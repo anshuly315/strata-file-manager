@@ -582,6 +582,7 @@ private fun iconFor(kind: NetKind): ImageVector = when (kind) {
     NetKind.WEBDAV -> Icons.Filled.Cloud
     NetKind.S3 -> Icons.Filled.Storage
     NetKind.DLNA -> Icons.Filled.Tv
+    NetKind.NFS -> Icons.Filled.Dns
     NetKind.DOCUMENTS -> Icons.Filled.FolderShared
     NetKind.GDRIVE -> Icons.Filled.AddToDrive
     NetKind.DROPBOX -> Icons.Filled.CloudQueue
@@ -730,22 +731,36 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
         }
         Field(
             "Port", port,
-            placeholder = "${if (draft.secure) draft.kind.securePort else draft.kind.defaultPort} (usual)",
+            placeholder = if (draft.kind == NetKind.NFS) "Found by asking the server" else "${if (draft.secure) draft.kind.securePort else draft.kind.defaultPort} (usual)",
             keyboard = KeyboardType.Number,
         ) { text -> port = text.filter { it.isDigit() }.take(5) }
 
         if (draft.kind == NetKind.SMB) {
             Field("Shared folder", draft.share, placeholder = "Media") { draft = draft.copy(share = it) }
         }
+        if (draft.kind == NetKind.NFS) {
+            Field("Shared folder's path on the server", draft.share, placeholder = "/volume1/files") { draft = draft.copy(share = it) }
+            Text(
+                "NFS has no password: the server decides by the phone's address. On the server, allow this phone's address " +
+                    "for the folder and switch on non-privileged (\"insecure\") ports, which every phone app needs.",
+                style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
+            )
+        }
         Field(
-            if (draft.kind == NetKind.S3) "Access key ID" else "User name", draft.user,
+            when (draft.kind) {
+                NetKind.S3 -> "Access key ID"
+                NetKind.NFS -> "User number (optional)"
+                else -> "User name"
+            },
+            draft.user,
             placeholder = when (draft.kind) {
                 NetKind.FTP -> "Leave empty for anonymous"
                 NetKind.SMB -> "Leave empty for guest"
+                NetKind.NFS -> "1000, or 1000:100 with a group"
                 else -> ""
             },
         ) { draft = draft.copy(user = it) }
-        Field(
+        if (draft.kind != NetKind.NFS) Field(
             when {
                 draft.kind == NetKind.S3 -> "Secret access key"
                 draft.kind == NetKind.SFTP && draft.privateKey.isNotBlank() -> "Passphrase of the key (if it has one)"

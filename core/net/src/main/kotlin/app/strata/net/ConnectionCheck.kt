@@ -43,6 +43,8 @@ object ConnectionCheck {
         host.trim().substringAfter("://").substringBefore('/').let { h -> if (h.count { it == ':' } == 1) h.substringBefore(':') else h }
 
     internal fun portOf(config: NetConfig): Int {
+        // NFS is first asked for at the server's port mapper.
+        if (config.kind == NetKind.NFS && config.port == 0) return 111
         val typed = config.host.trim().substringAfter("://").substringBefore('/')
         val inHost = if (typed.count { it == ':' } == 1) typed.substringAfter(':').toIntOrNull() else null
         return inHost ?: config.effectivePort
