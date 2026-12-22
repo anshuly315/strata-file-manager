@@ -2,7 +2,7 @@
 
 > **Updated 22 December 2026, evening.** Built since this table was first written: the HTML viewer, EPUB reader, comic reader, a folder music player, photo slide show and map, one-tap delete in the photo, video, PDF and music viewers, PDF swipe to the next file; and in file handling: select between / same type / only files, shuffle, Minimal and Wrapped views, smart folders, hide by pattern, pin to top, organise a folder, change date, quick look, the search index and rename-as-text. Two rows were wrong before and are corrected: Strata already had a clipboard history (the "+N" on the paste bar) and full drag and drop.
 >
-> **Updated 22 December 2026, night (connections).** Added: a step-by-step connection check in the server form, DLNA media servers in "Find on this Wi-Fi", and 19 more WebDAV presets (28 in all), each with a line on how to sign in. Still to do from the connections list: MTP, NFS, Bluetooth, an own USB driver, clouds with their own sign-in, MEGA.
+> **Updated 22 December 2026, night (connections).** Added: a step-by-step connection check in the server form, DLNA media servers in "Find on this Wi-Fi", and 19 more WebDAV presets (28 in all), each with a line on how to sign in. Later the same night: NFS version 3, MTP, Bluetooth file browsing and an own FAT32 USB driver were added. NFS and Bluetooth are tested against stand-in servers written from the protocol descriptions; MTP, Bluetooth and the USB driver have not been tried on real hardware. Clouds with their own sign-in are left out (they need app registrations in the owner's name). MEGA is free to add but not built.
 
 One table of what each app does. **Yes** = has it, **Part** = has some of it (the note says what), **No** = doesn't,
 **?** = not confirmed.
@@ -43,13 +43,13 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | S3-compatible storage | Yes | Part (Backblaze) | Yes |
 | Google Drive, Dropbox, OneDrive | Yes | Yes | Yes |
 | Box, pCloud, Yandex and other clouds with own sign-in | No (28 WebDAV presets with sign-in hints) | Yes (about 15) | No (WebDAV presets) |
-| MEGA | Dropped | Yes | Yes (Labs) |
+| MEGA | No (free to add; needs the owner's account to test) | Yes | Yes (Labs) |
 | Google Shared drives | No | Yes | ? |
 | Folders from other apps and USB (Android's chooser) | Yes | Yes | Yes |
-| NFS | No | No | Yes |
-| MTP (phone or camera on a cable) | No | No | Yes |
-| Own USB driver for drives Android can't read | No | Yes | Yes (FAT32) |
-| Bluetooth file browsing | No | Yes | No |
+| NFS | Yes (version 3) | No | Yes |
+| MTP (phone or camera on a cable) | Yes (no rename; untried on a real device) | No | Yes |
+| Own USB driver for drives Android can't read | Part (FAT32 only; untried on a real drive) | Yes | Yes (FAT32) |
+| Bluetooth file browsing | Yes (no rename; untried on a real device) | Yes | No |
 | DLNA browsing | Yes (found on the Wi-Fi; play and copy only) | Yes | Yes |
 | Find computers on the Wi-Fi | Yes | Yes | Yes |
 | Wake on LAN | No | Yes | No |

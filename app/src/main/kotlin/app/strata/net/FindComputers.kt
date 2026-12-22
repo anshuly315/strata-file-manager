@@ -187,6 +187,81 @@ internal fun FindComputersDialog(onDismiss: () -> Unit, onPick: (NetConfig) -> U
     )
 }
 
+/** The phone's paired Bluetooth devices; Android's leave to use Bluetooth is asked for first. */
+@Composable
+internal fun BluetoothDialog(onDismiss: () -> Unit, onPick: (BluetoothFiles.Paired) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val colors = LocalSkin.current.colors
+    var allowed by remember { mutableStateOf(BluetoothFiles.allowed(context)) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { allowed = it }
+    MovingDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Bluetooth") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val paired = if (allowed) BluetoothFiles.paired(context) else emptyList()
+                when {
+                    !allowed -> Text("Strata needs Android's leave to see the devices paired with this phone.")
+                    !BluetoothFiles.isOn(context) -> Text("Bluetooth is off. Switch it on, then open this again.")
+                    paired.isEmpty() -> Text("No device is paired with this phone. Pair one in Android's Bluetooth settings first.")
+                    else -> Text(
+                        "Only devices that offer their files over Bluetooth can be opened: older phones, some cameras, and computers set up for it. Most newer phones don't.",
+                        style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
+                    )
+                }
+                for (item in paired) Choice(Icons.Filled.Computer, item.name, item.address) { onPick(item) }
+            }
+        },
+        confirmButton = {
+            val permission = BluetoothFiles.permission
+            if (!allowed && permission != null) TextButton(onClick = { ask.launch(permission) }) { Text("Allow") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+/** What is plugged into the phone's USB socket that Strata can open itself; tapping one asks Android's leave first. */
+@Composable
+internal fun CableDialog(onDismiss: () -> Unit, onPick: (Cable.Plugged) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var found by remember { mutableStateOf(Cable.plugged(context)) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    // Something may be plugged in while the list is open.
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1500); found = Cable.plugged(context) } }
+    MovingDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("On a cable") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (found.isEmpty()) {
+                    Text("Nothing Strata can open is plugged in. Connect a camera, another phone or a USB drive to this phone's socket; an adapter (OTG) is usually needed.")
+                    Text(
+                        "On the other phone, choose \"File transfer\" in its USB notification.",
+                        style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary,
+                    )
+                }
+                for (item in found) {
+                    val drive = item.kind == NetKind.USBDRIVE
+                    Choice(
+                        if (drive) Icons.Filled.FolderShared else Icons.Filled.Computer,
+                        item.name,
+                        if (drive) "USB drive · read with Strata's own driver (FAT32 only). Android stops showing it until it is plugged in again." else "Camera or phone · browse and copy its files",
+                    ) {
+                        problem = null
+                        scope.launch {
+                            if (Cable.allow(context, item.device)) onPick(item) else problem = "Android didn't let Strata use ${item.name}. Tap it again and choose Allow."
+                        }
+                    }
+                }
+                problem?.let { Text(it, color = LocalSkin.current.colors.error) }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
 @Composable
 private fun Choice(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String, onClick: () -> Unit) {
     val colors = LocalSkin.current.colors

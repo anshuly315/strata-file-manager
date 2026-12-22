@@ -1,6 +1,8 @@
 package app.strata.net
 
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Cable
+import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.RemoveCircleOutline
@@ -127,6 +129,8 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
         }
     }
     var pickProblem by remember { mutableStateOf<String?>(null) }
+    var onCable by remember { mutableStateOf(false) }
+    var onBluetooth by remember { mutableStateOf(false) }
     val driveScope = rememberCoroutineScope()
     var signingIn by remember { mutableStateOf(false) }
     var oneDriveSteps by remember { mutableStateOf(false) }
@@ -389,7 +393,20 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                         detail = "Add a folder that a USB drive, SD card or another app shares with Android",
                         onClick = { pickFolder.launch(null) },
                     )
-                    for (config in data.connections.filter { it.kind == NetKind.DOCUMENTS }) {
+                    // Cameras, other phones and drives that Strata talks to itself over the cable.
+                    PhoneRow(
+                        icon = Icons.Filled.Cable,
+                        title = "On a cable",
+                        detail = "A camera or another phone plugged into this one, or a USB drive Android doesn't show",
+                        onClick = { onCable = true },
+                    )
+                    PhoneRow(
+                        icon = Icons.Filled.Bluetooth,
+                        title = "Bluetooth",
+                        detail = "Browse the files of a paired device that offers them, such as an older phone or a computer",
+                        onClick = { onBluetooth = true },
+                    )
+                    for (config in data.connections.filter { it.kind == NetKind.DOCUMENTS || it.kind.onCable || it.kind == NetKind.BLUETOOTH }) {
                         ConnectionCard(
                             config = config,
                             onOpen = { onOpenFolder(Net.folderOf(config)) },
@@ -413,6 +430,36 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                 }
             }
         }
+    }
+
+    if (onBluetooth) {
+        BluetoothDialog(
+            onDismiss = { onBluetooth = false },
+            onPick = { found ->
+                onBluetooth = false
+                val config = data.connections.firstOrNull { it.kind == NetKind.BLUETOOTH && it.host == found.address } ?: run {
+                    val taken = data.connections.map { it.name }.toSet()
+                    var name = found.name.replace('/', ' ')
+                    var n = 2
+                    while (name in taken) name = "${found.name.replace('/', ' ')} (${n++})"
+                    NetConfig(id = UUID.randomUUID().toString(), name = name, kind = NetKind.BLUETOOTH, host = found.address).also { store.save(it) }
+                }
+                onOpenFolder(Net.folderOf(config))
+            },
+        )
+    }
+
+    if (onCable) {
+        CableDialog(
+            onDismiss = { onCable = false },
+            onPick = { found ->
+                onCable = false
+                // One saved entry per device, however often it is plugged in.
+                val config = data.connections.firstOrNull { it.kind == found.kind && it.host == found.key }
+                    ?: Cable.config(found, data.connections.map { it.name }.toSet()).also { store.save(it) }
+                onOpenFolder(Net.folderOf(config))
+            },
+        )
     }
 
     if (findingComputers) {
@@ -583,6 +630,9 @@ private fun iconFor(kind: NetKind): ImageVector = when (kind) {
     NetKind.S3 -> Icons.Filled.Storage
     NetKind.DLNA -> Icons.Filled.Tv
     NetKind.NFS -> Icons.Filled.Dns
+    NetKind.MTP -> Icons.Filled.Usb
+    NetKind.USBDRIVE -> Icons.Filled.Usb
+    NetKind.BLUETOOTH -> Icons.Filled.Bluetooth
     NetKind.DOCUMENTS -> Icons.Filled.FolderShared
     NetKind.GDRIVE -> Icons.Filled.AddToDrive
     NetKind.DROPBOX -> Icons.Filled.CloudQueue

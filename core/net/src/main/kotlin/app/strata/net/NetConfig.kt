@@ -32,13 +32,23 @@ enum class NetKind(val label: String, val defaultPort: Int, val securePort: Int)
     DLNA("Media server (DLNA)", 80, 80),
     /** NFS version 3. [NetConfig.share] is the exported folder, user an optional "uid" or "uid:gid". No password. */
     NFS("NFS", 0, 0),
+    /** A camera or another phone on a cable (MTP). [NetConfig.host] is the device's maker and model numbers. */
+    MTP("Camera or phone on a cable", 0, 0),
+    /** A USB drive read by Strata's own driver rather than Android's. [NetConfig.host] as for [MTP]. */
+    USBDRIVE("USB drive (Strata's driver)", 0, 0),
+    /** A paired device that offers its files over Bluetooth. [NetConfig.host] is its Bluetooth address. */
+    BLUETOOTH("Bluetooth device", 0, 0),
     ;
+
+    /** Plugged into the phone rather than reached over a network. */
+    val onCable: Boolean get() = this == MTP || this == USBDRIVE
+
 
     /** Cloud services signed in to on their own pages rather than typed in. */
     val signsIn: Boolean get() = this == GDRIVE || this == DROPBOX || this == ONEDRIVE
 
     /** Kinds that are typed into the connection form, as opposed to picked in Android's chooser or signed in to. */
-    val typed: Boolean get() = this != DOCUMENTS && this != DLNA && !signsIn
+    val typed: Boolean get() = this != DOCUMENTS && this != DLNA && this != BLUETOOTH && !onCable && !signsIn
 }
 
 /** One saved connection. Its [name] is also the folder it appears as under the network root. */
@@ -92,6 +102,8 @@ data class NetConfig(
             if (kind == NetKind.DOCUMENTS) return label.ifEmpty { "A folder from another app" }
             if (kind.signsIn) return if (user.isEmpty()) kind.label else "${kind.label} · $user"
             if (kind == NetKind.DLNA) return "Media server · $host"
+            if (kind.onCable) return label.ifEmpty { kind.label }
+            if (kind == NetKind.BLUETOOTH) return "Bluetooth · $host"
             val scheme = when (kind) {
                 NetKind.FTP -> if (secure) "ftps" else "ftp"
                 NetKind.SFTP -> "sftp"
@@ -101,6 +113,8 @@ data class NetConfig(
                 NetKind.DOCUMENTS -> "content"
                 NetKind.DLNA -> "http"
                 NetKind.NFS -> "nfs"
+                NetKind.MTP, NetKind.USBDRIVE -> "usb"
+                NetKind.BLUETOOTH -> "bluetooth"
                 NetKind.GDRIVE, NetKind.DROPBOX, NetKind.ONEDRIVE -> "https"
             }
             val who = if (user.isEmpty()) "" else "$user@"

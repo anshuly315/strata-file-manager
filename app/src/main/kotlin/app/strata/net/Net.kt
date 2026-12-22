@@ -28,6 +28,12 @@ object Net {
             val context = app
             if (config.kind == NetKind.DOCUMENTS && context != null) {
                 SharedFolderFileSystem(context, config)
+            } else if (config.kind == NetKind.BLUETOOTH && context != null) {
+                BluetoothFileSystem(context, config)
+            } else if (config.kind == NetKind.MTP && context != null) {
+                MtpFileSystem(context, config)
+            } else if (config.kind == NetKind.USBDRIVE && context != null) {
+                UsbDriveFileSystem(context, config)
             } else if (config.kind == NetKind.GDRIVE && context != null) {
                 DriveFileSystem(config, token = { GoogleDrive.token(context) }, onRejected = { GoogleDrive.rejected(context, it) })
             } else if (config.kind == NetKind.DROPBOX || config.kind == NetKind.ONEDRIVE) {

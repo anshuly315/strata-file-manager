@@ -84,6 +84,7 @@ dependencies {
     implementation(libs.zstd.jni) { artifact { type = "aar" } }
     implementation(project(":core:skin"))
     implementation(project(":core:net"))
+    implementation(libs.libaums)
     implementation(project(":core:apk"))
 
     implementation(libs.androidx.core.ktx)

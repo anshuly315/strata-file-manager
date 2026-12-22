@@ -24,6 +24,7 @@ xz = "1.12"
 commonsNet = "3.13.0"
 sshj = "0.41.2"
 smbj = "0.15.0"
+libaums = "0.10.0"
 dcerpc = "0.12.13"
 unrar5j = "v2.0.4"
 okhttp = "4.12.0"
@@ -69,6 +70,7 @@ xz = { module = "org.tukaani:xz", version.ref = "xz" }
 commons-net = { module = "commons-net:commons-net", version.ref = "commonsNet" }
 sshj = { module = "com.hierynomus:sshj", version.ref = "sshj" }
 smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
+libaums = { module = "me.jahnen.libaums:core", version.ref = "libaums" }
 dcerpc = { module = "com.rapid7.client:dcerpc", version.ref = "dcerpc" }
 unrar5j = { module = "io.github.realburst:unrar5j", version.ref = "unrar5j" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
