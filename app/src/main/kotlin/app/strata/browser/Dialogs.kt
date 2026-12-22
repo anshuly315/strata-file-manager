@@ -150,7 +150,7 @@ fun DeleteDialog(count: Int, useTrash: Boolean, onDismiss: () -> Unit, onConfirm
             Column {
                 Text(
                     if (useTrash) {
-                        "They stay in the recycle bin for ${BrowserViewModel.TRASH_DAYS} days, then are removed."
+                        app.strata.settings.AppSettings.binWords("They stay in the recycle bin") + "."
                     } else {
                         "This removes them permanently."
                     },

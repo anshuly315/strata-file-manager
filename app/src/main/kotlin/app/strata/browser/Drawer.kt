@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.ui.unit.sp
@@ -295,7 +296,7 @@ fun BrowserDrawer(
                 Column(Modifier.weight(1f)) {
                     Text("Use the recycle bin", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "Deleted files are kept for ${BrowserViewModel.TRASH_DAYS} days",
+                        app.strata.settings.AppSettings.binWords("Deleted files are kept"),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
                     )
@@ -683,6 +684,7 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
                         app.strata.settings.DarkChoice.PHONE -> Icons.Filled.BrightnessAuto
                         app.strata.settings.DarkChoice.LIGHT -> Icons.Filled.LightMode
                         app.strata.settings.DarkChoice.DARK -> Icons.Filled.DarkMode
+                        app.strata.settings.DarkChoice.TIMED -> Icons.Filled.Schedule
                     },
                     contentDescription = null, tint = ink, modifier = Modifier.size(18.dp),
                 )
@@ -690,7 +692,7 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
                 if (androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.5f) {
                     Spacer(Modifier.width(6.dp))
                     // "As the phone" crowds the wordmark in a 316dp panel; "Auto" beside the A symbol says the same.
-                    val short = if (dark == app.strata.settings.DarkChoice.PHONE) "Auto" else dark.label
+                    val short = when (dark) { app.strata.settings.DarkChoice.PHONE -> "Auto"; app.strata.settings.DarkChoice.TIMED -> "Clock"; else -> dark.label }
                     Text(short, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1)
                 }
             }

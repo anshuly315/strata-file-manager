@@ -1312,6 +1312,7 @@ private fun SharePage(setup: ShareSetup, onChange: (ShareSetup) -> Unit, modifie
                     }
                     val print = when (kind) {
                         ShareKind.SFTP -> state.sshPrint?.let { "This phone's key, to compare when the program asks: $it" }
+                        ShareKind.WEB -> state.tlsPrint?.takeIf { state.webSecure }?.let { "The browser will warn that it doesn't know this phone's certificate; choose to go on. To be sure it is this phone, compare the certificate's SHA-256: $it" }
                         ShareKind.FTPS -> state.tlsPrint?.let { "This phone's certificate (SHA-256), to compare when the program asks: $it" }
                         else -> null
                     }
@@ -1339,6 +1340,9 @@ private fun SharePage(setup: ShareSetup, onChange: (ShareSetup) -> Unit, modifie
             }
             Toggle("Read-only", "Others can look and download, not change anything.", setup.readOnly, enabled = !locked) {
                 onChange(setup.copy(readOnly = it))
+            }
+            Toggle("Encrypt web sharing", "Others on the Wi-Fi can't read along (https). Browsers show a warning the first time, and Windows won't add it as a drive.", setup.webSecure, enabled = !locked) {
+                onChange(setup.copy(webSecure = it))
             }
             Toggle(
                 "Ask before each new device",

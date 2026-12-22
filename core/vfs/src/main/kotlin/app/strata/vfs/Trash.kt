@@ -102,6 +102,23 @@ class Trash(rootDir: String, private val now: () -> Long = System::currentTimeMi
         return old.size
     }
 
+    /**
+     * Removes the items binned longest ago until what is left takes at most [maxBytes]. Items from the last day always
+     * stay, so a delete can be taken back even when it is larger than the whole bin. Returns how many were removed.
+     */
+    suspend fun trimTo(maxBytes: Long): Int {
+        val items = list()
+        var total = items.sumOf { it.size }
+        var removed = 0
+        for (item in items.asReversed()) {
+            if (total <= maxBytes || item.deletedAt > now() - 24L * 60 * 60 * 1000) break
+            delete(item)
+            total -= item.size
+            removed++
+        }
+        return removed
+    }
+
     private fun read(infoFile: File): TrashItem? {
         val lines = try {
             infoFile.readLines()

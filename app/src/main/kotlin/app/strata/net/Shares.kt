@@ -70,6 +70,8 @@ data class ShareState(
     val tlsPrint: String? = null,
     /** Devices waiting for a yes or no. */
     val waiting: List<String> = emptyList(),
+    /** Whether web sharing was started encrypted. */
+    val webSecure: Boolean = false,
 ) {
     val any: Boolean get() = on.isNotEmpty()
     val ftp: Boolean get() = ShareKind.FTP in on
@@ -77,7 +79,7 @@ data class ShareState(
 
     /** What to type to reach [kind]; none for the media server, which televisions find by its name. */
     fun address(kind: ShareKind): String? =
-        if (kind in on && kind != ShareKind.DLNA) addresses.firstOrNull()?.let { "${kind.scheme}://$it:${ports[kind]}" } else null
+        if (kind in on && kind != ShareKind.DLNA) addresses.firstOrNull()?.let { "${if (kind == ShareKind.WEB && webSecure) "https" else kind.scheme}://$it:${ports[kind]}" } else null
 
     fun ftpAddress(): String? = address(ShareKind.FTP)
 
@@ -136,8 +138,9 @@ object Shares {
                     addresses = LocalAddresses.find(),
                     ports = ShareKind.entries.associateWith { it.port(setup) },
                     sshPrint = if (ShareKind.SFTP in servers) runCatching { ShareKeys.sshPrint(ShareKeys.sshKey(File(dir, SSH_KEY))) }.getOrNull() else null,
-                    tlsPrint = if (ShareKind.FTPS in servers || ShareKind.FTP in servers) ShareKeys.tlsPrint(File(dir, TLS_STORE)) else null,
+                    tlsPrint = if (ShareKind.FTPS in servers || ShareKind.FTP in servers || (setup.webSecure && ShareKind.WEB in servers)) ShareKeys.tlsPrint(File(dir, TLS_STORE)) else null,
                     waiting = gate?.waiting?.value.orEmpty(),
+                    webSecure = setup.webSecure,
                 )
                 _state.value = next
                 if (next.any) {
@@ -173,7 +176,7 @@ object Shares {
                 runCatching { ears.acquire() }
                 Closeable { runCatching { ears.release() }; server.close() }
             }
-            ShareKind.WEB -> HttpShare(settings).also { it.start() }
+            ShareKind.WEB -> HttpShare(settings, tls = if (setup.webSecure) ShareKeys.tlsStore(File(dir, TLS_STORE)) else null).also { it.start() }
             // The ordinary FTP port also encrypts for programs that ask ("explicit" FTPS).
             ShareKind.FTP -> FtpShare(settings, tls = ShareKeys.tlsStore(File(dir, TLS_STORE))).also { it.start() }
             ShareKind.FTPS -> FtpShare(settings, tls = ShareKeys.tlsStore(File(dir, TLS_STORE)), secureOnly = true).also { it.start() }

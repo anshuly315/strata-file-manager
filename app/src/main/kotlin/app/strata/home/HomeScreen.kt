@@ -400,7 +400,7 @@ fun HomeScreen(
                         ),
                     )
                     add(Tile("Network", "Cloud and servers", Icons.Filled.Router, colors.accent, onOpenNetwork, vivid = Color(0xFF4FB6FF) to Color(0xFF1F7AEC), symbol = Icons.Rounded.Cloud))
-                    add(Tile("Recycle bin", "Kept 30 days", Icons.Filled.Delete, colors.textSecondary, onOpenTrash, role = IconRole.TRASH, vivid = Color(0xFFFF7B7B) to Color(0xFFD93C3C), symbol = Icons.Rounded.Delete))
+                    add(Tile("Recycle bin", binNote(), Icons.Filled.Delete, colors.textSecondary, onOpenTrash, role = IconRole.TRASH, vivid = Color(0xFFFF7B7B) to Color(0xFFD93C3C), symbol = Icons.Rounded.Delete))
                     add(Tile("Compare", "Files or folders", Icons.Rounded.Compare, colors.accent2, needsFiles("Compare", "Open a folder and select two files or two folders. Then tap More and pick Compare."), vivid = Color(0xFFFF6FA5) to Color(0xFFE0267A), symbol = Icons.Rounded.Compare))
                     add(Tile("Rename all", "Many files at once", Icons.Rounded.FormatListNumbered, colors.accent3, needsFiles("Rename all", "Open a folder and select the files to rename. Then tap More and pick Rename all."), vivid = Color(0xFFFFC53D) to Color(0xFFF68B0B), symbol = Icons.Rounded.FormatListNumbered))
                     add(Tile("Join PDFs", "Into one file", Icons.Rounded.PictureAsPdf, colors.error, needsFiles("Join PDFs", "Open a folder and select two or more PDFs. Then tap More and pick Join PDFs."), vivid = Color(0xFFFF7B7B) to Color(0xFFD93C3C), symbol = Icons.Rounded.PictureAsPdf))
@@ -661,7 +661,7 @@ fun HomeScreen(
                             ),
                             Tile(
                                 label = "Recycle bin",
-                                note = "Kept 30 days",
+                                note = binNote(),
                                 icon = Icons.Filled.Delete,
                                 tint = colors.textSecondary,
                                 role = IconRole.TRASH,
@@ -1950,3 +1950,5 @@ private fun InterruptedCard(count: Int, title: String, into: String, onGoOn: () 
         }
     }
 }
+
+private fun binNote(): String = app.strata.settings.AppSettings.binDays.let { if (it > 0) "Kept $it days" else "Kept until emptied" }

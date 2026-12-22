@@ -243,3 +243,20 @@ private class LabelShadow(private val text: String, private val scale: Float) : 
         canvas.drawText(shown, 16f * scale, height / 2f + ink.textSize / 3f, ink)
     }
 }
+
+const val ACTION_BIN = "app.strata.OPEN_BIN"
+
+/** The menu shown when the app's icon is held: three places people go straight to. */
+fun setIconMenu(context: Context) {
+    fun entry(id: String, label: String, icon: Int, intent: android.content.Intent) = ShortcutInfoCompat.Builder(context, id)
+        .setShortLabel(label).setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(context, icon))
+        .setIntent(intent.setClass(context, app.strata.MainActivity::class.java)).build()
+    val downloads = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).absolutePath
+    runCatching {
+        ShortcutManagerCompat.setDynamicShortcuts(context, listOf(
+            entry("menu:downloads", "Downloads", app.strata.R.drawable.ic_menu_downloads, android.content.Intent(android.content.Intent.ACTION_VIEW).putExtra(EXTRA_FOLDER, downloads)),
+            entry("menu:share", "Share this phone", app.strata.R.drawable.ic_menu_share, android.content.Intent(android.service.quicksettings.TileService.ACTION_QS_TILE_PREFERENCES)),
+            entry("menu:bin", "Recycle bin", app.strata.R.drawable.ic_menu_bin, android.content.Intent(ACTION_BIN)),
+        ))
+    }
+}

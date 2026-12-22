@@ -2,6 +2,7 @@ package app.strata.browser
 
 import app.strata.net.OfflineFiles
 import kotlinx.coroutines.isActive
+import app.strata.settings.AppSettings
 import app.strata.vfs.FileSystemException
 import app.strata.vfs.RenamePlan
 import app.strata.vfs.BatchRename
@@ -274,7 +275,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             try {
-                trash.purgeOlderThan(TRASH_DAYS)
+                AppSettings.tidyBin(trash)
             } catch (_: Exception) {
             }
         }
@@ -1861,6 +1862,42 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         deletePaths(paths, permanently)
     }
 
+    /** Downloads [link] into the open folder; queued like any transfer. */
+    fun downloadLink(link: String) {
+        val folder = _state.value.active.path
+        Operations.enqueue(getApplication(), "Downloading") {
+            withContext(Dispatchers.IO) { app.strata.net.LinkDownload.fetch(link, fs, folder, report) }.let { name -> "Downloaded $name" + if (name.endsWith(".html")) ": the link led to a web page" else "" }
+        }
+    }
+
+    /** Writes a checksum file for the selection beside it. */
+    fun writeChecksums() {
+        val folder = _state.value.active.path
+        val sources = _state.value.active.selection.toList()
+        clearSelection()
+        val base = if (sources.size == 1) Paths.name(sources[0]) else Paths.name(folder).ifEmpty { "files" }
+        Operations.enqueue(getApplication(), "Working out checksums") {
+            val text = withContext(Dispatchers.IO) { app.strata.vfs.ChecksumFiles.make(fs, sources, report) }
+            var name = "$base.sha256"
+            var n = 2
+            while (fs.stat(Paths.join(folder, name)) != null) name = Paths.numbered("$base.sha256", n++, false)
+            withContext(Dispatchers.IO) { fs.openOutput(Paths.join(folder, name)).use { it.write(text.toByteArray()) } }
+            "Wrote $name"
+        }
+    }
+
+    /** Checks the files the checksum file at [path] lists. */
+    fun checkChecksums(path: String) {
+        clearSelection()
+        Operations.enqueue(getApplication(), "Checking ${Paths.name(path)}") {
+            val r = withContext(Dispatchers.IO) { app.strata.vfs.ChecksumFiles.check(fs, path, report) }
+            fun some(names: List<String>) = names.take(3).joinToString(", ") + if (names.size > 3) " and ${names.size - 3} more" else ""
+            if (r.allGood) (if (r.total == 1) "The file is unchanged" else "All ${r.total} files are unchanged") else listOfNotNull(
+                "${r.good} of ${r.total} unchanged", r.wrong.takeIf { it.isNotEmpty() }?.let { "changed: ${some(it)}" }, r.missing.takeIf { it.isNotEmpty() }?.let { "not there: ${some(it)}" },
+            ).joinToString("; ")
+        }
+    }
+
     /** Moves [paths] to the recycle bin when it is on and can take them, else deletes them; queued. */
     fun deletePaths(paths: List<String>, permanently: Boolean = false) {
         // The recycle bin lives on shared storage, so files behind the helper or on the network are deleted outright.
@@ -1880,6 +1917,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                     failed += path to (e.message ?: "Delete failed")
                 }
             }
+            if (toBin) runCatching { app.strata.settings.AppSettings.tidyBin(trash) }
             summary(if (toBin) "Moved to recycle bin:" else "Deleted", done, 0, failed)
         }
     }
@@ -2052,7 +2090,6 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         const val TRASH_DIR = ".strata-recycle-bin"
         const val MAX_PINNED = 500
         const val MAX_SMART = 30
-        const val TRASH_DAYS = 30
         private const val MAX_RESULTS = 2000
         private const val MAX_HISTORY = 15
         private const val MAX_RECENTS = 8

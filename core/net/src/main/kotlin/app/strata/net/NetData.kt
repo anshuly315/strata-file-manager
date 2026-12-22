@@ -25,6 +25,8 @@ data class ShareSetup(
     val onBoot: Set<String> = emptySet(),
     /** The port televisions fetch media from. */
     val dlnaPort: Int = 8200,
+    /** Web sharing sends everything encrypted, with this phone's own certificate. */
+    val webSecure: Boolean = false,
 ) {
     val ports: List<Int> get() = listOf(ftpPort, httpPort, sftpPort, ftpsPort, dlnaPort)
 

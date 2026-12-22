@@ -64,6 +64,8 @@ fun TrashScreen(vm: BrowserViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     var selected by remember { mutableStateOf(setOf<String>()) }
     var confirm by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var bySize by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.loadTrash() }
     val chosen = items.filter { it.id in selected }
 
@@ -98,15 +100,27 @@ fun TrashScreen(vm: BrowserViewModel, onBack: () -> Unit) {
             Box(Modifier.fillMaxSize().padding(padding)) {
                 if (items.isEmpty()) {
                     Text(
-                        "The recycle bin is empty.\nDeleted files stay here for ${BrowserViewModel.TRASH_DAYS} days.",
+                        "The recycle bin is empty.\n${if (app.strata.settings.AppSettings.binDays > 0) "Deleted files stay here for ${app.strata.settings.AppSettings.binDays} days." else "Deleted files stay here until you empty it."}",
                         modifier = Modifier.align(Alignment.Center).padding(32.dp),
                         style = MaterialTheme.typography.bodyLarge,
                         color = colors.textSecondary,
                         textAlign = TextAlign.Center,
                     )
-                } else {
+                } else Column {
+                    val shown = remember(items, query, bySize) {
+                        items.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) || it.originalPath.contains(query.trim(), ignoreCase = true) }
+                            .let { list -> if (bySize) list.sortedByDescending { it.size } else list }
+                    }
+                    androidx.compose.material3.OutlinedTextField(
+                        // What is hidden by the search must not stay picked, or Delete would take it too.
+                        query, { query = it; selected = emptySet() }, placeholder = { Text("Search the recycle bin") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${if (shown.size == 1) "1 item" else "${shown.size} items"}, ${app.strata.settings.Sizes.short(context, shown.sumOf { it.size })}", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { bySize = !bySize }) { Text(if (bySize) "Newest first" else "Largest first") }
+                    }
                     LazyColumn {
-                        items(items, key = { it.id }) { item ->
+                        items(shown, key = { it.id }) { item ->
                             val isSelected = item.id in selected
                             Row(
                                 Modifier
@@ -138,7 +152,7 @@ fun TrashScreen(vm: BrowserViewModel, onBack: () -> Unit) {
                                     )
                                     Text(
                                         "${app.strata.settings.Sizes.short(context, item.size)}  ·  deleted ${
-                                            DateUtils.getRelativeTimeSpanString(item.deletedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+                                            if (System.currentTimeMillis() - item.deletedAt < 60_000) "just now" else DateUtils.getRelativeTimeSpanString(item.deletedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
                                         }",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.textSecondary,

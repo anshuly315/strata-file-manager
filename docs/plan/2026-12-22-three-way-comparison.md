@@ -1,5 +1,7 @@
 # Strata, MiXplorer and ReFile side by side (22 December 2026)
 
+> **Updated 23 December 2026.** Added: rename steps one after another, pinned tabs and the full tab menu, song tags and lyrics, photo editing and photo details, printing, scheduled copy / move / archive tasks, playing on a TV (DLNA), folders as ZIP on the web page, encrypted web sharing, sending by link and QR code, downloading from a link, checksum files, recycle bin search and limits, servers in Android's file picker, an app icon menu, dark by the clock, an editor key bar, Google shared drives and Wake on LAN. Checked on an emulator and by tests; **not** yet with a real TV, work Google account or sleeping computer. Corrected: "one archive per item" and moving or closing other tabs were already in Strata when this table first said they weren't.
+>
 > **Updated 22 December 2026, evening.** Built since this table was first written: the HTML viewer, EPUB reader, comic reader, a folder music player, photo slide show and map, one-tap delete in the photo, video, PDF and music viewers, PDF swipe to the next file; and in file handling: select between / same type / only files, shuffle, Minimal and Wrapped views, smart folders, hide by pattern, pin to top, organise a folder, change date, quick look, the search index and rename-as-text. Two rows were wrong before and are corrected: Strata already had a clipboard history (the "+N" on the paste bar) and full drag and drop.
 >
 > **Updated 22 December 2026, night (connections).** Added: a step-by-step connection check in the server form, DLNA media servers in "Find on this Wi-Fi", and 19 more WebDAV presets (28 in all), each with a line on how to sign in. Later the same night: NFS version 3, MTP, Bluetooth file browsing and an own FAT32 USB driver were added. NFS and Bluetooth are tested against stand-in servers written from the protocol descriptions; MTP, Bluetooth and the USB driver have not been tried on real hardware. Clouds with their own sign-in are left out (they need app registrations in the owner's name). 
@@ -14,7 +16,7 @@ the owner's phone, read with the Android SDK's `aapt2` only (their on-screen tex
 decompiled. A feature an app hides behind no visible text can be missed, so a "No" for the other two apps means "no sign
 of it in its texts". The fuller lists are in `2026-12-22-mixplorer-gaps.md` and `2026-12-22-refile-gaps.md`.
 
-Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK toolkit, Dhizuku, a faster editor.
+Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, Dhizuku, a faster editor.
 
 ## 1. Phone as a server
 
@@ -25,13 +27,13 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | SFTP server | Yes | Yes | Yes |
 | Web server for browsers | Yes | Yes | Yes ("View on PC") |
 | WebDAV server | Yes (inside web sharing) | Yes | Yes |
-| HTTPS for the web server | No | ? | Yes |
+| HTTPS for the web server | Yes (this phone's own certificate; off until switched on) | ? | Yes |
 | Approve each new device on the phone | Yes | No | Yes (QR or code) |
 | SMB server | No | Yes | No |
-| DLNA media server | No | Yes | Yes |
+| DLNA media server | Yes (untried on a real TV) | Yes | Yes |
 | Torrent server | No | Yes | No |
 | Several shared folders | No (one) | ? | Yes |
-| Web page: folder as ZIP, send text | No | ? | Yes |
+| Web page: folder as ZIP, send text | Part (folder as ZIP; no text) | ? | Yes |
 | Start on boot | Yes | Yes | ? |
 | Home-screen widget for servers | Yes (one) | Yes (per server) | No |
 | Quick Settings tiles for servers | Yes (one tile: last-used servers) | No | Yes |
@@ -46,7 +48,7 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | Google Drive, Dropbox, OneDrive | Yes | Yes | Yes |
 | Box, pCloud, Yandex and other clouds with own sign-in | No (28 WebDAV presets with sign-in hints) | Yes (about 15) | No (WebDAV presets) |
 | MEGA | Yes (own files; not yet tried with a real account) | Yes | Yes (Labs) |
-| Google Shared drives | No | Yes | ? |
+| Google Shared drives | Yes (untried with a real work account) | Yes | ? |
 | Folders from other apps and USB (Android's chooser) | Yes | Yes | Yes |
 | NFS | Yes (version 3) | No | Yes |
 | MTP (phone or camera on a cable) | Yes (no rename; untried on a real device) | No | Yes |
@@ -54,7 +56,7 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | Bluetooth file browsing | Yes (no rename; untried on a real device) | Yes | No |
 | DLNA browsing | Yes (found on the Wi-Fi; play and copy only) | Yes | Yes |
 | Find computers on the Wi-Fi | Yes | Yes | Yes |
-| Wake on LAN | No | Yes | No |
+| Wake on LAN | Yes (untried with a real computer) | Yes | No |
 | SSH shell on a saved server | No | ? | Yes |
 | SFTP key files | Yes | Yes | Yes (also makes keys) |
 | Encrypted volumes (EncFS, gocryptfs, Cryptomator) | No | Yes (EncFS, gocryptfs) | Yes (Cryptomator) |
@@ -69,9 +71,9 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | Android share sheet / Quick Share | Yes | Yes | Yes |
 | LocalSend | No | No | Yes |
 | Phone to phone over Wi-Fi Direct | No | Yes | Yes |
-| Send to a browser (link and QR) | No | Yes ("Share local link") | Yes |
+| Send to a browser (link and QR) | Yes (only the picked files, while the window is open) | Yes ("Share local link") | Yes |
 | Cast to a TV | No | Yes | Yes |
-| Download from a link | No | Yes | Yes |
+| Download from a link | Yes | Yes | Yes |
 | Keys so only one person can open a file | No | No | Yes ("Secure share") |
 
 ## 4. Everyday file handling
@@ -79,13 +81,13 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | Feature | Strata | MiXplorer | ReFile |
 |---|---|---|---|
 | Tabs | Yes | Yes | Yes ("windows") |
-| Tab clone, move, close others / to one side, pin | Part (new, close) | Yes | Yes |
+| Tab clone, move, close others / to one side, pin | Yes | Yes | Yes |
 | Saved sets of tabs (workspaces) | Yes | No | Yes |
 | Two panes | Yes | Yes | Yes |
 | Operation queue, pause and resume | Yes | Yes | Yes |
-| Tasks on a schedule (copy, move, archive) | Part (sync only) | Yes | Part (backup and sync pairs) |
+| Tasks on a schedule (copy, move, archive) | Yes | Yes | Part (backup and sync pairs) |
 | Recycle bin | Yes | Yes | Yes |
-| Bin size / item limits, search the bin | No | No | Yes |
+| Bin size / item limits, search the bin | Yes (days kept, size, search) | No | Yes |
 | Undo recent operations | Part | Part | Yes ("Recent changes") |
 | Clipboard history | Yes (earlier sets wait on the paste bar) | Part (several clips) | Yes |
 | Batch rename | Yes (presets, edit names as text) | Yes | Yes (rule chains, presets) |
@@ -105,7 +107,7 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | Symlinks | Yes | Yes | Yes |
 | Change a file's date | Yes | Yes | Yes |
 | Hashes in properties | Yes | Yes | Yes |
-| Write and verify checksum files | No | No | Yes |
+| Write and verify checksum files | Yes (writes SHA-256; checks MD5, SHA-1, SHA-256, SHA-512, SFV) | No | Yes |
 | Lock / unlock a single file | Yes (AES Crypt) | Yes | Yes (AES Crypt) |
 | Split and join files | Yes | Yes | Yes |
 | Shred | Yes | ? | ? |
@@ -140,7 +142,7 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | Split into parts | Yes | Yes | Yes (zip) |
 | Test archive | Yes | Yes | Yes |
 | Change an archive in place | Yes | Yes | Yes (zip) |
-| One archive per item | No | Yes | Yes |
+| One archive per item | Yes | Yes | Yes |
 | Dictionary / word / block size | No | Yes | No |
 | File-name encoding choice | Yes | Yes | Yes |
 
@@ -150,7 +152,7 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 |---|---|---|---|
 | Text editor | Yes | Yes | Yes |
 | Syntax colours | Yes | Yes | Yes (TextMate) |
-| Key bar above the keyboard | No | Yes | ? |
+| Key bar above the keyboard | Yes | Yes | ? |
 | Big text files | Yes | Yes | Yes |
 | Hex viewer and editor | Yes | Yes | Yes |
 | SQLite viewer with queries | Yes | Yes | Yes |
@@ -158,18 +160,18 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | HTML viewer | Yes | Yes | Yes |
 | Font viewer | Yes | Yes | Yes |
 | Photo viewer | Yes | Yes | Yes |
-| Photo editor (crop, draw, filters) | No (rotate, smaller copies) | Part (rotate, sharpen) | Yes |
+| Photo editor (crop, draw, filters) | Part (crop, turn, flip, light, contrast, colour, warmth; no drawing) | Part (rotate, sharpen) | Yes |
 | Slide show | Yes | Yes | Yes |
 | Show photo on a map | Yes (opens the maps app) | Yes | Yes |
-| Edit photo metadata | No | No | Yes |
+| Edit photo metadata | Yes (JPEG: caption, author, date; remove the place or everything) | No | Yes |
 | Video player | Part (play, subtitles, picture-in-picture) | Yes | Yes (full) |
 | Music player with queue and playlists | Part (plays a folder: shuffle, repeat; no playlists) | Yes | Yes |
-| Equaliser, lyrics | No | Yes | Yes |
-| Music tag editor | No | Yes | Part (shows tags) |
+| Equaliser, lyrics | Part (lyrics, timed ones follow the song; no equaliser) | Yes | Yes |
+| Music tag editor | Yes (MP3, FLAC, M4A; several at once) | Yes | Part (shows tags) |
 | PDF viewer | Yes | Yes | Yes |
 | PDF: join | Yes | ? | Yes |
 | PDF: extract, split, rotate, export pages | No | No | Yes |
-| Print | No | Yes | Yes |
+| Print | Yes (PDF, photos, text, web pages) | Yes | Yes |
 | EPUB reader | Yes | Yes | Yes |
 | Comic reader | Yes (cbz, cbr, cb7, cbt) | ? | Yes |
 | Read aloud | No | Yes | Yes |
@@ -196,7 +198,7 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | Vault | Yes | Part (encrypted folders) | Yes |
 | Vault backup export / import | No | — | Yes |
 | App lock | Yes (phone's lock) | Yes | Yes (own PIN, pattern, password) |
-| Hide from recent apps | No | Yes | Yes |
+| Hide from recent apps | Yes | Yes | Yes |
 | Settings backup | Yes (by hand) | Yes | Yes (also scheduled) |
 
 ## 10. Look and customising
@@ -210,11 +212,11 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | Simple and Power modes | Yes | No | Yes |
 | Swipe actions on rows | Part | No | Yes |
 | In-app language | No | Yes | Yes |
-| Dark theme on a schedule | No | No | Yes |
-| Custom date format | Part (presets) | Yes (typed) | Part (presets) |
-| Select by tapping the icon | No | Yes | No |
-| Highlight visited folders | No | Yes | No |
-| Press back twice to exit | No | Yes | No |
+| Dark theme on a schedule | Yes | No | Yes |
+| Custom date format | Yes (typed) | Yes (typed) | Part (presets) |
+| Select by tapping the icon | Yes | Yes | No |
+| Highlight visited folders | Yes | Yes | No |
+| Press back twice to exit | Yes | Yes | No |
 | Other app icons | No | No | Yes |
 
 ## 11. Home screen and system
@@ -222,9 +224,9 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | Feature | Strata | MiXplorer | ReFile |
 |---|---|---|---|
 | Folder shortcuts on the home screen | Yes | Yes | Yes |
-| App icon menu (long-press) | No | No | Yes |
+| App icon menu (long-press) | Yes (Downloads, Share this phone, Recycle bin) | No | Yes |
 | Widgets: storage, bookmarks, recent, folder | No | No | Yes |
-| Shows as a place in Android's file picker | No | Yes | Yes |
+| Shows as a place in Android's file picker | Yes (saved servers and clouds; off until switched on) | Yes | Yes |
 | Tablet and foldable layouts | Yes | Yes | Yes |
 
 ## Where Strata stands

@@ -58,6 +58,35 @@ object AppSettings {
 
     fun setDarkChoice(context: Context, value: DarkChoice) { darkChoice = value; prefs(context).edit().putString("darkChoice", value.name).apply() }
 
+    /** For [DarkChoice.TIMED]: dark from this hour until that one. */
+    var darkFrom by mutableStateOf(19)
+        private set
+    var darkUntil by mutableStateOf(7)
+        private set
+    fun setDarkHours(context: Context, from: Int, until: Int) {
+        darkFrom = from.mod(24); darkUntil = until.mod(24)
+        prefs(context).edit().putInt("darkFrom", darkFrom).putInt("darkUntil", darkUntil).apply()
+    }
+
+    /** Days a deleted file stays in the recycle bin; 0 keeps it until the bin is emptied. */
+    var binDays by mutableStateOf(30)
+        private set
+    fun setBinDays(context: Context, days: Int) { binDays = days; prefs(context).edit().putInt("binDays", days).apply() }
+
+    /** The most the recycle bin may hold, in GB; 0 for no limit. */
+    var binGb by mutableStateOf(0)
+        private set
+    fun setBinGb(context: Context, gb: Int) { binGb = gb; prefs(context).edit().putInt("binGb", gb).apply() }
+
+    /** [start] followed by how long: "… for 30 days" or "… until you empty it". */
+    fun binWords(start: String): String = if (binDays > 0) "$start for $binDays days" else "$start until you empty the bin"
+
+    /** Clears from [trash] what has been there too long or no longer fits. */
+    suspend fun tidyBin(trash: app.strata.vfs.Trash) {
+        if (binDays > 0) trash.purgeOlderThan(binDays)
+        if (binGb > 0) trash.trimTo(binGb * 1_000_000_000L)
+    }
+
     /** Sizes counted in thousands (as Android shows them) or in 1024s (as Windows does). */
     var binarySizes by mutableStateOf(false)
     fun setBinarySizes(context: Context, on: Boolean) { binarySizes = on; prefs(context).edit().putBoolean("binarySizes", on).apply() }
@@ -147,6 +176,10 @@ object AppSettings {
         hideFromRecents = p.getBoolean("hideFromRecents", false)
         pictureQuality = p.getInt("pictureQuality", 1).coerceIn(0, 2)
         datePattern = p.getString("datePattern", null) ?: DEFAULT_PATTERN
+        darkFrom = p.getInt("darkFrom", 19).mod(24)
+        darkUntil = p.getInt("darkUntil", 7).mod(24)
+        binDays = p.getInt("binDays", 30)
+        binGb = p.getInt("binGb", 0)
         darkChoice = runCatching { DarkChoice.valueOf(p.getString("darkChoice", null) ?: "PHONE") }.getOrDefault(DarkChoice.PHONE)
     }
 
@@ -203,7 +236,7 @@ object AppSettings {
 
 /** Whether Strata is light or dark. */
 enum class DarkChoice(val label: String) {
-    PHONE("As the phone"), LIGHT("Light"), DARK("Dark");
+    PHONE("As the phone"), LIGHT("Light"), DARK("Dark"), TIMED("By the clock");
 
     fun next(): DarkChoice = entries[(ordinal + 1) % entries.size]
 }
@@ -214,4 +247,16 @@ fun wantsDark(): Boolean = when (AppSettings.darkChoice) {
     DarkChoice.PHONE -> androidx.compose.foundation.isSystemInDarkTheme()
     DarkChoice.LIGHT -> false
     DarkChoice.DARK -> true
+    DarkChoice.TIMED -> {
+        val hour by androidx.compose.runtime.produceState(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
+            while (true) {
+                value = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                kotlinx.coroutines.delay(30_000)
+            }
+        }
+        isDarkHour(hour, AppSettings.darkFrom, AppSettings.darkUntil)
+    }
 }
+
+/** Whether [hour] falls in the dark time, which usually runs past midnight. */
+fun isDarkHour(hour: Int, from: Int, until: Int): Boolean = if (from <= until) hour in from until until else hour >= from || hour < until

@@ -9,6 +9,9 @@ import androidx.compose.material.icons.outlined.RemoveRedEye
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.FactCheck
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.Transform
@@ -327,6 +330,7 @@ fun BrowserScreen(
     /** How many files are selected for Organise; 0 means the whole folder; null when the question isn't up. */
     var askOrganise by remember { mutableStateOf<Int?>(null) }
     var songTags by remember { mutableStateOf<List<String>?>(null) }
+    var sendLink by remember { mutableStateOf<List<String>?>(null) }
     var askHideNames by remember { mutableStateOf(false) }
     // Files carried by a finger, and the folder they were let go on, waiting for "move or copy".
     val carry = remember { CarryState() }
@@ -735,6 +739,9 @@ fun BrowserScreen(
                                                     onChangeDate = if (picked.isNotEmpty() && picked.none { RoutingFileSystem.isRemote(it.path) }) ({ askDate = picked.first().lastModified }) else null,
                                                     onQuickLook = picked.singleOrNull()?.let { one -> { quickLook = one } },
                                                     onEditTags = if (picked.isNotEmpty() && picked.all { !it.isDirectory && app.strata.vfs.SongTagFiles.canEdit(it.name) && !Operations.fs.needsCopyToOpen(it.path) }) ({ songTags = picked.map { it.path } }) else null,
+                                                    onSendLink = if (picked.isNotEmpty() && picked.none { Operations.fs.needsCopyToOpen(it.path) }) ({ sendLink = picked.map { it.path }; vm.clearSelection() }) else null,
+                                                    onCheckChecksums = oneFile?.takeIf { app.strata.vfs.ChecksumFiles.isOne(it.name) }?.let { file -> { vm.checkChecksums(file.path) } },
+                                                    onWriteChecksums = if (picked.isNotEmpty() && tab.search == null) ({ vm.writeChecksums() }) else null,
                                                     onPrint = oneFile?.takeIf { app.strata.tools.Printing.canPrint(it) }?.let { file -> {
                                                         vm.clearSelection()
                                                         scope.launch {
@@ -1127,6 +1134,8 @@ fun BrowserScreen(
     }
     }
 
+    sendLink?.let { files -> app.strata.tools.SendLinkDialog(files) { sendLink = null } }
+    if (app.strata.browser.LinkAsk.open) app.strata.tools.DownloadLinkDialog(onDismiss = { app.strata.browser.LinkAsk.open = false }, onDownload = { app.strata.browser.LinkAsk.open = false; vm.downloadLink(it) })
     songTags?.let { songs ->
         app.strata.tools.SongTagDialog(songs, onDismiss = { songTags = null }, onDone = { songTags = null; vm.clearSelection(); vm.refresh(); vm.showMessage(it) })
     }
@@ -1609,6 +1618,7 @@ private fun MainBar(
                 add(MenuEntry("newTab", "New tab", Icons.Outlined.Tab, 0, onNewTab))
                 add(MenuEntry("newFile", "New file", Icons.AutoMirrored.Outlined.NoteAdd, 0, onNewFile))
                 if (tab.search == null && power) add(MenuEntry("pasteText", "Paste as file", Icons.Outlined.ContentPaste, 0, onPasteText))
+                if (tab.search == null) add(MenuEntry("download", "Download from a link", Icons.Outlined.Download, 0) { LinkAsk.open = true })
                 if (power) add(MenuEntry("goTo", "Go to folder", Icons.Outlined.FolderOpen, 1, onGoTo))
                 add(MenuEntry("bookmark", if (marked) "Remove bookmark" else "Bookmark", if (marked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, 1, onToggleBookmark))
                 if (marked) add(MenuEntry("bookmarkGroup", "Bookmark group…", Icons.Outlined.Bookmarks, 1) { bookmarkGrouping = tab.path })
@@ -1838,6 +1848,9 @@ private fun SelectionBar(
     /** Null unless every selected file is a song whose tags can be changed. */
     onEditTags: (() -> Unit)? = null,
     onPrint: (() -> Unit)? = null,
+    onSendLink: (() -> Unit)? = null,
+    onWriteChecksums: (() -> Unit)? = null,
+    onCheckChecksums: (() -> Unit)? = null,
     onOrganise: (() -> Unit)? = null,
     onCopyPath: () -> Unit = {},
     onCopyName: () -> Unit = {},
@@ -1894,6 +1907,9 @@ private fun SelectionBar(
                 MenuEntry("editText", "Edit as text", Icons.Outlined.EditNote, 1) { onEditText?.invoke() } to (onEditText != null),
                 MenuEntry("songTags", "Edit song tags", Icons.Outlined.MusicNote, 1) { onEditTags?.invoke() } to (onEditTags != null),
                 MenuEntry("print", "Print", Icons.Outlined.Print, 2) { onPrint?.invoke() } to (onPrint != null),
+                MenuEntry("sendLink", "Send by link", Icons.Outlined.QrCode2, 2) { onSendLink?.invoke() } to (onSendLink != null),
+                MenuEntry("checksumCheck", "Check the files", Icons.Outlined.FactCheck, 4) { onCheckChecksums?.invoke() } to (onCheckChecksums != null),
+                MenuEntry("checksumWrite", "Write checksums", Icons.Outlined.FactCheck, 4) { onWriteChecksums?.invoke() } to (onWriteChecksums != null),
                 MenuEntry("share", "Share", Icons.Outlined.Share, 2) { onShare?.invoke() } to (onShare != null),
                 MenuEntry("nearby", "Quick Share", Icons.Outlined.Devices, 2) { onNearby?.invoke() } to (onNearby != null),
                 MenuEntry("copyLink", "Share link", Icons.Filled.Link, 2) { onCopyLink?.invoke() } to (onCopyLink != null),
@@ -2596,3 +2612,6 @@ private fun BookmarkGroupDialog(name: String, current: String?, groups: List<Str
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+/** Whether the folder menu asked for a link to download. */
+internal object LinkAsk { var open by mutableStateOf(false) }

@@ -112,7 +112,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         wantsShare(intent)
         intent.getStringExtra(EXTRA_FOLDER)?.let { askedFolder.value = it }
+        wantsBin(intent)
     }
+
+    /** The app icon's menu asked for the recycle bin. */
+    private val askedBin = MutableStateFlow(false)
+    private fun wantsBin(intent: Intent?) { if (intent?.action == app.strata.browser.ACTION_BIN) askedBin.value = true }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -126,6 +131,8 @@ class MainActivity : ComponentActivity() {
         // Only a fresh start follows the shortcut; coming back after a turn of the phone stays where it was.
         if (savedInstanceState == null) wantsShare(intent)
         if (savedInstanceState == null) intent?.getStringExtra(EXTRA_FOLDER)?.let { askedFolder.value = it }
+        if (savedInstanceState == null) wantsBin(intent)
+        Thread { app.strata.browser.setIconMenu(applicationContext) }.start()
         enableEdgeToEdge()
         val store = SkinStore(applicationContext)
         val prefs = Prefs(applicationContext)
@@ -248,6 +255,8 @@ class MainActivity : ComponentActivity() {
                     }
                     val shareAsked by Net.pendingShare.collectAsStateWithLifecycle()
                     LaunchedEffect(shareAsked) { if (shareAsked && stack.last() != Screen.NETWORK.name) go(Screen.NETWORK) }
+                    val binAsked by askedBin.collectAsStateWithLifecycle()
+                    LaunchedEffect(binAsked) { if (binAsked) { askedBin.value = false; go(Screen.TRASH) } }
                     val asked by askedFolder.collectAsStateWithLifecycle()
                     LaunchedEffect(asked) {
                         asked?.let { folder ->

@@ -28,6 +28,19 @@ class TrashTest {
         assertTrue(trash.list().isEmpty())
     }
 
+    @Test fun trimsTheOldestButNeverTheLastDay() = runTest {
+        val root = tmp.newFolder("vol")
+        val day = 86_400_000L
+        var clock = 1_000 * day
+        val trash = Trash(File(root, ".bin").path) { clock }
+        for (n in 1..4) { trash.put(File(root, "$n").apply { writeText("x".repeat(100)) }.path); clock += day }
+        assertEquals(2, trash.trimTo(250))
+        assertEquals(listOf("4", "3"), trash.list().map { it.name })
+        trash.put(File(root, "big").apply { writeText("x".repeat(9_000)) }.path)
+        trash.trimTo(250)
+        assertEquals(listOf("big"), trash.list().map { it.name })
+    }
+
     @Test fun folderAndEmpty() = runTest {
         val root = tmp.newFolder("vol")
         val dir = File(root, "pics").apply { mkdirs() }

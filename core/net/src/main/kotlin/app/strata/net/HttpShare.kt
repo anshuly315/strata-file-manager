@@ -29,17 +29,30 @@ import kotlin.concurrent.thread
  * upload; a computer can also mount it as a WebDAV drive. Written for a home network:
  * plain http, an optional user name and password.
  */
-open class HttpShare(private val settings: ShareSettings, private val title: String = "Strata") : Closeable {
+open class HttpShare(
+    private val settings: ShareSettings,
+    private val title: String = "Strata",
+    /** A key store from [ShareKeys.tlsStore]: with it everything sent is encrypted (https). */
+    private val tls: File? = null,
+) : Closeable {
     private var socket: ServerSocket? = null
     private var workers: ExecutorService? = null
     private val root: File = settings.root.canonicalFile
 
     val isRunning: Boolean get() = socket?.isClosed == false
 
+    /** The port it listens on, which Android picks when the settings say 0. */
+    internal val boundPort: Int get() = socket?.localPort ?: settings.port
+
     @Synchronized
     fun start() {
         if (isRunning) return
-        val server = ServerSocket()
+        val server = tls?.let { store ->
+            val password = ShareKeys.STORE_PASSWORD.toCharArray()
+            val keys = java.security.KeyStore.getInstance("PKCS12").apply { store.inputStream().use { load(it, password) } }
+            val managers = javax.net.ssl.KeyManagerFactory.getInstance(javax.net.ssl.KeyManagerFactory.getDefaultAlgorithm()).apply { init(keys, password) }
+            javax.net.ssl.SSLContext.getInstance("TLS").apply { init(managers.keyManagers, null, null) }.serverSocketFactory.createServerSocket()
+        } ?: ServerSocket()
         server.reuseAddress = true
         server.bind(InetSocketAddress(settings.port))
         val pool = Executors.newCachedThreadPool { task -> Thread(task, "http-share").apply { isDaemon = true } }
@@ -310,7 +323,7 @@ open class HttpShare(private val settings: ShareSettings, private val title: Str
     }
 
     /** [folder] as one zip, packed while it is being downloaded. Links leading out of the shared folder are left out. */
-    private fun zipped(folder: File): Reply {
+    internal fun zipped(folder: File): Reply {
         val name = if (folder == root) title else folder.name
         return Reply(200, pour = { out ->
             val zip = java.util.zip.ZipOutputStream(out).apply { setLevel(1) }
@@ -500,12 +513,6 @@ open class HttpShare(private val settings: ShareSettings, private val title: Str
         return html.toString()
     }
 
-    private fun size(bytes: Long): String = when {
-        bytes < 1024 -> "$bytes B"
-        bytes < 1024L * 1024 -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
-        bytes < 1024L * 1024 * 1024 -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024))
-        else -> String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024 * 1024))
-    }
 
     internal fun text(code: Int, message: String): Reply =
         Reply(code, bytes = message.toByteArray(Charsets.UTF_8)).apply { headers["Content-Type"] = "text/plain; charset=utf-8" }
@@ -595,7 +602,14 @@ open class HttpShare(private val settings: ShareSettings, private val title: Str
 
         internal fun httpDate(millis: Long): String = DATE.format(Instant.ofEpochMilli(millis))
 
-        private fun escape(text: String): String = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+        internal fun size(bytes: Long): String = when {
+            bytes < 1024 -> "$bytes B"
+            bytes < 1024L * 1024 -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+            bytes < 1024L * 1024 * 1024 -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024))
+            else -> String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024 * 1024))
+        }
+
+        internal fun escape(text: String): String = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
         private const val SAFE = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~"
 
@@ -629,7 +643,7 @@ open class HttpShare(private val settings: ShareSettings, private val title: Str
             "zip" to "application/zip", "apk" to "application/vnd.android.package-archive",
         )
 
-        private const val PAGE_HEAD = "<!doctype html><html><head><meta charset=\"utf-8\">" +
+        internal const val PAGE_HEAD = "<!doctype html><html><head><meta charset=\"utf-8\">" +
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{title}</title><style>" +
             ":root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--text:#16181d;--dim:#667085;--line:#e3e6ec;--accent:#2f6fed}" +
             "@media(prefers-color-scheme:dark){:root{--bg:#101216;--card:#191c22;--text:#eceef2;--dim:#9aa3b2;--line:#2a2e37;--accent:#7aa5ff}}" +

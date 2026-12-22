@@ -143,6 +143,18 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Saved servers in Android's own file picker, when switched on in Settings. Only Android itself may ask. -->
+        <provider
+            android:name=".net.ServerDocuments"
+            android:authorities="${applicationId}.servers"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+
         <!-- Where the helper started through wireless debugging hands itself to the app. Shell and root only. -->
         <provider
             android:name=".elevated.HelperProvider"

@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -105,7 +107,7 @@ private const val MAX_BYTES = 512 * 1024
  * undo and redo. It writes the file back in the encoding and line ends it was read with, and
  * works on files that only the privileged helper can reach.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun EditorScreen(
     path: String,
@@ -357,7 +359,7 @@ fun EditorScreen(
                 )
             },
         ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+            Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
                 when {
                     problem != null -> Notice(problem.orEmpty(), "Open with another app", onOpenElsewhere)
                     document == null -> Notice("Opening $name…", null) {}
@@ -395,7 +397,7 @@ fun EditorScreen(
                         val colouring = remember(codeKind, codeColours, darkPage) {
                             if (codeColours && codeKind != CodeKind.NONE) CodeColouring(codeKind, if (darkPage) CodePalette.dark else CodePalette.light) else null
                         }
-                        if (wrap) {
+                        Box(Modifier.weight(1f)) { if (wrap) {
                             BasicTextField(
                                 state = field,
                                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -433,7 +435,8 @@ fun EditorScreen(
                                     }
                                 }
                             }
-                        }
+                        } }
+                        if (androidx.compose.foundation.layout.WindowInsets.isImeVisible) KeyBar(field)
                     }
                 }
             }
@@ -619,4 +622,37 @@ private fun FindBar(
             }
         }
     }
+}
+
+/** Signs that phone keyboards hide a page or two deep, and arrows for exact steps, in a row above the keyboard. */
+@Composable
+private fun KeyBar(field: TextFieldState) {
+    val colors = LocalSkin.current.colors
+    Row(Modifier.fillMaxWidth().background(colors.card).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+        for (key in listOf("Tab", "\u2190", "\u2192", "{", "}", "(", ")", "[", "]", "<", ">", "/", "\\", "=", "\"", "'", ";", ":", "|", "&", "#", "$", "_", "-", "*", "!")) {
+            Box(
+                Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 48.dp).clickable {
+                    field.edit {
+                        when (key) {
+                            "\u2190" -> selection = TextRange(if (selection.collapsed) step(asCharSequence(), selection.min, -1) else selection.min)
+                            "\u2192" -> selection = TextRange(if (selection.collapsed) step(asCharSequence(), selection.max, 1) else selection.max)
+                            else -> {
+                                val at = selection.min
+                                val text = if (key == "Tab") "\t" else key
+                                replace(at, selection.max, text)
+                                selection = TextRange(at + text.length)
+                            }
+                        }
+                    }
+                }.padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(key, fontFamily = if (key.length == 1) FontFamily.Monospace else null, color = colors.text) }
+        }
+    }
+}
+
+/** One sign on from [at], never landing in the middle of an emoji. */
+private fun step(text: CharSequence, at: Int, by: Int): Int {
+    val to = (at + by).coerceIn(0, text.length)
+    return if (to in 1 until text.length && text[to].isLowSurrogate() && text[to - 1].isHighSurrogate()) to + by else to
 }

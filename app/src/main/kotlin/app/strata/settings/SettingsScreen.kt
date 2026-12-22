@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -253,6 +254,35 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                     }
                 }
 
+                Card("Light and dark", "") {
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (choice in DarkChoice.entries) FilterChip(selected = AppSettings.darkChoice == choice, onClick = { AppSettings.setDarkChoice(context, choice) }, label = { Text(choice.label) })
+                    }
+                    if (AppSettings.darkChoice == DarkChoice.TIMED) {
+                        HourRow("Dark from", AppSettings.darkFrom) { AppSettings.setDarkHours(context, it, AppSettings.darkUntil) }
+                        HourRow("Light from", AppSettings.darkUntil) { AppSettings.setDarkHours(context, AppSettings.darkFrom, it) }
+                    }
+                }
+
+                Card("Recycle bin", "What you deleted in the last day always stays, so it can be brought back.") {
+                    Text("Keep deleted files for", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((label, days) in listOf("7 days" to 7, "30 days" to 30, "90 days" to 90, "Until I empty it" to 0)) FilterChip(selected = AppSettings.binDays == days, onClick = { AppSettings.setBinDays(context, days) }, label = { Text(label) })
+                    }
+                    Text("Most it may hold", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((label, gb) in listOf("No limit" to 0, "1 GB" to 1, "5 GB" to 5, "10 GB" to 10)) FilterChip(selected = AppSettings.binGb == gb, onClick = { AppSettings.setBinGb(context, gb) }, label = { Text(label) })
+                    }
+                }
+
+                Card("Other apps", "") {
+                    var inPicker by remember { mutableStateOf(app.strata.net.ServerDocuments.isOn(context)) }
+                    Toggle("Servers in Android's file picker", "Other apps can open files from your saved servers and clouds, and save to them. They only get what you pick.", inPicker) {
+                        inPicker = it
+                        app.strata.net.ServerDocuments.set(context, it)
+                    }
+                }
+
                 Card("Transfers", "Copies, moves and deletes of different files can run side by side. Ones that touch the same files always wait their turn.") {
                     Label("At once")
                     FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -382,6 +412,14 @@ private fun Label(text: String) {
         color = LocalSkin.current.colors.textSecondary,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
     )
+}
+
+@Composable
+private fun HourRow(label: String, hour: Int, onChange: (Int) -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+    TextButton(onClick = { onChange(hour - 1) }) { Text("Earlier") }
+    Text("%02d:00".format(hour), style = MaterialTheme.typography.titleMedium)
+    TextButton(onClick = { onChange(hour + 1) }) { Text("Later") }
 }
 
 @Composable
