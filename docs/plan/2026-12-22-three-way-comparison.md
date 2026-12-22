@@ -1,6 +1,8 @@
 # Strata, MiXplorer and ReFile side by side (22 December 2026)
 
 > **Updated 22 December 2026, evening.** Built since this table was first written: the HTML viewer, EPUB reader, comic reader, a folder music player, photo slide show and map, one-tap delete in the photo, video, PDF and music viewers, PDF swipe to the next file; and in file handling: select between / same type / only files, shuffle, Minimal and Wrapped views, smart folders, hide by pattern, pin to top, organise a folder, change date, quick look, the search index and rename-as-text. Two rows were wrong before and are corrected: Strata already had a clipboard history (the "+N" on the paste bar) and full drag and drop.
+>
+> **Updated 22 December 2026, night (connections).** Added: a step-by-step connection check in the server form, DLNA media servers in "Find on this Wi-Fi", and 19 more WebDAV presets (28 in all), each with a line on how to sign in. Still to do from the connections list: MTP, NFS, Bluetooth, an own USB driver, clouds with their own sign-in, MEGA.
 
 One table of what each app does. **Yes** = has it, **Part** = has some of it (the note says what), **No** = doesn't,
 **?** = not confirmed.
@@ -40,7 +42,7 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | SMB, FTP/FTPS, SFTP, WebDAV | Yes | Yes | Yes |
 | S3-compatible storage | Yes | Part (Backblaze) | Yes |
 | Google Drive, Dropbox, OneDrive | Yes | Yes | Yes |
-| Box, pCloud, Yandex and other clouds with own sign-in | No (WebDAV presets) | Yes (about 15) | No (WebDAV presets) |
+| Box, pCloud, Yandex and other clouds with own sign-in | No (28 WebDAV presets with sign-in hints) | Yes (about 15) | No (WebDAV presets) |
 | MEGA | Dropped | Yes | Yes (Labs) |
 | Google Shared drives | No | Yes | ? |
 | Folders from other apps and USB (Android's chooser) | Yes | Yes | Yes |
@@ -48,7 +50,7 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | MTP (phone or camera on a cable) | No | No | Yes |
 | Own USB driver for drives Android can't read | No | Yes | Yes (FAT32) |
 | Bluetooth file browsing | No | Yes | No |
-| DLNA browsing | No | Yes | Yes |
+| DLNA browsing | Yes (found on the Wi-Fi; play and copy only) | Yes | Yes |
 | Find computers on the Wi-Fi | Yes | Yes | Yes |
 | Wake on LAN | No | Yes | No |
 | SSH shell on a saved server | No | ? | Yes |
@@ -56,7 +58,7 @@ Dropped by the owner and so not gaps for Strata: MEGA, on-device AI, the APK too
 | Encrypted volumes (EncFS, gocryptfs, Cryptomator) | No | Yes (EncFS, gocryptfs) | Yes (Cryptomator) |
 | Keep cloud files offline | Yes | ? | Yes |
 | Cloud share links | Yes | Yes | Yes |
-| Step-by-step connection check | Part (Test button) | No | Yes |
+| Step-by-step connection check | Yes (name, port, certificate, sign-in) | No | Yes |
 
 ## 3. Sending and receiving
 

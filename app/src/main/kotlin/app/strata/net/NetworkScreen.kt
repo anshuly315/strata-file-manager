@@ -1,5 +1,9 @@
 package app.strata.net
 
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.Close
@@ -417,7 +421,13 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
             onDismiss = { findingComputers = false },
             onPick = { config ->
                 findingComputers = false
-                editing = config
+                // A media server has nothing to type: it is saved and opened straight away.
+                if (config.kind == NetKind.DLNA) {
+                    store.save(config)
+                    onOpenFolder(Net.folderOf(config))
+                } else {
+                    editing = config
+                }
             },
         )
     }
@@ -571,6 +581,7 @@ private fun iconFor(kind: NetKind): ImageVector = when (kind) {
     NetKind.SMB -> Icons.Filled.Computer
     NetKind.WEBDAV -> Icons.Filled.Cloud
     NetKind.S3 -> Icons.Filled.Storage
+    NetKind.DLNA -> Icons.Filled.Tv
     NetKind.DOCUMENTS -> Icons.Filled.FolderShared
     NetKind.GDRIVE -> Icons.Filled.AddToDrive
     NetKind.DROPBOX -> Icons.Filled.CloudQueue
@@ -618,6 +629,9 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
     var problem by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<TestResult?>(null) }
+    // The step-by-step check: null until it has been asked for.
+    var steps by remember { mutableStateOf<List<app.strata.net.ConnectionCheck.Step>?>(null) }
+    var webDavHint by remember { mutableStateOf<String?>(null) }
 
     fun candidate(): NetConfig = draft.copy(
         name = draft.name.trim(),
@@ -661,11 +675,13 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
                             )
                             port = ""
                             result = null
+                            webDavHint = preset.hint
                         },
                         label = { Text(preset.name) },
                     )
                 }
             }
+            webDavHint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary) }
         }
         var s3Hint by remember { mutableStateOf<String?>(null) }
         if (draft.kind == NetKind.S3) {
@@ -847,6 +863,53 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
         }
         problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.error) }
 
+        // Each step of connecting on a line of its own, so a failure says where it is.
+        steps?.let { list ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                list.forEachIndexed { i, step ->
+                    val state = step.state
+                    Row(verticalAlignment = Alignment.Top) {
+                        androidx.compose.foundation.layout.Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                            when (state) {
+                                app.strata.net.ConnectionCheck.State.RUNNING -> androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                app.strata.net.ConnectionCheck.State.OK -> Icon(Icons.Filled.CheckCircle, contentDescription = "Passed", tint = colors.accent, modifier = Modifier.size(20.dp))
+                                app.strata.net.ConnectionCheck.State.FAILED -> Icon(Icons.Filled.Cancel, contentDescription = "Failed", tint = colors.error, modifier = Modifier.size(20.dp))
+                                app.strata.net.ConnectionCheck.State.SKIPPED -> Icon(Icons.Filled.RemoveCircleOutline, contentDescription = "Not needed, or not reached", tint = colors.textSecondary, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text("${i + 1}. ${step.title}", style = MaterialTheme.typography.bodyMedium, color = colors.text)
+                            if (step.detail.isNotEmpty()) {
+                                Text(step.detail, style = MaterialTheme.typography.bodySmall, color = if (state == app.strata.net.ConnectionCheck.State.FAILED) colors.error else colors.textSecondary)
+                            }
+                            if (step.advice.isNotEmpty()) Text(step.advice, style = MaterialTheme.typography.bodySmall, color = colors.text)
+                        }
+                    }
+                }
+            }
+        }
+        TextButton(
+            enabled = !testing,
+            onClick = {
+                val config = candidate()
+                problem = config.copy(name = config.name.ifEmpty { "Test" }).problem()
+                if (problem != null) return@TextButton
+                testing = true
+                result = null
+                scope.launch {
+                    var key = config.hostKey
+                    try {
+                        app.strata.net.ConnectionCheck.run(config, { c -> Remotes.open(c) { _, seen -> key = seen } }).collect { steps = it }
+                        if (key != config.hostKey) draft = draft.copy(hostKey = key)
+                    } catch (e: Exception) {
+                        result = TestResult(false, e.message ?: "The check could not run")
+                    }
+                    testing = false
+                }
+            },
+        ) { Text("Check each step") }
+
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             FilledTonalButton(
                 enabled = !testing,
@@ -856,6 +919,7 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
                     if (problem != null) return@FilledTonalButton
                     testing = true
                     result = null
+                    steps = null
                     scope.launch {
                         var key = config.hostKey
                         val fs = Remotes.open(config) { _, seen -> key = seen }
@@ -1219,18 +1283,41 @@ private val S3_PRESETS = listOf(
     S3Preset("MinIO", "", "us-east-1", secure = false, hint = "The server's address and port, e.g. 192.168.1.10:9000."),
 )
 
-private class WebDavPreset(val name: String, val host: String, val path: String)
+private class WebDavPreset(val name: String, val host: String, val path: String, val hint: String? = null)
 
+private const val APP_PASSWORD = "Sign in with your e-mail and an app password made in the service's security settings, not your usual password."
+private const val OWN_SERVER = "Type your server's address above."
+
+/** Services that speak WebDAV, with their usual address. The well-known ones first, then by name. */
 private val WEBDAV_PRESETS = listOf(
-    WebDavPreset("pCloud", "webdav.pcloud.com", "/"),
-    WebDavPreset("pCloud (Europe)", "ewebdav.pcloud.com", "/"),
-    WebDavPreset("Koofr", "app.koofr.net", "/dav/Koofr"),
-    WebDavPreset("Yandex Disk", "webdav.yandex.com", "/"),
-    WebDavPreset("Nextcloud", "", "/remote.php/dav/files/"),
-    WebDavPreset("ownCloud", "", "/remote.php/webdav"),
+    WebDavPreset("pCloud", "webdav.pcloud.com", "/", "Your pCloud e-mail and password. Accounts with two-step sign-in can't use WebDAV."),
+    WebDavPreset("pCloud (Europe)", "ewebdav.pcloud.com", "/", "For accounts kept in pCloud's European data centre."),
+    WebDavPreset("Yandex Disk", "webdav.yandex.com", "/", APP_PASSWORD),
+    WebDavPreset("Koofr", "app.koofr.net", "/dav/Koofr", APP_PASSWORD),
+    WebDavPreset("Nextcloud", "", "/remote.php/dav/files/", "$OWN_SERVER Then add your user name to the end of the start folder."),
+    WebDavPreset("ownCloud", "", "/remote.php/webdav", OWN_SERVER),
+    WebDavPreset("Seafile", "", "/seafdav", OWN_SERVER),
+    WebDavPreset("Synology", "", "/", "$OWN_SERVER Switch on WebDAV Server on the NAS; its secure port is usually 5006."),
+    WebDavPreset("QNAP", "", "/", "$OWN_SERVER Switch on WebDAV under Web Server on the NAS."),
     WebDavPreset("HiDrive", "webdav.hidrive.strato.com", "/"),
+    WebDavPreset("IONOS HiDrive", "webdav.hidrive.ionos.com", "/"),
+    WebDavPreset("MagentaCLOUD", "magentacloud.de", "/remote.php/webdav", "Use the WebDAV password made in MagentaCLOUD's settings."),
+    WebDavPreset("GMX", "webdav.mc.gmx.net", "/"),
+    WebDavPreset("WEB.DE", "webdav.smartdrive.web.de", "/"),
+    WebDavPreset("mail.com", "storage.mail.com", "/"),
+    WebDavPreset("freenet", "webmail.freenet.de", "/webdav"),
+    WebDavPreset("Fastmail", "myfiles.fastmail.com", "/", APP_PASSWORD),
+    WebDavPreset("kDrive", "connect.drive.infomaniak.com", "/", "Your Infomaniak e-mail and an app password; paid plans only. Put your kDrive's number before the address if it asks."),
+    WebDavPreset("Icedrive", "webdav.icedrive.io", "/", "Use the access key from Icedrive's WebDAV settings as the password; paid plans only."),
+    WebDavPreset("InfiniCLOUD", "", "/dav", "Type the address shown on your My Page (such as yura.teracloud.jp) and use the Apps password."),
+    WebDavPreset("Jianguoyun", "dav.jianguoyun.com", "/dav", APP_PASSWORD),
+    WebDavPreset("Mail.ru Cloud", "webdav.cloud.mail.ru", "/", APP_PASSWORD),
+    WebDavPreset("OpenDrive", "webdav.opendrive.com", "/"),
+    WebDavPreset("DriveHQ", "webdav.drivehq.com", "/"),
     WebDavPreset("4shared", "webdav.4shared.com", "/"),
-    WebDavPreset("Seafile", "", "/seafdav"),
+    WebDavPreset("CloudMe", "webdav.cloudme.com", "/", "Add your user name to the end of the start folder."),
+    WebDavPreset("Storegate", "webdav1.storegate.com", "/"),
+    WebDavPreset("Box", "dav.box.com", "/dav", "Box has switched WebDAV off for most accounts; this works only where your company still allows it."),
 )
 
 /** Cloud and server files kept on this phone: they open here even with no connection. */

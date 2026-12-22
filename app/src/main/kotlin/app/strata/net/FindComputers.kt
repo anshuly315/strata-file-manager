@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.FolderShared
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -55,7 +56,12 @@ internal fun FindComputersDialog(onDismiss: () -> Unit, onPick: (NetConfig) -> U
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var askJob by remember { mutableStateOf<Job?>(null) }
+    // Media servers (DLNA) answer a question sent to the whole network, so they are asked alongside the sweep.
+    val media = remember { mutableStateListOf<MediaServer>() }
 
+    LaunchedEffect(Unit) {
+        runCatching { Dlna.find { server -> scope.launch { if (media.none { it.udn == server.udn && it.location == server.location }) media += server } } }
+    }
     LaunchedEffect(Unit) {
         val own = LocalAddresses.find()
         if (own.isEmpty()) {
@@ -94,7 +100,7 @@ internal fun FindComputersDialog(onDismiss: () -> Unit, onPick: (NetConfig) -> U
     val computer = chosen
     MovingDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (computer == null) "Computers on this Wi-Fi" else computer.name) },
+        title = { Text(if (computer == null) "On this Wi-Fi" else computer.name) },
         text = {
             Column(
                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
@@ -107,9 +113,31 @@ internal fun FindComputersDialog(onDismiss: () -> Unit, onPick: (NetConfig) -> U
                     }
                     when {
                         noNetwork -> Text("The phone isn't on a Wi-Fi or local network.")
-                        !searching && found.isEmpty() -> Text(
+                        !searching && found.isEmpty() && media.isEmpty() -> Text(
                             "No computer answered. Check that the computer is on the same Wi-Fi and has file sharing turned on.",
                         )
+                    }
+                    for (m in media.sortedBy { it.name.lowercase() }) {
+                        val at = runCatching { java.net.URI(m.control) }.getOrNull()
+                        Choice(Icons.Filled.Tv, m.name, "Media server · photos, music and video to play or copy") {
+                            if (at == null || at.host == null) return@Choice
+                            val taken = Net.store.data.value.connections.map { it.name }.toSet()
+                            var name = m.name.replace('/', ' ').trim().ifEmpty { "Media server" }
+                            var n = 2
+                            while (name in taken) name = "${m.name.replace('/', ' ').trim()} (${n++})"
+                            onPick(
+                                NetConfig(
+                                    id = UUID.randomUUID().toString(),
+                                    name = name,
+                                    kind = NetKind.DLNA,
+                                    host = at.host,
+                                    port = if (at.port > 0) at.port else 80,
+                                    share = at.rawPath.orEmpty() + (at.rawQuery?.let { "?$it" } ?: ""),
+                                    domain = m.udn,
+                                    readOnly = true,
+                                ),
+                            )
+                        }
                     }
                     for (c in found.sortedWith(compareBy<FoundComputer> { it.name == it.address }.thenBy { it.name.lowercase() })) {
                         Choice(Icons.Filled.Computer, c.name, if (c.name == c.address) "" else c.address) { askShares(c) }

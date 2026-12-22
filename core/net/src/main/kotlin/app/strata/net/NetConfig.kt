@@ -25,13 +25,18 @@ enum class NetKind(val label: String, val defaultPort: Int, val securePort: Int)
      * domain the region.
      */
     S3("S3-compatible", 80, 443),
+    /**
+     * A media server on the local network (DLNA / UPnP), found by asking the network rather than typed.
+     * [NetConfig.share] is the path browsing requests go to, domain the server's lasting name. Read only.
+     */
+    DLNA("Media server (DLNA)", 80, 80),
     ;
 
     /** Cloud services signed in to on their own pages rather than typed in. */
     val signsIn: Boolean get() = this == GDRIVE || this == DROPBOX || this == ONEDRIVE
 
     /** Kinds that are typed into the connection form, as opposed to picked in Android's chooser or signed in to. */
-    val typed: Boolean get() = this != DOCUMENTS && !signsIn
+    val typed: Boolean get() = this != DOCUMENTS && this != DLNA && !signsIn
 }
 
 /** One saved connection. Its [name] is also the folder it appears as under the network root. */
@@ -84,6 +89,7 @@ data class NetConfig(
         get() {
             if (kind == NetKind.DOCUMENTS) return label.ifEmpty { "A folder from another app" }
             if (kind.signsIn) return if (user.isEmpty()) kind.label else "${kind.label} · $user"
+            if (kind == NetKind.DLNA) return "Media server · $host"
             val scheme = when (kind) {
                 NetKind.FTP -> if (secure) "ftps" else "ftp"
                 NetKind.SFTP -> "sftp"
@@ -91,6 +97,7 @@ data class NetConfig(
                 NetKind.WEBDAV -> if (secure) "https" else "http"
                 NetKind.S3 -> "s3"
                 NetKind.DOCUMENTS -> "content"
+                NetKind.DLNA -> "http"
                 NetKind.GDRIVE, NetKind.DROPBOX, NetKind.ONEDRIVE -> "https"
             }
             val who = if (user.isEmpty()) "" else "$user@"
