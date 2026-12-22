@@ -119,6 +119,20 @@ object Archives {
 
     fun canOpen(name: String): Boolean = format(name) != null
 
+    /**
+     * Comic books and e-books are archives under another name. They open in their own readers, so they
+     * are not offered as archives ([format] leaves them out), but their pages are read the same way.
+     */
+    private fun bookFormat(name: String): Format? = when (name.substringAfterLast('.', "").lowercase()) {
+        "cbz", "epub" -> Format.ZIP
+        "cbr" -> Format.RAR
+        "cb7" -> Format.SEVEN_Z
+        "cbt" -> Format.TAR
+        else -> null
+    }
+
+    private fun readable(name: String): Format? = format(name) ?: bookFormat(name)
+
     /** Joins an archive's path and a path inside it, as search results inside archives carry them. */
     fun insidePath(archive: String, inner: String): String = archive + INSIDE + inner.removePrefix("/")
 
@@ -244,7 +258,7 @@ object Archives {
     fun list(file: File, isCancelled: () -> Boolean = { false }, password: String? = null): ArchiveListing {
         val files = LinkedHashMap<String, FileEntry>()
         var locked = false
-        val rarNames = if (format(file.name) == Format.RAR) Rar.list(file, password) else null
+        val rarNames = if (readable(file.name) == Format.RAR) Rar.list(file, password) else null
         if (rarNames != null) {
             for (item in rarNames) {
                 if (item.locked) locked = true
@@ -295,7 +309,7 @@ object Archives {
         if (!target.isDirectory) throw ArchiveException("Couldn't create ${target.name}")
         val root = target.canonicalFile
         // A whole RAR goes straight into the target folder: no copy in between.
-        if (format(file.name) == Format.RAR && wanted == null) return Rar.extract(file, root, password, null)
+        if (readable(file.name) == Format.RAR && wanted == null) return Rar.extract(file, root, password, null)
         val buffer = ByteArray(64 * 1024)
         walk(file, isCancelled, password = password) { item ->
             if (wanted != null && wanted.none { Paths.isInside(item.path, it) }) return@walk
@@ -365,7 +379,7 @@ object Archives {
         password: String? = null,
         visit: (Item) -> Unit,
     ) {
-        val format = format(file.name) ?: throw ArchiveException("Strata can't open ${file.name}")
+        val format = readable(file.name) ?: throw ArchiveException("Strata can't open ${file.name}")
         val secret = password?.takeIf { it.isNotEmpty() }
         try {
             when (format) {

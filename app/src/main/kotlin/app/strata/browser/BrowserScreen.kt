@@ -1277,6 +1277,10 @@ fun BrowserScreen(
                 tool("Markdown page", app.strata.tools.BuiltIn.MARKDOWN)
                 tool("Database", app.strata.tools.BuiltIn.DATABASE)
                 tool("PDF", app.strata.tools.BuiltIn.PDF)
+                tool("Web page", app.strata.tools.BuiltIn.HTML)
+                tool("Music, in the player", app.strata.tools.BuiltIn.AUDIO)
+                tool("E-book (EPUB)", app.strata.tools.BuiltIn.EPUB)
+                tool("Comic book", app.strata.tools.BuiltIn.COMIC)
             },
             onOther = { kind -> askOpenAs = null; vm.clearSelection(); vm.openFile(file, kind.mime) },
             onDismiss = { askOpenAs = null },

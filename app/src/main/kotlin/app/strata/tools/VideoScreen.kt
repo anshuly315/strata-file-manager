@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -86,7 +87,13 @@ private fun clock(millis: Int): String {
  * or shows the controls. What Android can't play is offered to another app.
  */
 @Composable
-fun VideoScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
+fun VideoScreen(
+    path: String,
+    onBack: () -> Unit,
+    onOpenElsewhere: () -> Unit,
+    /** Deletes the video (to the recycle bin when it is on) at once, with no question; the player then closes. */
+    onDelete: (() -> Unit)? = null,
+) {
     var player by remember(path) { mutableStateOf<VideoView?>(null) }
     var playing by remember(path) { mutableStateOf(false) }
     var failed by remember(path) { mutableStateOf(false) }
@@ -280,6 +287,13 @@ fun VideoScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
                     }) {
                         Icon(Icons.Filled.PictureInPictureAlt, contentDescription = "Float in a small window", tint = Color.White)
                     }
+                }
+                if (onDelete != null) IconButton(onClick = {
+                    runCatching { player?.stopPlayback() }
+                    onDelete()
+                    onBack()
+                }) {
+                    Icon(androidx.compose.material.icons.Icons.Outlined.Delete, contentDescription = "Delete", tint = Color.White)
                 }
                 IconButton(onClick = onOpenElsewhere) {
                     PackIcon(IconRole.OPEN_WITH, Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open with another app", tint = Color.White)

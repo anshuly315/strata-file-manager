@@ -81,7 +81,7 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { SOURCE, KEYS, CUSTOMISE, SETTINGS, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT, TERMINAL, LOGCAT, LICENCES }
+private enum class Screen { SOURCE, KEYS, CUSTOMISE, SETTINGS, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT, HTML, AUDIO, EPUB, COMIC, TERMINAL, LOGCAT, LICENCES }
 
 class MainActivity : ComponentActivity() {
     /** The folder a home-screen shortcut asked for, until the screen has opened it. */
@@ -206,6 +206,10 @@ class MainActivity : ComponentActivity() {
                             BuiltIn.TREE -> Screen.TREE
                             BuiltIn.MARKDOWN -> Screen.MARKDOWN
                             BuiltIn.FONT -> Screen.FONT
+                            BuiltIn.HTML -> Screen.HTML
+                            BuiltIn.AUDIO -> Screen.AUDIO
+                            BuiltIn.EPUB -> Screen.EPUB
+                            BuiltIn.COMIC -> Screen.COMIC
                         },
                     )
                 }
@@ -372,7 +376,12 @@ class MainActivity : ComponentActivity() {
                             }
                             Screen.PDF -> {
                                 BackSwipe { back() }
-                                PdfScreen(path = toolPath, onBack = { back() }, onOpenElsewhere = { vm.openPathElsewhere(toolPath) })
+                                app.strata.tools.PdfFolderScreen(
+                                    path = toolPath,
+                                    onBack = { back() },
+                                    onOpenElsewhere = { path -> vm.openPathElsewhere(path) },
+                                    onDelete = { path -> vm.deletePaths(listOf(path)) },
+                                )
                             }
                             // Each takes Back first when it has a step of its own: unsaved bytes, or an open table.
                             Screen.HEX -> {
@@ -421,6 +430,33 @@ class MainActivity : ComponentActivity() {
                                 BackSwipe { back() }
                                 FontScreen(path = toolPath, onBack = { back() })
                             }
+                            Screen.HTML -> {
+                                BackSwipe { back() }
+                                app.strata.tools.HtmlScreen(
+                                    path = toolPath,
+                                    onBack = { back() },
+                                    onEditAsText = { file -> openTool(BuiltIn.EDITOR, file) },
+                                    onOpenElsewhere = { vm.openPathElsewhere(toolPath) },
+                                )
+                            }
+                            Screen.AUDIO -> {
+                                BackSwipe { back() }
+                                app.strata.tools.AudioScreen(
+                                    path = toolPath,
+                                    onBack = { back() },
+                                    onOpenElsewhere = { path -> vm.openPathElsewhere(path) },
+                                    onDelete = { path -> vm.deletePaths(listOf(path)) },
+                                    binOn = vm.state.collectAsStateWithLifecycle().value.useTrash,
+                                )
+                            }
+                            Screen.EPUB -> {
+                                BackSwipe { back() }
+                                app.strata.tools.EpubScreen(path = toolPath, onBack = { back() }, onOpenElsewhere = { vm.openPathElsewhere(toolPath) })
+                            }
+                            Screen.COMIC -> {
+                                BackSwipe { back() }
+                                app.strata.tools.ComicScreen(path = toolPath, onBack = { back() }, onOpenElsewhere = { vm.openPathElsewhere(toolPath) })
+                            }
                             Screen.COMPARE -> {
                                 BackSwipe { back() }
                                 CompareScreen(first = toolPath, second = comparePath, onBack = { back() })
@@ -437,7 +473,12 @@ class MainActivity : ComponentActivity() {
                             }
                             Screen.VIDEO -> {
                                 BackSwipe { back() }
-                                VideoScreen(path = toolPath, onBack = { back() }, onOpenElsewhere = { vm.openPathElsewhere(toolPath) })
+                                VideoScreen(
+                                    path = toolPath,
+                                    onBack = { back() },
+                                    onOpenElsewhere = { vm.openPathElsewhere(toolPath) },
+                                    onDelete = { vm.deletePaths(listOf(toolPath)) },
+                                )
                             }
                             // Handles Back itself: it closes the connection form first.
                             Screen.NETWORK -> NetworkScreen(

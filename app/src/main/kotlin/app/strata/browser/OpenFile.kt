@@ -33,6 +33,45 @@ fun openWithOtherApp(context: Context, entry: FileEntry, asType: String? = null,
     }
 }
 
+/**
+ * Hands a file on the phone straight to the phone's own app for [mime], with no list of Strata's in
+ * between. Android asks which app only when the owner has not chosen one yet.
+ */
+fun openInPhoneApp(context: Context, path: String, mime: String): String? = try {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", File(path))
+    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    // Strata opens this kind itself, so it is left out of the choice.
+    val others = context.packageManager.queryIntentActivities(intent, 0).filter { it.activityInfo.packageName != context.packageName }
+    when {
+        others.isEmpty() -> "No other app here opens this kind of file"
+        else -> {
+            val chosen = context.packageManager.resolveActivity(intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
+            when {
+                others.size == 1 -> intent.setClassName(others[0].activityInfo.packageName, others[0].activityInfo.name)
+                chosen != null && chosen.packageName != context.packageName && chosen.packageName != "android" -> intent.setClassName(chosen.packageName, chosen.name)
+            }
+            context.startActivity(if (intent.component != null) intent else Intent.createChooser(intent, "Open with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            null
+        }
+    }
+} catch (_: ActivityNotFoundException) {
+    "No other app here opens this kind of file"
+} catch (e: Exception) {
+    "Couldn't open it: ${e.message}"
+}
+
+/** Shows a place in the phone's maps app. */
+fun showOnMap(context: Context, latitude: Double, longitude: Double, label: String): String? = try {
+    val uri = android.net.Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude(${android.net.Uri.encode(label)})")
+    context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    null
+} catch (_: ActivityNotFoundException) {
+    "No maps app is installed"
+} catch (e: Exception) {
+    "Couldn't open the map: ${e.message}"
+}
+
 /** The send intent for [entries], with read permission for every file. */
 private fun sendIntent(context: Context, entries: List<FileEntry>): Intent {
         val uris = ArrayList(entries.map { FileProvider.getUriForFile(context, "${context.packageName}.files", File(it.path)) })

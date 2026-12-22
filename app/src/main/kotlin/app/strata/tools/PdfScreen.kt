@@ -13,12 +13,18 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.material.icons.automirrored.filled.NavigateBefore
+import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -106,7 +112,18 @@ private class OpenPdf(private val fd: ParcelFileDescriptor, val renderer: PdfRen
  * Drawn by Android's own PDF renderer. Password-protected files are offered to another app.
  */
 @Composable
-fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
+fun PdfScreen(
+    path: String,
+    onBack: () -> Unit,
+    onOpenElsewhere: () -> Unit,
+    /** Deletes the file (to the recycle bin when it is on) at once, with no question. */
+    onDelete: (() -> Unit)? = null,
+    /** Moves to the PDF before (-1) or after (+1) this one in the folder; [canStep] says which ways there is one. */
+    onStep: (Int) -> Unit = {},
+    canStep: (Int) -> Boolean = { false },
+    /** Where this file stands among the folder's PDFs, as "2 of 5", when there are several. */
+    place: String? = null,
+) {
     val context = LocalContext.current
     var problem by remember(path) { mutableStateOf<String?>(null) }
     // Asked for when the file is locked; Android reads locked PDFs from version 15.
@@ -264,7 +281,7 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
 
     ViewerScaffold(
         title = Paths.name(path),
-        subtitle = note ?: pdf?.let { "Page $current of ${it.pages}" },
+        subtitle = note ?: pdf?.let { "Page $current of ${it.pages}" + (place?.let { p -> " · PDF $p" } ?: "") },
         onBack = { if (selection != null) selection = null else if (searching) { searching = false; searchJob?.cancel(); hits = null } else onBack() },
         actions = {
             if (pdf != null && extras != null) IconButton(onClick = { searching = !searching; if (!searching) { searchJob?.cancel(); hits = null } }) {
@@ -284,6 +301,35 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
                     }
                 })
                 androidx.compose.material3.DropdownMenuItem(text = { Text("Open with…") }, onClick = { menu = false; onOpenElsewhere() })
+            }
+        },
+        bottomBar = {
+            if (selection == null && !searching) androidx.compose.foundation.layout.Row(
+                Modifier.fillMaxWidth().navigationBarsPadding(),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                if (place != null) IconButton(enabled = canStep(-1), onClick = { onStep(-1) }) {
+                    Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.NavigateBefore, contentDescription = "Previous PDF")
+                }
+                ViewerAction("Share", androidx.compose.material.icons.Icons.Outlined.Share) {
+                    scope.launch {
+                        val file = opened ?: withContext(Dispatchers.IO) { runCatching { localCopy(context, path) }.getOrNull() }
+                        if (file == null) { note = "Couldn't read the file to share it"; return@launch }
+                        val entry = app.strata.vfs.FileEntry(file.path, Paths.name(path), isDirectory = false, size = file.length(), lastModified = file.lastModified())
+                        app.strata.browser.shareFiles(context, listOf(entry))?.let { note = it }
+                    }
+                }
+                ViewerAction("PDF app", androidx.compose.material.icons.Icons.AutoMirrored.Filled.OpenInNew) {
+                    scope.launch {
+                        val file = opened ?: withContext(Dispatchers.IO) { runCatching { localCopy(context, path) }.getOrNull() }
+                        note = if (file == null) "Couldn't read the file to open it" else app.strata.browser.openInPhoneApp(context, file.path, "application/pdf")
+                    }
+                }
+                if (onDelete != null) ViewerAction("Delete", androidx.compose.material.icons.Icons.Outlined.Delete) { onDelete() }
+                if (place != null) IconButton(enabled = canStep(1), onClick = { onStep(1) }) {
+                    Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.NavigateNext, contentDescription = "Next PDF")
+                }
             }
         },
     ) {
@@ -307,7 +353,34 @@ fun PdfScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
                     onPick = { showHits = false; showHit(it) },
                 )
             }
-            BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF2A2A2A))) {
+            // A sideways swipe on a page shown whole moves to the next or previous PDF in the folder.
+            val swipeAt = with(LocalDensity.current) { 90.dp.toPx() }
+            val stepNow by androidx.compose.runtime.rememberUpdatedState(onStep)
+            val canNow by androidx.compose.runtime.rememberUpdatedState(canStep)
+            BoxWithConstraints(
+                Modifier.fillMaxSize().background(Color(0xFF2A2A2A)).pointerInput(zoom > 1.01f, selection != null) {
+                    if (zoom > 1.01f || selection != null) return@pointerInput
+                    // Watched on the way down to the pages, which use up the finger's movement themselves.
+                    awaitEachGesture {
+                        val first = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.firstOrNull() ?: return@awaitEachGesture
+                        val from = first.position
+                        var to = from
+                        var oneFinger = true
+                        while (true) {
+                            val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                            if (event.changes.size > 1) oneFinger = false
+                            event.changes.firstOrNull { it.id == first.id }?.let { to = it.position }
+                            if (event.changes.none { it.pressed }) break
+                        }
+                        val across = to.x - from.x
+                        val down = to.y - from.y
+                        if (oneFinger && kotlin.math.abs(across) >= swipeAt && kotlin.math.abs(across) > 2f * kotlin.math.abs(down)) {
+                            val way = if (across < 0) 1 else -1
+                            if (canNow(way)) stepNow(way)
+                        }
+                    }
+                },
+            ) {
                 val widthPx = with(LocalDensity.current) { maxWidth.roundToPx() }
                 SideEffect { pageWidthPx = widthPx }
                 val maxPan = widthPx * (zoom - 1f) / 2f
@@ -563,5 +636,56 @@ private fun PdfFindBar(
                 }
             }
         }
+    }
+}
+
+/**
+ * The PDF viewer with the folder's other PDFs a swipe away. Delete removes the one showing at once,
+ * with no question, and shows the next; when none is left the viewer closes.
+ */
+@Composable
+fun PdfFolderScreen(
+    path: String,
+    onBack: () -> Unit,
+    onOpenElsewhere: (String) -> Unit,
+    onDelete: ((String) -> Unit)? = null,
+) {
+    val all by produceState(listOf(path), path) {
+        value = withContext(Dispatchers.IO) {
+            val folder = Paths.parent(path)
+            val found = try {
+                if (folder == null) null else app.strata.ops.Operations.fs.list(folder)
+            } catch (_: Exception) {
+                null
+            }
+            found?.filter { !it.isDirectory && it.extension == "pdf" }
+                ?.sortedWith { a, b -> app.strata.vfs.NaturalOrder.compare(a.name.lowercase(), b.name.lowercase()) }
+                ?.map { it.path }
+                ?.takeIf { path in it }
+                ?: listOf(path)
+        }
+    }
+    var gone by remember { mutableStateOf(emptySet<String>()) }
+    var now by androidx.compose.runtime.saveable.rememberSaveable(path) { mutableStateOf(path) }
+    val files = remember(all, gone) { all.filter { it !in gone } }
+    val at = files.indexOf(now)
+    androidx.compose.runtime.key(now) {
+        PdfScreen(
+            path = now,
+            onBack = onBack,
+            onOpenElsewhere = { onOpenElsewhere(now) },
+            onDelete = onDelete?.let { delete ->
+                {
+                    val target = now
+                    val next = files.getOrNull(at + 1) ?: files.getOrNull(at - 1)
+                    gone = gone + target
+                    delete(target)
+                    if (next == null) onBack() else now = next
+                }
+            },
+            onStep = { way -> files.getOrNull(at + way)?.let { now = it } },
+            canStep = { way -> at >= 0 && (at + way) in files.indices },
+            place = if (files.size > 1 && at >= 0) "${at + 1} of ${files.size}" else null,
+        )
     }
 }

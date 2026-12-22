@@ -37,7 +37,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** The screens Strata opens files in itself. Everything else goes to another app. */
-enum class BuiltIn { ARCHIVE, EDITOR, APK, PHOTO, VIDEO, PDF, HEX, DATABASE, TABLE, BIGTEXT, TREE, MARKDOWN, FONT }
+enum class BuiltIn { ARCHIVE, EDITOR, APK, PHOTO, VIDEO, PDF, HEX, DATABASE, TABLE, BIGTEXT, TREE, MARKDOWN, FONT, HTML, AUDIO, EPUB, COMIC }
 
 object Tools {
     val apkTypes = setOf("apk", "apks", "xapk", "apkm")
@@ -55,6 +55,9 @@ object Tools {
     const val EDITOR_LIMIT = 512L * 1024
 
     /** Where a tap on [entry] leads inside Strata, or null if it belongs to another app. */
+    val htmlTypes = setOf("html", "htm", "xhtml")
+    val audioTypes = app.strata.vfs.FileTypes.audio - setOf("mid", "wma")
+
     fun builtInFor(entry: FileEntry): BuiltIn? = when {
         entry.isDirectory -> null
         entry.extension in apkTypes -> BuiltIn.APK
@@ -62,11 +65,16 @@ object Tools {
         entry.extension == "pdf" -> BuiltIn.PDF
         entry.extension in databaseTypes -> BuiltIn.DATABASE
         entry.extension in fontTypes -> BuiltIn.FONT
+        entry.extension in htmlTypes && entry.size <= 32L * 1024 * 1024 -> BuiltIn.HTML
+        entry.extension == "epub" -> BuiltIn.EPUB
+        entry.extension in app.strata.vfs.Comic.types -> BuiltIn.COMIC
         entry.extension in markdownTypes && entry.size <= 4L * 1024 * 1024 -> BuiltIn.MARKDOWN
         entry.extension in tableTypes -> if (entry.size > 8L * 1024 * 1024) BuiltIn.BIGTEXT else BuiltIn.TABLE
         entry.extension in TextFiles.editable -> if (entry.size > EDITOR_LIMIT) BuiltIn.BIGTEXT else BuiltIn.EDITOR
         entry.extension in photoTypes -> BuiltIn.PHOTO
         entry.extension in videoTypes -> BuiltIn.VIDEO
+        // "mid" and "wma" are left to other apps: Android's own player is unreliable with them.
+        entry.extension in audioTypes -> BuiltIn.AUDIO
         else -> null
     }
 

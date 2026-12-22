@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.material.icons.outlined.Share
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
@@ -103,9 +105,22 @@ private fun decodePhoto(path: String): ImageBitmap? = try {
     null
 }
 
+/** Where a photo was taken, as the camera wrote it into the file, or null when it didn't. */
+private fun placeOf(path: String): Pair<Double, Double>? = try {
+    val spot = FloatArray(2)
+    val found = Operations.fs.openInput(path).use { ExifInterface(it).getLatLong(spot) }
+    if (found && (spot[0] != 0f || spot[1] != 0f)) spot[0].toDouble() to spot[1].toDouble() else null
+} catch (_: Throwable) {
+    null
+}
+
+/** How long each picture stays up in a slide show. */
+private const val SLIDE_MILLIS = 3500L
+
 /**
  * A simple photo preview: the picture on black, pinch or double tap to zoom, swipe to the
- * next picture in the same folder. A tap hides or shows the bar.
+ * next picture in the same folder. A tap hides or shows the bar. Slide show plays the folder,
+ * Map shows where a photo was taken, and Delete removes it at once, with no question.
  */
 @Composable
 fun PhotoScreen(
@@ -156,13 +171,41 @@ private fun PhotoPager(
     }
     val pager = rememberPagerState(initialPage = start) { photos.size }
     var bars by remember { mutableStateOf(true) }
-    var asking by remember { mutableStateOf<String?>(null) }
     var details by remember { mutableStateOf<app.strata.vfs.FileEntry?>(null) }
+    var playing by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(note) {
+        if (note != null) {
+            kotlinx.coroutines.delay(2500)
+            note = null
+        }
+    }
+    // A slide show moves on by itself and starts again after the last picture; a tap stops it.
+    LaunchedEffect(playing, photos.size) {
+        if (!playing) return@LaunchedEffect
+        bars = false
+        while (true) {
+            kotlinx.coroutines.delay(SLIDE_MILLIS)
+            if (photos.size < 2) continue
+            val next = (pager.currentPage + 1) % photos.size
+            if (next == 0) pager.scrollToPage(0) else pager.animateScrollToPage(next, animationSpec = androidx.compose.animation.core.tween(600))
+        }
+    }
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(playing) {
+        view.keepScreenOn = playing
+        onDispose { view.keepScreenOn = false }
+    }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val pageContext = LocalContext.current
     Box(Modifier.fillMaxSize()) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { photos[it] }) { page ->
-            PhotoPage(photos[page], active = pager.settledPage == page, onTap = { bars = !bars }, onClose = onBack)
+            PhotoPage(
+                photos[page],
+                active = pager.settledPage == page,
+                onTap = { if (playing) { playing = false; bars = true } else bars = !bars },
+                onClose = onBack,
+            )
         }
         AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut()) {
             Row(
@@ -178,8 +221,15 @@ private fun PhotoPager(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (photos.size > 1) {
-                        Text("${pager.currentPage + 1} of ${photos.size}", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+                    val said = note
+                    if (said != null || photos.size > 1) {
+                        Text(
+                            said ?: "${pager.currentPage + 1} of ${photos.size}",
+                            color = Color.White.copy(alpha = 0.7f),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
                 val context = LocalContext.current
@@ -207,40 +257,39 @@ private fun PhotoPager(
                         if (entry != null) app.strata.browser.shareFiles(pageContext, listOf(entry))
                     }
                 }
+                if (photos.size > 1) PhotoAction("Slide show", Icons.Filled.Slideshow) { playing = true }
+                PhotoAction("Map", Icons.Outlined.Place) {
+                    val target = current()
+                    scope.launch {
+                        val place = withContext(Dispatchers.IO) { placeOf(target) }
+                        note = if (place == null) "No place is saved in this photo" else app.strata.browser.showOnMap(pageContext, place.first, place.second, Paths.name(target))
+                    }
+                }
                 PhotoAction("Details", Icons.Outlined.Info) {
                     scope.launch { details = withContext(Dispatchers.IO) { runCatching { Operations.fs.stat(current()) }.getOrNull() } }
                 }
-                if (onDelete != null) PhotoAction("Delete", Icons.Outlined.Delete) { asking = current() }
+                // No question asked: the picture goes at once and the next one shows.
+                if (onDelete != null) PhotoAction("Delete", Icons.Outlined.Delete) {
+                    val target = current()
+                    onDelete(target)
+                    gone = gone + target
+                    note = if (binOn) "Moved ${Paths.name(target)} to the recycle bin" else "Deleted ${Paths.name(target)}"
+                }
             }
         }
     }
     details?.let { entry -> PropertiesDialog(listOf(entry)) { details = null } }
-    asking?.let { target ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { asking = null },
-            title = { Text(if (binOn) "Move to the recycle bin?" else "Delete this picture?") },
-            text = { Text(if (binOn) "${Paths.name(target)} can be brought back from the recycle bin for 30 days." else "${Paths.name(target)} will be deleted for good.") },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    asking = null
-                    onDelete?.invoke(target)
-                    gone = gone + target
-                }) { Text(if (binOn) "Move" else "Delete") }
-            },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { asking = null }) { Text("Cancel") } },
-        )
-    }
 }
 
 /** A labelled white button on the photo viewer's bottom bar. */
 @Composable
 private fun PhotoAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Column(
-        Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 6.dp),
+        Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, contentDescription = null, tint = Color.White)
-        Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
+        Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1)
     }
 }
 
