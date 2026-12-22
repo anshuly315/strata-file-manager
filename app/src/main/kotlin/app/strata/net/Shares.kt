@@ -40,6 +40,7 @@ enum class ShareKind(val key: String, val label: String, val scheme: String) {
     FTP("ftp", "FTP server", "ftp"),
     SFTP("sftp", "SFTP server", "sftp"),
     FTPS("ftps", "Encrypted FTP", "ftps"),
+    DLNA("dlna", "Play on a TV", "http"),
     ;
 
     fun port(setup: ShareSetup): Int = when (this) {
@@ -47,6 +48,7 @@ enum class ShareKind(val key: String, val label: String, val scheme: String) {
         FTP -> setup.ftpPort
         SFTP -> setup.sftpPort
         FTPS -> setup.ftpsPort
+        DLNA -> setup.dlnaPort
     }
 
     companion object {
@@ -73,8 +75,9 @@ data class ShareState(
     val ftp: Boolean get() = ShareKind.FTP in on
     val http: Boolean get() = ShareKind.WEB in on
 
+    /** What to type to reach [kind]; none for the media server, which televisions find by its name. */
     fun address(kind: ShareKind): String? =
-        if (kind in on) addresses.firstOrNull()?.let { "${kind.scheme}://$it:${ports[kind]}" } else null
+        if (kind in on && kind != ShareKind.DLNA) addresses.firstOrNull()?.let { "${kind.scheme}://$it:${ports[kind]}" } else null
 
     fun ftpAddress(): String? = address(ShareKind.FTP)
 
@@ -161,6 +164,15 @@ object Shares {
         val dir = File(app.filesDir, "share")
         val settings = ShareSettings(root, kind.port(setup), setup.user, setup.password, setup.readOnly, door)
         return when (kind) {
+            ShareKind.DLNA -> {
+                val id = prefs(app).getString("dlna", null) ?: java.util.UUID.randomUUID().toString().also { prefs(app).edit().putString("dlna", it).apply() }
+                // Phones throw away questions sent to everyone on the Wi-Fi unless an app asks to hear them.
+                val ears = app.getSystemService(WifiManager::class.java).createMulticastLock("strata:dlna").apply { setReferenceCounted(false) }
+                val server = DlnaShare(settings, mediaName(app), id)
+                server.start()
+                runCatching { ears.acquire() }
+                Closeable { runCatching { ears.release() }; server.close() }
+            }
             ShareKind.WEB -> HttpShare(settings).also { it.start() }
             // The ordinary FTP port also encrypts for programs that ask ("explicit" FTPS).
             ShareKind.FTP -> FtpShare(settings, tls = ShareKeys.tlsStore(File(dir, TLS_STORE))).also { it.start() }
@@ -171,6 +183,10 @@ object Shares {
             }
         }
     }
+
+    /** What televisions show this phone as. */
+    fun mediaName(context: Context): String =
+        "Strata on " + (runCatching { android.provider.Settings.Global.getString(context.contentResolver, "device_name") }.getOrNull()?.takeIf { it.isNotBlank() } ?: Build.MODEL)
 
     private class NeedsLogin : Exception()
 
@@ -318,7 +334,7 @@ class ShareService : Service() {
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_strata)
             .setContentTitle("Sharing this phone's files")
-            .setContentText(where.ifEmpty { "Connect to Wi-Fi to be reachable" })
+            .setContentText(where.ifEmpty { if (state.addresses.isEmpty()) "Connect to Wi-Fi to be reachable" else "TVs can find ${Shares.mediaName(this)}" })
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

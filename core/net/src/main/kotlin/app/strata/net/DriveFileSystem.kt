@@ -34,9 +34,12 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
- * Google Drive ("My Drive") through the Drive REST API, version 3. Drive knows files by id and lets one folder
+ * Google Drive through the Drive REST API, version 3. Drive knows files by id and lets one folder
  * hold several files of the same name, so a path is found by walking its folders by name, taking the first
  * match; ids already found are remembered.
+ *
+ * [NetConfig.share] picks what is at the top: empty is My Drive, a shared (team) drive's id is that drive, and
+ * [WITH_ME] is what others shared with the account.
  *
  * [token] gives a current access token for the account in [NetConfig.user]; the app gets it from Google's sign-in.
  * When Drive turns a token down, [onRejected] hears of it, so a fresh one is fetched, and the call is tried once more.
@@ -60,7 +63,7 @@ class DriveFileSystem(
     }
 
     /** Ids (and kinds) by path inside the drive. */
-    private val known = HashMap<String, Item>().apply { put("/", Item(ROOT, "", FOLDER, 0, 0)) }
+    private val known = HashMap<String, Item>().apply { put("/", Item(config.share.ifEmpty { ROOT }, "", FOLDER, 0, 0)) }
 
     private fun remembered(path: String): Item? = synchronized(known) { known[path] }
 
@@ -75,7 +78,14 @@ class DriveFileSystem(
     // ---- HTTP ----
 
     private fun url(path: String, vararg query: Pair<String, String>): HttpUrl =
-        "$apiBase$path".toHttpUrl().newBuilder().apply { for ((k, v) in query) addQueryParameter(k, v) }.build()
+        "$apiBase$path".toHttpUrl().newBuilder().apply {
+            for ((k, v) in query) addQueryParameter(k, v)
+            // Without this Drive says that anything in a shared drive doesn't exist.
+            if ("/files" in path) addQueryParameter("supportsAllDrives", "true")
+        }.build()
+
+    /** The shared drive this connection shows, or null for My Drive and "Shared with me". */
+    private val team: String? = config.share.takeIf { it.isNotEmpty() && it != WITH_ME }
 
     /** Sends a request with the account's token; once more with a fresh token if Drive turned the first one down. */
     private fun send(build: (Request.Builder) -> Request.Builder, retry: Boolean = true): Response {
@@ -133,13 +143,16 @@ class DriveFileSystem(
     /** Every item directly in folder [id], or only those named [name]. */
     private fun children(id: String, name: String? = null): List<Item> {
         val q = buildString {
-            append("'").append(quote(id)).append("' in parents and trashed = false")
+            if (id == WITH_ME) append("sharedWithMe = true") else append("'").append(quote(id)).append("' in parents")
+            append(" and trashed = false")
             if (name != null) append(" and name = '").append(quote(name)).append("'")
         }
         val items = ArrayList<Item>()
         var page: String? = null
         do {
             val query = mutableListOf("q" to q, "fields" to "nextPageToken,files($FIELDS)", "pageSize" to "1000", "orderBy" to "folder,name")
+            query += "includeItemsFromAllDrives" to "true"
+            team?.let { query += "corpora" to "drive"; query += "driveId" to it }
             page?.let { query += "pageToken" to it }
             val answer = json({ it.url(url("/drive/v3/files", *query.toTypedArray())) }, "Couldn't list the folder")
             answer["files"]?.jsonArray?.forEach { items += it.jsonObject.toItem() }
@@ -170,6 +183,8 @@ class DriveFileSystem(
     // ---- FileSystem ----
 
     override suspend fun space(path: String): app.strata.vfs.StorageSpace? = io {
+        // The account's own room says nothing about a shared drive.
+        if (config.share.isNotEmpty()) return@io null
         val quota = json({ it.url(url("/drive/v3/about", "fields" to "storageQuota")) }, "Couldn't ask Google Drive how full it is")["storageQuota"] as? JsonObject
             ?: return@io null
         val used = quota.str("usage")?.toLongOrNull() ?: return@io null
@@ -232,6 +247,7 @@ class DriveFileSystem(
         checkName(name)
         val p = Paths.normalize(parent)
         val into = need(p)
+        if (into.id == WITH_ME) throw FileSystemException("Things can't be put beside what others shared with you; open one of those folders first")
         if (children(into.id, name).isNotEmpty()) throw FileSystemException("$name already exists")
         val body = buildJsonObject {
             put("name", name)
@@ -269,6 +285,8 @@ class DriveFileSystem(
         if (from == "/" || to == "/" || Paths.isInside(to, from)) return@io false
         val oldParent = need(Paths.parent(from) ?: "/")
         val newParent = find(Paths.parent(to) ?: "/")?.takeIf { it.isFolder } ?: return@io false
+        // What others shared has its place in their Drive, not here, so it is copied rather than moved.
+        if (oldParent.id == WITH_ME || newParent.id == WITH_ME) return@io false
         if (find(to) != null) return@io false
         val item = patch(
             need(from).id,
@@ -387,6 +405,20 @@ class DriveFileSystem(
             ?.jsonObject?.str("emailAddress").orEmpty()
     }
 
+    /** The shared (team) drives this account can open: id and name. */
+    suspend fun sharedDrives(): List<Pair<String, String>> = io {
+        val found = ArrayList<Pair<String, String>>()
+        var page: String? = null
+        do {
+            val query = mutableListOf("pageSize" to "100", "fields" to "nextPageToken,drives(id,name)")
+            page?.let { query += "pageToken" to it }
+            val answer = json({ it.url(url("/drive/v3/drives", *query.toTypedArray())) }, "Couldn't list the shared drives")
+            answer["drives"]?.jsonArray?.forEach { d -> d.jsonObject.let { o -> o.str("id")?.let { id -> found += id to (o.str("name") ?: id) } } }
+            page = answer.str("nextPageToken")
+        } while (page != null)
+        found
+    }
+
     override fun explain(e: Exception): String = when (e) {
         is FileSystemException -> e.message ?: "Google Drive couldn't do that"
         else -> explainNetwork(config.copy(host = "www.googleapis.com", port = 443), e)
@@ -399,6 +431,8 @@ class DriveFileSystem(
 
     companion object {
         const val ROOT = "root"
+        /** [NetConfig.share] for "Shared with me". */
+        const val WITH_ME = "shared-with-me"
         const val FOLDER = "application/vnd.google-apps.folder"
         private const val GOOGLE = "application/vnd.google-apps."
         private const val FIELDS = "id,name,mimeType,size,modifiedTime"

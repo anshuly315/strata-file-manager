@@ -63,9 +63,14 @@ private class FakeDrive {
         val body = ex.requestBody.readBytes()
         when {
             path == "/drive/v3/about" -> reply(ex, 200, """{"user":{"emailAddress":"me@example.com"}}""")
+            path == "/drive/v3/drives" -> reply(ex, 200, """{"drives":[{"id":"team","name":"Clinic"}]}""")
             path == "/drive/v3/files" && ex.requestMethod == "GET" -> {
                 val q = query["q"].orEmpty()
-                val parent = Regex("^'(.*?)' in parents").find(q)!!.groupValues[1]
+                val parent = if (q.startsWith("sharedWithMe = true")) "others" else Regex("^'(.*?)' in parents").find(q)!!.groupValues[1]
+                // As Drive does: what is in a shared drive stays unseen unless it is asked for.
+                if (parent.startsWith("team") && (query["includeItemsFromAllDrives"] != "true" || query["supportsAllDrives"] != "true" || query["driveId"] != "team")) {
+                    return reply(ex, 200, """{"files":[]}""")
+                }
                 val name = Regex("name = '((?:[^'\\\\]|\\\\.)*)'").find(q)?.groupValues?.get(1)?.replace("\\'", "'")?.replace("\\\\", "\\")
                 val found = nodes.values.filter { it.parent == parent && !it.trashed && (name == null || it.name == name) }
                 reply(ex, 200, buildJsonObject { put("files", JsonArray(found.map { json(it) })) }.toString())
@@ -112,8 +117,8 @@ class DriveTest {
     private var token = "stale"
     private var rejected = 0
 
-    private fun fs() = DriveFileSystem(
-        NetConfig(id = "d", name = "Drive", kind = NetKind.GDRIVE, host = "", user = "me@example.com"),
+    private fun fs(share: String = "") = DriveFileSystem(
+        NetConfig(id = "d", name = "Drive", kind = NetKind.GDRIVE, host = "", user = "me@example.com", share = share),
         token = { token },
         onRejected = { rejected++; token = "good" },
         api = drive.url,
@@ -162,6 +167,23 @@ class DriveTest {
             assertTrue(e.message!!.contains("already exists"))
         }
         assertFalse(fs.moveFast("/Photos", "/Photos/It's 2026/Photos"))
+    }
+
+    @Test
+    fun sharedDrivesAndWhatOthersShared() = runTest {
+        assertEquals(listOf("team" to "Clinic"), fs().sharedDrives())
+        val team = fs("team")
+        team.createDirectory("/", "Rota")
+        assertEquals("team", drive.nodes.values.single { it.name == "Rota" }.parent)
+        assertEquals(listOf("Rota"), team.list("/").map { it.name })
+        assertTrue(fs().list("/").isEmpty())
+
+        drive.nodes["o1"] = FakeDrive.Node("o1", "From Asha.txt", "text/plain", "others", "hi".toByteArray())
+        val others = fs(DriveFileSystem.WITH_ME)
+        assertEquals(listOf("From Asha.txt"), others.list("/").map { it.name })
+        assertEquals("hi", others.openInput("/From Asha.txt").use { it.readBytes().decodeToString() })
+        assertFalse(others.moveFast("/From Asha.txt", "/x.txt"))
+        assertTrue(runCatching { others.createFile("/", "new.txt") }.exceptionOrNull() is FileSystemException)
     }
 
     @Test

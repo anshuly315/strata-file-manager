@@ -21,10 +21,12 @@ data class ShareSetup(
     val askFirst: Boolean = false,
     /** Stop sharing when nothing has connected for half an hour. */
     val autoOff: Boolean = false,
-    /** Which servers to start again when the phone restarts: any of "web", "ftp", "sftp", "ftps". */
+    /** Which servers to start again when the phone restarts: any of "web", "ftp", "sftp", "ftps", "dlna". */
     val onBoot: Set<String> = emptySet(),
+    /** The port televisions fetch media from. */
+    val dlnaPort: Int = 8200,
 ) {
-    val ports: List<Int> get() = listOf(ftpPort, httpPort, sftpPort, ftpsPort)
+    val ports: List<Int> get() = listOf(ftpPort, httpPort, sftpPort, ftpsPort, dlnaPort)
 
     fun problem(): String? = when {
         ports.any { it !in 1024..65535 } -> "Ports must be between 1024 and 65535"

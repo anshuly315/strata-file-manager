@@ -134,6 +134,9 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
     }
     var pickProblem by remember { mutableStateOf<String?>(null) }
     var onCable by remember { mutableStateOf(false) }
+    /** The Google account whose shared drives are being looked through. */
+    var sharedDrives by remember { mutableStateOf<NetConfig?>(null) }
+    var waking by remember { mutableStateOf<String?>(null) }
     var megaSignIn by remember { mutableStateOf(false) }
     var onBluetooth by remember { mutableStateOf(false) }
     val driveScope = rememberCoroutineScope()
@@ -296,10 +299,11 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                                 CloudTile(
                                     icon = iconFor(config.kind),
                                     title = config.name,
-                                    detail = config.user.ifEmpty { config.kind.label },
+                                    detail = if (config.kind == NetKind.GDRIVE && config.share.isNotEmpty()) config.address else config.user.ifEmpty { config.kind.label },
                                     modifier = m,
                                     onClick = { onOpenFolder(Net.folderOf(config)) },
                                     onRemove = { removing = config },
+                                    more = if (config.kind == NetKind.GDRIVE && config.share.isEmpty()) "Shared drives…" to { sharedDrives = config } else null,
                                 )
                             }
                         }
@@ -362,6 +366,13 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                             onOpen = { onOpenFolder(Net.folderOf(config)) },
                             onEdit = { editing = config },
                             onRemove = { removing = config },
+                            onWake = if (config.mac.isEmpty()) null else ({
+                                driveScope.launch {
+                                    val sent = withContext(Dispatchers.IO) { runCatching { WakeOnLan.send(config.mac) }.getOrDefault(0) }
+                                    waking = if (sent > 0) "The wake-up signal for ${config.name} went out. A computer takes a minute or so to start; it has to have Wake on LAN switched on in its settings."
+                                    else "Couldn't send the wake-up signal. Connect to the same network as the computer first."
+                                }
+                            }),
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -437,6 +448,34 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                 }
             }
         }
+    }
+
+    sharedDrives?.let { account ->
+        SharedDrivesDialog(
+            account = account,
+            onDismiss = { sharedDrives = null },
+            onPick = { id, title ->
+                sharedDrives = null
+                val config = data.connections.firstOrNull { it.kind == NetKind.GDRIVE && it.user == account.user && it.share == id } ?: run {
+                    val taken = data.connections.map { it.name }.toSet()
+                    val base = title.replace('/', ' ').trim().ifEmpty { "Shared drive" }
+                    var name = base
+                    var n = 2
+                    while (name in taken) name = "$base (${n++})"
+                    account.copy(id = UUID.randomUUID().toString(), name = name, share = id).also { store.save(it) }
+                }
+                onOpenFolder(Net.folderOf(config))
+            },
+        )
+    }
+
+    waking?.let { text ->
+        MovingDialog(
+            onDismissRequest = { waking = null },
+            title = { Text("Wake up") },
+            text = { Text(text) },
+            confirmButton = { TextButton(onClick = { waking = null }) { Text("OK") } },
+        )
     }
 
     if (megaSignIn) {
@@ -662,7 +701,7 @@ private fun iconFor(kind: NetKind): ImageVector = when (kind) {
 }
 
 @Composable
-private fun ConnectionCard(config: NetConfig, onOpen: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit) {
+private fun ConnectionCard(config: NetConfig, onOpen: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit, onWake: (() -> Unit)? = null) {
     val colors = LocalSkin.current.colors
     var menu by remember { mutableStateOf(false) }
     Row(
@@ -684,6 +723,7 @@ private fun ConnectionCard(config: NetConfig, onOpen: () -> Unit, onEdit: () -> 
             PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More for ${config.name}")
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 // A folder from another app has nothing to type; it is picked again instead.
+                onWake?.let { DropdownMenuItem(text = { Text("Wake up") }, onClick = { menu = false; it() }) }
                 if (config.kind.typed) DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
                 DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove() })
             }
@@ -714,6 +754,7 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
         share = draft.share.trim(),
         domain = draft.domain.trim(),
         path = draft.path.trim(),
+        mac = WakeOnLan.tidy(draft.mac) ?: draft.mac.trim(),
     )
 
     Column(
@@ -887,7 +928,7 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
             }
         }
         // What MiXplorer offers per connection, folded away until wanted.
-        var more by remember { mutableStateOf(draft.readOnly || !draft.showOnHome || draft.implicitTls || draft.activeMode || draft.encoding.isNotEmpty() || draft.timeoutSeconds > 0) }
+        var more by remember { mutableStateOf(draft.readOnly || !draft.showOnHome || draft.implicitTls || draft.activeMode || draft.encoding.isNotEmpty() || draft.timeoutSeconds > 0 || draft.mac.isNotEmpty()) }
         TextButton(onClick = { more = !more }) { Text(if (more) "Fewer settings" else "More settings") }
         if (more) {
             Toggle("Read only", "Nothing can be changed here through Strata: no new files, renames or deletes.", draft.readOnly) {
@@ -895,6 +936,13 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
             }
             Toggle("Show on Home", "As a card with how full it is, where the service says.", draft.showOnHome) {
                 draft = draft.copy(showOnHome = it)
+            }
+            if (draft.kind != NetKind.S3) {
+                Field("Network card's address, to wake it (optional)", draft.mac, placeholder = "3C:7C:3F:12:34:56") { draft = draft.copy(mac = it) }
+                if (draft.mac.isNotEmpty()) Text(
+                    "Also called its MAC address. The computer needs Wake on LAN switched on; then its card on this screen has Wake up in the menu.",
+                    style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
+                )
             }
             if (draft.kind == NetKind.FTP) {
                 if (draft.secure) {
@@ -1105,6 +1153,7 @@ private fun CloudTile(
     enabled: Boolean = true,
     onClick: () -> Unit,
     onRemove: (() -> Unit)? = null,
+    more: Pair<String, () -> Unit>? = null,
 ) {
     val colors = LocalSkin.current.colors
     var menu by remember { mutableStateOf(false) }
@@ -1134,10 +1183,57 @@ private fun CloudTile(
         if (onRemove != null) {
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; onClick() })
+                more?.let { (label, run) -> DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; run() }) }
                 DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove() })
             }
         }
     }
+}
+
+/** The shared (team) drives of a Google account, and what others shared with it; each opens as a place of its own. */
+@Composable
+private fun SharedDrivesDialog(account: NetConfig, onDismiss: () -> Unit, onPick: (id: String, title: String) -> Unit) {
+    val context = LocalContext.current
+    val colors = LocalSkin.current.colors
+    var found by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(account.id) {
+        val app = context.applicationContext
+        val fs = DriveFileSystem(account, token = { GoogleDrive.token(app) }, onRejected = { GoogleDrive.rejected(app, it) })
+        try {
+            found = fs.sharedDrives()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            problem = e.message ?: "Couldn't reach Google Drive"
+        } finally {
+            fs.close()
+        }
+    }
+    MovingDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Shared on Google Drive") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                @Composable
+                fun row(title: String, detail: String, id: String) {
+                    Column(Modifier.fillMaxWidth().clickable { onPick(id, title) }.padding(vertical = 10.dp)) {
+                        Text(title, style = MaterialTheme.typography.bodyLarge)
+                        Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                    }
+                }
+                row("Shared with me", "Files and folders other people shared with you", DriveFileSystem.WITH_ME)
+                val drives = found
+                when {
+                    problem != null -> Text(problem!!, color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                    drives == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 12.dp))
+                    drives.isEmpty() -> Text("This account is in no shared drives. Work and school accounts have them.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                    else -> for ((id, name) in drives) row(name, "Shared drive", id)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
 
 /** A row that leads somewhere, in the "This phone" group. */
@@ -1162,6 +1258,7 @@ private fun about(kind: ShareKind): String = when (kind) {
     ShareKind.FTP -> "For file managers and FTP programs. Encrypted only if the program asks for it."
     ShareKind.SFTP -> "Encrypted from start to finish, and always asks for the user name and password. The safest choice."
     ShareKind.FTPS -> "FTP that only speaks encrypted. Programs ask once whether to trust this phone's certificate."
+    ShareKind.DLNA -> "Smart TVs, consoles and players on this Wi-Fi can play the shared folder's videos, music and photos (DLNA). TVs can't type a password, so this one never asks for the login."
 }
 
 /** The servers that share this phone, with what other devices need to type to reach them. */
@@ -1204,6 +1301,9 @@ private fun SharePage(setup: ShareSetup, onChange: (ShareSetup) -> Unit, modifie
             Text("Servers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             for (kind in ShareKind.entries) {
                 Toggle(kind.label, about(kind), kind in state.on, enabled = !state.busy) { Shares.set(context, kind, it) }
+                if (kind == ShareKind.DLNA && kind in state.on) {
+                    Text("On the TV, open its media player or sources list and look for \"${Shares.mediaName(context)}\".", style = MaterialTheme.typography.bodyMedium, color = colors.accent)
+                }
                 state.address(kind)?.let { address ->
                     Address(address, showingQr = qr == kind, onQr = { qr = if (qr == kind) null else kind })
                     if (qr == kind) {
@@ -1291,6 +1391,7 @@ private fun SharePage(setup: ShareSetup, onChange: (ShareSetup) -> Unit, modifie
                                 ShareKind.FTP -> "FTP"
                                 ShareKind.SFTP -> "SFTP"
                                 ShareKind.FTPS -> "Encrypted FTP"
+                                ShareKind.DLNA -> "TV"
                             },
                             value = kind.port(setup),
                             enabled = !locked,
@@ -1302,6 +1403,7 @@ private fun SharePage(setup: ShareSetup, onChange: (ShareSetup) -> Unit, modifie
                                     ShareKind.FTP -> setup.copy(ftpPort = port)
                                     ShareKind.SFTP -> setup.copy(sftpPort = port)
                                     ShareKind.FTPS -> setup.copy(ftpsPort = port)
+                                    ShareKind.DLNA -> setup.copy(dlnaPort = port)
                                 },
                             )
                         }

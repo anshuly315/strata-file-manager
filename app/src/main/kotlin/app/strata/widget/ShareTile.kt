@@ -61,7 +61,7 @@ class ShareTile : TileService() {
             state.busy -> if (state.any) "Changing…" else "Starting…"
             state.error != null -> "Couldn't start"
             !state.any -> "Off"
-            else -> ShareKind.entries.firstNotNullOfOrNull { state.address(it) }?.substringAfter("://") ?: "On, no Wi-Fi"
+            else -> ShareKind.entries.firstNotNullOfOrNull { state.address(it) }?.substringAfter("://") ?: if (state.addresses.isEmpty()) "On, no Wi-Fi" else "On, for TVs"
         }
         tile.icon = Icon.createWithResource(this, R.drawable.ic_tile_share)
         tile.label = "Share this phone"

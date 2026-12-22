@@ -65,7 +65,7 @@ data class NetConfig(
     /** Empty means anonymous or guest. */
     val user: String = "",
     val password: String = "",
-    /** SMB only: the shared folder's name. */
+    /** SMB: the shared folder's name. Google Drive: a shared drive's id, or [DriveFileSystem.WITH_ME]; empty is My Drive. */
     val share: String = "",
     /** SMB only: the Windows domain or workgroup, usually empty. */
     val domain: String = "",
@@ -95,6 +95,8 @@ data class NetConfig(
     val timeoutSeconds: Int = 0,
     /** S3: the bucket in the host name (bucket.endpoint), as AWS prefers, rather than in the path. */
     val virtualHost: Boolean = false,
+    /** The network card's address of the computer behind this connection, to wake it from sleep. */
+    val mac: String = "",
 ) {
     val effectivePort: Int get() = if (port > 0) port else if (secure) kind.securePort else kind.defaultPort
 
@@ -102,6 +104,7 @@ data class NetConfig(
     val address: String
         get() {
             if (kind == NetKind.DOCUMENTS) return label.ifEmpty { "A folder from another app" }
+            if (kind == NetKind.GDRIVE && share.isNotEmpty()) return (if (share == DriveFileSystem.WITH_ME) "Shared with you" else "Shared drive") + " · $user"
             if (kind.signsIn) return if (user.isEmpty()) kind.label else "${kind.label} · $user"
             if (kind == NetKind.DLNA) return "Media server · $host"
             if (kind.onCable) return label.ifEmpty { kind.label }
@@ -141,6 +144,7 @@ data class NetConfig(
         kind == NetKind.NFS && user.isNotBlank() && !Regex("\\d+(:\\d+)?").matches(user.trim()) -> "The user number is digits, or two numbers as 1000:100"
         kind == NetKind.S3 && (user.isBlank() || password.isEmpty()) -> "Enter the access key and the secret key"
         kind == NetKind.S3 && share.contains('/') -> "The bucket's name can't contain /"
+        mac.isNotBlank() && WakeOnLan.parse(mac) == null -> "The network card's address is six pairs, such as 3C:7C:3F:12:34:56"
         else -> null
     }
 

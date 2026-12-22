@@ -29,7 +29,7 @@ import kotlin.concurrent.thread
  * upload; a computer can also mount it as a WebDAV drive. Written for a home network:
  * plain http, an optional user name and password.
  */
-class HttpShare(private val settings: ShareSettings, private val title: String = "Strata") : Closeable {
+open class HttpShare(private val settings: ShareSettings, private val title: String = "Strata") : Closeable {
     private var socket: ServerSocket? = null
     private var workers: ExecutorService? = null
     private val root: File = settings.root.canonicalFile
@@ -69,7 +69,7 @@ class HttpShare(private val settings: ShareSettings, private val title: String =
 
     // ---- One connection ----
 
-    private class Request(
+    internal class Request(
         val method: String,
         val path: String,
         val query: String,
@@ -78,13 +78,15 @@ class HttpShare(private val settings: ShareSettings, private val title: String =
         val keepAlive: Boolean,
     )
 
-    private class Reply(
+    internal class Reply(
         val code: Int,
         val headers: MutableMap<String, String> = LinkedHashMap(),
         val bytes: ByteArray? = null,
         val file: File? = null,
         val from: Long = 0,
         val length: Long = bytes?.size?.toLong() ?: 0,
+        /** Writes an answer whose size isn't known ahead, such as a folder packed on the way out. */
+        val pour: ((OutputStream) -> Unit)? = null,
     )
 
     private fun serve(client: Socket) {
@@ -113,8 +115,8 @@ class HttpShare(private val settings: ShareSettings, private val title: String =
                 }
                 // Whatever the handler left of the request body must go before the next request starts.
                 val drained = runCatching { request.body.skipAll() }.isSuccess
-                write(output, request, reply, request.keepAlive && drained)
-                if (!request.keepAlive || !drained) break
+                write(output, request, reply, request.keepAlive && drained && reply.pour == null)
+                if (!request.keepAlive || !drained || reply.pour != null) break
             }
         } catch (_: IOException) {
         } finally {
@@ -188,7 +190,8 @@ class HttpShare(private val settings: ShareSettings, private val title: String =
     private fun write(output: OutputStream, request: Request, reply: Reply, keepAlive: Boolean) {
         val head = StringBuilder()
         head.append("HTTP/1.1 ").append(reply.code).append(' ').append(REASONS[reply.code] ?: "OK").append("\r\n")
-        reply.headers["Content-Length"] = reply.length.toString()
+        // Sent in measured pieces, so a browser can tell a whole download from one that broke off.
+        if (reply.pour != null) reply.headers["Transfer-Encoding"] = "chunked" else reply.headers["Content-Length"] = reply.length.toString()
         reply.headers["Connection"] = if (keepAlive) "keep-alive" else "close"
         reply.headers["Date"] = httpDate(System.currentTimeMillis())
         reply.headers["Server"] = "Strata"
@@ -197,6 +200,9 @@ class HttpShare(private val settings: ShareSettings, private val title: String =
         output.write(head.toString().toByteArray(Charsets.ISO_8859_1))
         if (request.method != "HEAD") {
             reply.bytes?.let { output.write(it) }
+            reply.pour?.let { pour ->
+                ChunkedOutput(output).also { chunks -> pour(chunks); chunks.finish() }
+            }
             reply.file?.let { file ->
                 RandomAccessFile(file, "r").use { source ->
                     source.seek(reply.from)
@@ -218,7 +224,7 @@ class HttpShare(private val settings: ShareSettings, private val title: String =
 
     private class Refusal(val code: Int, message: String) : IOException(message)
 
-    private fun handle(request: Request): Reply {
+    internal open fun handle(request: Request): Reply {
         if (settings.user.isNotEmpty() && !signedIn(request)) {
             return text(401, "Sign in to see these files").apply { headers["WWW-Authenticate"] = "Basic realm=\"$title\", charset=\"UTF-8\"" }
         }
@@ -275,8 +281,9 @@ class HttpShare(private val settings: ShareSettings, private val title: String =
     private fun pathOf(file: File): String =
         if (file == root) "/" else "/" + file.relativeTo(root).path.replace(File.separatorChar, '/')
 
-    private fun get(request: Request, file: File): Reply {
+    internal fun get(request: Request, file: File): Reply {
         if (!file.exists()) return text(404, "Not found")
+        if (file.isDirectory && request.query.split('&').contains("zip")) return zipped(file)
         if (file.isDirectory) {
             val page = page(file).toByteArray(Charsets.UTF_8)
             return Reply(200, bytes = page).apply {
@@ -299,6 +306,34 @@ class HttpShare(private val settings: ShareSettings, private val title: String =
             if (request.query.split('&').contains("download")) {
                 headers["Content-Disposition"] = "attachment; filename*=UTF-8''${encode(file.name)}"
             }
+        }
+    }
+
+    /** [folder] as one zip, packed while it is being downloaded. Links leading out of the shared folder are left out. */
+    private fun zipped(folder: File): Reply {
+        val name = if (folder == root) title else folder.name
+        return Reply(200, pour = { out ->
+            val zip = java.util.zip.ZipOutputStream(out).apply { setLevel(1) }
+            fun add(file: File, path: String) {
+                val real = runCatching { file.canonicalPath }.getOrNull() ?: return
+                if (real != file.absoluteFile.normalize().path && real != root.path && !real.startsWith(root.path + File.separator)) return
+                if (file.isDirectory) {
+                    // A link back to a folder further up would go round for ever.
+                    if (path.count { it == '/' } > 60) return
+                    zip.putNextEntry(java.util.zip.ZipEntry("$path/").apply { time = file.lastModified() })
+                    zip.closeEntry()
+                    file.listFiles()?.sortedBy { it.name }?.forEach { add(it, "$path/${it.name}") }
+                } else if (file.canRead()) {
+                    zip.putNextEntry(java.util.zip.ZipEntry(path).apply { time = file.lastModified() })
+                    file.inputStream().use { it.copyTo(zip, 64 * 1024) }
+                    zip.closeEntry()
+                }
+            }
+            add(folder, name)
+            zip.finish()
+        }).apply {
+            headers["Content-Type"] = "application/zip"
+            headers["Content-Disposition"] = "attachment; filename*=UTF-8''${encode("$name.zip")}"
         }
     }
 
@@ -446,6 +481,7 @@ class HttpShare(private val settings: ShareSettings, private val title: String =
             html.append("<li>")
             if (item.isDirectory) {
                 html.append("<a class=\"n d\" href=\"").append(link).append("/\">").append(escape(item.name)).append("</a>")
+                html.append("<a class=\"a\" href=\"").append(link).append("/?zip\">Download as ZIP</a>")
             } else {
                 html.append("<a class=\"n\" href=\"").append(link).append("\">").append(escape(item.name)).append("</a>")
                 html.append("<span class=\"s\">").append(size(item.length())).append("</span>")
@@ -471,10 +507,34 @@ class HttpShare(private val settings: ShareSettings, private val title: String =
         else -> String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024 * 1024))
     }
 
-    private fun text(code: Int, message: String): Reply =
+    internal fun text(code: Int, message: String): Reply =
         Reply(code, bytes = message.toByteArray(Charsets.UTF_8)).apply { headers["Content-Type"] = "text/plain; charset=utf-8" }
 
     // ---- Request bodies ----
+
+    private class ChunkedOutput(private val out: OutputStream) : OutputStream() {
+        private val buffer = ByteArray(32 * 1024)
+        private var used = 0
+        override fun write(b: Int) { if (used == buffer.size) send(); buffer[used++] = b.toByte() }
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            var at = off
+            var left = len
+            while (left > 0) {
+                if (used == buffer.size) send()
+                val n = minOf(left, buffer.size - used)
+                System.arraycopy(b, at, buffer, used, n)
+                used += n; at += n; left -= n
+            }
+        }
+        private fun send() {
+            if (used == 0) return
+            out.write((Integer.toHexString(used) + "\r\n").toByteArray())
+            out.write(buffer, 0, used)
+            out.write("\r\n".toByteArray())
+            used = 0
+        }
+        fun finish() { send(); out.write("0\r\n\r\n".toByteArray()) }
+    }
 
     private class LimitedInput(private val source: InputStream, private var left: Long) : InputStream() {
         override fun read(): Int {
