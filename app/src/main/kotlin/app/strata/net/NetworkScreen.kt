@@ -366,6 +366,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                             onOpen = { onOpenFolder(Net.folderOf(config)) },
                             onEdit = { editing = config },
                             onRemove = { removing = config },
+                            onShell = if (config.kind == NetKind.SFTP) ({ app.strata.shell.ShellNav.ssh(config.id) }) else null,
                             onWake = if (config.mac.isEmpty()) null else ({
                                 driveScope.launch {
                                     val sent = withContext(Dispatchers.IO) { runCatching { WakeOnLan.send(config.mac) }.getOrDefault(0) }
@@ -701,7 +702,7 @@ private fun iconFor(kind: NetKind): ImageVector = when (kind) {
 }
 
 @Composable
-private fun ConnectionCard(config: NetConfig, onOpen: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit, onWake: (() -> Unit)? = null) {
+private fun ConnectionCard(config: NetConfig, onOpen: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit, onWake: (() -> Unit)? = null, onShell: (() -> Unit)? = null) {
     val colors = LocalSkin.current.colors
     var menu by remember { mutableStateOf(false) }
     Row(
@@ -723,6 +724,7 @@ private fun ConnectionCard(config: NetConfig, onOpen: () -> Unit, onEdit: () -> 
             PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More for ${config.name}")
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 // A folder from another app has nothing to type; it is picked again instead.
+                onShell?.let { DropdownMenuItem(text = { Text("Command line") }, onClick = { menu = false; it() }) }
                 onWake?.let { DropdownMenuItem(text = { Text("Wake up") }, onClick = { menu = false; it() }) }
                 if (config.kind.typed) DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
                 DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove() })
@@ -1257,6 +1259,7 @@ private fun about(kind: ShareKind): String = when (kind) {
     ShareKind.WEB -> "Open the address in any browser to download and upload, or add it as a WebDAV drive."
     ShareKind.FTP -> "For file managers and FTP programs. Encrypted only if the program asks for it."
     ShareKind.SFTP -> "Encrypted from start to finish, and always asks for the user name and password. The safest choice."
+    ShareKind.SMB -> "Windows, Mac and Linux computers can open this phone in their own file manager, like a shared folder. Always asks for the user name and password. Signed, but not encrypted."
     ShareKind.FTPS -> "FTP that only speaks encrypted. Programs ask once whether to trust this phone's certificate."
     ShareKind.DLNA -> "Smart TVs, consoles and players on this Wi-Fi can play the shared folder's videos, music and photos (DLNA). TVs can't type a password, so this one never asks for the login."
 }
@@ -1285,7 +1288,7 @@ private fun SharePage(setup: ShareSetup, onChange: (ShareSetup) -> Unit, modifie
 
         if (setup.user.isEmpty()) {
             // Said before the switches, because this is how sharing starts out.
-            val what = if (setup.folder.isEmpty()) "all of this phone's storage" else "the shared folder"
+            val what = if (setup.folder.isEmpty() || setup.more.any { it.trimEnd('/') == android.os.Environment.getExternalStorageDirectory().absolutePath }) "all of this phone's storage" else if (setup.more.isEmpty()) "the shared folder" else "the shared folders"
             Text(
                 if (setup.readOnly) {
                     "No user name is set: with web sharing or FTP on, anyone on this Wi-Fi can open and download $what. Set a user name and password below to ask for a login."
@@ -1310,6 +1313,7 @@ private fun SharePage(setup: ShareSetup, onChange: (ShareSetup) -> Unit, modifie
                         // Point another phone's camera at it to open or add the address without typing.
                         QrCode(address, Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp).size(184.dp))
                     }
+                    if (kind == ShareKind.SMB) state.windows(setup.user)?.let { WindowsHelp(it, state.smbUsual) }
                     val print = when (kind) {
                         ShareKind.SFTP -> state.sshPrint?.let { "This phone's key, to compare when the program asks: $it" }
                         ShareKind.WEB -> state.tlsPrint?.takeIf { state.webSecure }?.let { "The browser will warn that it doesn't know this phone's certificate; choose to go on. To be sure it is this phone, compare the certificate's SHA-256: $it" }
@@ -1354,7 +1358,7 @@ private fun SharePage(setup: ShareSetup, onChange: (ShareSetup) -> Unit, modifie
 
         Column(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("What is shared", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Field("Folder to share", setup.folder, placeholder = "Internal storage", enabled = !locked) { onChange(setup.copy(folder = it.trim())) }
+            SharedFolders(setup, enabled = !locked, onChange)
         }
 
         Column(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1385,6 +1389,15 @@ private fun SharePage(setup: ShareSetup, onChange: (ShareSetup) -> Unit, modifie
                     )
                 }
             }
+            val access by app.strata.elevated.Elevated.state.collectAsStateWithLifecycle()
+            if (access.rootAvailable == true || setup.smbUsual) {
+                Toggle(
+                    "Windows' usual port",
+                    "Uses root to answer on port 445 too, so any version of Windows opens the phone without being told a port.",
+                    setup.smbUsual,
+                    enabled = !locked,
+                ) { onChange(setup.copy(smbUsual = it)) }
+            }
             Text("Ports", style = MaterialTheme.typography.bodyLarge)
             for (pair in ShareKind.entries.chunked(2)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1395,6 +1408,7 @@ private fun SharePage(setup: ShareSetup, onChange: (ShareSetup) -> Unit, modifie
                                 ShareKind.FTP -> "FTP"
                                 ShareKind.SFTP -> "SFTP"
                                 ShareKind.FTPS -> "Encrypted FTP"
+                                ShareKind.SMB -> "Windows"
                                 ShareKind.DLNA -> "TV"
                             },
                             value = kind.port(setup),
@@ -1407,6 +1421,7 @@ private fun SharePage(setup: ShareSetup, onChange: (ShareSetup) -> Unit, modifie
                                     ShareKind.FTP -> setup.copy(ftpPort = port)
                                     ShareKind.SFTP -> setup.copy(sftpPort = port)
                                     ShareKind.FTPS -> setup.copy(ftpsPort = port)
+                                    ShareKind.SMB -> setup.copy(smbPort = port)
                                     ShareKind.DLNA -> setup.copy(dlnaPort = port)
                                 },
                             )
@@ -1422,6 +1437,65 @@ private fun SharePage(setup: ShareSetup, onChange: (ShareSetup) -> Unit, modifie
             )
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** The folders to share: the first may stay empty for the whole storage, and any number can stand beside it. */
+@Composable
+private fun SharedFolders(setup: ShareSetup, enabled: Boolean, onChange: (ShareSetup) -> Unit) {
+    val colors = LocalSkin.current.colors
+    val storage = android.os.Environment.getExternalStorageDirectory().absolutePath
+    val all = listOf(setup.folder) + setup.more
+    var picking by remember { mutableStateOf<Int?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+
+    fun put(list: List<String>) { problem = null; onChange(setup.copy(folder = list.firstOrNull().orEmpty(), more = list.drop(1))) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val at = picking
+        picking = null
+        if (uri == null || at == null) return@rememberLauncherForActivityResult
+        val path = app.strata.ops.pathOfPicked(uri)
+        when {
+            path == null -> problem = "Only folders on this phone or its card can be shared"
+            all.filterIndexed { i, _ -> i != at }.any { it.ifEmpty { storage } == path } -> problem = "That folder is shared already"
+            at < all.size -> put(all.toMutableList().also { it[at] = path })
+            else -> put(all + path)
+        }
+    }
+
+    all.forEachIndexed { i, folder ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled) { picking = i; runCatching { pick.launch(null) } }.padding(vertical = 6.dp)) {
+                Text(if (folder.isEmpty() || folder == storage) "Internal storage" else app.strata.vfs.Paths.name(folder), style = MaterialTheme.typography.bodyLarge)
+                Text(folder.ifEmpty { storage }, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+            }
+            if (all.size > 1 || folder.isNotEmpty()) {
+                IconButton(enabled = enabled, onClick = { put(all.filterIndexed { n, _ -> n != i }) }) {
+                    Icon(Icons.Filled.Close, contentDescription = "Stop sharing ${if (folder.isEmpty()) "internal storage" else app.strata.vfs.Paths.name(folder)}")
+                }
+            }
+        }
+    }
+    problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error) }
+    TextButton(enabled = enabled && all.size < 20, onClick = { picking = all.size; runCatching { pick.launch(null) } }) { Text("Add a folder") }
+    Text(
+        if (all.size > 1) "Others see these side by side, each under its own name." else "Tap the folder to share a different one, or add more to show side by side.",
+        style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
+    )
+}
+
+/** What to type on a Windows computer, with a Copy button. */
+@Composable
+private fun WindowsHelp(text: String, usual: Boolean) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val colors = LocalSkin.current.colors
+    Text(
+        if (usual) "On Windows, type this in File Explorer's address bar:" else "On Windows 11 (24H2 or later), paste this into Terminal; the phone then shows as a drive. Older versions can't name a port.",
+        style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SelectionContainer(Modifier.weight(1f)) { Text(text, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = colors.accent) }
+        IconButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(text)) }) { Icon(Icons.Filled.ContentCopy, contentDescription = "Copy for Windows") }
     }
 }
 

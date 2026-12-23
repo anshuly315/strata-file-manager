@@ -8,6 +8,8 @@ import kotlinx.serialization.json.Json
 data class ShareSetup(
     /** The folder to share; empty means the phone's main storage. */
     val folder: String = "",
+    /** Further folders to share beside [folder]; each then shows under its own name. */
+    val more: List<String> = emptyList(),
     val ftpPort: Int = 2121,
     val httpPort: Int = 8080,
     /** Empty means anyone on the network may connect. */
@@ -21,14 +23,18 @@ data class ShareSetup(
     val askFirst: Boolean = false,
     /** Stop sharing when nothing has connected for half an hour. */
     val autoOff: Boolean = false,
-    /** Which servers to start again when the phone restarts: any of "web", "ftp", "sftp", "ftps", "dlna". */
+    /** Which servers to start again when the phone restarts: any of "web", "ftp", "sftp", "smb", "ftps", "dlna". */
     val onBoot: Set<String> = emptySet(),
     /** The port televisions fetch media from. */
     val dlnaPort: Int = 8200,
     /** Web sharing sends everything encrypted, with this phone's own certificate. */
     val webSecure: Boolean = false,
+    /** The port for Windows sharing. Windows' own, 445, is out of reach for apps. */
+    val smbPort: Int = 4450,
+    /** With root: also answer on port 445, so that Windows finds the phone without being told a port. */
+    val smbUsual: Boolean = false,
 ) {
-    val ports: List<Int> get() = listOf(ftpPort, httpPort, sftpPort, ftpsPort, dlnaPort)
+    val ports: List<Int> get() = listOf(ftpPort, httpPort, sftpPort, ftpsPort, dlnaPort, smbPort)
 
     fun problem(): String? = when {
         ports.any { it !in 1024..65535 } -> "Ports must be between 1024 and 65535"

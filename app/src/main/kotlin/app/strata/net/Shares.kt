@@ -39,6 +39,7 @@ enum class ShareKind(val key: String, val label: String, val scheme: String) {
     WEB("web", "Web sharing", "http"),
     FTP("ftp", "FTP server", "ftp"),
     SFTP("sftp", "SFTP server", "sftp"),
+    SMB("smb", "Windows sharing", "smb"),
     FTPS("ftps", "Encrypted FTP", "ftps"),
     DLNA("dlna", "Play on a TV", "http"),
     ;
@@ -48,6 +49,7 @@ enum class ShareKind(val key: String, val label: String, val scheme: String) {
         FTP -> setup.ftpPort
         SFTP -> setup.sftpPort
         FTPS -> setup.ftpsPort
+        SMB -> setup.smbPort
         DLNA -> setup.dlnaPort
     }
 
@@ -72,6 +74,8 @@ data class ShareState(
     val waiting: List<String> = emptyList(),
     /** Whether web sharing was started encrypted. */
     val webSecure: Boolean = false,
+    /** Windows sharing also answers on Windows' own port. */
+    val smbUsual: Boolean = false,
 ) {
     val any: Boolean get() = on.isNotEmpty()
     val ftp: Boolean get() = ShareKind.FTP in on
@@ -79,7 +83,14 @@ data class ShareState(
 
     /** What to type to reach [kind]; none for the media server, which televisions find by its name. */
     fun address(kind: ShareKind): String? =
-        if (kind in on && kind != ShareKind.DLNA) addresses.firstOrNull()?.let { "${if (kind == ShareKind.WEB && webSecure) "https" else kind.scheme}://$it:${ports[kind]}" } else null
+        if (kind == ShareKind.SMB && kind in on) addresses.firstOrNull()?.let { "smb://$it${if (smbUsual) "" else ":${ports[kind]}"}/${SmbShare.SHARE}" }
+        else if (kind in on && kind != ShareKind.DLNA) addresses.firstOrNull()?.let { "${if (kind == ShareKind.WEB && webSecure) "https" else kind.scheme}://$it:${ports[kind]}" } else null
+
+    /** What to type on a Windows computer: the address itself, or a command when the port has to be named. */
+    fun windows(user: String): String? = addresses.firstOrNull()?.takeIf { ShareKind.SMB in on }?.let {
+        val place = "\\\\$it\\${SmbShare.SHARE}"
+        if (smbUsual) place else "net use * $place /user:$user /tcpport:${ports[ShareKind.SMB]}"
+    }
 
     fun ftpAddress(): String? = address(ShareKind.FTP)
 
@@ -111,16 +122,20 @@ object Shares {
             lock.withLock {
                 Net.init(app)
                 val setup = Net.store.data.value.share
-                val root = File(setup.folder.ifBlank { Environment.getExternalStorageDirectory().absolutePath })
+                val storage = Environment.getExternalStorageDirectory()
+                val picked = (listOf(setup.folder) + setup.more).filterIndexed { i, it -> i == 0 || it.isNotBlank() }
+                    .map { File(it.ifBlank { storage.absolutePath }) }.distinct()
+                val folders = if (picked.size < 2) emptyMap() else ShareTree.named(picked.map { (if (it == storage) "Internal storage" else it.name) to it })
                 var error: String? = setup.problem()
-                if (error == null && wanted.isNotEmpty() && !root.isDirectory) error = "${root.path} isn't a folder"
+                if (error == null && wanted.isNotEmpty()) error = picked.firstOrNull { !it.isDirectory }?.let { "${it.path} isn't a folder" }
+                val root = if (folders.isEmpty()) picked.first() else ShareTree.stage(File(app.filesDir, "share/several"), folders)
 
                 for (kind in ShareKind.entries) {
                     if (kind !in wanted) {
                         servers.remove(kind)?.let { runCatching { it.close() } }
                     } else if (kind !in servers && error == null) {
                         try {
-                            servers[kind] = start(app, kind, setup, root)
+                            servers[kind] = start(app, kind, setup, root, folders)
                         } catch (e: Exception) {
                             error = explain(e, kind.label, kind.port(setup))
                         }
@@ -141,6 +156,7 @@ object Shares {
                     tlsPrint = if (ShareKind.FTPS in servers || ShareKind.FTP in servers || (setup.webSecure && ShareKind.WEB in servers)) ShareKeys.tlsPrint(File(dir, TLS_STORE)) else null,
                     waiting = gate?.waiting?.value.orEmpty(),
                     webSecure = setup.webSecure,
+                    smbUsual = usual,
                 )
                 _state.value = next
                 if (next.any) {
@@ -159,13 +175,13 @@ object Shares {
         }
     }
 
-    private fun start(app: Context, kind: ShareKind, setup: ShareSetup, root: File): Closeable {
+    private fun start(app: Context, kind: ShareKind, setup: ShareSetup, root: File, folders: Map<String, File>): Closeable {
         val door = gate ?: ShareGate(setup.askFirst).also {
             gate = it
             watch(app, it, setup.autoOff)
         }
         val dir = File(app.filesDir, "share")
-        val settings = ShareSettings(root, kind.port(setup), setup.user, setup.password, setup.readOnly, door)
+        val settings = ShareSettings(root, kind.port(setup), setup.user, setup.password, setup.readOnly, door, folders)
         return when (kind) {
             ShareKind.DLNA -> {
                 val id = prefs(app).getString("dlna", null) ?: java.util.UUID.randomUUID().toString().also { prefs(app).edit().putString("dlna", it).apply() }
@@ -180,12 +196,34 @@ object Shares {
             // The ordinary FTP port also encrypts for programs that ask ("explicit" FTPS).
             ShareKind.FTP -> FtpShare(settings, tls = ShareKeys.tlsStore(File(dir, TLS_STORE))).also { it.start() }
             ShareKind.FTPS -> FtpShare(settings, tls = ShareKeys.tlsStore(File(dir, TLS_STORE)), secureOnly = true).also { it.start() }
+            ShareKind.SMB -> {
+                if (setup.user.isEmpty() || setup.password.isEmpty()) throw NeedsLogin()
+                val server = SmbShare(settings).also { it.start() }
+                usual = setup.smbUsual && usualPort(setup.smbPort, true)
+                Closeable {
+                    if (usual) usualPort(setup.smbPort, false)
+                    usual = false
+                    server.close()
+                }
+            }
             ShareKind.SFTP -> {
                 if (setup.user.isEmpty() || setup.password.isEmpty()) throw NeedsLogin()
                 SftpShare(settings, ShareKeys.sshKey(File(dir, SSH_KEY))).also { it.start() }
             }
         }
     }
+
+    /** Whether Windows' own port leads to the server now. */
+    @Volatile private var usual = false
+
+    /** Leads port 445, which only root may open, to [port], or stops doing so. The rule is gone after a restart in any case. */
+    private fun usualPort(port: Int, on: Boolean): Boolean = runCatching {
+        if (!com.topjohnwu.superuser.Shell.getShell().isRoot) return false
+        val rule = "PREROUTING -p tcp --dport 445 -j REDIRECT --to-ports $port"
+        // First out, so it is never there twice.
+        com.topjohnwu.superuser.Shell.cmd("iptables -t nat -D $rule 2>/dev/null").exec()
+        !on || com.topjohnwu.superuser.Shell.cmd("iptables -t nat -A $rule").exec().isSuccess
+    }.getOrDefault(false)
 
     /** What televisions show this phone as. */
     fun mediaName(context: Context): String =

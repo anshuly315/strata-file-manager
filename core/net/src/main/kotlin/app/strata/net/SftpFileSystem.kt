@@ -46,54 +46,8 @@ class SftpFileSystem(
         sftp = null
         ssh = null
 
-        val client = SSHClient(DefaultConfig())
-        var mismatch: String? = null
-        client.addHostKeyVerifier(object : HostKeyVerifier {
-            override fun verify(hostname: String, port: Int, key: PublicKey): Boolean {
-                val print = SecurityUtils.getFingerprint(key)
-                if (knownKey.isEmpty()) {
-                    knownKey = print
-                    onHostKey(print)
-                    return true
-                }
-                if (knownKey == print) return true
-                mismatch = print
-                return false
-            }
-
-            override fun findExistingAlgorithms(hostname: String, port: Int): List<String> = emptyList()
-        })
-        client.connectTimeout = CONNECT_MS
-        client.timeout = READ_MS
-        try {
-            try {
-                client.connect(config.host, config.effectivePort)
-            } catch (e: Exception) {
-                if (mismatch != null) {
-                    throw FileSystemException(
-                        "${config.host} now shows a different server key ($mismatch) than the one remembered. " +
-                            "If the server was reinstalled, edit the connection and choose Forget server key.",
-                    )
-                }
-                throw e
-            }
-            try {
-                if (config.privateKey.isNotBlank()) {
-                    val keys = if (config.password.isEmpty()) {
-                        client.loadKeys(config.privateKey, null, null)
-                    } else {
-                        client.loadKeys(config.privateKey, null, PasswordUtils.createOneOff(config.password.toCharArray()))
-                    }
-                    client.authPublickey(config.user, keys)
-                } else {
-                    client.authPassword(config.user, config.password)
-                }
-            } catch (e: UserAuthException) {
-                throw FileSystemException(
-                    if (config.privateKey.isNotBlank()) "${config.host} didn't accept the key for ${config.user}" else "Wrong user name or password for ${config.host}",
-                    e,
-                )
-            }
+        val client = signInSsh(config, knownKey) { knownKey = it; onHostKey(it) }
+        return try {
             val opened = client.newSFTPClient()
             ssh = client
             sftp = opened
@@ -275,9 +229,68 @@ class SftpFileSystem(
             ssh = null
         }
     }
+}
 
-    private companion object {
-        const val CONNECT_MS = 10_000
-        const val READ_MS = 30_000
+/**
+ * Connects and signs in to an SSH server the way [config] says. The server must show [knownKey]; when that is still
+ * empty, the first key seen is handed to [onHostKey] to remember.
+ */
+internal fun signInSsh(config: NetConfig, knownKey: String, onHostKey: (String) -> Unit): SSHClient {
+    val client = SSHClient(DefaultConfig())
+    var mismatch: String? = null
+    var seen = knownKey
+    client.addHostKeyVerifier(object : HostKeyVerifier {
+        override fun verify(hostname: String, port: Int, key: PublicKey): Boolean {
+            val print = SecurityUtils.getFingerprint(key)
+            if (seen.isEmpty()) {
+                seen = print
+                onHostKey(print)
+                return true
+            }
+            if (seen == print) return true
+            mismatch = print
+            return false
+        }
+
+        override fun findExistingAlgorithms(hostname: String, port: Int): List<String> = emptyList()
+    })
+    client.connectTimeout = CONNECT_MS
+    client.timeout = READ_MS
+    try {
+        try {
+            client.connect(config.host, config.effectivePort)
+        } catch (e: Exception) {
+            if (mismatch != null) {
+                throw FileSystemException(
+                    "${config.host} now shows a different server key ($mismatch) than the one remembered. " +
+                        "If the server was reinstalled, edit the connection and choose Forget server key.",
+                )
+            }
+            throw e
+        }
+        try {
+            if (config.privateKey.isNotBlank()) {
+                val keys = if (config.password.isEmpty()) {
+                    client.loadKeys(config.privateKey, null, null)
+                } else {
+                    client.loadKeys(config.privateKey, null, PasswordUtils.createOneOff(config.password.toCharArray()))
+                }
+                client.authPublickey(config.user, keys)
+            } else {
+                client.authPassword(config.user, config.password)
+            }
+        } catch (e: UserAuthException) {
+            throw FileSystemException(
+                if (config.privateKey.isNotBlank()) "${config.host} didn't accept the key for ${config.user}" else "Wrong user name or password for ${config.host}",
+                e,
+            )
+        }
+        return client
+    } catch (e: Exception) {
+        runCatching { client.disconnect() }
+        throw e
     }
 }
+
+private const val CONNECT_MS = 10_000
+private const val READ_MS = 30_000

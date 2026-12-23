@@ -1,6 +1,5 @@
 package app.strata.net
 
-import app.strata.vfs.Paths
 import java.io.Closeable
 import java.io.File
 import java.net.DatagramPacket
@@ -28,7 +27,8 @@ class DlnaShare(
     private val uuid: String,
     private val findPort: Int = 1900,
 ) : Closeable {
-    private val root = settings.root.canonicalFile
+    private val tree = settings.tree()
+    private val root = tree.top
     private var finder: Closeable? = null
 
     private val server = object : HttpShare(settings.copy(user = "", password = "", readOnly = true), name) {
@@ -134,8 +134,8 @@ class DlnaShare(
 
     private fun describe(file: File, host: String): String {
         val id = idOf(file)
-        val parent = if (file == root) "-1" else idOf(file.parentFile!!)
-        val title = esc(if (file == root) name else if (file.isDirectory) file.name else file.nameWithoutExtension)
+        val parent = if (file == root) "-1" else tree.pathOf(file).substringBeforeLast('/').let { up -> if (up.isEmpty()) "0" else idOf(up) }
+        val title = esc(if (file == root) name else if (file.isDirectory) tree.nameOf(file) else file.nameWithoutExtension)
         if (file.isDirectory) return "<container id=\"$id\" parentID=\"$parent\" restricted=\"1\"><dc:title>$title</dc:title><upnp:class>object.container.storageFolder</upnp:class></container>"
         val mime = mimeOf(file).orEmpty()
         val kind = when (mime.substringBefore('/')) { "video" -> "videoItem"; "audio" -> "audioItem.musicTrack"; else -> "imageItem.photo" }
@@ -146,23 +146,22 @@ class DlnaShare(
     }
 
     /** What is shown inside [folder]: other folders first, then its media, by name. */
-    private fun inside(folder: File): List<File> = folder.listFiles().orEmpty()
+    private fun inside(folder: File): List<File> = tree.children(folder)
         .filter { if (it.isDirectory) open(it) else !it.name.startsWith(".") && it.isFile && mimeOf(it) != null }
-        .sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
+        .sortedWith(compareBy({ !it.isDirectory }, { tree.nameOf(it).lowercase() }))
 
     private fun open(folder: File) = !folder.name.startsWith(".") && !File(folder, ".nomedia").exists()
 
     /** The file or folder at [path] under the shared folder, or null when it is outside, hidden or not there. */
     private fun fileOf(path: String): File? {
-        val p = Paths.normalize("/$path")
-        val file = if (p == "/") root else File(root, p.removePrefix("/"))
+        val file = tree.find(path) ?: return null
         val real = runCatching { file.canonicalFile }.getOrNull() ?: return null
-        if (real != root && !real.path.startsWith(root.path + File.separator)) return null
         if (!real.exists()) return null
         // Both the way there and where it really is must be open, so a link can't lead into a hidden folder.
         for (start in listOf(file, real)) {
             var at: File? = start
-            while (at != null && at != root) {
+            // A shared folder itself was chosen by the owner, so only what lies below it is judged.
+            while (at != null && !tree.fixed(at)) {
                 if (if (at.isDirectory) !open(at) else at.name.startsWith(".")) return null
                 at = at.parentFile
             }
@@ -172,7 +171,9 @@ class DlnaShare(
 
     /** Its path under the shared folder, safe inside an address and in XML. The folder itself is "0". */
     private fun idOf(file: File): String =
-        if (file == root) "0" else file.relativeTo(root).path.replace(File.separatorChar, '/').split('/').joinToString("/") { HttpShare.encode(it) }
+        if (file == root) "0" else idOf(tree.pathOf(file))
+
+    private fun idOf(path: String): String = path.trim('/').split('/').joinToString("/") { HttpShare.encode(it) }
 
     private fun decode(id: String) = runCatching { URLDecoder.decode(id.replace("+", "%2B"), "UTF-8") }.getOrDefault(id)
     private fun mimeOf(file: File): String? = TYPES[file.extension.lowercase(Locale.ROOT)]

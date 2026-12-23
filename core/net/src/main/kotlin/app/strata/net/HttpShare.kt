@@ -37,7 +37,8 @@ open class HttpShare(
 ) : Closeable {
     private var socket: ServerSocket? = null
     private var workers: ExecutorService? = null
-    private val root: File = settings.root.canonicalFile
+    private val tree = settings.tree()
+    private val root: File = tree.top
 
     val isRunning: Boolean get() = socket?.isClosed == false
 
@@ -280,19 +281,10 @@ open class HttpShare(
 
     /** The file a request path stands for; never anything outside the shared folder. */
     private fun resolve(path: String): File {
-        val p = Paths.normalize(path)
-        val file = if (p == "/") root else File(root, p.removePrefix("/"))
-        val real = try {
-            file.canonicalPath
-        } catch (_: IOException) {
-            throw Refusal(403, "Not allowed")
-        }
-        if (real != root.path && !real.startsWith(root.path + File.separator)) throw Refusal(403, "Not allowed")
-        return file
+        return tree.find(path) ?: throw Refusal(if (tree.several) 404 else 403, if (tree.several) "Not found" else "Not allowed")
     }
 
-    private fun pathOf(file: File): String =
-        if (file == root) "/" else "/" + file.relativeTo(root).path.replace(File.separatorChar, '/')
+    private fun pathOf(file: File): String = tree.pathOf(file)
 
     internal fun get(request: Request, file: File): Reply {
         if (!file.exists()) return text(404, "Not found")
@@ -323,19 +315,19 @@ open class HttpShare(
     }
 
     /** [folder] as one zip, packed while it is being downloaded. Links leading out of the shared folder are left out. */
-    internal fun zipped(folder: File): Reply {
-        val name = if (folder == root) title else folder.name
+    internal fun zipped(folder: File, links: Boolean = true): Reply {
+        val name = if (folder == root) title else tree.nameOf(folder)
         return Reply(200, pour = { out ->
             val zip = java.util.zip.ZipOutputStream(out).apply { setLevel(1) }
             fun add(file: File, path: String) {
                 val real = runCatching { file.canonicalPath }.getOrNull() ?: return
-                if (real != file.absoluteFile.normalize().path && real != root.path && !real.startsWith(root.path + File.separator)) return
+                if (real != file.absoluteFile.normalize().path && !(links && tree.holds(real))) return
                 if (file.isDirectory) {
                     // A link back to a folder further up would go round for ever.
                     if (path.count { it == '/' } > 60) return
                     zip.putNextEntry(java.util.zip.ZipEntry("$path/").apply { time = file.lastModified() })
                     zip.closeEntry()
-                    file.listFiles()?.sortedBy { it.name }?.forEach { add(it, "$path/${it.name}") }
+                    tree.children(file).sortedBy { tree.nameOf(it) }.forEach { add(it, "$path/${tree.nameOf(it)}") }
                 } else if (file.canRead()) {
                     zip.putNextEntry(java.util.zip.ZipEntry(path).apply { time = file.lastModified() })
                     file.inputStream().use { it.copyTo(zip, 64 * 1024) }
@@ -374,7 +366,7 @@ open class HttpShare(
     }
 
     private fun put(request: Request, file: File): Reply {
-        if (file == root || file.isDirectory) return text(405, "That is a folder")
+        if (tree.fixed(file) || file.isDirectory) return text(405, "That is a folder")
         val parent = file.parentFile
         if (parent == null || !parent.isDirectory) return text(409, "The folder is missing")
         val existed = file.exists()
@@ -391,7 +383,7 @@ open class HttpShare(
     }
 
     private fun delete(request: Request, file: File): Reply {
-        if (file == root) return text(403, "The shared folder itself can't be deleted")
+        if (tree.fixed(file)) return text(403, "The shared folder itself can't be deleted")
         if (!file.exists()) return text(404, "Not found")
         val ok = if (file.isDirectory) file.deleteRecursively() else file.delete()
         return if (ok) Reply(204) else text(500, "Couldn't delete ${file.name}")
@@ -406,10 +398,10 @@ open class HttpShare(
 
     private fun transfer(request: Request, file: File, move: Boolean): Reply {
         if (!file.exists()) return text(404, "Not found")
-        if (file == root) return text(403, "Not allowed")
+        if (tree.fixed(file)) return text(403, "Not allowed")
         val destination = request.headers["destination"] ?: return text(400, "No destination")
         val target = resolve(decodePath(splitTarget(destination).first))
-        if (target == root || target == file) return text(403, "Not allowed")
+        if (tree.fixed(target) || target == file) return text(403, "Not allowed")
         if (target.parentFile?.isDirectory != true) return text(409, "The folder it belongs in is missing")
         val existed = target.exists()
         if (existed) {
@@ -441,13 +433,13 @@ open class HttpShare(
         if (!file.exists()) return text(404, "Not found")
         val depth = request.headers["depth"] ?: "1"
         val items = mutableListOf(file)
-        if (depth != "0" && file.isDirectory) items += file.listFiles().orEmpty().sortedBy { it.name.lowercase(Locale.ROOT) }
+        if (depth != "0" && file.isDirectory) items += tree.children(file).sortedBy { tree.nameOf(it).lowercase(Locale.ROOT) }
         val xml = StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?><D:multistatus xmlns:D=\"DAV:\">")
         for (item in items) {
             val dir = item.isDirectory
             val href = encodePath(pathOf(item)) + if (dir && item != root) "/" else ""
             xml.append("<D:response><D:href>").append(href).append("</D:href><D:propstat><D:prop>")
-            xml.append("<D:displayname>").append(escape(if (item == root) title else item.name)).append("</D:displayname>")
+            xml.append("<D:displayname>").append(escape(if (item == root) title else tree.nameOf(item))).append("</D:displayname>")
             if (dir) {
                 xml.append("<D:resourcetype><D:collection/></D:resourcetype>")
             } else {
@@ -466,9 +458,11 @@ open class HttpShare(
 
     private fun page(folder: File): String {
         val here = pathOf(folder)
-        val items = folder.listFiles().orEmpty()
+        val items = tree.children(folder)
             .filter { !it.name.endsWith(".strata-upload") }
-            .sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase(Locale.ROOT) }))
+            .sortedWith(compareBy<File>({ !it.isDirectory }, { tree.nameOf(it).lowercase(Locale.ROOT) }))
+        // Above several shared folders there is nowhere to put anything.
+        val open = !settings.readOnly && !(tree.several && folder == root)
         val html = StringBuilder(PAGE_HEAD.replace("{title}", escape(title)))
         html.append("<header><h1>").append(escape(title)).append("</h1><nav>")
         var walked = ""
@@ -478,7 +472,7 @@ open class HttpShare(
             html.append(" / <a href=\"").append(encodePath(walked)).append("/\">").append(escape(part)).append("</a>")
         }
         html.append("</nav></header>")
-        if (!settings.readOnly) {
+        if (open) {
             html.append(
                 "<div class=\"bar\"><label class=\"btn\">Upload files<input id=\"pick\" type=\"file\" multiple hidden></label>" +
                     "<button class=\"btn\" id=\"mk\">New folder</button><span id=\"state\"></span></div>",
@@ -490,18 +484,19 @@ open class HttpShare(
                 .append("\">..</a></li>")
         }
         for (item in items) {
-            val link = encodePath(Paths.join(here, item.name))
+            val name = tree.nameOf(item)
+            val link = encodePath(Paths.join(here, name))
             html.append("<li>")
             if (item.isDirectory) {
-                html.append("<a class=\"n d\" href=\"").append(link).append("/\">").append(escape(item.name)).append("</a>")
+                html.append("<a class=\"n d\" href=\"").append(link).append("/\">").append(escape(name)).append("</a>")
                 html.append("<a class=\"a\" href=\"").append(link).append("/?zip\">Download as ZIP</a>")
             } else {
-                html.append("<a class=\"n\" href=\"").append(link).append("\">").append(escape(item.name)).append("</a>")
+                html.append("<a class=\"n\" href=\"").append(link).append("\">").append(escape(name)).append("</a>")
                 html.append("<span class=\"s\">").append(size(item.length())).append("</span>")
                 html.append("<a class=\"a\" href=\"").append(link).append("?download\">Download</a>")
             }
-            if (!settings.readOnly) {
-                html.append("<button class=\"a x\" data-path=\"").append(link).append("\" data-name=\"").append(escape(item.name))
+            if (open) {
+                html.append("<button class=\"a x\" data-path=\"").append(link).append("\" data-name=\"").append(escape(name))
                     .append("\">Delete</button>")
             }
             html.append("</li>")

@@ -81,7 +81,7 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { SOURCE, KEYS, CUSTOMISE, SETTINGS, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT, HTML, AUDIO, EPUB, COMIC, TERMINAL, LOGCAT, LICENCES }
+private enum class Screen { SOURCE, KEYS, CUSTOMISE, SETTINGS, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT, HTML, AUDIO, EPUB, COMIC, TERMINAL, SSH, LOGCAT, LICENCES }
 
 class MainActivity : ComponentActivity() {
     /** The folder a home-screen shortcut asked for, until the screen has opened it. */
@@ -243,12 +243,14 @@ class MainActivity : ComponentActivity() {
                     AskForNotifications(prefs)
                     // Terminal, Logcat and Licences can be asked for from any screen.
                     var terminalDir by rememberSaveable { mutableStateOf("/storage/emulated/0") }
+                    var sshServer by rememberSaveable { mutableStateOf("") }
                     val shellAsk = app.strata.shell.ShellNav.ask
                     LaunchedEffect(shellAsk) {
                         val ask = shellAsk ?: return@LaunchedEffect
                         app.strata.shell.ShellNav.ask = null
                         when (ask.kind) {
                             app.strata.shell.ShellNav.Kind.TERMINAL -> { ask.dir?.let { terminalDir = it }; go(Screen.TERMINAL) }
+                            app.strata.shell.ShellNav.Kind.SSH -> { sshServer = ask.dir.orEmpty(); go(Screen.SSH) }
                             app.strata.shell.ShellNav.Kind.LOGCAT -> go(Screen.LOGCAT)
                             app.strata.shell.ShellNav.Kind.LICENCES -> go(Screen.LICENCES)
                         }
@@ -445,6 +447,11 @@ class MainActivity : ComponentActivity() {
                             Screen.TERMINAL -> {
                                 BackSwipe { back() }
                                 app.strata.shell.TerminalScreen(startDir = terminalDir, onBack = { back() })
+                            }
+                            Screen.SSH -> {
+                                // No swipe back: a finger on the text would end the session by accident.
+                                BackHandler { back() }
+                                app.strata.shell.SshScreen(id = sshServer, onBack = { back() })
                             }
                             Screen.LOGCAT -> {
                                 BackSwipe { back() }

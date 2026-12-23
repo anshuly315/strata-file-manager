@@ -25,7 +25,7 @@ class LinkShare(private val files: List<File>, port: Int = 0) : Closeable {
             }
             val file = parts.getOrNull(1)?.toIntOrNull()?.let(files::getOrNull)?.takeIf { it.exists() } ?: return text(404, "Not found")
             if (request.method == "GET" && request.headers["range"] == null) sent++
-            return if (file.isDirectory) zipped(file) else get(request, file).apply {
+            return if (file.isDirectory) zipped(file, links = false) else get(request, file).apply {
                 headers["Content-Disposition"] = "attachment; filename*=UTF-8''${encode(file.name)}"
             }
         }

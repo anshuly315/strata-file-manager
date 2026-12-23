@@ -1,14 +1,20 @@
 package app.strata.net
 
+import app.strata.vfs.Paths
 import org.apache.ftpserver.ConnectionConfigFactory
 import org.apache.ftpserver.DataConnectionConfigurationFactory
 import org.apache.ftpserver.FtpServer
 import org.apache.ftpserver.FtpServerFactory
 import org.apache.ftpserver.ftplet.Authority
 import org.apache.ftpserver.ftplet.DefaultFtplet
+import org.apache.ftpserver.ftplet.FileSystemFactory
+import org.apache.ftpserver.ftplet.FileSystemView
+import org.apache.ftpserver.ftplet.FtpFile
 import org.apache.ftpserver.ftplet.FtpSession
 import org.apache.ftpserver.ftplet.Ftplet
 import org.apache.ftpserver.ftplet.FtpletResult
+import org.apache.ftpserver.ftplet.User
+import org.apache.ftpserver.filesystem.nativefs.impl.NativeFtpFile
 import org.apache.ftpserver.ssl.SslConfigurationFactory
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.TrustManagerFactory
@@ -20,6 +26,8 @@ import org.apache.ftpserver.usermanager.impl.ConcurrentLoginPermission
 import org.apache.ftpserver.usermanager.impl.WritePermission
 import java.io.Closeable
 import java.io.File
+import java.io.IOException
+import java.io.OutputStream
 
 /** What a server on the phone shares and who may use it. */
 data class ShareSettings(
@@ -31,7 +39,11 @@ data class ShareSettings(
     val readOnly: Boolean = false,
     /** Asked about every device that connects; null lets everyone through. */
     val gate: ShareGate? = null,
-)
+    /** Several folders by name, shown side by side; [root] is then the empty folder from [ShareTree.stage]. */
+    val folders: Map<String, File> = emptyMap(),
+) {
+    fun tree() = ShareTree(root, folders)
+}
 
 /**
  * An FTP server over one folder, for reaching the phone's files from a computer.
@@ -100,6 +112,8 @@ class FtpShare(private val settings: ShareSettings, private val tls: File? = nul
             },
         )
         factory.userManager = users
+        val tree = settings.tree()
+        factory.fileSystem = FileSystemFactory { user -> View(tree, user) }
         settings.gate?.let { gate ->
             factory.ftplets = mutableMapOf<String, Ftplet>(
                 "gate" to object : DefaultFtplet() {
@@ -128,6 +142,63 @@ class FtpShare(private val settings: ShareSettings, private val tls: File? = nul
     }
 
     override fun close() = stop()
+
+    /** The shared folders as one visitor walks through them. */
+    private class View(private val tree: ShareTree, private val user: User) : FileSystemView {
+        private var here = "/"
+
+        private fun at(path: String): Item? {
+            val p = Paths.normalize(if (path.startsWith("/")) path else "$here/$path")
+            return Item(p, tree.find(p) ?: return null)
+        }
+
+        override fun getHomeDirectory(): FtpFile = Item("/", tree.top)
+
+        override fun getWorkingDirectory(): FtpFile = at("/$here") ?: homeDirectory
+
+        override fun changeWorkingDirectory(path: String): Boolean {
+            val to = at(path)?.takeIf { it.isDirectory } ?: return false
+            here = to.absolutePath
+            return true
+        }
+
+        override fun getFile(path: String): FtpFile = at(path) ?: Item(Paths.normalize("/$path"), tree.top, shut = true)
+
+        override fun isRandomAccessible() = true
+
+        override fun dispose() = Unit
+
+        /** [shut]: a place outside what is shared, which looks as if nothing were there. */
+        private inner class Item(private val path: String, private val file: File, private val shut: Boolean = false) : NativeFtpFile(path, file, user) {
+            private val kept = shut || tree.fixed(file)
+
+            override fun doesExist() = !shut && super.doesExist()
+
+            override fun isDirectory() = !shut && super.isDirectory()
+
+            override fun isFile() = !shut && super.isFile()
+
+            override fun isReadable() = !shut && super.isReadable()
+
+            // A shared folder itself can be written into, but not the top level above several of them.
+            override fun isWritable() = !shut && !(tree.several && file == tree.top) && super.isWritable()
+
+            override fun isRemovable() = !kept && super.isRemovable()
+
+            override fun delete() = !kept && super.delete()
+
+            override fun mkdir() = !kept && super.mkdir()
+
+            override fun move(target: FtpFile) = !kept && target is Item && !target.kept && super.move(target)
+
+            override fun setLastModified(time: Long) = !kept && super.setLastModified(time)
+
+            override fun createOutputStream(offset: Long): OutputStream = if (kept) throw IOException("Not allowed") else super.createOutputStream(offset)
+
+            override fun listFiles(): List<FtpFile>? =
+                if (!isDirectory) null else tree.children(file).sortedBy { tree.nameOf(it) }.map { Item(path.trimEnd('/') + "/" + tree.nameOf(it), it) }
+        }
+    }
 
     private companion object {
         const val PASSIVE_FROM = 52300

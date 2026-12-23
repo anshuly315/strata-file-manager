@@ -42,7 +42,7 @@ import app.strata.vfs.FolderTasks
 import app.strata.vfs.SyncMode
 
 /** The plain path of a folder picked in Android's own chooser, or null when it isn't on the phone's storage. */
-private fun pathOf(uri: Uri): String? {
+internal fun pathOfPicked(uri: Uri): String? {
     if (uri.authority != "com.android.externalstorage.documents") return null
     val (volume, inside) = DocumentsContract.getTreeDocumentId(uri).split(':', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
     val root = if (volume == "primary") android.os.Environment.getExternalStorageDirectory().absolutePath else "/storage/$volume"
@@ -66,7 +66,7 @@ fun TaskDialog(from: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     @Composable
     fun folder(label: String, value: String, wrong: String?, set: (String) -> Unit) {
         val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            if (uri != null) pathOf(uri).let { if (it == null) problem = "Type the path for folders that aren't on this phone" else { set(it); problem = null } }
+            if (uri != null) pathOfPicked(uri).let { if (it == null) problem = "Type the path for folders that aren't on this phone" else { set(it); problem = null } }
         }
         OutlinedTextField(
             value, { set(it); problem = null }, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
