@@ -69,6 +69,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.strata.browser.BrowserViewModel
 import app.strata.motion.MovingDialog
@@ -95,9 +96,11 @@ private data class PhotoLook(
     val contrast: Float = 0f,
     val colour: Float = 0f,
     val warmth: Float = 0f,
+    /** What was drawn on it, placed on the turned picture. */
+    val marks: List<Mark> = emptyList(),
 ) {
     val recoloured: Boolean get() = light != 0f || contrast != 0f || colour != 0f || warmth != 0f
-    val onlyTurned: Boolean get() = !flip && crop == WHOLE && !recoloured
+    val onlyTurned: Boolean get() = !flip && crop == WHOLE && !recoloured && marks.isEmpty()
 
     fun colours(): FloatArray {
         val m = ColorMatrix().apply { setSaturation(1f + colour) }
@@ -194,6 +197,10 @@ private suspend fun save(path: String, look: PhotoLook, replace: Boolean, binOn:
         val clear = whole.hasAlpha()
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         Canvas(out).drawBitmap(whole, -x.toFloat(), -y.toFloat(), Paint().apply { if (look.recoloured) colorFilter = ColorMatrixColorFilter(look.colours()) })
+        if (look.marks.isNotEmpty()) Canvas(out).let { canvas ->
+            canvas.translate(-x.toFloat(), -y.toFloat())
+            drawMarks(canvas, look.marks, whole.width.toFloat(), whole.height.toFloat(), BlurStore(whole), if (look.recoloured) ColorMatrixColorFilter(look.colours()) else null)
+        }
         val type = file.extension.lowercase()
         // Kinds Android can't write come out as a new JPEG or PNG beside the old picture.
         val (kind, ending) = when {
@@ -218,7 +225,7 @@ private suspend fun save(path: String, look: PhotoLook, replace: Boolean, binOn:
     }
 }
 
-/** Turn, flip, crop and light for one photo. Nothing is written until Save. */
+/** Turn, flip, crop, light and drawing for one photo. Nothing is written until Save. */
 @Composable
 fun PhotoEditScreen(path: String, binOn: Boolean, onClose: () -> Unit, onSaved: (path: String, note: String) -> Unit) {
     val context = LocalContext.current
@@ -236,12 +243,17 @@ fun PhotoEditScreen(path: String, binOn: Boolean, onClose: () -> Unit, onSaved: 
     }
     var look by remember { mutableStateOf(PhotoLook()) }
     var shape by remember { mutableIntStateOf(0) }
+    var drawing by remember { mutableStateOf(false) }
+    var pencil by remember { mutableStateOf(Pencil()) }
+    var undone by remember { mutableStateOf(emptyList<Mark>()) }
     var saving by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     var askLeave by remember { mutableStateOf(false) }
     fun leave() { if (saving) return; if (look == PhotoLook()) onClose() else askLeave = true }
     BackHandler { leave() }
     val shown = remember(base, look.turns, look.flip) { base?.let { turned(it, look) } }
+
+    val blurs = remember(shown) { shown?.let { BlurStore(it) } }
 
     fun store(replace: Boolean) {
         saving = true
@@ -282,18 +294,37 @@ fun PhotoEditScreen(path: String, binOn: Boolean, onClose: () -> Unit, onSaved: 
                         colorFilter = if (look.recoloured) ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(look.colours())) else null,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    CropFrame(look.crop, ratio?.let { it * picture.height / picture.width }) { look = look.copy(crop = it) }
+                    blurs?.let { store ->
+                        DrawLayer(look.marks, look.crop, store, if (look.recoloured) ColorMatrixColorFilter(look.colours()) else null, pencil.takeIf { drawing && !saving }) {
+                            look = look.copy(marks = it)
+                            undone = emptyList()
+                        }
+                    }
+                    if (!drawing) CropFrame(look.crop, ratio?.let { it * picture.height / picture.width }) { look = look.copy(crop = it) }
                 }
             }
         }
         val slide = rememberScrollState()
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).verticalScroll(rememberScrollState(), enabled = false)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((label, page) in listOf("Adjust" to false, "Draw" to true)) TextButton(onClick = { drawing = page }) {
+                    Text(label, color = Color.White.copy(alpha = if (drawing == page) 1f else 0.55f), fontWeight = if (drawing == page) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+            if (drawing) {
+                DrawControls(
+                    pencil, { pencil = it }, canUndo = look.marks.isNotEmpty(), canRedo = undone.isNotEmpty(),
+                    onUndo = { undone = undone + look.marks.last(); look = look.copy(marks = look.marks.dropLast(1)) },
+                    onRedo = { look = look.copy(marks = look.marks + undone.last()); undone = undone.dropLast(1) },
+                )
+                return@Column
+            }
             Row(Modifier.fillMaxWidth().horizontalScroll(slide), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                fun turn(by: Int) { look = look.copy(turns = (look.turns + by + 4) % 4, crop = PhotoLook.WHOLE); shape = 0 }
+                fun turn(by: Int) { look = look.copy(turns = (look.turns + by + 4) % 4, crop = PhotoLook.WHOLE, marks = look.marks.map { it.turned(by) }); undone = emptyList(); shape = 0 }
                 IconButton(onClick = { turn(-1) }) { Icon(Icons.AutoMirrored.Filled.RotateLeft, contentDescription = "Turn left", tint = Color.White) }
                 IconButton(onClick = { turn(1) }) { Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = "Turn right", tint = Color.White) }
                 // Flipped as it is seen: a picture on its side is turned the other way after the flip.
-                IconButton(onClick = { look = look.copy(flip = !look.flip, turns = (4 - look.turns) % 4, crop = PhotoLook.WHOLE); shape = 0 }) {
+                IconButton(onClick = { look = look.copy(flip = !look.flip, turns = (4 - look.turns) % 4, crop = PhotoLook.WHOLE, marks = look.marks.map { it.flipped() }); undone = emptyList(); shape = 0 }) {
                     Icon(Icons.Filled.Flip, contentDescription = "Flip", tint = Color.White)
                 }
                 SHAPES.forEachIndexed { i, (label, ratio) ->

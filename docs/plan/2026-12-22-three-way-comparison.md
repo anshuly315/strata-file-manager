@@ -1,6 +1,6 @@
 # Strata, MiXplorer and ReFile side by side (22 December 2026)
 
-> **Updated 24 December 2026.** Added: music keeps playing when Strata is put away, with Android's own controls (notification, lock screen, headset buttons); a list in Settings to switch off viewers and tools that are not used; the Skins screen reworked, with looks of one idea folded into one tile (19 tiles), the skin in use shown large, and the icon sets listed with samples of their pictures; a full video player; unused apps, app caches and uninstalling several apps; LocalSend. Tried on the emulator only.
+> **Updated 24 December 2026.** Added: music keeps playing when Strata is put away, with Android's own controls (notification, lock screen, headset buttons); a list in Settings to switch off viewers and tools that are not used; the Skins screen reworked, with looks of one idea folded into one tile (19 tiles), the skin in use shown large, and the icon sets listed with samples of their pictures; a full video player; unused apps, app caches and uninstalling several apps; LocalSend; drawing on photos. Tried on the emulator only.
 >
 > **Updated 23 December 2026, evening.** Added: Strata updates itself from inside the app; pinch to resize in steps with tiles that grow and slide to their place (as Poweramp does), going on between list and grid; Home in four views by pinching (Lines, Tiles, Cards, Large) with a size for each card (S, M, L). The build on the phone is now a release one. The pinch was timed on the owner's phone; the Home views were checked on an emulator only.
 >
@@ -166,7 +166,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | HTML viewer | Yes | Yes | Yes |
 | Font viewer | Yes | Yes | Yes |
 | Photo viewer | Yes | Yes | Yes |
-| Photo editor (crop, draw, filters) | Part (crop, turn, flip, light, contrast, colour, warmth; no drawing) | Part (rotate, sharpen) | Yes |
+| Photo editor (crop, draw, filters) | Yes (crop, turn, flip, light, contrast, colour, warmth; pen, marker, arrow, box, text, blur, cover; no ready-made filters) | Part (rotate, sharpen) | Yes |
 | Slide show | Yes | Yes | Yes |
 | Show photo on a map | Yes (opens the maps app) | Yes | Yes |
 | Edit photo metadata | Yes (JPEG: caption, author, date; remove the place or everything) | No | Yes |
@@ -246,5 +246,5 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 - **Behind both:** casting, Wi-Fi Direct, in-app language, encrypted
   volumes, read aloud (not wanted).
 - **Behind MiXplorer only:** torrent server, extra clouds with their own sign-in (left out for now).
-- **Behind ReFile only:** drawing on photos, PDF page tools (not wanted), keyboard
+- **Behind ReFile only:** PDF page tools (not wanted), keyboard
   shortcuts, document scanner, storage speed test, new-files notice, automation plugin.
