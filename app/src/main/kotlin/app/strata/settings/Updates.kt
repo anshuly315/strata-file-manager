@@ -69,7 +69,7 @@ object Updates {
     }
     private fun folder(context: Context) = File(context.cacheDir, "update")
 
-    /** Once a day at most, and quiet unless there is something new that wasn't put off already. */
+    /** Once a day at most, and quiet unless there is something new. */
     fun lookNowAndThen(context: Context) {
         if (!byItself(context) || System.currentTimeMillis() - prefs(context).getLong("at", 0) in 0 until DAY) return
         look(context, asked = false)
@@ -89,7 +89,8 @@ object Updates {
                     if (asked) said = "This is the newest version"
                 } else {
                     said = "Version ${build.name} is ready to install"
-                    if (asked || prefs(app).getLong("later", 0) != build.code) { problem = null; found = build }
+                    problem = null
+                    found = build
                 }
             } catch (e: Exception) {
                 if (asked) said = "Couldn't look for updates: ${why(e)}"
@@ -175,11 +176,10 @@ object Updates {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    /** Closes the window; this version isn't offered by itself again. */
-    fun later(context: Context) {
+    /** Closes the window; the next day's look offers it again. */
+    fun later() {
         job?.cancel()
         progress = null
-        found?.let { prefs(context).edit().putLong("later", it.code).apply() }
         found = null
         problem = null
     }
@@ -196,7 +196,7 @@ fun UpdateDialog() {
     val wrong = Updates.problem ?: (state as? InstallState.Failed)?.reason
     MovingDialog(
         // A tap beside the window mustn't throw a download away.
-        onDismissRequest = { if (at == null) Updates.later(context) },
+        onDismissRequest = { if (at == null) Updates.later() },
         title = { Text("Strata ${build.name} is here") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -209,7 +209,7 @@ fun UpdateDialog() {
                 else (state as? InstallState.Working)?.let { Text(it.text) }
             }
         },
-        confirmButton = { TextButton(enabled = at == null, onClick = { Updates.install(context) }) { Text(if (wrong != null) "Try again" else "Update") } },
-        dismissButton = { TextButton(onClick = { Updates.later(context) }) { Text(if (at != null) "Cancel" else "Later") } },
+        confirmButton = { TextButton(enabled = at == null && (wrong != null || state !is InstallState.Working), onClick = { Updates.install(context) }) { Text(if (wrong != null) "Try again" else "Update") } },
+        dismissButton = { TextButton(onClick = { Updates.later() }) { Text(if (at != null) "Cancel" else "Later") } },
     )
 }
