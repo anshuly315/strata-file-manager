@@ -1,6 +1,6 @@
 # Strata, MiXplorer and ReFile side by side (22 December 2026)
 
-> **Updated 24 December 2026.** Added: music keeps playing when Strata is put away, with Android's own controls (notification, lock screen, headset buttons); a list in Settings to switch off viewers and tools that are not used; the Skins screen reworked, with looks of one idea folded into one tile (19 tiles), the skin in use shown large, and the icon sets listed with samples of their pictures. Tried on the emulator only.
+> **Updated 24 December 2026.** Added: music keeps playing when Strata is put away, with Android's own controls (notification, lock screen, headset buttons); a list in Settings to switch off viewers and tools that are not used; the Skins screen reworked, with looks of one idea folded into one tile (19 tiles), the skin in use shown large, and the icon sets listed with samples of their pictures; a full video player. Tried on the emulator only.
 >
 > **Updated 23 December 2026, evening.** Added: Strata updates itself from inside the app; pinch to resize in steps with tiles that grow and slide to their place (as Poweramp does), going on between list and grid; Home in four views by pinching (Lines, Tiles, Cards, Large) with a size for each card (S, M, L). The build on the phone is now a release one. The pinch was timed on the owner's phone; the Home views were checked on an emulator only.
 >
@@ -170,7 +170,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | Slide show | Yes | Yes | Yes |
 | Show photo on a map | Yes (opens the maps app) | Yes | Yes |
 | Edit photo metadata | Yes (JPEG: caption, author, date; remove the place or everything) | No | Yes |
-| Video player | Part (play, subtitles, picture-in-picture) | Yes | Yes (full) |
+| Video player | Yes (swipes for place, brightness and volume; speed, repeat, next and previous, fill, turn, lock, sound tracks, subtitle timing, carries on where it was left) | Yes | Yes (full) |
 | Music player with queue and playlists | Yes (.m3u8 playlists; plays on in the background) | Yes | Yes |
 | Equaliser, lyrics | Yes | Yes | Yes |
 | Music tag editor | Yes (MP3, FLAC, M4A; several at once) | Yes | Part (shows tags) |
@@ -246,5 +246,5 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 - **Behind both:** casting, Wi-Fi Direct, in-app language, encrypted
   volumes, read aloud (not wanted).
 - **Behind MiXplorer only:** torrent server, extra clouds with their own sign-in (left out for now).
-- **Behind ReFile only:** full video player, drawing on photos, PDF page tools (not wanted), LocalSend, keyboard
+- **Behind ReFile only:** drawing on photos, PDF page tools (not wanted), LocalSend, keyboard
   shortcuts, document scanner, storage speed test, new-files notice, automation plugin.

@@ -2,13 +2,33 @@ package app.strata.tools
 
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.provider.Settings
+import android.view.WindowManager
 import android.widget.VideoView
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.roundToInt
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,18 +103,85 @@ private fun clock(millis: Int): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
-/**
- * A basic video player on Android's own player: play, pause and a bar to seek with. A tap hides
- * or shows the controls. What Android can't play is offered to another app.
- */
+/** The video player, going from one video of the folder to the next and back. */
 @Composable
 fun VideoScreen(
     path: String,
     onBack: () -> Unit,
+    onOpenElsewhere: (String) -> Unit,
+    onDelete: ((String) -> Unit)? = null,
+) {
+    var now by rememberSaveable(path) { mutableStateOf(path) }
+    // These hold from one video to the next.
+    val speed = rememberSaveable { mutableStateOf(1f) }
+    val fill = rememberSaveable { mutableStateOf(false) }
+    val repeat = rememberSaveable { mutableStateOf(false) }
+    var folderVideos by remember { mutableStateOf(listOf<String>()) }
+    LaunchedEffect(path) {
+        folderVideos = withContext(Dispatchers.IO) {
+            try {
+                Paths.parent(path)?.let { Operations.fs.list(it) }.orEmpty()
+                    .filter { !it.isDirectory && Tools.viewerFor(it) == BuiltIn.VIDEO }
+                    .sortedWith { a, b -> app.strata.vfs.NaturalOrder.compare(a.name.lowercase(), b.name.lowercase()) }
+                    .map { it.path }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+    }
+    val activity = LocalContext.current as? ComponentActivity
+    // The screen's own brightness and turning go back to the phone's on leaving the player.
+    DisposableEffect(activity) {
+        val turned = activity?.requestedOrientation
+        onDispose {
+            activity?.window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } }
+            if (turned != null) activity.requestedOrientation = turned
+        }
+    }
+    val at = folderVideos.indexOf(now)
+    key(now) {
+        OneVideo(
+            path = now,
+            onBack = onBack,
+            onOpenElsewhere = { onOpenElsewhere(now) },
+            onDelete = onDelete?.let { delete -> { delete(now) } },
+            onPrevious = folderVideos.getOrNull(at - 1)?.takeIf { at > 0 }?.let { p -> { now = p } },
+            onNext = folderVideos.getOrNull(at + 1)?.takeIf { at >= 0 }?.let { p -> { now = p } },
+            speed = speed, fill = fill, repeat = repeat,
+        )
+    }
+}
+
+/**
+ * One video on Android's own player. A tap hides or shows the controls, a double tap at a side jumps ten
+ * seconds, a swipe seeks or changes brightness and volume. What Android can't play is offered to another app.
+ */
+@Composable
+private fun OneVideo(
+    path: String,
+    onBack: () -> Unit,
     onOpenElsewhere: () -> Unit,
     /** Deletes the video (to the recycle bin when it is on) at once, with no question; the player then closes. */
-    onDelete: (() -> Unit)? = null,
+    onDelete: (() -> Unit)?,
+    onPrevious: (() -> Unit)?,
+    onNext: (() -> Unit)?,
+    speed: MutableState<Float>,
+    fill: MutableState<Boolean>,
+    repeat: MutableState<Boolean>,
 ) {
+    val context = LocalContext.current
+    var media by remember { mutableStateOf<MediaPlayer?>(null) }
+    // The numbers of the video's sound tracks, with a name each, when it has more than one.
+    var sounds by remember { mutableStateOf(listOf<Pair<Int, String>>()) }
+    var sound by remember { mutableStateOf<Int?>(null) }
+    var locked by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
+    var speedMenu by remember { mutableStateOf(false) }
+    // A word in the middle of the picture about what a touch just did.
+    var said by remember { mutableStateOf<String?>(null) }
+    // Subtitles shown later (above 0) or sooner than their file says.
+    var shiftMs by remember { mutableIntStateOf(0) }
+    val volume = remember { context.getSystemService(AudioManager::class.java) }
     var player by remember(path) { mutableStateOf<VideoView?>(null) }
     var playing by remember(path) { mutableStateOf(false) }
     var failed by remember(path) { mutableStateOf(false) }
@@ -112,6 +200,36 @@ fun VideoScreen(
     var cues by remember(path) { mutableStateOf(listOf<Cue>()) }
     var subtitleMenu by remember { mutableStateOf(false) }
     val folder = remember(path) { Paths.parent(path) }
+
+    // Setting a speed starts Android's player, so it is only set while the video plays.
+    // It also makes the screen wait for the player, so it is only sent when it changes something.
+    var speedNow by remember { mutableFloatStateOf(1f) }
+    fun applySpeed() {
+        val made = media ?: return
+        if (speedNow == speed.value) return
+        runCatching { made.playbackParams = made.playbackParams.setSpeed(speed.value) }.onSuccess { speedNow = speed.value }
+    }
+    fun play() {
+        val view = player ?: return
+        // Play again from the start once the end has been reached.
+        if (lengthMs > 0 && positionMs >= lengthMs - 500) view.seekTo(0)
+        view.start()
+        playing = true
+        applySpeed()
+    }
+    fun goTo(target: Int) {
+        val to = target.coerceIn(0, lengthMs)
+        // Exactly there, not at the nearest full picture before it.
+        runCatching { media?.seekTo(to.toLong(), MediaPlayer.SEEK_CLOSEST) ?: player?.seekTo(to) }
+        positionMs = to
+    }
+    LaunchedEffect(said) {
+        if (said != null) {
+            delay(900)
+            said = null
+        }
+    }
+    DisposableEffect(Unit) { onDispose { if (lengthMs > 0) VideoPlaces.keep(context, path, VideoTouch.placeToKeep(positionMs, lengthMs)) } }
 
     suspend fun loadSubtitles(name: String?) {
         subtitleName = name
@@ -169,8 +287,8 @@ fun VideoScreen(
         }
     }
     // The controls step aside a few seconds after playback starts.
-    LaunchedEffect(playing, controls) {
-        if (playing && controls && dragging == null) {
+    LaunchedEffect(playing, controls, more, speedMenu, subtitleMenu, dragging) {
+        if (playing && controls && dragging == null && !more && !speedMenu && !subtitleMenu) {
             delay(3500)
             controls = false
         }
@@ -183,17 +301,85 @@ fun VideoScreen(
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (lengthMs > 0) VideoPlaces.keep(context, path, VideoTouch.placeToKeep(positionMs, lengthMs))
         player?.pause()
         playing = false
     }
 
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { controls = !controls },
+            .clipToBounds()
+            .pointerInput(locked) {
+                detectTapGestures(
+                    onTap = { controls = !controls },
+                    onDoubleTap = { spot ->
+                        if (locked || failed) return@detectTapGestures
+                        when {
+                            spot.x < size.width / 3f -> { goTo(positionMs - VideoTouch.JUMP_MS); said = "\u2212 10 s" }
+                            spot.x > size.width * 2 / 3f -> { goTo(positionMs + VideoTouch.JUMP_MS); said = "+ 10 s" }
+                            playing -> { player?.pause(); playing = false }
+                            else -> play()
+                        }
+                    },
+                )
+            }
+            .pointerInput(locked) {
+                if (locked) return@pointerInput
+                var kind: VideoSwipe? = null
+                var startX = 0f
+                var moved = Offset.Zero
+                var from = 0f
+                detectDragGestures(
+                    onDragStart = { spot -> kind = null; startX = spot.x; moved = Offset.Zero },
+                    onDragEnd = {
+                        if (kind == VideoSwipe.SEEK) dragging?.let { goTo(it.toInt()) }
+                        dragging = null
+                    },
+                    onDragCancel = { dragging = null },
+                ) { change, by ->
+                    change.consume()
+                    moved += by
+                    val loudest = volume.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    val what = kind ?: VideoTouch.swipe(moved.x, moved.y, startX, size.width.toFloat()).also { chosen ->
+                        kind = chosen
+                        from = when (chosen) {
+                            VideoSwipe.SEEK -> positionMs.toFloat()
+                            VideoSwipe.BRIGHTNESS -> activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f }
+                                ?: (Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f).coerceIn(0f, 1f)
+                            VideoSwipe.VOLUME -> volume.getStreamVolume(AudioManager.STREAM_MUSIC) / loudest.toFloat()
+                        }
+                    }
+                    when (what) {
+                        VideoSwipe.SEEK -> if (lengthMs > 0) {
+                            val to = VideoTouch.seek(from.toInt(), moved.x / size.width, lengthMs)
+                            dragging = to.toFloat()
+                            said = clock(to)
+                        }
+                        VideoSwipe.BRIGHTNESS -> {
+                            val level = VideoTouch.level(from, -moved.y / size.height).coerceAtLeast(0.01f)
+                            activity?.window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = level } }
+                            said = "Brightness ${(level * 100).toInt()}%"
+                        }
+                        VideoSwipe.VOLUME -> {
+                            val level = VideoTouch.level(from, -moved.y / size.height)
+                            runCatching { volume.setStreamVolume(AudioManager.STREAM_MUSIC, (level * loudest).roundToInt(), 0) }
+                            said = "Volume ${(level * 100).toInt()}%"
+                        }
+                    }
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
+        // The picture fits the screen, also when it is smaller than it; filling, it grows past the edges until no black bar is left.
+        val picture = videoSize?.toFloat()
+        val room = maxWidth / maxHeight
+        val shape = when {
+            picture == null -> Modifier.fillMaxSize()
+            (picture > room) == (fill.value && !floating) -> Modifier.requiredSize(maxHeight * picture, maxHeight)
+            else -> Modifier.requiredSize(maxWidth, maxWidth / picture)
+        }
         if (failed) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Android's own player can't play this video.", color = Color.White, textAlign = TextAlign.Center)
@@ -201,18 +387,41 @@ fun VideoScreen(
             }
         } else {
             AndroidView(
+                modifier = shape,
                 factory = { context ->
                     VideoView(context).apply {
-                        setOnPreparedListener { media ->
-                            lengthMs = media.duration.coerceAtLeast(0)
-                            if (media.videoWidth > 0 && media.videoHeight > 0) videoSize = Rational(media.videoWidth, media.videoHeight)
-                            start()
-                            playing = true
+                        setOnPreparedListener { made ->
+                            media = made
+                            speedNow = 1f
+                            lengthMs = made.duration.coerceAtLeast(0)
+                            if (made.videoWidth > 0 && made.videoHeight > 0) videoSize = Rational(made.videoWidth, made.videoHeight)
+                            val tracks = runCatching { made.trackInfo }.getOrNull().orEmpty()
+                            sounds = tracks.withIndex().filter { it.value.trackType == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO }
+                                .mapIndexed { n, track ->
+                                    val language = track.value.language.takeIf { it.isNotBlank() && it != "und" }?.let { java.util.Locale.forLanguageTag(it).displayLanguage }
+                                    track.index to (language?.let { "Sound ${n + 1}: $it" } ?: "Sound ${n + 1}")
+                                }.takeIf { it.size > 1 }.orEmpty()
+                            sound = runCatching { made.getSelectedTrack(MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO) }.getOrNull()
+                            // Carry on where it was left; after leaving the app and coming back, where it is now.
+                            val place = if (positionMs > 0) positionMs else VideoPlaces.get(context, path)
+                            if (place in 1 until lengthMs) {
+                                if (positionMs == 0) said = "From ${clock(place)}"
+                                // The nearest full picture will do here; finding the exact one takes long in some videos.
+                                seekTo(place)
+                                positionMs = place
+                            }
+                            play()
                         }
                         setOnCompletionListener {
-                            playing = false
-                            positionMs = lengthMs
-                            controls = true
+                            if (repeat.value) {
+                                positionMs = 0
+                                start()
+                                applySpeed()
+                            } else {
+                                playing = false
+                                positionMs = lengthMs
+                                controls = true
+                            }
                         }
                         setOnErrorListener { _, _, _ ->
                             failed = true
@@ -224,11 +433,14 @@ fun VideoScreen(
                     }
                 },
                 update = { it.keepScreenOn = playing },
-                onRelease = { it.stopPlayback() },
+                onRelease = {
+                    media = null
+                    it.stopPlayback()
+                },
             )
         }
 
-        val line = if (cues.isEmpty()) null else Subtitles.at(cues, (dragging?.toLong() ?: positionMs.toLong()))
+        val line = if (cues.isEmpty()) null else Subtitles.at(cues, (dragging?.toLong() ?: positionMs.toLong()) - shiftMs)
         if (line != null && !failed) {
             Text(
                 line,
@@ -240,13 +452,27 @@ fun VideoScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = if (controls) 72.dp else if (floating) 4.dp else 24.dp, start = 16.dp, end = 16.dp)
+                    .padding(bottom = if (controls && !locked) 128.dp else if (floating) 4.dp else 24.dp, start = 16.dp, end = 16.dp)
                     .background(Color.Black.copy(alpha = 0.35f))
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
 
-        AnimatedVisibility(controls && !floating, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+        said?.takeIf { !floating }?.let { word ->
+            Text(
+                word, color = Color.White, style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(16.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
+            )
+        }
+
+        if (locked && controls && !floating) {
+            FilledTonalButton(onClick = { locked = false }, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp)) {
+                Icon(Icons.Filled.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("Unlock the screen", modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+
+        AnimatedVisibility(controls && !floating && !locked, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
             Row(
                 Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding().padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -288,6 +514,32 @@ fun VideoScreen(
                         Icon(Icons.Filled.PictureInPictureAlt, contentDescription = "Float in a small window", tint = Color.White)
                     }
                 }
+                if (!failed) Box {
+                    IconButton(onClick = { more = true }) { PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More", tint = Color.White) }
+                    DropdownMenu(expanded = more, onDismissRequest = { more = false }, modifier = Modifier.widthIn(max = 320.dp)) {
+                        fun tick(on: Boolean) = if (on) "\u2713 " else ""
+                        DropdownMenuItem(text = { Text(tick(fill.value) + "Fill the screen") }, onClick = { more = false; fill.value = !fill.value })
+                        DropdownMenuItem(text = { Text(tick(repeat.value) + "Repeat") }, onClick = { more = false; repeat.value = !repeat.value })
+                        if (activity != null) DropdownMenuItem(text = { Text("Turn the screen") }, onClick = {
+                            more = false
+                            val wide = activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                            activity.requestedOrientation = if (wide) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        })
+                        DropdownMenuItem(text = { Text("Lock the screen") }, onClick = { more = false; locked = true })
+                        if (cues.isNotEmpty()) {
+                            // These stay open, to be tapped until the words fit the voices.
+                            val shown = if (shiftMs == 0) "" else " (now %+.1f s)".format(shiftMs / 1000f)
+                            DropdownMenuItem(text = { Text("Subtitles later$shown") }, onClick = { shiftMs += 500 })
+                            DropdownMenuItem(text = { Text("Subtitles sooner$shown") }, onClick = { shiftMs -= 500 })
+                        }
+                        for ((track, name) in sounds) {
+                            DropdownMenuItem(text = { Text(tick(track == sound) + name) }, onClick = {
+                                more = false
+                                if (runCatching { media?.selectTrack(track) }.isSuccess) sound = track else said = "Couldn't change the sound"
+                            })
+                        }
+                    }
+                }
                 if (onDelete != null) IconButton(onClick = {
                     runCatching { player?.stopPlayback() }
                     onDelete()
@@ -301,39 +553,15 @@ fun VideoScreen(
             }
         }
 
-        AnimatedVisibility(controls && !failed && !floating, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
-            Row(
-                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = {
-                    val view = player ?: return@IconButton
-                    if (playing) {
-                        view.pause()
-                        playing = false
-                    } else {
-                        // Play again from the start once the end has been reached.
-                        if (lengthMs > 0 && positionMs >= lengthMs - 500) view.seekTo(0)
-                        view.start()
-                        playing = true
-                    }
-                }) {
-                    Icon(
-                        if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (playing) "Pause" else "Play",
-                        tint = Color.White,
-                        modifier = Modifier.size(32.dp),
-                    )
-                }
+        AnimatedVisibility(controls && !failed && !floating && !locked, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+            Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(clock(dragging?.toInt() ?: positionMs), color = Color.White, style = MaterialTheme.typography.labelMedium)
                 Slider(
                     value = dragging ?: positionMs.toFloat(),
                     onValueChange = { dragging = it },
                     onValueChangeFinished = {
-                        dragging?.let { target ->
-                            player?.seekTo(target.toInt())
-                            positionMs = target.toInt()
-                        }
+                        dragging?.let { goTo(it.toInt()) }
                         dragging = null
                     },
                     valueRange = 0f..lengthMs.coerceAtLeast(1).toFloat(),
@@ -342,6 +570,43 @@ fun VideoScreen(
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                 )
                 Text(clock(lengthMs), color = Color.White, style = MaterialTheme.typography.labelMedium)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    TextButton(onClick = { speedMenu = true }) { Text("${speed.value.toString().removeSuffix(".0")}\u00d7", color = Color.White) }
+                    DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                        for (choice in VideoTouch.speeds) {
+                            DropdownMenuItem(
+                                text = { Text((if (choice == speed.value) "\u2713 " else "") + choice.toString().removeSuffix(".0") + "\u00d7") },
+                                onClick = { speedMenu = false; speed.value = choice; if (playing) applySpeed() },
+                            )
+                        }
+                    }
+                }
+                val faint = Color.White.copy(alpha = 0.35f)
+                IconButton(onClick = { onPrevious?.invoke() }, enabled = onPrevious != null) {
+                    Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous video", tint = if (onPrevious != null) Color.White else faint)
+                }
+                IconButton(onClick = {
+                    if (playing) {
+                        player?.pause()
+                        playing = false
+                    } else {
+                        play()
+                    }
+                }, modifier = Modifier.size(56.dp)) {
+                    Icon(
+                        if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = if (playing) "Pause" else "Play",
+                        tint = Color.White,
+                        modifier = Modifier.size(40.dp),
+                    )
+                }
+                IconButton(onClick = { onNext?.invoke() }, enabled = onNext != null) {
+                    Icon(Icons.Filled.SkipNext, contentDescription = "Next video", tint = if (onNext != null) Color.White else faint)
+                }
+                Box(Modifier.weight(1f))
+            }
             }
         }
     }

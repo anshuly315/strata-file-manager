@@ -537,8 +537,8 @@ class MainActivity : ComponentActivity() {
                                 VideoScreen(
                                     path = toolPath,
                                     onBack = { back() },
-                                    onOpenElsewhere = { vm.openPathElsewhere(toolPath) },
-                                    onDelete = { vm.deletePaths(listOf(toolPath)) },
+                                    onOpenElsewhere = { path -> vm.openPathElsewhere(path) },
+                                    onDelete = { path -> vm.deletePaths(listOf(path)) },
                                 )
                             }
                             // Handles Back itself: it closes the connection form first.
