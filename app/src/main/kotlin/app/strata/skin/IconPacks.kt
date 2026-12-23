@@ -95,7 +95,7 @@ object IconPacks {
                     if (pack == "custom" || pack.startsWith("custom:")) {
                         CustomIconPacks.file(context, role2, pack.substringAfter(':', "").ifEmpty { null })?.inputStream()?.use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
                     } else {
-                        context.assets.open("iconpacks/$key.webp").use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
+                        PackPictures.open(context, "$key.webp").use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
                     }?.let { if (role2.button) it else EvenSize.even(it) }
                 }.getOrNull()
                 (bitmap ?: missing).also { cache.put(key, it) }
@@ -110,7 +110,7 @@ object IconPacks {
     fun available(context: Context, set: IconSet): Boolean {
         val pack = set.pack ?: return true
         if (pack == "custom") return true
-        return availability.getOrPut(pack) { runCatching { context.assets.list("iconpacks/$pack")?.isNotEmpty() == true }.getOrDefault(false) }
+        return availability.getOrPut(pack) { PackPictures.has(context, pack) }
     }
     private val availability = HashMap<String, Boolean>()
 

@@ -13,8 +13,10 @@ android {
         applicationId = "dev.anshul.strata"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // Goes up with every commit, so Android and Strata's own updater can tell which build is newer.
+        val commits = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim().toInt()
+        versionCode = commits
+        versionName = "0.2.$commits"
     }
 
     signingConfigs {
@@ -56,6 +58,10 @@ android {
     lint {
         abortOnError = false
     }
+
+    // Builds for tools/publish.sh leave out the icon sets that may not be passed on (see .gitignore).
+    if (providers.gradleProperty("publish").isPresent) androidResources.ignoreAssetsPattern =
+        "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!<dir>windows:!<dir>mit-*"
 
     packaging {
         resources {

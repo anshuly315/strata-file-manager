@@ -385,6 +385,12 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                         context.packageManager.getPackageInfo(context.packageName, 0).versionName
                     }.getOrNull() ?: ""
                     Text("Strata $version", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp))
+                    Link("Look for updates", if (Updates.checking) "Looking…" else Updates.said ?: "Gets the newest Strata and installs it", null) { Updates.look(context, asked = true) }
+                    var daily by remember { mutableStateOf(Updates.byItself(context)) }
+                    Toggle("Look by itself", "Once a day, when Strata opens. Nothing about you or this phone is sent.", daily) {
+                        daily = it
+                        Updates.setByItself(context, it)
+                    }
                     Link("Open-source licences", "The libraries, icon sets and fonts Strata is built with", null) { app.strata.shell.ShellNav.licences() }
                 }
                 Spacer(Modifier.size(24.dp))

@@ -252,6 +252,11 @@ class MainActivity : ComponentActivity() {
                     val home: HomeViewModel = viewModel()
                     val motion = LocalMotion.current
                     AskForNotifications(prefs)
+                    LaunchedEffect(Unit) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { app.strata.skin.PackPictures.keep(applicationContext) } }
+                        app.strata.settings.Updates.lookNowAndThen(applicationContext)
+                    }
+                    if (!app.strata.settings.AppLock.locked) app.strata.settings.UpdateDialog()
                     // Terminal, Logcat and Licences can be asked for from any screen.
                     var terminalDir by rememberSaveable { mutableStateOf("/storage/emulated/0") }
                     var sshServer by rememberSaveable { mutableStateOf("") }

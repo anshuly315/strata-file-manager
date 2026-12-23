@@ -191,7 +191,7 @@ object CustomIconPacks {
                 val bytes = if (pack == "custom") {
                     file(context, role)?.readBytes()
                 } else {
-                    runCatching { context.assets.open("iconpacks/$pack/${role.asset}.webp").use { it.readBytes() } }.getOrNull()
+                    runCatching { PackPictures.open(context, "$pack/${role.asset}.webp").use { it.readBytes() } }.getOrNull()
                 } ?: continue
                 zip.putNextEntry(ZipEntry("${role.asset}.webp")); zip.write(bytes); zip.closeEntry()
             }
