@@ -161,11 +161,13 @@ object Operations {
                         done = done, skipped = skipped, failed = result.failed, endedAt = System.currentTimeMillis(),
                     )
                 }
-                buildString {
+                val said = buildString {
                     append(if (move) "Moved " else "Copied ").append(if (result.done == 1) "1 item" else "${result.done} items")
                     if (result.skipped > 0) append(", skipped ${result.skipped}")
                     if (result.failed.isNotEmpty()) append(", ${result.failed.size} failed: ${result.failed.first().second}")
                 }
+                val steps = if (move) result.placed else result.placed.map { it.copy(from = "") }
+                ChangeLog.add(if (move) app.strata.vfs.ChangeKind.MOVED else app.strata.vfs.ChangeKind.COPIED, steps, said, lost = result.done - steps.size)
             } catch (e: CancellationException) {
                 val paused = id in pausing
                 pausing -= id
@@ -251,6 +253,7 @@ object Operations {
                 _pending.update { it - 1 }
             }
             _finished.tryEmit(message)
+            app.strata.widget.ListWidget.refreshAll(context.applicationContext)
         }
     }
 

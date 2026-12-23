@@ -108,6 +108,105 @@ class Vault(val dir: File) {
         writeLocked(check, MAGIC.toByteArray(), new)
     }
 
+    /**
+     * Writes the whole vault to [output] as one file. Everything in it stays locked with [password], exactly as it is
+     * kept here; only the number of files and their sizes can be seen from outside.
+     */
+    fun backUp(password: String, output: OutputStream, isCancelled: () -> Boolean = { false }, onBytes: (Long) -> Unit = {}): Int = synchronized(lock) {
+        if (!opens(password)) throw WrongPasswordException()
+        val items = readIndex(password)
+        var sent = 0L
+        val zip = java.util.zip.ZipOutputStream(output.buffered())
+        // Locked files don't shrink, so no time is spent trying.
+        zip.setLevel(0)
+        for (file in listOf(check, index) + items.map { File(dir, "${it.id}.aes") }) {
+            zip.putNextEntry(java.util.zip.ZipEntry(file.name))
+            file.inputStream().use { input ->
+                val buffer = ByteArray(256 * 1024)
+                while (true) {
+                    if (isCancelled()) throw java.util.concurrent.CancellationException()
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    zip.write(buffer, 0, n)
+                    sent += n
+                    onBytes(sent)
+                }
+            }
+            zip.closeEntry()
+        }
+        zip.finish()
+        zip.flush()
+        items.size
+    }
+
+    /**
+     * Brings the files of a backup into this vault, which must be open with [password]; [theirs] is the password the
+     * backup was made with. Files already here are left out. Each one is checked before it counts. Returns how many
+     * were added and how many were here already.
+     */
+    fun bringBack(input: InputStream, theirs: String, password: String, isCancelled: () -> Boolean = { false }, onFile: (Int, Int) -> Unit = { _, _ -> }): Pair<Int, Int> {
+        if (!opens(password)) throw WrongPasswordException()
+        val room = File(dir, "incoming-" + UUID.randomUUID())
+        try {
+            room.mkdirs()
+            val zip = java.util.zip.ZipInputStream(input.buffered())
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                // Only names a backup has: nothing may be written anywhere else.
+                if (!BACKUP_NAME.matches(entry.name)) continue
+                if (isCancelled()) throw java.util.concurrent.CancellationException()
+                File(room, entry.name).outputStream().use { zip.copyTo(it, 256 * 1024) }
+            }
+            val other = Vault(room)
+            if (!other.exists) throw java.io.IOException("This isn't a backup of a Strata vault")
+            if (!other.opens(theirs)) throw WrongPasswordException()
+            val coming = other.items(theirs)
+            fun mark(i: VaultItem) = listOf(i.name, i.from, i.size, i.modified)
+            val here = synchronized(lock) { readIndex(password) }.map(::mark).toSet()
+            var added = 0
+            var known = 0
+            coming.forEachIndexed { n, item ->
+                if (isCancelled()) throw java.util.concurrent.CancellationException()
+                onFile(n, coming.size)
+                if (mark(item) in here) { known++; return@forEachIndexed }
+                val id = UUID.randomUUID().toString()
+                val target = File(dir, "$id.aes")
+                val locked = File(room, "${item.id}.aes")
+                try {
+                    if (theirs == password) {
+                        locked.inputStream().buffered().use { AesCrypt.decrypt(it, OutputStream.nullOutputStream(), password, isCancelled = isCancelled) }
+                        if (!locked.renameTo(target)) locked.copyTo(target)
+                    } else relock(locked, theirs, target, password, isCancelled)
+                } catch (e: Exception) {
+                    target.delete()
+                    throw e
+                }
+                synchronized(lock) { writeIndex(readIndex(password) + item.copy(id = id), password) }
+                added++
+            }
+            return added to known
+        } finally {
+            room.deleteRecursively()
+        }
+    }
+
+    /** Locks what is in [from] again with another password. The open contents pass through memory only, never the disk. */
+    private fun relock(from: File, old: String, to: File, new: String, isCancelled: () -> Boolean) {
+        val input = java.io.PipedInputStream(256 * 1024)
+        val output = java.io.PipedOutputStream(input)
+        var problem: Throwable? = null
+        val reader = Thread {
+            try { output.use { out -> from.inputStream().buffered().use { AesCrypt.decrypt(it, out, old, isCancelled = isCancelled) } } } catch (e: Throwable) { problem = e }
+        }.apply { start() }
+        try {
+            input.use { source -> to.outputStream().buffered().use { AesCrypt.encrypt(source, it, new, isCancelled = isCancelled) } }
+        } finally {
+            reader.join()
+        }
+        problem?.let { throw it }
+        to.inputStream().buffered().use { AesCrypt.decrypt(it, OutputStream.nullOutputStream(), new, isCancelled = isCancelled) }
+    }
+
     private fun readIndex(password: String): List<VaultItem> {
         if (!index.isFile) return emptyList()
         val text = String(readLocked(index, password), Charsets.UTF_8)
@@ -139,6 +238,7 @@ class Vault(val dir: File) {
 
     private companion object {
         const val MAGIC = "strata-vault-1"
+        val BACKUP_NAME = Regex("vault\\.check|index\\.aes|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.aes")
         fun escape(s: String) = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")
         fun unescape(s: String): String {
             val sb = StringBuilder()

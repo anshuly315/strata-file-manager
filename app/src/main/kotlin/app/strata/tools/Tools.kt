@@ -70,6 +70,7 @@ object Tools {
         entry.extension in app.strata.vfs.Comic.types -> BuiltIn.COMIC
         entry.extension in markdownTypes && entry.size <= 4L * 1024 * 1024 -> BuiltIn.MARKDOWN
         entry.extension in tableTypes -> if (entry.size > 8L * 1024 * 1024) BuiltIn.BIGTEXT else BuiltIn.TABLE
+        entry.extension in app.strata.vfs.Playlists.types -> BuiltIn.AUDIO
         entry.extension in TextFiles.editable -> if (entry.size > EDITOR_LIMIT) BuiltIn.BIGTEXT else BuiltIn.EDITOR
         entry.extension in photoTypes -> BuiltIn.PHOTO
         entry.extension in videoTypes -> BuiltIn.VIDEO

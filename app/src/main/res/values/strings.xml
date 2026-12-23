@@ -1,4 +1,8 @@
 <resources>
     <string name="app_name">Strata</string>
     <string name="widget_share_description">Turn sharing this phone\'s files on and off</string>
+    <string name="widget_storage_description">How full this phone and its card are</string>
+    <string name="widget_recent_description">The files that changed last</string>
+    <string name="widget_bookmarks_description">Your bookmarked folders, one tap away</string>
+    <string name="widget_folder_description">What is in a folder you pick</string>
 </resources>

@@ -110,6 +110,31 @@ fun VaultScreen(toAdd: List<String>, onAdded: () -> Unit, onBack: () -> Unit, on
     var menu by remember { mutableStateOf(false) }
     var fingerprintOn by remember { mutableStateOf(VaultKeys.isOn(context)) }
 
+    /** A picked backup, waiting for the password it was made with. */
+    var backup by remember { mutableStateOf<android.net.Uri?>(null) }
+    val saveBackup = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val key = password
+        if (uri == null || key == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            busy = "Backing up the vault…"
+            val total = items.sumOf { it.size }.coerceAtLeast(1)
+            message = withContext(Dispatchers.IO) {
+                try {
+                    val n = (context.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("Couldn't write there")).use { out -> vault.backUp(key, out) { progress = (it.toFloat() / total).coerceIn(0f, 1f) } }
+                    // Read back whole: a backup that can't be read is worse than none.
+                    context.contentResolver.openInputStream(uri)?.use { input -> java.util.zip.ZipInputStream(input.buffered()).let { zip -> while (zip.nextEntry != null) zip.skip(Long.MAX_VALUE) } }
+                    "${if (n == 1) "1 file is" else "$n files are"} in the backup. It opens only with today's vault password, even if you change the password later."
+                } catch (e: Exception) {
+                    runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }
+                    "Couldn't make the backup: ${e.message}"
+                }
+            }
+            progress = null
+            busy = null
+        }
+    }
+    val pickBackup = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> backup = uri }
+
     // Leaving the screen locks the vault again.
     DisposableEffect(Unit) { onDispose { password = null } }
 
@@ -227,6 +252,11 @@ fun VaultScreen(toAdd: List<String>, onAdded: () -> Unit, onBack: () -> Unit, on
                                         )
                                     }
                                     DropdownMenuItem(text = { Text("Password") }, onClick = { menu = false; changing = true })
+                                    DropdownMenuItem(text = { Text("Back up") }, enabled = items.isNotEmpty(), onClick = {
+                                        menu = false
+                                        saveBackup.launch("Strata vault ${java.time.LocalDate.now()}.stratavault")
+                                    })
+                                    DropdownMenuItem(text = { Text("Bring back a backup") }, onClick = { menu = false; pickBackup.launch(arrayOf("*/*")) })
                                     DropdownMenuItem(text = { Text("Vault folder") }, onClick = { menu = false; onShowFolder(vaultFolder.absolutePath) })
                                 }
                             }
@@ -237,7 +267,7 @@ fun VaultScreen(toAdd: List<String>, onAdded: () -> Unit, onBack: () -> Unit, on
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).imePadding()) {
                 when {
-                    !exists -> CreateVault { newPassword ->
+                    !exists -> CreateVault(onBackup = { pickBackup.launch(arrayOf("*/*")) }) { newPassword ->
                         scope.launch {
                             val problem = withContext(Dispatchers.IO) { runCatching { vault.create(newPassword) }.exceptionOrNull() }
                             if (problem != null) {
@@ -340,6 +370,39 @@ fun VaultScreen(toAdd: List<String>, onAdded: () -> Unit, onBack: () -> Unit, on
         )
     }
 
+    backup?.let { uri ->
+        BackupPassword(newVault = !exists, onCancel = { backup = null }) { theirs ->
+            backup = null
+            scope.launch {
+                busy = "Bringing back the backup…"
+                val made = !exists
+                var added = 0
+                message = withContext(Dispatchers.IO) {
+                    try {
+                        if (made) vault.create(theirs)
+                        val key = if (made) theirs else password ?: throw IllegalStateException("The vault is locked")
+                        val (n, known) = (context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Couldn't read the backup")).use { input ->
+                            vault.bringBack(input, theirs, key) { i, all -> progress = i.toFloat() / all.coerceAtLeast(1) }
+                        }
+                        added = n
+                        "${if (n == 1) "1 file" else "$n files"} brought back." + if (known > 0) " $known were in the vault already." else ""
+                    } catch (_: app.strata.vfs.WrongPasswordException) {
+                        "That isn't the password this backup was made with."
+                    } catch (e: Exception) {
+                        "Couldn't bring it back: ${e.message}"
+                    }
+                }
+                progress = null
+                busy = null
+                if (made) {
+                    // A vault made just for a backup that then didn't open would only be in the way.
+                    if (added == 0) withContext(Dispatchers.IO) { if (vault.opens(theirs) && vault.items(theirs).isEmpty()) vault.dir.deleteRecursively() }
+                    else { exists = true; opened(theirs) }
+                } else password?.let { reload(it) }
+            }
+        }
+    }
+
     if (confirmDelete && pw != null) {
         MovingDialog(
             onDismissRequest = { confirmDelete = false },
@@ -424,7 +487,7 @@ private fun freeName(folder: File, name: String): File {
 }
 
 @Composable
-private fun CreateVault(onCreate: (String) -> Unit) {
+private fun CreateVault(onBackup: () -> Unit, onCreate: (String) -> Unit) {
     val colors = LocalSkin.current.colors
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(Icons.Filled.Lock, contentDescription = null, tint = colors.accent, modifier = Modifier.size(48.dp))
@@ -443,6 +506,7 @@ private fun CreateVault(onCreate: (String) -> Unit) {
         Secret("Password", first) { first = it }
         Secret("Same password again", second) { second = it }
         Button(onClick = { onCreate(first) }, enabled = first.length >= 4 && first == second) { Text("Make the vault") }
+        TextButton(onClick = onBackup) { Text("Bring back a backup instead") }
         if (first.isNotEmpty() && first.length < 4) Text("Use at least 4 characters.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
     }
 }
@@ -465,6 +529,23 @@ private fun Unlock(fingerprint: (() -> Unit)?, pending: Int, onPassword: (String
         Secret("Password", typed) { typed = it }
         Button(onClick = { onPassword(typed) }, enabled = typed.isNotEmpty()) { Text("Open") }
     }
+}
+
+@Composable
+private fun BackupPassword(newVault: Boolean, onCancel: () -> Unit, onDone: (String) -> Unit) {
+    var typed by remember { mutableStateOf("") }
+    MovingDialog(
+        onDismissRequest = onCancel,
+        title = { Text("Bring back a backup") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (newVault) "Type the password the vault had when the backup was made. It becomes this vault's password too." else "Type the password the vault had when the backup was made. The files join the ones here, locked with this vault's password.")
+                Secret("Password of the backup", typed) { typed = it }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onDone(typed) }, enabled = typed.isNotEmpty()) { Text("Bring back") } },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
+    )
 }
 
 @Composable

@@ -36,9 +36,12 @@ class Trash(rootDir: String, private val now: () -> Long = System::currentTimeMi
         File(path).absoluteFile.toPath().normalize().startsWith(files.parentFile.absoluteFile.toPath().normalize())
 
     /** Moves [path] into the bin. Returns false if it could not be moved (e.g. another volume). */
-    suspend fun put(path: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun put(path: String): Boolean = bin(path) != null
+
+    /** Like [put], but gives the item's number in the bin, to take just this one out again; null if it could not be moved. */
+    suspend fun bin(path: String): String? = withContext(Dispatchers.IO) {
         val source = File(path)
-        if (!source.exists()) return@withContext false
+        if (!source.exists()) return@withContext null
         files.mkdirs()
         info.mkdirs()
         File(files.parentFile, ".nomedia").createNewFile()
@@ -49,10 +52,10 @@ class Trash(rootDir: String, private val now: () -> Long = System::currentTimeMi
         val infoFile = File(info, id)
         infoFile.writeText(record)
         if (source.renameTo(File(files, id))) {
-            true
+            id
         } else {
             infoFile.delete()
-            false
+            null
         }
     }
 

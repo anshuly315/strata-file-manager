@@ -144,6 +144,10 @@ fun copyText(context: Context, label: String, text: String): String {
 /** The extra a home-screen shortcut carries: the folder to open. */
 const val EXTRA_FOLDER = "app.strata.folder"
 
+/** A file a widget asks to open; it only counts together with the widgets' own secret in [EXTRA_KEY]. */
+const val EXTRA_FILE = "app.strata.file"
+const val EXTRA_KEY = "app.strata.key"
+
 /** Asks the launcher to put a shortcut to the folder at [path] on the home screen. Returns what to tell the person. */
 fun pinFolder(context: Context, path: String): String {
     if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) return "This launcher doesn't take shortcuts"

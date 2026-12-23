@@ -309,7 +309,8 @@ fun HomeScreen(
         vm.setVisible(true)
         onDispose { vm.setVisible(false) }
     }
-    LaunchedEffect(Unit) { Operations.finished.collect { snackbar.showSnackbar(it) } }
+    val undoContext = LocalContext.current
+    LaunchedEffect(Unit) { Operations.finished.collect { app.strata.ops.sayDone(undoContext, snackbar, it) } }
 
     // A large title that folds into the bar as the page scrolls, as in Lede.
     val collapse = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()

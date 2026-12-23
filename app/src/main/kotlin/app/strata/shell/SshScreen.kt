@@ -88,7 +88,7 @@ private val PAPER = Color(0xFF000000 or TermScreen.PAPER.toLong())
 private val INK = Color(0xFF000000 or TermScreen.PAPER_TEXT.toLong())
 
 /** Stands in the hidden text field, so that the keyboard's delete key always has something to delete. */
-private const val STAND_IN = "\u200B\u200B"
+private val STAND_IN = "\u200B".repeat(300)
 
 private fun TermScreen.Line.styled(cursor: Int?): AnnotatedString {
     val shown = if (cursor != null && text.length <= cursor) text.padEnd(cursor + 1) else text
@@ -208,14 +208,23 @@ fun SshScreen(id: String, onBack: () -> Unit) {
                         }
                     }
                 }
+                // What the keyboard believes it has written. Only what changed since its last word goes out; the field is
+                // emptied in a pause, never between two quick letters, or the first would count twice.
+                var field by remember { mutableStateOf(TextFieldValue(STAND_IN, TextRange(STAND_IN.length))) }
+                LaunchedEffect(field.text) {
+                    if (field.text == STAND_IN) return@LaunchedEffect
+                    delay(1500)
+                    field = TextFieldValue(STAND_IN, TextRange(STAND_IN.length))
+                }
                 if (ready) BasicTextField(
-                    value = TextFieldValue(STAND_IN, TextRange(STAND_IN.length)),
+                    value = field,
                     onValueChange = { v ->
-                        // Only what was added or taken away counts; the field itself always goes back to its stand-in.
-                        when {
-                            v.text.length < STAND_IN.length -> repeat(STAND_IN.length - v.text.length) { type("\u007F") }
-                            v.text != STAND_IN -> v.text.replace("\u200B", "").replace('\n', '\r').let { if (it.isNotEmpty()) type(it) }
-                        }
+                        val old = field.text
+                        // Always at the end, so nothing is ever put in the middle.
+                        field = v.copy(selection = TextRange(v.text.length))
+                        val same = old.commonPrefixWith(v.text).length
+                        repeat(old.length - same) { type("\u007F") }
+                        v.text.substring(same).replace("\u200B", "").replace('\n', '\r').let { if (it.isNotEmpty()) type(it) }
                     },
                     // A password field is the one kind keyboards don't correct, guess at or remember.
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),

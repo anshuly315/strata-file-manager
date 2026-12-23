@@ -178,7 +178,8 @@ fun FilesScreen(
         vm.setVisible(true)
         onDispose { vm.setVisible(false) }
     }
-    LaunchedEffect(Unit) { Operations.finished.collect { snackbar.showSnackbar(it) } }
+    val undoContext = LocalContext.current
+    LaunchedEffect(Unit) { Operations.finished.collect { app.strata.ops.sayDone(undoContext, snackbar, it) } }
 
     fun toggle(file: FileEntry) {
         selection = if (file.path in selection) selection - file.path else selection + file.path

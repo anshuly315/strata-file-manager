@@ -226,16 +226,6 @@ object BatchRename {
         return RenamePlan(steps, problem(steps, siblings))
     }
 
-    /** The plan that puts [plan]'s names back, once it has been carried out. */
-    fun reverse(plan: RenamePlan): RenamePlan = RenamePlan(
-        plan.steps.filter { it.changes }.map { step ->
-            val parent = step.entry.path.trimEnd('/').substringBeforeLast('/', "")
-            val renamed = "$parent/${step.newName}"
-            RenameStep(step.entry.copy(path = renamed, name = step.newName), step.entry.name)
-        },
-        null,
-    )
-
     /**
      * Carries out a plan. Names that are swapped or shifted within the group pass through a
      * temporary name first, so no item overwrites another. Returns how many were renamed.

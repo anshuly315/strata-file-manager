@@ -135,6 +135,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(scan = scan, scanning = false) }
                 // One snapshot a day, for the analyser's "over time" chart.
                 withContext(Dispatchers.IO) { StorageHistory.record(getApplication(), scan) }
+                withContext(Dispatchers.IO) { app.strata.widget.WidgetData.keepRecent(getApplication(), scan.recent.map { it.path }) }
             }
         }
     }
@@ -171,18 +172,21 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         Operations.enqueue(getApplication(), "${if (toBin) "Moving to recycle bin" else "Deleting"} $count", touches = touches) {
             var done = 0
             var failed = 0
+            val binned = ArrayList<app.strata.vfs.ChangeStep>()
             files.forEachIndexed { i, file ->
                 currentCoroutineContext().ensureActive()
                 report(Progress(i, files.size, i.toLong(), files.size.toLong(), file.name))
                 try {
-                    if (!(toBin && !trash.contains(file.path) && trash.put(file.path))) Operations.fs.delete(file.path)
+                    val number = if (toBin && !trash.contains(file.path)) trash.bin(file.path) else null
+                    if (number == null) Operations.fs.delete(file.path) else binned += app.strata.vfs.ChangeStep(file.path, number)
                     done++
                 } catch (_: Exception) {
                     failed++
                 }
             }
             val verb = if (toBin) "Moved to recycle bin:" else "Deleted"
-            "$verb ${if (done == 1) "1 item" else "$done items"}" + if (failed > 0) ", $failed failed" else ""
+            val said = "$verb ${if (done == 1) "1 item" else "$done items"}" + if (failed > 0) ", $failed failed" else ""
+            app.strata.ops.ChangeLog.add(app.strata.vfs.ChangeKind.BINNED, binned, said, lost = done - binned.size)
         }
     }
 

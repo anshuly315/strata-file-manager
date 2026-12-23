@@ -29,6 +29,8 @@ import app.strata.GRID_FILL_DEFAULT
 import app.strata.LIST_SCALES
 import app.strata.elevated.Elevated
 import app.strata.elevated.RoutingFileSystem
+import app.strata.ops.ChangeLog
+import app.strata.widget.ListWidget
 import app.strata.ops.Operations
 import app.strata.vfs.FileEntry
 import app.strata.vfs.ListOptions
@@ -201,8 +203,8 @@ data class BrowserState(
     val useTrash: Boolean = true,
     val panes: app.strata.ui.PaneChoice = app.strata.ui.PaneChoice.AUTO,
     val message: String? = null,
-    /** The message offers Undo, for the last batch rename. */
-    val messageUndo: Boolean = false,
+    /** The message offers Undo for this change. */
+    val messageUndo: app.strata.vfs.Change? = null,
 ) {
     val active: TabState get() = tabs.firstOrNull { it.id == activeId } ?: tabs.first()
     fun canGoUp(tab: TabState): Boolean = Paths.normalize(tab.path) != "/"
@@ -265,7 +267,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         SearchIndex.start(getApplication(), root)
         viewModelScope.launch {
             Operations.finished.collect { message ->
-                _state.update { it.copy(message = message) }
+                _state.update { it.copy(message = message, messageUndo = ChangeLog.about(message)) }
                 refreshAll()
             }
         }
@@ -1111,6 +1113,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             var skipped = 0
             var i = 0
             val failed = mutableListOf<Pair<String, String>>()
+            val moved = ArrayList<app.strata.vfs.ChangeStep>()
             for ((name, group) in plan) {
                 val target = Paths.join(folder, name)
                 try {
@@ -1128,13 +1131,13 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                     try {
                         val to = Paths.join(target, file.name)
                         if (fs.stat(to) != null) { skipped++; continue }
-                        if (fs.moveFast(file.path, to)) done++ else failed += file.path to "can't be moved here without a copy"
+                        if (fs.moveFast(file.path, to)) { done++; moved += app.strata.vfs.ChangeStep(file.path, to) } else failed += file.path to "can't be moved here without a copy"
                     } catch (e: Exception) {
                         failed += file.path to (e.message ?: "Move failed")
                     }
                 }
             }
-            summary("Organised", done, skipped, failed)
+            app.strata.ops.ChangeLog.add(app.strata.vfs.ChangeKind.MOVED, moved, summary("Organised", done, skipped, failed))
         }
     }
 
@@ -1238,7 +1241,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun showMessage(text: String) = _state.update { it.copy(message = text) }
+    fun showMessage(text: String) = _state.update { it.copy(message = text, messageUndo = null) }
 
     /** Whether the cloud holding [path] can make a link to share it. */
     fun sharesLinks(path: String): Boolean = runCatching { fs.sharesLinks(path) }.getOrDefault(false)
@@ -1298,7 +1301,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun dismissMessage() = _state.update { it.copy(message = null, messageUndo = false) }
+    fun dismissMessage() = _state.update { it.copy(message = null, messageUndo = null) }
 
     /** Sends the selected files to another app. Folders and files that aren't on the phone itself can't go. */
     fun shareSelection() {
@@ -1775,27 +1778,21 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The last batch rename, backwards: each item's new name and the name it had. */
-    private var undoRename: RenamePlan? = null
-
     fun batchRename(plan: RenamePlan) {
         clearSelection()
         simple {
             val done = BatchRename.apply(fs, plan)
-            undoRename = BatchRename.reverse(plan)
-            _state.update { it.copy(message = "Renamed ${count(done)}", messageUndo = true) }
+            changed(app.strata.vfs.ChangeKind.RENAMED, plan.steps.filter { it.changes }.map { app.strata.vfs.ChangeStep(it.entry.path, Paths.join(Paths.parent(it.entry.path) ?: "/", it.newName)) }, "Renamed ${count(done)}")
         }
     }
 
-    /** Puts back the names from before the last batch rename. */
-    fun undoBatchRename() {
-        val back = undoRename ?: return
-        undoRename = null
-        simple {
-            val done = BatchRename.apply(fs, back)
-            showMessage("Put back ${count(done)} names")
-        }
+    /** Remembers a change made without a job, and tells about it with Undo beside it. */
+    private fun changed(kind: app.strata.vfs.ChangeKind, steps: List<app.strata.vfs.ChangeStep>, said: String) {
+        app.strata.ops.ChangeLog.add(kind, steps, said)
+        _state.update { it.copy(message = said, messageUndo = app.strata.ops.ChangeLog.about(said)) }
     }
+
+    fun undo(change: app.strata.vfs.Change) = app.strata.ops.ChangeLog.undo(getApplication(), change)
 
     // ---- Operations ----
 
@@ -1907,18 +1904,20 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         Operations.enqueue(getApplication(), "${if (toBin) "Moving to recycle bin" else "Deleting"} ${count(paths.size)}", touches = touches) {
             var done = 0
             val failed = mutableListOf<Pair<String, String>>()
+            val binned = ArrayList<app.strata.vfs.ChangeStep>()
             paths.forEachIndexed { i, path ->
                 currentCoroutineContext().ensureActive()
                 report(Progress(i, paths.size, i.toLong(), paths.size.toLong(), Paths.name(path)))
                 try {
-                    if (!(toBin && !trash.contains(path) && trash.put(path))) fs.delete(path)
+                    val number = if (toBin && !trash.contains(path)) trash.bin(path) else null
+                    if (number == null) fs.delete(path) else binned += app.strata.vfs.ChangeStep(path, number)
                     done++
                 } catch (e: Exception) {
                     failed += path to (e.message ?: "Delete failed")
                 }
             }
             if (toBin) runCatching { app.strata.settings.AppSettings.tidyBin(trash) }
-            summary(if (toBin) "Moved to recycle bin:" else "Deleted", done, 0, failed)
+            app.strata.ops.ChangeLog.add(app.strata.vfs.ChangeKind.BINNED, binned, summary(if (toBin) "Moved to recycle bin:" else "Deleted", done, 0, failed), lost = done - binned.size)
         }
     }
 
@@ -1932,13 +1931,21 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(useTrash = value) }
     }
 
-    fun createFolder(name: String) = simple { fs.createDirectory(_state.value.active.path, name.trim()) }
+    fun createFolder(name: String) = simple {
+        val made = fs.createDirectory(_state.value.active.path, name.trim())
+        app.strata.ops.ChangeLog.add(app.strata.vfs.ChangeKind.CREATED, listOf(app.strata.vfs.ChangeStep("", made.path)), "New folder ${made.name}")
+    }
 
-    fun createFile(name: String) = simple { fs.createFile(_state.value.active.path, name.trim()) }
+    fun createFile(name: String) = simple {
+        val made = fs.createFile(_state.value.active.path, name.trim())
+        app.strata.ops.ChangeLog.add(app.strata.vfs.ChangeKind.CREATED, listOf(app.strata.vfs.ChangeStep("", made.path)), "New file ${made.name}")
+    }
 
     fun rename(path: String, newName: String) = simple {
-        fs.rename(path, newName.trim())
+        val was = Paths.name(path)
+        val now = fs.rename(path, newName.trim())
         clearSelection()
+        if (now.name != was) changed(app.strata.vfs.ChangeKind.RENAMED, listOf(app.strata.vfs.ChangeStep(path, now.path)), "Renamed $was to ${now.name}")
     }
 
     /**
@@ -2047,6 +2054,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         val p = Paths.normalize(path)
         val list = _state.value.bookmarks.let { if (p in it) it - p else it + p }
         prefs.bookmarks = list
+        ListWidget.refreshAll(getApplication())
         _state.update { it.copy(bookmarks = list) }
         if (p !in list && p in _state.value.bookmarkGroups) setBookmarkGroup(p, null)
     }

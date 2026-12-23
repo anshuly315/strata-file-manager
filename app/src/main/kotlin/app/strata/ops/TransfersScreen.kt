@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +64,14 @@ fun TransfersScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
     val active by Operations.active.collectAsStateWithLifecycle()
     val colors = LocalSkin.current.colors
     var open by remember { mutableStateOf<Long?>(null) }
+    var showChanges by rememberSaveable { mutableStateOf(false) }
+    val changes by ChangeLog.changes.collectAsStateWithLifecycle()
+    val header: @Composable () -> Unit = {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.FilterChip(selected = !showChanges, onClick = { showChanges = false }, label = { Text("Transfers") })
+            androidx.compose.material3.FilterChip(selected = showChanges, onClick = { showChanges = true }, label = { Text("Recent changes") })
+        }
+    }
 
     SkinBackdrop {
         Scaffold(
@@ -76,8 +85,8 @@ fun TransfersScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                     },
                     title = { Text(barTitle("Transfers")) },
                     actions = {
-                        if (records.any { !it.state.active }) {
-                            IconButton(onClick = { TransferLog.clearEnded() }) {
+                        if (if (showChanges) changes.isNotEmpty() else records.any { !it.state.active }) {
+                            IconButton(onClick = { if (showChanges) ChangeLog.clear() else TransferLog.clearEnded() }) {
                                 PackIcon(IconRole.CLEAN, Icons.Filled.DeleteSweep, contentDescription = "Clear the list")
                             }
                         }
@@ -86,12 +95,13 @@ fun TransfersScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
             },
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
-                if (records.isEmpty()) {
-                    ScreenOffCard(Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                if (showChanges) ChangesList(header)
+                else if (records.isEmpty()) {
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { header(); ScreenOffCard() }
                     app.strata.ui.EmptyState(
                         androidx.compose.material.icons.Icons.Outlined.SwapVert,
                         "No transfers yet",
-                        "Copies, moves and deletes show here while they run and after they finish. One that stops part way can be resumed from here.",
+                        "Copies and moves show here while they run and after they finish. One that stops part way can be resumed from here.",
                         Modifier.align(Alignment.Center),
                     )
                 } else {
@@ -99,6 +109,7 @@ fun TransfersScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        item(key = "header") { header() }
                         item(key = "screen-off") { ScreenOffCard() }
                         items(records, key = { it.id }) { r ->
                             Surface(

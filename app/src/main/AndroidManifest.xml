@@ -176,7 +176,71 @@
                 android:resource="@xml/widget_share_info" />
         </receiver>
 
-        <!-- Starts the servers the person ticked "Start when the phone starts". -->
+        <!-- Widgets for looking at files from the home screen. -->
+        <receiver
+            android:name=".widget.StorageWidget"
+            android:exported="false"
+            android:label="Storage">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_storage_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.RecentWidget"
+            android:exported="false"
+            android:label="Recent files">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_recent_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.BookmarksWidget"
+            android:exported="false"
+            android:label="Bookmarks">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_bookmarks_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.FolderWidget"
+            android:exported="false"
+            android:label="Folder">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_folder_info" />
+        </receiver>
+
+        <service
+            android:name=".widget.WidgetListService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <!-- Started by the home screen when a folder widget is added, to pick its folder. -->
+        <activity
+            android:name=".widget.PickWidgetFolder"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- Quick Settings: one tap shares this phone or stops; holding it opens the share page. -->
         <service
             android:name=".widget.ShareTile"

@@ -27,7 +27,13 @@ class TransferOptions(
     val keepParts: () -> Boolean = { false },
 )
 
-data class OperationResult(val done: Int, val skipped: Int, val failed: List<Pair<String, String>>)
+data class OperationResult(
+    val done: Int,
+    val skipped: Int,
+    val failed: List<Pair<String, String>>,
+    /** The items that went to a place that was free, from where to where: the ones that can be taken back cleanly. */
+    val placed: List<ChangeStep> = emptyList(),
+)
 
 /**
  * Copy, move and delete across any two [FileSystem]s, with progress, cancellation
@@ -104,6 +110,7 @@ class FileOperations(
         }
         val state = Counter(filesTotal, bytesTotal, onProgress)
         val failed = mutableListOf<Pair<String, String>>()
+        val placed = mutableListOf<ChangeStep>()
         var done = 0
         var skipped = 0
 
@@ -136,6 +143,8 @@ class FileOperations(
                 }
             }
             val destPath = Paths.join(targetDir, destName)
+            // Free when nothing was there, or when it goes in beside what was.
+            val free = existing == null || destName != entry.name
             try {
                 if (move && fs.id == target.id && target.stat(destPath) == null && fs.moveFast(path, destPath)) {
                     val (f, b) = measure(target, destPath)
@@ -145,6 +154,7 @@ class FileOperations(
                     if (move) fs.delete(path)
                 }
                 done++
+                if (free) placed += ChangeStep(path, destPath)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -152,7 +162,7 @@ class FileOperations(
             }
         }
         state.finish()
-        return OperationResult(done, skipped, failed)
+        return OperationResult(done, skipped, failed, placed)
     }
 
     private suspend fun copyTree(

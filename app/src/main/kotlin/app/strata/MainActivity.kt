@@ -113,6 +113,15 @@ class MainActivity : ComponentActivity() {
         wantsShare(intent)
         intent.getStringExtra(EXTRA_FOLDER)?.let { askedFolder.value = it }
         wantsBin(intent)
+        wantsFile(intent)
+    }
+
+    /** The file a widget asked for. */
+    private val askedFile = MutableStateFlow<String?>(null)
+    private fun wantsFile(intent: Intent?) {
+        val path = intent?.getStringExtra(app.strata.browser.EXTRA_FILE) ?: return
+        // Any app can start this screen, so only requests carrying the widgets' secret are followed.
+        if (intent.getStringExtra(app.strata.browser.EXTRA_KEY) == app.strata.widget.WidgetData.key(this)) askedFile.value = path
     }
 
     /** The app icon's menu asked for the recycle bin. */
@@ -123,6 +132,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Transfers that were running when Strata last stopped show as interrupted from now on.
         app.strata.ops.TransferLog.open(applicationContext)
+        app.strata.ops.ChangeLog.open(applicationContext)
         app.strata.browser.ViewTuning.load(this)
         app.strata.settings.AppSettings.load(this)
         app.strata.settings.AppLock.load(this)
@@ -132,6 +142,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) wantsShare(intent)
         if (savedInstanceState == null) intent?.getStringExtra(EXTRA_FOLDER)?.let { askedFolder.value = it }
         if (savedInstanceState == null) wantsBin(intent)
+        if (savedInstanceState == null) wantsFile(intent)
         Thread { app.strata.browser.setIconMenu(applicationContext) }.start()
         enableEdgeToEdge()
         val store = SkinStore(applicationContext)
@@ -265,6 +276,15 @@ class MainActivity : ComponentActivity() {
                             askedFolder.value = null
                             vm.enter(folder)
                             go(Screen.BROWSER)
+                        }
+                    }
+                    val fileAsked by askedFile.collectAsStateWithLifecycle()
+                    LaunchedEffect(fileAsked) {
+                        fileAsked?.let { path ->
+                            askedFile.value = null
+                            val entry = runCatching { Operations.fs.stat(path) }.getOrNull()
+                            if (entry == null) android.widget.Toast.makeText(this@MainActivity, "That file is no longer there", android.widget.Toast.LENGTH_SHORT).show()
+                            else if (!openBuiltIn(entry)) vm.openPathElsewhere(path)
                         }
                     }
                     // Set in Settings: the first Back on Home only says that a second one leaves.

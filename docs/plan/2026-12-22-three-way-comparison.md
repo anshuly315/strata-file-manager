@@ -1,5 +1,7 @@
 # Strata, MiXplorer and ReFile side by side (22 December 2026)
 
+> **Updated 23 December 2026, later.** Added: sharing several folders, Windows sharing (SMB server), a command line on SSH servers, storage / recent / bookmarks / folder widgets, undo with a list of recent changes, vault backup, music playlists and an equaliser. Windows sharing was tried from a Windows 11 computer; the redirect of the usual port (root) has not been tried.
+>
 > **Updated 23 December 2026.** Added: rename steps one after another, pinned tabs and the full tab menu, song tags and lyrics, photo editing and photo details, printing, scheduled copy / move / archive tasks, playing on a TV (DLNA), folders as ZIP on the web page, encrypted web sharing, sending by link and QR code, downloading from a link, checksum files, recycle bin search and limits, servers in Android's file picker, an app icon menu, dark by the clock, an editor key bar, Google shared drives and Wake on LAN. Checked on an emulator and by tests; **not** yet with a real TV, work Google account or sleeping computer. Corrected: "one archive per item" and moving or closing other tabs were already in Strata when this table first said they weren't.
 >
 > **Updated 22 December 2026, evening.** Built since this table was first written: the HTML viewer, EPUB reader, comic reader, a folder music player, photo slide show and map, one-tap delete in the photo, video, PDF and music viewers, PDF swipe to the next file; and in file handling: select between / same type / only files, shuffle, Minimal and Wrapped views, smart folders, hide by pattern, pin to top, organise a folder, change date, quick look, the search index and rename-as-text. Two rows were wrong before and are corrected: Strata already had a clipboard history (the "+N" on the paste bar) and full drag and drop.
@@ -29,10 +31,10 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | WebDAV server | Yes (inside web sharing) | Yes | Yes |
 | HTTPS for the web server | Yes (this phone's own certificate; off until switched on) | ? | Yes |
 | Approve each new device on the phone | Yes | No | Yes (QR or code) |
-| SMB server | No | Yes | No |
+| SMB server | Yes (signed, always asks for the login; "Windows' usual port" needs root) | Yes | No |
 | DLNA media server | Yes (untried on a real TV) | Yes | Yes |
 | Torrent server | No | Yes | No |
-| Several shared folders | No (one) | ? | Yes |
+| Several shared folders | Yes (side by side, each under its own name) | ? | Yes |
 | Web page: folder as ZIP, send text | Part (folder as ZIP; no text) | ? | Yes |
 | Start on boot | Yes | Yes | ? |
 | Home-screen widget for servers | Yes (one) | Yes (per server) | No |
@@ -57,7 +59,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | DLNA browsing | Yes (found on the Wi-Fi; play and copy only) | Yes | Yes |
 | Find computers on the Wi-Fi | Yes | Yes | Yes |
 | Wake on LAN | Yes (untried with a real computer) | Yes | No |
-| SSH shell on a saved server | No | ? | Yes |
+| SSH shell on a saved server | Yes | ? | Yes |
 | SFTP key files | Yes | Yes | Yes (also makes keys) |
 | Encrypted volumes (EncFS, gocryptfs, Cryptomator) | No | Yes (EncFS, gocryptfs) | Yes (Cryptomator) |
 | Keep cloud files offline | Yes | ? | Yes |
@@ -88,7 +90,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | Tasks on a schedule (copy, move, archive) | Yes | Yes | Part (backup and sync pairs) |
 | Recycle bin | Yes | Yes | Yes |
 | Bin size / item limits, search the bin | Yes (days kept, size, search) | No | Yes |
-| Undo recent operations | Part | Part | Yes ("Recent changes") |
+| Undo recent operations | Yes ("Recent changes", and Undo right after) | Part | Yes ("Recent changes") |
 | Clipboard history | Yes (earlier sets wait on the paste bar) | Part (several clips) | Yes |
 | Batch rename | Yes (presets, edit names as text) | Yes | Yes (rule chains, presets) |
 | Select all, invert, by name | Yes | Yes | Yes |
@@ -165,8 +167,8 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | Show photo on a map | Yes (opens the maps app) | Yes | Yes |
 | Edit photo metadata | Yes (JPEG: caption, author, date; remove the place or everything) | No | Yes |
 | Video player | Part (play, subtitles, picture-in-picture) | Yes | Yes (full) |
-| Music player with queue and playlists | Part (plays a folder: shuffle, repeat; no playlists) | Yes | Yes |
-| Equaliser, lyrics | Part (lyrics, timed ones follow the song; no equaliser) | Yes | Yes |
+| Music player with queue and playlists | Yes (.m3u8 playlists; stops when Strata leaves the screen) | Yes | Yes |
+| Equaliser, lyrics | Yes | Yes | Yes |
 | Music tag editor | Yes (MP3, FLAC, M4A; several at once) | Yes | Part (shows tags) |
 | PDF viewer | Yes | Yes | Yes |
 | PDF: join | Yes | ? | Yes |
@@ -196,7 +198,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | Feature | Strata | MiXplorer | ReFile |
 |---|---|---|---|
 | Vault | Yes | Part (encrypted folders) | Yes |
-| Vault backup export / import | No | — | Yes |
+| Vault backup export / import | Yes (one locked file) | — | Yes |
 | App lock | Yes (phone's lock) | Yes | Yes (own PIN, pattern, password) |
 | Hide from recent apps | Yes | Yes | Yes |
 | Settings backup | Yes (by hand) | Yes | Yes (also scheduled) |
@@ -225,7 +227,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 |---|---|---|---|
 | Folder shortcuts on the home screen | Yes | Yes | Yes |
 | App icon menu (long-press) | Yes (Downloads, Share this phone, Recycle bin) | No | Yes |
-| Widgets: storage, bookmarks, recent, folder | No | No | Yes |
+| Widgets: storage, bookmarks, recent, folder | Yes | No | Yes |
 | Shows as a place in Android's file picker | Yes (saved servers and clouds; off until switched on) | Yes | Yes |
 | Tablet and foldable layouts | Yes | Yes | Yes |
 
@@ -235,11 +237,8 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
   HTML viewer, EPUB reader, slide show, show on map, smart folders, change a file's date, quick look, drag and drop.
 - **Ahead of both:** logcat, auto-off for servers, arranging Home by holding a card, one-tap delete in every viewer
   with a swipe to the next file.
-- **Behind both:** a music player with playlists and background play, print, DLNA, casting, download from a link,
-  send to a browser, Wi-Fi Direct, tab clone/move/pin, in-app language, showing in Android's file picker, hiding
-  from recent apps.
-- **Behind MiXplorer only:** SMB server, Bluetooth, Wake on LAN, Shared drives, extra clouds, music tag editor,
-  key bar, general scheduled tasks.
-- **Behind ReFile only:** photo editor, PDF page tools (not wanted), full video player, undo list, widgets, HTTPS
-  web sharing, LocalSend, NFS, MTP, checksum files, own-PIN app lock, vault backup, keyboard shortcuts, rename
-  rule chains.
+- **Behind both:** music that keeps playing in the background, casting, Wi-Fi Direct, in-app language, encrypted
+  volumes, read aloud (not wanted).
+- **Behind MiXplorer only:** torrent server, extra clouds with their own sign-in (left out for now).
+- **Behind ReFile only:** full video player, drawing on photos, PDF page tools (not wanted), LocalSend, keyboard
+  shortcuts, document scanner, storage speed test, new-files notice, automation plugin.

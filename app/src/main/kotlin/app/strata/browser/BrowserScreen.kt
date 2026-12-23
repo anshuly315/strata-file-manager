@@ -8,6 +8,7 @@ import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.RemoveRedEye
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.FactCheck
@@ -330,6 +331,7 @@ fun BrowserScreen(
     /** How many files are selected for Organise; 0 means the whole folder; null when the question isn't up. */
     var askOrganise by remember { mutableStateOf<Int?>(null) }
     var songTags by remember { mutableStateOf<List<String>?>(null) }
+    var toPlaylist by remember { mutableStateOf<List<String>?>(null) }
     var sendLink by remember { mutableStateOf<List<String>?>(null) }
     var askHideNames by remember { mutableStateOf(false) }
     // Files carried by a finger, and the folder they were let go on, waiting for "move or copy".
@@ -371,8 +373,8 @@ fun BrowserScreen(
             val undo = state.messageUndo
             vm.dismissMessage()
             scope.launch {
-                val result = snackbar.showSnackbar(text, actionLabel = if (undo) "Undo" else null, duration = androidx.compose.material3.SnackbarDuration.Long.takeIf { undo } ?: androidx.compose.material3.SnackbarDuration.Short)
-                if (undo && result == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.undoBatchRename()
+                val result = snackbar.showSnackbar(text, actionLabel = if (undo != null) "Undo" else null, duration = androidx.compose.material3.SnackbarDuration.Long.takeIf { undo != null } ?: androidx.compose.material3.SnackbarDuration.Short)
+                if (undo != null && result == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.undo(undo)
             }
         }
     }
@@ -739,6 +741,7 @@ fun BrowserScreen(
                                                     onChangeDate = if (picked.isNotEmpty() && picked.none { RoutingFileSystem.isRemote(it.path) }) ({ askDate = picked.first().lastModified }) else null,
                                                     onQuickLook = picked.singleOrNull()?.let { one -> { quickLook = one } },
                                                     onEditTags = if (picked.isNotEmpty() && picked.all { !it.isDirectory && app.strata.vfs.SongTagFiles.canEdit(it.name) && !Operations.fs.needsCopyToOpen(it.path) }) ({ songTags = picked.map { it.path } }) else null,
+                                                    onPlaylist = if (picked.isNotEmpty() && picked.all { !it.isDirectory && it.extension in app.strata.tools.Tools.audioTypes && !Operations.fs.needsCopyToOpen(it.path) }) ({ toPlaylist = picked.map { it.path } }) else null,
                                                     onSendLink = if (picked.isNotEmpty() && picked.none { Operations.fs.needsCopyToOpen(it.path) }) ({ sendLink = picked.map { it.path }; vm.clearSelection() }) else null,
                                                     onCheckChecksums = oneFile?.takeIf { app.strata.vfs.ChecksumFiles.isOne(it.name) }?.let { file -> { vm.checkChecksums(file.path) } },
                                                     onWriteChecksums = if (picked.isNotEmpty() && tab.search == null) ({ vm.writeChecksums() }) else null,
@@ -1136,6 +1139,9 @@ fun BrowserScreen(
 
     sendLink?.let { files -> app.strata.tools.SendLinkDialog(files) { sendLink = null } }
     if (app.strata.browser.LinkAsk.open) app.strata.tools.DownloadLinkDialog(onDismiss = { app.strata.browser.LinkAsk.open = false }, onDownload = { app.strata.browser.LinkAsk.open = false; vm.downloadLink(it) })
+    toPlaylist?.let { songs ->
+        app.strata.tools.PlaylistDialog(songs, onDismiss = { toPlaylist = null }, onDone = { toPlaylist = null; vm.clearSelection(); vm.refresh(); vm.showMessage(it) })
+    }
     songTags?.let { songs ->
         app.strata.tools.SongTagDialog(songs, onDismiss = { songTags = null }, onDone = { songTags = null; vm.clearSelection(); vm.refresh(); vm.showMessage(it) })
     }
@@ -1847,6 +1853,7 @@ private fun SelectionBar(
     onQuickLook: (() -> Unit)? = null,
     /** Null unless every selected file is a song whose tags can be changed. */
     onEditTags: (() -> Unit)? = null,
+    onPlaylist: (() -> Unit)? = null,
     onPrint: (() -> Unit)? = null,
     onSendLink: (() -> Unit)? = null,
     onWriteChecksums: (() -> Unit)? = null,
@@ -1906,6 +1913,7 @@ private fun SelectionBar(
                 MenuEntry("openAs", "Open as", Icons.Outlined.Category, 1) { onOpenAs?.invoke() } to (onOpenAs != null),
                 MenuEntry("editText", "Edit as text", Icons.Outlined.EditNote, 1) { onEditText?.invoke() } to (onEditText != null),
                 MenuEntry("songTags", "Edit song tags", Icons.Outlined.MusicNote, 1) { onEditTags?.invoke() } to (onEditTags != null),
+                MenuEntry("playlist", "Add to a playlist", Icons.AutoMirrored.Outlined.PlaylistAdd, 1) { onPlaylist?.invoke() } to (onPlaylist != null),
                 MenuEntry("print", "Print", Icons.Outlined.Print, 2) { onPrint?.invoke() } to (onPrint != null),
                 MenuEntry("sendLink", "Send by link", Icons.Outlined.QrCode2, 2) { onSendLink?.invoke() } to (onSendLink != null),
                 MenuEntry("checksumCheck", "Check the files", Icons.Outlined.FactCheck, 4) { onCheckChecksums?.invoke() } to (onCheckChecksums != null),

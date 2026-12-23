@@ -400,7 +400,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                         detail = if (shareState.any) {
                             "On: " + shareState.on.joinToString(", ") { it.label }
                         } else {
-                            "Reach this phone's files from a computer: web, FTP, SFTP"
+                            "Reach this phone's files from a computer: web, FTP, SFTP, Windows"
                         },
                         highlighted = shareState.any,
                         onClick = { sharing = true },
