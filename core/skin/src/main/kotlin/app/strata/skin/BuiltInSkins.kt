@@ -524,10 +524,50 @@ object BuiltInSkins {
         bars = Bars(upperCase = true, searchPill = true),
     )
 
-    val all: List<Skin> = listOf(
-        slate, dynamic, expressive, clay, frost, crystal, liquid, midnight, paper, pastel, arctic, neon, terminal, classic, highContrast,
-        northernLights, drafting, blossom, sunsetDrive, evergreen, pumpkinNight, dotMatrix,
-    ) + OwnSkins.all + MixThemes.all
+    /**
+     * Looks that are one idea in several colours share a tile, as a theme's colour choices do: id to
+     * (tile, choice). Ids stay as they were, so a skin somebody already uses is still theirs.
+     */
+    internal val folds: Map<String, Pair<String, String>> = mapOf(
+        "frost" to ("Glass" to "Frost"),
+        "crystal" to ("Glass" to "Crystal"),
+        "liquid" to ("Glass" to "Liquid"),
+        "neon" to ("Glass" to "Neon"),
+        "own-lavender-glass" to ("Glass" to "Lavender"),
+        "own-platinum-glass" to ("Glass" to "Platinum"),
+        "blossom" to ("Seasons" to "Blossom"),
+        "sunset-drive" to ("Seasons" to "Sunset Drive"),
+        "pumpkin-night" to ("Seasons" to "Pumpkin Night"),
+        "evergreen" to ("Seasons" to "Evergreen"),
+        "northern-lights" to ("Seasons" to "Northern Lights"),
+        "terminal" to ("Mono" to "Terminal"),
+        "drafting" to ("Mono" to "Drafting"),
+        "dot-matrix" to ("Mono" to "Dot Matrix"),
+        "pastel" to ("Soft colours" to "Pastel"),
+        "arctic" to ("Soft colours" to "Arctic"),
+        "paper" to ("Soft colours" to "Paper"),
+        "classic" to ("Classic" to "Classic"),
+        "own-desktop-classic" to ("Classic" to "Desktop"),
+    )
+
+    /** Tiles that were several before they were folded into one: the old tile's key to the new one. */
+    private val foldedTiles = mapOf(
+        "Colour bars" to MixThemes.PLAIN, "Soft accents" to MixThemes.PLAIN, "Night" to MixThemes.PLAIN, "Windows Platinum" to MixThemes.PLAIN,
+    )
+
+    /** Where a favourite kept under an old tile's key lives now; null when the key is still good. */
+    fun movedTo(key: String): String? = folds[key]?.first ?: foldedTiles[key]
+
+    val all: List<Skin> = (
+        listOf(
+            slate, dynamic, expressive, clay, midnight, highContrast,
+            frost, crystal, liquid, neon,
+            blossom, sunsetDrive, pumpkinNight, evergreen, northernLights,
+            terminal, drafting, dotMatrix,
+            pastel, arctic, paper,
+            classic,
+        ) + OwnSkins.all
+    ).map { skin -> folds[skin.id]?.let { (tile, choice) -> skin.copy(family = tile, variant = choice) } ?: skin } + MixThemes.all
 
     fun byId(id: String): Skin? = all.firstOrNull { it.id == id }
 

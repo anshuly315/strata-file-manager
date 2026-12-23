@@ -28,11 +28,13 @@ class SkinStore(context: Context) {
         _night.value = skin
     }
 
-    private val _favourites = MutableStateFlow(prefs.getStringSet(FAVOURITES, emptySet()).orEmpty().toSet())
+    // Looks folded into one tile since: a favourite moves to the tile that holds it now; one hidden look
+    // comes back, so that it doesn't hide the whole tile.
+    private val _favourites = MutableStateFlow(prefs.getStringSet(FAVOURITES, emptySet()).orEmpty().map { BuiltInSkins.movedTo(it) ?: it }.toSet())
     /** The skins the person marked to keep at the top of the list, by [keyOf]. */
     val favourites: StateFlow<Set<String>> = _favourites.asStateFlow()
 
-    private val _hidden = MutableStateFlow(prefs.getStringSet(HIDDEN, emptySet()).orEmpty().toSet())
+    private val _hidden = MutableStateFlow(prefs.getStringSet(HIDDEN, emptySet()).orEmpty().filter { BuiltInSkins.movedTo(it) == null }.toSet())
     /** The skins the person took out of the list, by [keyOf]. They stay installed and can be shown again. */
     val hidden: StateFlow<Set<String>> = _hidden.asStateFlow()
 
