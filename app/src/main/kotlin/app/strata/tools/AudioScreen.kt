@@ -91,9 +91,9 @@ private fun clockOf(millis: Int): String {
 }
 
 /** What a song file says about itself. */
-private class Song(val title: String?, val artist: String?, val album: String?, val art: ImageBitmap?)
+internal class Song(val title: String?, val artist: String?, val album: String?, val art: ImageBitmap?)
 
-private fun readSong(file: java.io.File): Song {
+internal fun readSong(file: java.io.File): Song {
     val reader = MediaMetadataRetriever()
     return try {
         reader.setDataSource(file.path)
@@ -124,8 +124,6 @@ private suspend fun readWords(path: String, file: java.io.File): Pair<List<Pair<
         ?: runCatching { app.strata.vfs.SongTagFiles.read(file).lyrics }.getOrNull()
     return text?.takeIf { it.isNotBlank() }?.let { app.strata.vfs.Lyrics.timed(it) to it.trim() }
 }
-
-private enum class Again { OFF, ALL, ONE }
 
 /**
  * A plain music player for the sound files in one folder, or the songs of a playlist (.m3u8): play, pause, seek, previous and next,
@@ -170,18 +168,22 @@ fun AudioScreen(
     }
     val all = if (isList) listed else inFolder
     var gone by remember { mutableStateOf(emptySet<String>()) }
-    var now by rememberSaveable(path) { mutableStateOf(if (isList) "" else path) }
-    LaunchedEffect(listed) { if (isList && now.isEmpty()) listed?.firstOrNull()?.let { now = it } }
-    var shuffle by rememberSaveable { mutableStateOf(false) }
-    var again by rememberSaveable { mutableStateOf(Again.OFF) }
-    var player by remember { mutableStateOf<MediaPlayer?>(null) }
-    var playing by remember { mutableStateOf(false) }
-    var wantPlay by remember { mutableStateOf(true) }
-    var lengthMs by remember { mutableIntStateOf(0) }
-    var positionMs by remember { mutableIntStateOf(0) }
+    // The music itself lives in Music, so it goes on when this screen is left and when Strata is put away.
+    var opened by rememberSaveable(path) { mutableStateOf(false) }
+    LaunchedEffect(path) {
+        if (!opened || Music.source.isEmpty()) Music.open(context, path, isList)
+        opened = true
+    }
+    val now = Music.now
+    LaunchedEffect(listed) { if (isList && Music.now.isEmpty()) listed?.firstOrNull()?.let { Music.play(it) } }
+    val shuffle = Music.shuffle
+    val again = Music.again
+    val playing = Music.playing
+    val lengthMs = Music.lengthMs
+    val positionMs = Music.positionMs
     var dragging by remember { mutableStateOf<Float?>(null) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    var song by remember { mutableStateOf<Song?>(null) }
+    val problem = Music.problem
+    val song = Music.song
     var note by remember { mutableStateOf<String?>(null) }
     var tagging by remember { mutableStateOf<String?>(null) }
     /** Goes up when the song's tags were changed, so they are read again. */
@@ -192,92 +194,26 @@ fun AudioScreen(
     var showQueue by rememberSaveable(path) { mutableStateOf(false) }
     var adding by remember { mutableStateOf<String?>(null) }
     var tuning by remember { mutableStateOf(false) }
-    // One sound session for every song, so the equaliser stays on it.
-    val session = remember { context.getSystemService(android.media.AudioManager::class.java).generateAudioSessionId() }
-    val equaliser = remember { Equaliser(context, session) }
-    DisposableEffect(Unit) { onDispose { equaliser.release() } }
+    // One equaliser for as long as the music is open, so it stays on every song.
+    val equaliser = remember(Music.source) { Music.equaliser(context) }
 
     val songs = remember(all, gone) { all.orEmpty().filter { it !in gone } }
+    LaunchedEffect(songs, all == null) { if (all != null) Music.songs = songs }
 
-    fun release() {
-        player?.let { p -> runCatching { p.stop() }; runCatching { p.release() } }
-        player = null
-        playing = false
-    }
-    /** The song [by] places on from the one playing, or null at an end of the list with repeat off. */
-    fun step(by: Int, wrap: Boolean): String? {
-        if (songs.isEmpty()) return null
-        if (shuffle && songs.size > 1) return songs.filter { it != now }.random()
-        val at = songs.indexOf(now)
-        val to = at + by
-        return when {
-            to in songs.indices -> songs[to]
-            wrap -> songs[(to % songs.size + songs.size) % songs.size]
-            else -> null
-        }
-    }
+    // Leaving the player lets a song go on; a paused one is put away. Not when the screen is only redrawn.
+    val activity = context as? android.app.Activity
+    DisposableEffect(Unit) { onDispose { if (activity?.isChangingConfigurations != true) Music.left() } }
 
-    DisposableEffect(Unit) { onDispose { release() } }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        player?.let { if (it.isPlaying) it.pause() }
-        playing = false
-    }
-
-    LaunchedEffect(now) {
-        release()
-        problem = null
-        song = null
-        positionMs = 0
-        lengthMs = 0
-        if (now.isEmpty()) return@LaunchedEffect
-        val file = try {
-            localCopy(context, now)
-        } catch (e: Exception) {
-            problem = e.message ?: "Couldn't open this file"
-            return@LaunchedEffect
-        }
-        try {
-            val made = MediaPlayer()
-            made.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            made.audioSessionId = session
-            made.setDataSource(file.path)
-            made.setOnPreparedListener { p ->
-                lengthMs = p.duration.coerceAtLeast(0)
-                if (wantPlay) { p.start(); playing = true }
-            }
-            made.setOnCompletionListener {
-                playing = false
-                when {
-                    again == Again.ONE -> { it.seekTo(0); it.start(); playing = true }
-                    else -> step(1, wrap = again == Again.ALL)?.let { next -> wantPlay = true; if (next == now) { it.seekTo(0); it.start(); playing = true } else now = next }
-                }
-            }
-            made.setOnErrorListener { _, _, _ -> problem = "Android can't play this file. Try another app."; playing = false; true }
-            player = made
-            made.prepareAsync()
-        } catch (e: Exception) {
-            problem = "Android can't play this file. Try another app."
-        }
-    }
     LaunchedEffect(now, retold) {
         words = null
         if (now.isEmpty()) return@LaunchedEffect
+        if (retold > 0) Music.retell()
         val file = runCatching { localCopy(context, now) }.getOrNull() ?: return@LaunchedEffect
-        song = withContext(Dispatchers.IO) { readSong(file) }
         words = withContext(Dispatchers.IO) { readWords(now, file) }
-    }
-    LaunchedEffect(player, playing) {
-        while (playing) {
-            if (dragging == null) player?.let { p -> runCatching { positionMs = p.currentPosition } }
-            delay(250)
-        }
     }
     LaunchedEffect(note) { if (note != null) { delay(2500); note = null } }
 
-    fun toggle() {
-        val p = player ?: return
-        if (p.isPlaying) { p.pause(); playing = false; wantPlay = false } else { runCatching { p.start() }; playing = true; wantPlay = true }
-    }
+    fun toggle() = Music.toggle()
 
     tagging?.let { target -> SongTagDialog(listOf(target), onDismiss = { tagging = null }, onDone = { note = it; tagging = null; retold++ }) }
     adding?.let { target -> PlaylistDialog(listOf(target), onDismiss = { adding = null }, onDone = { note = it; adding = null }) }
@@ -316,11 +252,11 @@ fun AudioScreen(
                 val art = song?.art
                 val said = words
                 if (showQueue) SongQueue(
-                    songs, now, onPlay = { wantPlay = true; if (it != now) now = it },
+                    songs, now, onPlay = { if (it != now) Music.play(it) },
                     onUp = if (canChange) ({ i -> listed?.let { l -> rewrite(l.toMutableList().apply { val a = l.indexOf(songs[i]); val b = l.indexOf(songs[i - 1]); this[a] = l[b]; this[b] = l[a] }) } }) else null,
                     onRemove = if (canChange) ({ i -> listed?.let { l -> rewrite(l - songs[i]) } }) else null,
                 )
-                else if (showWords && said != null) SongWords(said.first, said.second, positionMs) { at -> runCatching { player?.seekTo(at.toInt()) }; positionMs = at.toInt() }
+                else if (showWords && said != null) SongWords(said.first, said.second, positionMs) { at -> Music.seekTo(at.toInt()) }
                 else Box(
                     Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp)).background(colors.card),
                     contentAlignment = Alignment.Center,
@@ -355,9 +291,7 @@ fun AudioScreen(
                 onValueChange = { dragging = it },
                 onValueChangeFinished = {
                     dragging?.let { spot ->
-                        val to = (spot * lengthMs).toInt()
-                        runCatching { player?.seekTo(to) }
-                        positionMs = to
+                        Music.seekTo((spot * lengthMs).toInt())
                     }
                     dragging = null
                 },
@@ -374,26 +308,25 @@ fun AudioScreen(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { shuffle = !shuffle }) {
+                IconButton(onClick = { Music.shuffle = !shuffle }) {
                     Icon(Icons.Filled.Shuffle, contentDescription = if (shuffle) "Shuffle is on" else "Shuffle is off", tint = if (shuffle) colors.accent else colors.textSecondary)
                 }
                 IconButton(enabled = songs.size > 1, onClick = {
-                    // Well into a song, Previous goes back to its start first.
-                    if (positionMs > 4000) { runCatching { player?.seekTo(0) }; positionMs = 0 } else step(-1, wrap = true)?.let { now = it }
+                    Music.previous()
                 }) { Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(36.dp)) }
                 FilledIconButton(
                     onClick = ::toggle,
-                    enabled = player != null && problem == null,
+                    enabled = Music.ready && problem == null,
                     shape = CircleShape,
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.accent, contentColor = colors.onAccent),
                     modifier = Modifier.size(72.dp),
                 ) {
                     Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (playing) "Pause" else "Play", modifier = Modifier.size(40.dp))
                 }
-                IconButton(enabled = songs.size > 1, onClick = { step(1, wrap = true)?.let { now = it } }) {
+                IconButton(enabled = songs.size > 1, onClick = { Music.next() }) {
                     Icon(Icons.Filled.SkipNext, contentDescription = "Next", modifier = Modifier.size(36.dp))
                 }
-                IconButton(onClick = { again = Again.entries[(again.ordinal + 1) % Again.entries.size] }) {
+                IconButton(onClick = { Music.again = Again.entries[(again.ordinal + 1) % Again.entries.size] }) {
                     Icon(
                         if (again == Again.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                         contentDescription = when (again) { Again.OFF -> "Repeat is off"; Again.ALL -> if (isList) "Repeating the playlist" else "Repeating the folder"; Again.ONE -> "Repeating this song" },
@@ -414,10 +347,10 @@ fun AudioScreen(
                     // No question asked: the song goes at once and the next one plays.
                     val target = now
                     val next = songs.getOrNull(at + 1) ?: songs.getOrNull(at - 1)
-                    release()
+                    Music.halt()
                     gone = gone + target
                     onDelete(target)
-                    if (next == null) onBack() else { note = if (binOn) "Moved ${Paths.name(target)} to the recycle bin" else "Deleted ${Paths.name(target)}"; now = next }
+                    if (next == null) { Music.stop(); onBack() } else { note = if (binOn) "Moved ${Paths.name(target)} to the recycle bin" else "Deleted ${Paths.name(target)}"; Music.play(next) }
                 }
             }
             Spacer(Modifier.height(4.dp))
