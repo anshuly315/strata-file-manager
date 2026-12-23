@@ -194,6 +194,8 @@ class MainActivity : ComponentActivity() {
                 var sourcePath by rememberSaveable { mutableStateOf("") }
                 // The file open in one of Strata's own viewers.
                 var toolPath by rememberSaveable { mutableStateOf("") }
+                // Installed apps was opened from Clean up, for the unused ones.
+                var unusedApps by rememberSaveable { mutableStateOf(false) }
                 // The second of two files being compared; the first is toolPath.
                 var comparePath by rememberSaveable { mutableStateOf("") }
                 // The archive browser and the APK screen keep paths of their own, since one can open the other.
@@ -328,7 +330,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenElevated = { go(Screen.ELEVATED) },
                                 onOpenNetwork = { go(Screen.NETWORK) },
                                 onOpenFeel = { go(Screen.SETTINGS) },
-                                onOpenApps = { go(Screen.APPS) },
+                                onOpenApps = { unusedApps = false; go(Screen.APPS) },
                                 onAnalyze = { path -> analyze(path) },
                                 onOpenVault = { vaultPaths = emptyList(); go(Screen.VAULT) },
                             ) {
@@ -343,7 +345,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenElevated = { go(Screen.ELEVATED) },
                                     onOpenNetwork = { go(Screen.NETWORK) },
                                     onOpenFeel = { go(Screen.SETTINGS) },
-                                    onOpenApps = { go(Screen.APPS) },
+                                    onOpenApps = { unusedApps = false; go(Screen.APPS) },
                                     onOpenAnalyzer = { analyze(storage) },
                                     onOpenVault = { vaultPaths = emptyList(); go(Screen.VAULT) },
                                     onOpenFile = ::openBuiltIn,
@@ -367,6 +369,9 @@ class MainActivity : ComponentActivity() {
                                     onBack = { back() },
                                     onShowInFolder = { path -> vm.enter(path); go(Screen.BROWSER) },
                                     onOpenFile = ::openBuiltIn,
+                                    onOpenUnusedApps = if (app.strata.settings.Features.on(app.strata.settings.Feature.APPS)) {
+                                        { unusedApps = true; go(Screen.APPS) }
+                                    } else null,
                                 )
                             }
                             Screen.BROWSER -> {
@@ -386,7 +391,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenTool = { tool, entry -> openTool(tool, entry.path) },
                                     onCompare = { a, b -> toolPath = a.path; comparePath = b.path; go(Screen.COMPARE) },
                                     onBrowseInside = { entry -> openTool(BuiltIn.ARCHIVE, entry.path) },
-                                    onOpenApps = { go(Screen.APPS) },
+                                    onOpenApps = { unusedApps = false; go(Screen.APPS) },
                                     onPlayVideo = { entry -> openTool(BuiltIn.VIDEO, entry.path) },
                                     onAnalyze = { path -> analyze(path) },
                                     onOpenVault = { paths -> vaultPaths = paths; go(Screen.VAULT) },
@@ -561,6 +566,7 @@ class MainActivity : ComponentActivity() {
                                 BackSwipe { back() }
                                 AppsScreen(
                                     onBack = { back() },
+                                    showUnused = unusedApps,
                                     onOpenApk = { path -> openTool(BuiltIn.APK, path) },
                                     onExplore = { path -> openTool(BuiltIn.ARCHIVE, path) },
                                     onShowFolder = { path -> vm.enter(path); go(Screen.BROWSER) },

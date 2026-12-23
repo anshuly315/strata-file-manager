@@ -97,6 +97,8 @@ fun FilesScreen(
     onShowInFolder: (String) -> Unit,
     /** Opens a file in one of Strata's own screens. False if it belongs to another app. */
     onOpenFile: (FileEntry) -> Boolean,
+    /** Opens Installed apps at the unused ones; null leaves the card out. */
+    onOpenUnusedApps: (() -> Unit)? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val operation by Operations.running.collectAsStateWithLifecycle()
@@ -318,6 +320,18 @@ fun FilesScreen(
                                     }
                                 },
                             )
+                        }
+                    }
+                    if (cleanup && onOpenUnusedApps != null) {
+                        item(key = "unusedApps") {
+                            Column(Modifier.fillMaxWidth().padding(top = 8.dp).skinCard().padding(16.dp)) {
+                                Text("Unused apps and app caches", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Apps not opened for ${app.strata.tools.AppUses.UNUSED_DAYS} days, and what every app keeps in its cache.",
+                                    style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary, modifier = Modifier.padding(top = 4.dp),
+                                )
+                                FilledTonalButton(onClick = onOpenUnusedApps, modifier = Modifier.padding(top = 12.dp)) { Text("Look at apps") }
+                            }
                         }
                     }
                     if (cleanup) {

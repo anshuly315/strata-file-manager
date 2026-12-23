@@ -44,6 +44,10 @@
     <!-- The Installed apps screen can ask Android to remove an app. Android still asks the person first. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+    <!-- When apps were last used and how big their caches are. Given by hand in Android's settings, or not at all. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
     <!-- Lets the app see whether Shizuku is installed, to guide the setup. -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />

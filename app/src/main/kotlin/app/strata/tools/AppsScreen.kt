@@ -13,6 +13,10 @@ import android.text.format.DateFormat
 import android.text.format.Formatter
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.FilledTonalButton
+import app.strata.skin.skinCard
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -59,6 +63,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -110,11 +117,13 @@ private class AppRow(
     /** The extra APK files of an app delivered in parts. */
     val splits: List<String>,
     val updated: Long,
+    /** It has a screen to open; keyboards, widgets and the like may be in use without ever being opened. */
+    val opens: Boolean,
 )
 
-private enum class AppSort(val label: String) { NAME("By name"), SIZE("By size"), UPDATED("By last update") }
+private enum class AppSort(val label: String) { NAME("By name"), SIZE("By size"), UPDATED("By last update"), CACHE("By cache"), USED("Longest unused first") }
 
-private enum class AppFilter(val label: String) { YOURS("Installed by you"), SYSTEM("System"), ALL("All") }
+private enum class AppFilter(val label: String) { YOURS("Installed by you"), UNUSED("Not used for ${AppUses.UNUSED_DAYS} days"), SYSTEM("System"), ALL("All") }
 
 private fun loadApps(context: Context): List<AppRow> {
     val pm = context.packageManager
@@ -133,6 +142,7 @@ private fun loadApps(context: Context): List<AppRow> {
             base = base,
             splits = splits,
             updated = info.lastUpdateTime,
+            opens = pm.getLaunchIntentForPackage(info.packageName) != null,
         )
     }
 }
@@ -242,6 +252,8 @@ fun AppsScreen(
     onOpenApk: (String) -> Unit,
     onExplore: (String) -> Unit,
     onShowFolder: (String) -> Unit,
+    /** Opened from Clean up: the unused apps first. */
+    showUnused: Boolean = false,
 ) {
     val active = LocalSkin.current
     val colors = active.colors
@@ -250,7 +262,7 @@ fun AppsScreen(
     val snackbar = remember { SnackbarHostState() }
     var apps by remember { mutableStateOf<List<AppRow>?>(null) }
     var loads by remember { mutableIntStateOf(0) }
-    var filter by rememberSaveable { mutableStateOf(AppFilter.YOURS) }
+    var filter by rememberSaveable { mutableStateOf(if (showUnused) AppFilter.UNUSED else AppFilter.YOURS) }
     var sort by rememberSaveable { mutableStateOf(AppSort.NAME) }
     var query by rememberSaveable { mutableStateOf("") }
     var sortMenu by remember { mutableStateOf(false) }
@@ -258,18 +270,39 @@ fun AppsScreen(
     var opened by remember { mutableStateOf<AppRow?>(null) }
     val list = rememberLazyListState()
 
-    LaunchedEffect(loads) { apps = withContext(Dispatchers.IO) { loadApps(context) } }
+    val scope = rememberCoroutineScope()
+    val elevated by app.strata.elevated.Elevated.state.collectAsStateWithLifecycle()
+    var access by remember { mutableStateOf(AppUses.allowed(context)) }
+    var uses by remember { mutableStateOf<Map<String, AppUse>?>(null) }
+    val now = remember(uses) { System.currentTimeMillis() }
+    LaunchedEffect(loads) {
+        val found = withContext(Dispatchers.IO) { loadApps(context) }
+        apps = found
+        access = AppUses.allowed(context)
+        uses = if (access) withContext(Dispatchers.IO) { AppUses.read(context, found.map { it.packageName }) } else null
+    }
+    val clearCaches = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { loads++ }
+    // Apps picked for removal go one after another: Android asks about each.
+    var leaving by remember { mutableStateOf(listOf<String>()) }
+    val remove = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { leaving = leaving.drop(1) }
+    LaunchedEffect(leaving) {
+        leaving.firstOrNull()?.let { name ->
+            if (runCatching { remove.launch(Intent(Intent.ACTION_DELETE, Uri.parse("package:$name")).putExtra(Intent.EXTRA_RETURN_RESULT, true)) }.isFailure) leaving = emptyList()
+        }
+    }
     // An app may have been removed while Android's own screen was in front.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { loads++ }
     LaunchedEffect(Unit) { Operations.finished.collect { snackbar.showSnackbar(it) } }
     BackHandler(enabled = selection.isNotEmpty()) { selection = emptySet() }
 
-    val shown = remember(apps, filter, sort, query) {
+    val shown = remember(apps, uses, filter, sort, query) {
         val wanted = query.trim()
         apps.orEmpty()
             .filter {
                 when (filter) {
                     AppFilter.YOURS -> !it.system
+                    AppFilter.UNUSED -> !it.system && it.opens && it.packageName != context.packageName &&
+                        uses?.get(it.packageName)?.let { use -> AppUses.unused(use.lastUsed, it.updated, now) } == true
                     AppFilter.SYSTEM -> it.system
                     AppFilter.ALL -> true
                 }
@@ -278,8 +311,10 @@ fun AppsScreen(
             .sortedWith(
                 when (sort) {
                     AppSort.NAME -> compareBy<AppRow, String>(String.CASE_INSENSITIVE_ORDER) { it.label }
-                    AppSort.SIZE -> compareByDescending<AppRow> { it.bytes }
+                    AppSort.SIZE -> compareByDescending<AppRow> { uses?.get(it.packageName)?.total ?: it.bytes }
                     AppSort.UPDATED -> compareByDescending<AppRow> { it.updated }
+                    AppSort.CACHE -> compareByDescending<AppRow> { uses?.get(it.packageName)?.cache ?: 0L }
+                    AppSort.USED -> compareBy<AppRow> { uses?.get(it.packageName)?.lastUsed ?: Long.MAX_VALUE }
                 },
             )
     }
@@ -287,7 +322,7 @@ fun AppsScreen(
 
     ToolScaffold(
         title = if (picking) "${selection.size} selected" else "Installed apps",
-        subtitle = if (picking || apps == null) null else "${shown.size} apps · ${Sizes.short(context, shown.sumOf { it.bytes })}",
+        subtitle = if (picking || apps == null) null else "${shown.size} ${if (shown.size == 1) "app" else "apps"} · ${Sizes.short(context, shown.sumOf { uses?.get(it.packageName)?.total ?: it.bytes })}",
         onBack = { if (picking) selection = emptySet() else onBack() },
         snackbar = snackbar,
         actions = {
@@ -302,10 +337,18 @@ fun AppsScreen(
                         selection = emptySet()
                     },
                 ) { Text("Back up") }
+                val removable = shown.filter { it.packageName in selection && !it.system }
+                if (removable.isNotEmpty()) TextButton(
+                    colors = barTextButtonColors(),
+                    onClick = {
+                        leaving = removable.map { it.packageName }
+                        selection = emptySet()
+                    },
+                ) { Text("Uninstall") }
             } else {
                 IconButton(onClick = { sortMenu = true }) { PackIcon(IconRole.SORT, Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort") }
                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                    for (choice in AppSort.entries) {
+                    for (choice in AppSort.entries.filter { access || it != AppSort.CACHE && it != AppSort.USED }) {
                         DropdownMenuItem(
                             text = { Text(choice.label, fontWeight = if (choice == sort) FontWeight.SemiBold else null) },
                             onClick = { sort = choice; sortMenu = false },
@@ -362,9 +405,31 @@ fun AppsScreen(
                             }
                         }
                     }
-                    if (shown.isEmpty()) {
+                    item(key = "\u0000use") {
+                        UseCard(
+                            access = access,
+                            caches = uses?.values?.sumOf { it.cache },
+                            onAllow = { AppUses.askAccess(context) },
+                            whole = elevated.connected,
+                            onClear = if (elevated.connected) {
+                                {
+                                    scope.launch {
+                                        val before = uses?.values?.sumOf { it.cache } ?: 0L
+                                        val worked = AppUses.clearAll()
+                                        val left = if (access) withContext(Dispatchers.IO) { AppUses.read(context, apps.orEmpty().map { it.packageName }) } else null
+                                        uses = left
+                                        val freed = before - (left?.values?.sumOf { it.cache } ?: before)
+                                        snackbar.showSnackbar(if (!worked) "Couldn't clear the caches" else "Freed ${Sizes.short(context, freed.coerceAtLeast(0))}")
+                                    }
+                                }
+                            } else {
+                                AppUses.clearCaches()?.let { ask -> { runCatching { clearCaches.launch(ask) } } }
+                            },
+                        )
+                    }
+                    if (shown.isEmpty() && (filter != AppFilter.UNUSED || access)) {
                         item(key = "\u0000none") {
-                            Text("No app fits.", color = colors.textSecondary, modifier = Modifier.padding(16.dp))
+                            Text(if (filter != AppFilter.UNUSED || query.isNotBlank()) "No app fits." else if (uses == null) "Looking\u2026" else "No app you installed has gone unused for ${AppUses.UNUSED_DAYS} days.", color = colors.textSecondary, modifier = Modifier.padding(16.dp))
                         }
                     }
                     itemsIndexed(shown, key = { _, app -> app.packageName }) { index, app ->
@@ -397,7 +462,14 @@ fun AppsScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(app.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    listOf(app.versionName, Sizes.short(context, app.bytes)).filter { it.isNotEmpty() }.joinToString(" · "),
+                                    uses?.get(app.packageName).let { use ->
+                                        if (use == null) listOf(app.versionName, Sizes.short(context, app.bytes))
+                                        else listOf(
+                                            Sizes.short(context, use.total),
+                                            if (use.cache > 1_000_000) "${Sizes.short(context, use.cache)} cache" else "",
+                                            if (app.opens) AppUses.words(use.lastUsed, now) else "",
+                                        )
+                                    }.filter { it.isNotEmpty() }.joinToString(" · "),
                                     style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
@@ -409,18 +481,20 @@ fun AppsScreen(
                     }
                 }
                 FastScroller(
-                    count = shown.size + 1,
+                    count = shown.size + 2,
                     first = { list.firstVisibleItemIndex },
                     visible = { list.layoutInfo.visibleItemsInfo.size },
                     moving = list.isScrollInProgress,
                     topRoom = 0.dp,
                     bottomRoom = 0.dp,
                     label = { index ->
-                        val app = shown.getOrNull((index - 1).coerceAtLeast(0))
+                        val app = shown.getOrNull((index - 2).coerceAtLeast(0))
                         when {
                             app == null -> ""
                             sort == AppSort.NAME -> app.label.take(1).uppercase()
-                            sort == AppSort.SIZE -> Sizes.short(context, app.bytes)
+                            sort == AppSort.SIZE -> Sizes.short(context, uses?.get(app.packageName)?.total ?: app.bytes)
+                            sort == AppSort.CACHE -> Sizes.short(context, uses?.get(app.packageName)?.cache ?: 0L)
+                            sort == AppSort.USED -> AppUses.words(uses?.get(app.packageName)?.lastUsed ?: 0L, now)
                             else -> DateFormat.getMediumDateFormat(context).format(java.util.Date(app.updated))
                         }
                     },
@@ -438,6 +512,38 @@ fun AppsScreen(
             onExplore = if (Operations.fs.needsCopyToOpen(app.base)) null else ({ opened = null; onExplore(app.base) }),
             onBackUp = { opened = null; backUp(context, listOf(app)) },
         )
+    }
+}
+
+/** The caches of all apps with the way to clear them, or why Strata can't tell yet. */
+@Composable
+private fun UseCard(
+    access: Boolean,
+    caches: Long?,
+    /** Root or Shizuku is on, so every cache can be cleared; else only what apps keep on shared storage. */
+    whole: Boolean,
+    onAllow: () -> Unit,
+    onClear: (() -> Unit)?,
+) {
+    val colors = LocalSkin.current.colors
+    val context = LocalContext.current
+    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).skinCard().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(if (access) "App caches" else "Unused apps and caches", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                when {
+                    !access -> "Allow Strata under \u201cUsage access\u201d to see when each app was last used and how big its cache is. It stays on this phone."
+                    caches == null -> "Counting\u2026"
+                    whole -> "${Sizes.short(context, caches)} in all. Apps make their caches again as they need them."
+                    onClear == null -> "${Sizes.short(context, caches)} in all. Clear one app's from its App settings, or all at once with Elevated access on."
+                    else -> "${Sizes.short(context, caches)} in all. Android lets Strata clear only the part on shared storage. For the rest, use an app's App settings, or turn on Elevated access to clear every cache at once."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
+        }
+        if (!access) FilledTonalButton(onClick = onAllow) { Text("Allow") }
+        else if (onClear != null) FilledTonalButton(onClick = onClear) { Text(if (whole) "Clear all" else "Clear") }
     }
 }
 
