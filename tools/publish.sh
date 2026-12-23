@@ -8,8 +8,8 @@ cd "$(dirname "$0")/.."
 git fetch -q origin main
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "Push main first"; exit 1; }
 [ -n "${JAVA_HOME:-}" ] || export JAVA_HOME="C:/Program Files/Android/Android Studio1/jbr"
-./gradlew :app:assembleDebug -Ppublish -Dorg.gradle.daemon.idletimeout=120000 --console=plain -q
-apk=app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleRelease -Ppublish -Dorg.gradle.daemon.idletimeout=120000 --console=plain -q
+apk=app/build/outputs/apk/release/app-release.apk
 code=$(git rev-list --count HEAD); name="0.2.$code"
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 python -I - "$apk" "$work" "$code" "$name" "$@" <<'P'

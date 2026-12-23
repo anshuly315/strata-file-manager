@@ -30,8 +30,12 @@ android {
     }
 
     buildTypes {
+        // The build people use, on the phone and from Strata's own updater: not debuggable, which makes Compose
+        // several times faster. Signed with the same repo key as debug, so either installs over the other and
+        // nothing is lost.
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
         }
         // A release build beside the everyday one (its own app id, signed with the repo's debug key), for
         // timing start-up and scrolling as people would see them: debug builds of Compose run far slower.
