@@ -270,7 +270,7 @@ fun PaneBody(
     onSelect: (Set<String>) -> Unit,
     onSwipe: (FileEntry, SwipeChoice) -> Unit,
     /** Two fingers spread (+1) or closed (-1) by a step, side by side or one above the other. */
-    onPinch: (step: Int, vertical: Boolean) -> Unit,
+    onPinch: (step: Int, vertical: Boolean) -> Boolean,
     onSetUpElevated: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
@@ -913,6 +913,35 @@ private fun FileGrid(
     // A gallery keeps one column more than the grid at the same size, as its squares carry no names.
     val columns = app.strata.gridColumns(step, (maxWidth - sideRoom).value) + if (gallery) 1 else 0
     val tile = ((maxWidth - sideRoom - gap * (columns - 1)) / columns).value.toInt().coerceAtLeast(24)
+    // A change of size is a morph, as in Poweramp: every tile grows or shrinks from the size it had while it
+    // slides to its new place, on the same curve. The cells are laid out at the new size at once and only
+    // drawn smaller or bigger, so the morph costs no layout.
+    val pitch = ((maxWidth - sideRoom + gap) / columns).value
+    val morphFrom = remember { mutableFloatStateOf(1f) }
+    val morphAt = remember { mutableFloatStateOf(1f) }
+    val lastPitch = remember { floatArrayOf(pitch) }
+    if (lastPitch[0] != pitch) {
+        if (motion.enabled) {
+            morphFrom.floatValue = lastPitch[0] / pitch
+            morphAt.floatValue = 0f
+        }
+        lastPitch[0] = pitch
+    }
+    LaunchedEffect(pitch) {
+        if (morphAt.floatValue != 1f) {
+            androidx.compose.animation.core.animate(0f, 1f, animationSpec = motion.spatial()) { v, _ -> morphAt.floatValue = v }
+            morphAt.floatValue = 1f
+        }
+    }
+    val morphing = Modifier.graphicsLayer {
+        val t = morphAt.floatValue
+        if (t != 1f) {
+            val by = morphFrom.floatValue + (1f - morphFrom.floatValue) * t
+            scaleX = by
+            scaleY = by
+            transformOrigin = TransformOrigin(0f, 0f)
+        }
+    }
     androidx.compose.runtime.CompositionLocalProvider(LocalInGrid provides true) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
@@ -953,7 +982,7 @@ private fun FileGrid(
                         onClick(entry)
                     },
                     { onLongClick(entry) },
-                    moving(motion).entrance(entrance, index).carryLook(carry, entry, RoundedCornerShape(4.dp)),
+                    moving(motion).then(morphing).entrance(entrance, index).carryLook(carry, entry, RoundedCornerShape(4.dp)),
                 )
                 return@itemsIndexed
             }
@@ -967,7 +996,7 @@ private fun FileGrid(
                 { onLongClick(entry) },
                 tile,
                 fill,
-                moving(motion).entrance(entrance, index).carryLook(carry, entry, RoundedCornerShape(16.dp)),
+                moving(motion).then(morphing).entrance(entrance, index).carryLook(carry, entry, RoundedCornerShape(16.dp)),
             )
         }
         }

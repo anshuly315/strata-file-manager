@@ -30,6 +30,6 @@ export GIT_INDEX_FILE="$work/.index"
 for f in "strata-$code.apk" version.json; do
   git update-index --add --cacheinfo "100644,$(git hash-object -w --no-filters "$work/$f"),$f"
 done
-commit=$(printf 'Strata %s\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n' "$name" | git commit-tree "$(git write-tree)")
+commit=$(printf 'Strata %s\n\nCo-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>\n' "$name" | git commit-tree "$(git write-tree)")
 git push -q --force origin "$commit:refs/heads/builds"
 echo "Published Strata $name"

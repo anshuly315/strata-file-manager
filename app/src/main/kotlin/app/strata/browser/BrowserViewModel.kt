@@ -956,7 +956,14 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 val now = if (wide) s.gridSizeWide else s.gridSize
                 val next = (now + step).coerceIn(0, GRID_COLUMNS.lastIndex)
-                if (next == now) return false
+                if (next == now) {
+                    // Smaller than the smallest grid is the list at its biggest, as a pinch goes on in Poweramp.
+                    if (step > 0 || s.viewFor(s.active) != ViewMode.GRID) return false
+                    prefs.listSize = LIST_SCALES.lastIndex
+                    _state.update { it.copy(listSize = LIST_SCALES.lastIndex) }
+                    setViewMode(ViewMode.LIST)
+                    return true
+                }
                 if (wide) {
                     prefs.gridSizeWide = next
                     _state.update { it.copy(gridSizeWide = next) }
@@ -997,7 +1004,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 val next = s.listSize + step
                 when {
                     next < 0 -> setViewMode(ViewMode.COMPACT)
-                    next > LIST_SCALES.lastIndex -> return false
+                    // Bigger than the biggest list is the grid at its smallest.
+                    next > LIST_SCALES.lastIndex -> {
+                        if (wide) prefs.gridSizeWide = 0 else prefs.gridSize = 0
+                        _state.update { if (wide) it.copy(gridSizeWide = 0) else it.copy(gridSize = 0, gridSizeWide = prefs.gridSizeWide) }
+                        setViewMode(ViewMode.GRID)
+                    }
                     else -> {
                         prefs.listSize = next
                         _state.update { it.copy(listSize = next) }

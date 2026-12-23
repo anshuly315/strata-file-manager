@@ -504,7 +504,9 @@ fun HomeScreen(
                     .pinchSteps(pinchOn && !arrangeMode, onStretch = { pinchStretch = it }) { step, _ ->
                         val before = HomeArrange.size
                         HomeArrange.setSize(context, before + step)
-                        if (HomeArrange.size != before) pinchHaptics.tick() else pinchHaptics.reject()
+                        val changed = HomeArrange.size != before
+                        if (changed) pinchHaptics.tick() else pinchHaptics.reject()
+                        changed
                     },
                 contentPadding = PaddingValues(16.dp),
                 verticalItemSpacing = 12.dp,

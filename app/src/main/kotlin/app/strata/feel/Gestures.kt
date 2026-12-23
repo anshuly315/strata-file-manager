@@ -200,12 +200,17 @@ private suspend fun AwaitPointerEventScope.heldStill(down: PointerInputChange): 
 }
 
 /**
- * Two fingers moving apart or together. [onStep] gets +1 each time they have spread by a third,
- * and -1 each time they have closed by as much. [onStretch] follows the fingers in between: 1 at
- * rest, above 1 while spreading towards the next step, below 1 while closing, and 1 again when
- * the fingers lift.
+ * Two fingers moving apart or together. [onStart] says whether they are one above the other, read when the
+ * second lands and kept for the whole pinch. [onMove] gets how far apart they are over how far they were
+ * then, and [onEnd] comes when fewer than two are left. From the second finger on, nothing under them
+ * scrolls or is pressed.
  */
-fun Modifier.pinchSteps(enabled: Boolean, onStretch: (Float) -> Unit = {}, onStep: (step: Int, vertical: Boolean) -> Unit): Modifier =
+fun Modifier.pinchTrack(
+    enabled: Boolean,
+    onStart: (vertical: Boolean) -> Unit,
+    onMove: (ratio: Float) -> Unit,
+    onEnd: () -> Unit,
+): Modifier =
     if (!enabled) {
         this
     } else {
@@ -213,38 +218,46 @@ fun Modifier.pinchSteps(enabled: Boolean, onStretch: (Float) -> Unit = {}, onSte
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 var base = 0f
-                // Whether the two fingers are one above the other. Set when the second finger lands and
-                // kept for the whole pinch, so a pinch that drifts doesn't change what it does.
-                var vertical = false
-                do {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val fingers = event.changes.filter { it.pressed }
-                    if (fingers.size >= 2) {
-                        val between = fingers[0].position - fingers[1].position
-                        val span = between.getDistance()
-                        when {
-                            base == 0f -> {
-                                base = span
-                                vertical = kotlin.math.abs(between.y) > kotlin.math.abs(between.x)
+                try {
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val fingers = event.changes.filter { it.pressed }
+                        if (fingers.size >= 2) {
+                            val between = fingers[0].position - fingers[1].position
+                            val span = between.getDistance()
+                            if (base == 0f) {
+                                if (span > 0f) {
+                                    base = span
+                                    onStart(kotlin.math.abs(between.y) > kotlin.math.abs(between.x))
+                                }
+                            } else {
+                                onMove(span / base)
                             }
-                            span > base * 1.3f -> {
-                                onStep(1, vertical)
-                                base = span
-                            }
-                            span < base / 1.3f -> {
-                                onStep(-1, vertical)
-                                base = span
-                            }
+                            event.changes.forEach { it.consume() }
+                        } else if (base != 0f) {
+                            base = 0f
+                            onEnd()
                         }
-                        onStretch(if (base > 0f) span / base else 1f)
-                        // Two fingers never scroll the list or press a row.
-                        event.changes.forEach { it.consume() }
-                    } else {
-                        base = 0f
-                        onStretch(1f)
-                    }
-                } while (event.changes.any { it.pressed })
-                onStretch(1f)
+                    } while (event.changes.any { it.pressed })
+                } finally {
+                    if (base != 0f) onEnd()
+                }
             }
         }
     }
+
+/**
+ * A pinch counted in steps ([PinchSteps]): [onStep] gets +1 or -1 and says whether the size changed.
+ * [onStretch] follows the fingers in between: 1 at rest, above 1 while spreading towards the next step,
+ * below 1 while closing, and 1 again when they lift.
+ */
+fun Modifier.pinchSteps(enabled: Boolean, onStretch: (Float) -> Unit = {}, onStep: (step: Int, vertical: Boolean) -> Boolean): Modifier {
+    if (!enabled) return this
+    val steps = PinchSteps()
+    return pinchTrack(
+        true,
+        onStart = { steps.start(it) },
+        onMove = { ratio -> onStretch(steps.move(ratio, onStep)) },
+        onEnd = { onStretch(1f) },
+    )
+}

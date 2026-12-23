@@ -85,6 +85,7 @@ configurations.configureEach {
 }
 
 dependencies {
+    testImplementation(libs.junit)
     implementation(project(":core:vfs"))
     // Zstandard for .zst and .tar.zst archives (BSD-2), as Android libraries for each processor.
     implementation(libs.zstd.jni) { artifact { type = "aar" } }

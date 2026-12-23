@@ -1053,7 +1053,7 @@ fun BrowserScreen(
                                         if (t.id == state.activeId) vm.setSelection(t.id, paths)
                                     },
                                     onSwipe = { entry, choice -> onItemSwipe(t, entry, choice) },
-                                    onPinch = { step, vertical -> if (vm.pinch(step, vertical, onSide)) haptics.tick() },
+                                    onPinch = { step, vertical -> vm.pinch(step, vertical, onSide).also { if (it) haptics.tick() } },
                                     onSetUpElevated = onOpenElevated,
                                     onRefresh = {
                                         if (app.strata.settings.AppSettings.pullShowsHidden) {
