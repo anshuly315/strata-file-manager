@@ -1631,9 +1631,9 @@ private fun MainBar(
                 if (tab.search == null) {
                     if (power) add(MenuEntry("copyPath", "Copy path", Icons.Outlined.ContentCopy, 1, onCopyPath))
                     add(MenuEntry("pin", "Home shortcut", Icons.Outlined.AddToHomeScreen, 1, onPinFolder))
-                    if (onAnalyze != null) add(MenuEntry("analyse", "Storage use", Icons.Outlined.DonutLarge, 2, onAnalyze))
+                    if (onAnalyze != null && app.strata.settings.Features.on(app.strata.settings.Feature.ANALYSER)) add(MenuEntry("analyse", "Storage use", Icons.Outlined.DonutLarge, 2, onAnalyze))
                     if (onOrganise != null) add(MenuEntry("organise", "Organise", Icons.Outlined.CreateNewFolder, 2, onOrganise))
-                    if (onCompare != null && power) add(MenuEntry("compare", "Compare panes", Icons.Outlined.Compare, 2, onCompare))
+                    if (onCompare != null && power && app.strata.settings.Features.on(app.strata.settings.Feature.COMPARE)) add(MenuEntry("compare", "Compare panes", Icons.Outlined.Compare, 2, onCompare))
                     if (power) add(MenuEntry("task", "Schedule a task…", Icons.Outlined.Schedule, 2) { taskFrom = Paths.real(tab.path) })
                     if (onSync != null && power) add(MenuEntry("sync", "Sync panes", Icons.Outlined.Sync, 2, onSync))
                     if (power && !RoutingFileSystem.isRemote(tab.path)) {
@@ -1937,14 +1937,14 @@ private fun SelectionBar(
                 MenuEntry("runTermux", "Run in Termux", Icons.Outlined.Terminal, 4) { onRunTermux?.invoke() } to (onRunTermux != null),
                 MenuEntry("convertArchive", "Convert", Icons.Outlined.Transform, 4) { onConvertArchive?.invoke() } to (onConvertArchive != null),
                 MenuEntry("compress", "Compress", Icons.Outlined.Archive, 4) { onCompress() } to (true),
-                MenuEntry("compare", "Compare", Icons.Outlined.Compare, 4) { onCompare?.invoke() } to (onCompare != null),
+                MenuEntry("compare", "Compare", Icons.Outlined.Compare, 4) { onCompare?.invoke() } to (onCompare != null && app.strata.settings.Features.on(app.strata.settings.Feature.COMPARE)),
                 MenuEntry("resize", "Smaller copies", Icons.Outlined.PhotoSizeSelectLarge, 4) { onResize?.invoke() } to (onResize != null),
-                MenuEntry("joinPdfs", "Join PDFs", Icons.Outlined.PictureAsPdf, 4) { onJoinPdfs?.invoke() } to (onJoinPdfs != null),
+                MenuEntry("joinPdfs", "Join PDFs", Icons.Outlined.PictureAsPdf, 4) { onJoinPdfs?.invoke() } to (app.strata.settings.Features.on(app.strata.settings.Feature.JOIN_PDF) && onJoinPdfs != null),
                 MenuEntry("join", "Join parts", Icons.Outlined.CallMerge, 4) { onJoin?.invoke() } to (onJoin != null),
                 MenuEntry("split", "Split", Icons.Outlined.CallSplit, 4) { onSplit?.invoke() } to (onSplit != null),
                 MenuEntry("openLocked", "Unlock", Icons.Outlined.LockOpen, 5) { onOpenLocked?.invoke() } to (onOpenLocked != null),
                 MenuEntry("lock", "Lock", Icons.Outlined.Lock, 5) { onLock?.invoke() } to (onLock != null),
-                MenuEntry("vault", "Move to vault", Icons.Outlined.Shield, 5) { onVault?.invoke() } to (onVault != null),
+                MenuEntry("vault", "Move to vault", Icons.Outlined.Shield, 5) { onVault?.invoke() } to (onVault != null && app.strata.settings.Features.on(app.strata.settings.Feature.VAULT)),
                 MenuEntry("delete", "Delete", Icons.Filled.Delete, 5) { onDelete() } to (true),
                 MenuEntry("shred", "Shred", Icons.Outlined.DeleteForever, 5) { onShred?.invoke() } to (onShred != null),
                 MenuEntry("copyPath", if (count == 1) "Copy path" else "Copy paths", Icons.Outlined.ContentCopy, 6) { onCopyPath() } to (true),

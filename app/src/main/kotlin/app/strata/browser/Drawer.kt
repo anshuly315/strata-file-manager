@@ -187,7 +187,7 @@ fun BrowserDrawer(
             if (app.strata.settings.AppSettings.power) {
                 Item("Device (/)", Icons.Filled.Storage, current == "/", role = IconRole.ROOT, chip = Chip.DEVICE) { onOpen("/") }
             }
-            Item("Network", Icons.Filled.Router, current == "/net" || current.startsWith("/net/"), role = IconRole.SERVER, chip = Chip.NETWORK, onClick = onOpenNetwork)
+            if (app.strata.settings.Features.on(app.strata.settings.Feature.NETWORK)) Item("Network", Icons.Filled.Router, current == "/net" || current.startsWith("/net/"), role = IconRole.SERVER, chip = Chip.NETWORK, onClick = onOpenNetwork)
             // Saved clouds and servers, each with how full it is where the service says, as Refile lists them.
             for (config in app.strata.net.Net.store.connections) {
                 val folder = app.strata.net.Net.folderOf(config)
@@ -208,18 +208,18 @@ fun BrowserDrawer(
             Item(if (state.favourites.isEmpty()) "Favourites" else "Favourites (${state.favourites.size})", Icons.Filled.Star, false, chip = Chip.FAVOURITES, onClick = onShowFavourites)
             Item("Recycle bin", Icons.Filled.Delete, false, role = IconRole.TRASH, chip = Chip.TRASH, onClick = onOpenTrash)
             Item("Transfers", Icons.Filled.SwapVert, false, chip = Chip.TRANSFERS, onClick = onOpenTransfers)
-            Item("Vault", Icons.Filled.Lock, false, role = IconRole.LOCK, chip = Chip.VAULT, onClick = onOpenVault)
+            if (app.strata.settings.Features.on(app.strata.settings.Feature.VAULT)) Item("Vault", Icons.Filled.Lock, false, role = IconRole.LOCK, chip = Chip.VAULT, onClick = onOpenVault)
             } }
             blocks += "Tools" to { first -> Section("Tools", first) {
-            Item("Installed apps", Icons.Filled.Apps, false, chip = Chip.APPS, onClick = onOpenApps)
-            Item("Storage use", Icons.Filled.DonutLarge, false, chip = Chip.ANALYSER, onClick = onAnalyze)
+            if (app.strata.settings.Features.on(app.strata.settings.Feature.APPS)) Item("Installed apps", Icons.Filled.Apps, false, chip = Chip.APPS, onClick = onOpenApps)
+            if (app.strata.settings.Features.on(app.strata.settings.Feature.ANALYSER)) Item("Storage use", Icons.Filled.DonutLarge, false, chip = Chip.ANALYSER, onClick = onAnalyze)
             var aiNames by remember { mutableStateOf(false) }
-            Item("AI names", Icons.Filled.AutoAwesome, false, chip = Chip.AI, onClick = { aiNames = true })
+            if (app.strata.settings.Features.on(app.strata.settings.Feature.AI_NAMES)) Item("AI names", Icons.Filled.AutoAwesome, false, chip = Chip.AI, onClick = { aiNames = true })
             if (aiNames) app.strata.ai.AiNamingDialog(onDismiss = { aiNames = false })
             if (app.strata.settings.AppSettings.power || elevatedOn) {
-                Item(if (elevatedOn) "Elevated (on)" else "Elevated", Icons.Filled.Security, false, role = IconRole.LOCK, chip = Chip.ELEVATED, onClick = onOpenElevated)
-                Item("Terminal", Icons.Filled.Terminal, false, onClick = { app.strata.shell.ShellNav.terminal(current) })
-                Item("Logcat", Icons.Filled.BugReport, false, onClick = { app.strata.shell.ShellNav.logcat() })
+                if (app.strata.settings.Features.on(app.strata.settings.Feature.ELEVATED) || elevatedOn) Item(if (elevatedOn) "Elevated (on)" else "Elevated", Icons.Filled.Security, false, role = IconRole.LOCK, chip = Chip.ELEVATED, onClick = onOpenElevated)
+                if (app.strata.settings.Features.on(app.strata.settings.Feature.TERMINAL)) Item("Terminal", Icons.Filled.Terminal, false, onClick = { app.strata.shell.ShellNav.terminal(current) })
+                if (app.strata.settings.Features.on(app.strata.settings.Feature.TERMINAL)) Item("Logcat", Icons.Filled.BugReport, false, onClick = { app.strata.shell.ShellNav.logcat() })
             }
             } }
 

@@ -380,6 +380,25 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                     }
                 }
 
+                Card("Features", "Switch off what you don't use, and it is gone from Home, the side panel and the menus. A viewer that is off hands its files to another app.") {
+                    var choosing by remember { mutableStateOf(false) }
+                    val offNow = Features.off.size
+                    Link(
+                        if (choosing) "Hide the list" else "Choose features",
+                        if (offNow == 0) "All ${Feature.entries.size} are on" else "$offNow of ${Feature.entries.size} switched off",
+                        null,
+                    ) { choosing = !choosing }
+                    if (choosing) for ((group, features) in Feature.entries.groupBy { it.group }) {
+                        Text(
+                            group, style = MaterialTheme.typography.labelLarge, color = LocalSkin.current.colors.textSecondary,
+                            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 2.dp),
+                        )
+                        for (feature in features) {
+                            Toggle(feature.label, feature.note, Features.on(feature)) { Features.set(context, feature, it) }
+                        }
+                    }
+                }
+
                 Card("About", "") {
                     val version = runCatching {
                         context.packageManager.getPackageInfo(context.packageName, 0).versionName

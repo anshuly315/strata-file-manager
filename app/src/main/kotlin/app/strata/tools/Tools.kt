@@ -58,7 +58,26 @@ object Tools {
     val htmlTypes = setOf("html", "htm", "xhtml")
     val audioTypes = app.strata.vfs.FileTypes.audio - setOf("mid", "wma")
 
-    fun builtInFor(entry: FileEntry): BuiltIn? = when {
+    /** The feature each viewer belongs to; null for the ones Strata can't do without (archives, the hex viewer). */
+    fun featureOf(viewer: BuiltIn): app.strata.settings.Feature? = when (viewer) {
+        BuiltIn.PHOTO -> app.strata.settings.Feature.PHOTOS
+        BuiltIn.VIDEO -> app.strata.settings.Feature.VIDEOS
+        BuiltIn.AUDIO -> app.strata.settings.Feature.MUSIC
+        BuiltIn.PDF -> app.strata.settings.Feature.PDF
+        BuiltIn.EPUB, BuiltIn.COMIC -> app.strata.settings.Feature.BOOKS
+        BuiltIn.EDITOR, BuiltIn.BIGTEXT, BuiltIn.MARKDOWN, BuiltIn.TABLE, BuiltIn.TREE -> app.strata.settings.Feature.TEXT
+        BuiltIn.HTML -> app.strata.settings.Feature.WEB
+        BuiltIn.DATABASE -> app.strata.settings.Feature.DATABASES
+        BuiltIn.FONT -> app.strata.settings.Feature.FONTS
+        BuiltIn.APK -> app.strata.settings.Feature.APK
+        BuiltIn.ARCHIVE, BuiltIn.HEX -> null
+    }
+
+    /** Where a tap on [entry] leads inside Strata; null when it belongs to another app or its viewer is switched off. */
+    fun builtInFor(entry: FileEntry): BuiltIn? =
+        viewerFor(entry)?.takeIf { viewer -> featureOf(viewer)?.let(app.strata.settings.Features::on) ?: true }
+
+    fun viewerFor(entry: FileEntry): BuiltIn? = when {
         entry.isDirectory -> null
         entry.extension in apkTypes -> BuiltIn.APK
         Archives.canOpen(entry.name) -> BuiltIn.ARCHIVE

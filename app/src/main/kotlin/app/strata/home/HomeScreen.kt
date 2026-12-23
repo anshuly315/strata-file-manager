@@ -341,10 +341,12 @@ fun HomeScreen(
                                 TextButton(onClick = { HomeArrange.reset(context) }) { Text("Reset") }
                                 TextButton(onClick = { arrangeMode = false }) { Text("Done", fontWeight = FontWeight.SemiBold) }
                             } else {
-                            IconButton(onClick = onOpenNetwork) { Icon(Icons.Filled.Router, contentDescription = "Network") }
+                            if (app.strata.settings.Features.on(app.strata.settings.Feature.NETWORK)) {
+                                IconButton(onClick = onOpenNetwork) { Icon(Icons.Filled.Router, contentDescription = "Network") }
+                            }
                             // The recycle bin is among the categories below, so it has no button here.
                             // Elevated access is a Power user tool. In Simple mode it is only in the side panel's Tools (while it is on).
-                            if (app.strata.settings.AppSettings.power) {
+                            if (app.strata.settings.AppSettings.power && app.strata.settings.Features.on(app.strata.settings.Feature.ELEVATED)) {
                                 IconButton(onClick = onOpenElevated) { Icon(Icons.Filled.Security, contentDescription = "Elevated access") }
                             }
                             // Transfers is the only thing Home's bar needs beyond these: Skins and Settings sit at the
@@ -388,32 +390,33 @@ fun HomeScreen(
                 var aiNames by remember { mutableStateOf(false) }
                 if (aiNames) app.strata.ai.AiNamingDialog(onDismiss = { aiNames = false })
                 fun needsFiles(tool: String, how: String): () -> Unit = { toolHelp = tool to how }
+                val featureOn = app.strata.settings.Features::on
                 val tools = buildList {
-                    add(Tile("Clean up", "Free up space", Icons.Filled.CleaningServices, colors.accent2, { onOpenFiles(FilesView.CLEANUP) }, vivid = Color(0xFF5CC8FF) to Color(0xFF2A8DF0), symbol = Icons.Rounded.CleaningServices))
-                    add(Tile("Analyser", "Space by folder", Icons.Filled.DonutLarge, colors.accent, onOpenAnalyzer, vivid = Color(0xFFFFA24D) to Color(0xFFEE6A1B), symbol = Icons.Rounded.DonutLarge))
-                    add(Tile("Installed apps", "Back up, remove", Icons.Filled.Apps, colors.accent3, onOpenApps, vivid = Color(0xFF8C9BFF) to Color(0xFF4B5BE0), symbol = Icons.Rounded.Apps))
-                    add(Tile("Vault", "Locked files", Icons.Filled.Lock, colors.accent2, onOpenVault, vivid = Color(0xFF8FA3B8) to Color(0xFF55697F), symbol = Icons.Rounded.Lock))
+                    if (featureOn(app.strata.settings.Feature.CLEANUP)) add(Tile("Clean up", "Free up space", Icons.Filled.CleaningServices, colors.accent2, { onOpenFiles(FilesView.CLEANUP) }, vivid = Color(0xFF5CC8FF) to Color(0xFF2A8DF0), symbol = Icons.Rounded.CleaningServices))
+                    if (featureOn(app.strata.settings.Feature.ANALYSER)) add(Tile("Analyser", "Space by folder", Icons.Filled.DonutLarge, colors.accent, onOpenAnalyzer, vivid = Color(0xFFFFA24D) to Color(0xFFEE6A1B), symbol = Icons.Rounded.DonutLarge))
+                    if (featureOn(app.strata.settings.Feature.APPS)) add(Tile("Installed apps", "Back up, remove", Icons.Filled.Apps, colors.accent3, onOpenApps, vivid = Color(0xFF8C9BFF) to Color(0xFF4B5BE0), symbol = Icons.Rounded.Apps))
+                    if (featureOn(app.strata.settings.Feature.VAULT)) add(Tile("Vault", "Locked files", Icons.Filled.Lock, colors.accent2, onOpenVault, vivid = Color(0xFF8FA3B8) to Color(0xFF55697F), symbol = Icons.Rounded.Lock))
                     add(Tile("Transfers", "Copy and move", Icons.Filled.SyncAlt, colors.accent, onOpenTransfers, vivid = Color(0xFF5FD67B) to Color(0xFF239B4E), symbol = Icons.Rounded.SyncAlt))
-                    add(
+                    if (featureOn(app.strata.settings.Feature.SHARING)) add(
                         Tile(
                             "Share this phone", "Web, FTP, SFTP", Icons.Filled.Share, colors.accent3,
                             { app.strata.net.Net.pendingShare.value = true; onOpenNetwork() },
                             vivid = Color(0xFFFF8A5C) to Color(0xFFF2512A), symbol = Icons.Rounded.Share,
                         ),
                     )
-                    add(Tile("Network", "Cloud and servers", Icons.Filled.Router, colors.accent, onOpenNetwork, vivid = Color(0xFF4FB6FF) to Color(0xFF1F7AEC), symbol = Icons.Rounded.Cloud))
+                    if (featureOn(app.strata.settings.Feature.NETWORK)) add(Tile("Network", "Cloud and servers", Icons.Filled.Router, colors.accent, onOpenNetwork, vivid = Color(0xFF4FB6FF) to Color(0xFF1F7AEC), symbol = Icons.Rounded.Cloud))
                     add(Tile("Recycle bin", binNote(), Icons.Filled.Delete, colors.textSecondary, onOpenTrash, role = IconRole.TRASH, vivid = Color(0xFFFF7B7B) to Color(0xFFD93C3C), symbol = Icons.Rounded.Delete))
-                    add(Tile("Compare", "Files or folders", Icons.Rounded.Compare, colors.accent2, needsFiles("Compare", "Open a folder and select two files or two folders. Then tap More and pick Compare."), vivid = Color(0xFFFF6FA5) to Color(0xFFE0267A), symbol = Icons.Rounded.Compare))
+                    if (featureOn(app.strata.settings.Feature.COMPARE)) add(Tile("Compare", "Files or folders", Icons.Rounded.Compare, colors.accent2, needsFiles("Compare", "Open a folder and select two files or two folders. Then tap More and pick Compare."), vivid = Color(0xFFFF6FA5) to Color(0xFFE0267A), symbol = Icons.Rounded.Compare))
                     add(Tile("Rename all", "Many files at once", Icons.Rounded.FormatListNumbered, colors.accent3, needsFiles("Rename all", "Open a folder and select the files to rename. Then tap More and pick Rename all."), vivid = Color(0xFFFFC53D) to Color(0xFFF68B0B), symbol = Icons.Rounded.FormatListNumbered))
-                    add(Tile("Join PDFs", "Into one file", Icons.Rounded.PictureAsPdf, colors.error, needsFiles("Join PDFs", "Open a folder and select two or more PDFs. Then tap More and pick Join PDFs."), vivid = Color(0xFFFF7B7B) to Color(0xFFD93C3C), symbol = Icons.Rounded.PictureAsPdf))
-                    add(Tile("AI names", "Suggest names", Icons.Rounded.AutoAwesome, colors.accent, { aiNames = true }, vivid = Color(0xFFA98BF5) to Color(0xFF6C47D9), symbol = Icons.Rounded.AutoAwesome))
+                    if (featureOn(app.strata.settings.Feature.JOIN_PDF)) add(Tile("Join PDFs", "Into one file", Icons.Rounded.PictureAsPdf, colors.error, needsFiles("Join PDFs", "Open a folder and select two or more PDFs. Then tap More and pick Join PDFs."), vivid = Color(0xFFFF7B7B) to Color(0xFFD93C3C), symbol = Icons.Rounded.PictureAsPdf))
+                    if (featureOn(app.strata.settings.Feature.AI_NAMES)) add(Tile("AI names", "Suggest names", Icons.Rounded.AutoAwesome, colors.accent, { aiNames = true }, vivid = Color(0xFFA98BF5) to Color(0xFF6C47D9), symbol = Icons.Rounded.AutoAwesome))
                     add(Tile("Skins", "Looks and icons", Icons.Filled.Palette, colors.accent2, onOpenSkins, vivid = Color(0xFF35C9C1) to Color(0xFF0E9AA7), symbol = Icons.Rounded.Palette))
                     add(Tile("Settings", "App options", Icons.Rounded.Settings, colors.textSecondary, onOpenFeel, vivid = Color(0xFF8FA3B8) to Color(0xFF55697F), symbol = Icons.Rounded.Settings))
                     // Power user tools, as in the side panel.
                     if (app.strata.settings.AppSettings.power) {
-                        add(Tile("Elevated", "Root, Shizuku", Icons.Filled.Security, colors.accent, onOpenElevated, vivid = Color(0xFF6B7280) to Color(0xFF3F4652), symbol = Icons.Rounded.Security))
-                        add(Tile("Terminal", "Run commands", Icons.Rounded.Terminal, colors.accent2, { app.strata.shell.ShellNav.terminal(storagePath) }, vivid = Color(0xFF6B7280) to Color(0xFF3F4652), symbol = Icons.Rounded.Terminal))
-                        add(Tile("Logcat", "The phone's log", Icons.Rounded.BugReport, colors.accent3, { app.strata.shell.ShellNav.logcat() }, vivid = Color(0xFF6B7280) to Color(0xFF3F4652), symbol = Icons.Rounded.BugReport))
+                        if (featureOn(app.strata.settings.Feature.ELEVATED)) add(Tile("Elevated", "Root, Shizuku", Icons.Filled.Security, colors.accent, onOpenElevated, vivid = Color(0xFF6B7280) to Color(0xFF3F4652), symbol = Icons.Rounded.Security))
+                        if (featureOn(app.strata.settings.Feature.TERMINAL)) add(Tile("Terminal", "Run commands", Icons.Rounded.Terminal, colors.accent2, { app.strata.shell.ShellNav.terminal(storagePath) }, vivid = Color(0xFF6B7280) to Color(0xFF3F4652), symbol = Icons.Rounded.Terminal))
+                        if (featureOn(app.strata.settings.Feature.TERMINAL)) add(Tile("Logcat", "The phone's log", Icons.Rounded.BugReport, colors.accent3, { app.strata.shell.ShellNav.logcat() }, vivid = Color(0xFF6B7280) to Color(0xFF3F4652), symbol = Icons.Rounded.BugReport))
                     }
                 }
                 // Two tiles to a row on a phone, more on a wide screen; one when the phone's text is very large.

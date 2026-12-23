@@ -135,6 +135,7 @@ class MainActivity : ComponentActivity() {
         app.strata.ops.ChangeLog.open(applicationContext)
         app.strata.browser.ViewTuning.load(this)
         app.strata.settings.AppSettings.load(this)
+        app.strata.settings.Features.load(this)
         app.strata.settings.AppLock.load(this)
         app.strata.settings.AppSettings.applyRecents(this)
         app.strata.settings.Customise.load(this)
