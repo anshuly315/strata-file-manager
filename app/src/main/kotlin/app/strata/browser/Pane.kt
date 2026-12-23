@@ -919,18 +919,26 @@ private fun FileGrid(
     val pitch = ((maxWidth - sideRoom + gap) / columns).value
     val morphFrom = remember { mutableFloatStateOf(1f) }
     val morphAt = remember { mutableFloatStateOf(1f) }
-    val lastPitch = remember { floatArrayOf(pitch) }
+    // The pitch the cells were last laid out at, and how big they are drawn just now: a step that comes while
+    // the last one is still settling carries on from the size on screen.
+    val lastPitch = remember { floatArrayOf(pitch, 1f) }
     if (lastPitch[0] != pitch) {
         if (motion.enabled) {
-            morphFrom.floatValue = lastPitch[0] / pitch
+            morphFrom.floatValue = lastPitch[1] * lastPitch[0] / pitch
             morphAt.floatValue = 0f
+            lastPitch[1] = morphFrom.floatValue
         }
         lastPitch[0] = pitch
     }
     LaunchedEffect(pitch) {
-        if (morphAt.floatValue != 1f) {
-            androidx.compose.animation.core.animate(0f, 1f, animationSpec = motion.spatial()) { v, _ -> morphAt.floatValue = v }
+        if (lastPitch[1] != 1f) {
+            val from = morphFrom.floatValue
+            androidx.compose.animation.core.animate(0f, 1f, animationSpec = motion.spatial()) { v, _ ->
+                morphAt.floatValue = v
+                lastPitch[1] = from + (1f - from) * v
+            }
             morphAt.floatValue = 1f
+            lastPitch[1] = 1f
         }
     }
     val morphing = Modifier.graphicsLayer {
