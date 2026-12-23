@@ -159,6 +159,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.AddToDrive
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.SideEffect
@@ -466,7 +467,8 @@ fun HomeScreen(
             ) {
             // On a tablet or a wide window Home's cards sit in two columns, each card going to the shorter one.
             // While arranging, the cards stand in one column so their order is plain.
-            val homeColumns = if (!arrangeMode && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840) 2 else 1
+            // A phone has two lanes, so a small card takes half the width; Lines and arranging are one list.
+            val homeColumns = if (arrangeMode || HomeArrange.view == HomeView.LINES) 1 else 2
             val holdClaim = remember { BooleanArray(1) }
             val homeGrid = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState()
             // Recent files arrive a moment after the rest and go in near the top. Left alone the list would keep
@@ -491,121 +493,8 @@ fun HomeScreen(
                 androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(outer.density * zoom, outer.fontScale),
                 LocalHoldClaim provides holdClaim,
             ) {
-            androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid(
-                state = homeGrid,
-                columns = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells.Fixed(homeColumns),
-                // Two fingers apart make the badges on Home's cards fewer to a row and larger; together, the other way.
-                // The cards swell or shrink a little under the fingers, as files do in a folder, so the size is felt
-                // before it changes; a tick marks each change and a firmer one the end of the range.
-                modifier = Modifier.fillMaxSize().padding(zoomedPadding)
-                    .graphicsLayer { scaleX = pinchSwell; scaleY = pinchSwell }
-                    // Holding a card starts arranging, the way holding an icon does on the phone's home screen.
-                    .holdToArrange(!arrangeMode, holdClaim) { pinchHaptics.tick(); arrangeMode = true }
-                    .pinchSteps(pinchOn && !arrangeMode, onStretch = { pinchStretch = it }) { step, _ ->
-                        val before = HomeArrange.size
-                        HomeArrange.setSize(context, before + step)
-                        val changed = HomeArrange.size != before
-                        if (changed) pinchHaptics.tick() else pinchHaptics.reject()
-                        changed
-                    },
-                contentPadding = PaddingValues(16.dp),
-                verticalItemSpacing = 12.dp,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // Each section of Home, by name; they are laid out in the order the person arranged them.
-                val parts = LinkedHashMap<String, () -> Unit>()
-                // The sections below say "item" as usual. While arranging, what they would add to the page is
-                // gathered instead, so each section can be drawn inside one card that moves as a whole.
-                val grid = this
-                var into: MutableList<@Composable () -> Unit>? = null
-                fun item(key: Any? = null, content: @Composable () -> Unit) {
-                    val sink = into
-                    if (sink != null) sink += content else grid.item(key = key) { content() }
-                }
-                fun <T> itemsIndexed(list: List<T>, key: (Int, T) -> Any, content: @Composable (Int, T) -> Unit) {
-                    val sink = into
-                    if (sink != null) {
-                        list.forEachIndexed { i, each -> sink += { content(i, each) } }
-                    } else {
-                        grid.itemsIndexed(list, key = key) { i, each -> content(i, each) }
-                    }
-                }
-                parts["storage"] = {
-                itemsIndexed(state.volumes, key = { _, v -> "volume:${v.path}" }) { index, volume ->
-                    VolumeCard(
-                        volume = volume,
-                        // The split by kind covers every volume together, so only show it when there is one.
-                        scan = scan.takeIf { state.volumes.size == 1 },
-                        onClick = {
-                            if (!volume.needsPicker) {
-                                onOpenFolder(volume.path)
-                            } else {
-                                openDrive(volume)
-                            }
-                        },
-                        modifier = Modifier.entrance(entrance, index),
-                    )
-                }
-                }
-                // The newest files as a strip of pictures to swipe through, as in Samsung's My Files.
-                parts["recent"] = {
-                if (recent.isNotEmpty()) {
-                    item(key = "recent") {
-                        Column(Modifier.fillMaxWidth().entrance(entrance, 1).skinCard().padding(top = 6.dp, bottom = 12.dp)) {
-                            val recentFolded = HomeFolds.folded(context, "recent")
-                            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                FoldTitle("Recent files", recentFolded, Modifier.weight(1f)) { HomeFolds.toggle(context, "recent") }
-                                TextButton(onClick = { onOpenFiles(FilesView.RECENT) }) { Text("Show all") }
-                            }
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = !recentFolded,
-                                enter = androidx.compose.animation.expandVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeIn(),
-                                exit = androidx.compose.animation.shrinkVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeOut(),
-                            ) {
-                            // When a newer file arrives the row goes back to its start, so it isn't hidden off to the left.
-                            val recentRow = androidx.compose.foundation.lazy.rememberLazyListState()
-                            LaunchedEffect(recent.first().path) { recentRow.scrollToItem(0) }
-                            androidx.compose.foundation.lazy.LazyRow(
-                                state = recentRow,
-                                contentPadding = PaddingValues(horizontal = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                items(recent.size, key = { recent[it].path }) { i ->
-                                    val file = recent[i]
-                                    val press = rememberPressFeel(rest = 16.dp, held = 10.dp, squeezeTo = 0.93f)
-                                    Column(
-                                        Modifier
-                                            .width(88.dp)
-                                            .squeeze(press)
-                                            .clip(RoundedCornerShape(press.corner))
-                                            .clickable(interactionSource = press.interaction, indication = LocalIndication.current) {
-                                                if (!onOpenFile(file)) {
-                                                    openWithOtherApp(context, file)?.let { problem -> scope.launch { snackbar.showSnackbar(problem) } }
-                                                }
-                                            }
-                                            .padding(horizontal = 4.dp, vertical = 6.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                    ) {
-                                        app.strata.browser.KindIcon(file, selected = false, base = 64.dp)
-                                        Spacer(Modifier.height(6.dp))
-                                        app.strata.browser.FileNameText(
-                                            file.name,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = colors.text,
-                                            maxLines = 2,
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                        )
-                                    }
-                                }
-                            }
-                            }
-                        }
-                    }
-                }
-                }
-                parts["categories"] = {
-                item(key = "categories") {
-                    Column(Modifier.entrance(entrance, 2), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // The kinds of file, then Downloads and the recycle bin: Home's categories, as tiles.
+            val categoryTiles: @Composable () -> List<Tile> = {
                         val kinds = HomeArrange.categories.arrange(Category.entries.toList()) { it.name }.map { category ->
                             val total = scan?.total(category)
                             Tile(
@@ -673,9 +562,155 @@ fun HomeScreen(
                                 onClick = onOpenTrash,
                             ),
                         )
+                        kinds + places
+            }
+            val openVolume: (Volume) -> Unit = { volume -> if (!volume.needsPicker) onOpenFolder(volume.path) else openDrive(volume) }
+            // The line of the Lines view that is open, if any.
+            var openLine by remember { mutableStateOf<String?>(null) }
+            val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 840
+            val homeView = HomeArrange.view
+            androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid(
+                state = homeGrid,
+                columns = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells.Fixed(homeColumns),
+                // Two fingers apart make the badges on Home's cards fewer to a row and larger; together, the other way.
+                // The cards swell or shrink a little under the fingers, as files do in a folder, so the size is felt
+                // before it changes; a tick marks each change and a firmer one the end of the range.
+                modifier = Modifier.fillMaxSize().padding(zoomedPadding)
+                    .graphicsLayer { scaleX = pinchSwell; scaleY = pinchSwell }
+                    // Holding a card starts arranging, the way holding an icon does on the phone's home screen.
+                    .holdToArrange(!arrangeMode, holdClaim) { pinchHaptics.tick(); arrangeMode = true }
+                    .pinchSteps(pinchOn && !arrangeMode, onStretch = { pinchStretch = it }) { step, _ ->
+                        val before = HomeArrange.step
+                        HomeArrange.setStep(context, before + step)
+                        val changed = HomeArrange.step != before
+                        if (changed) pinchHaptics.tick() else pinchHaptics.reject()
+                        changed
+                    },
+                contentPadding = PaddingValues(16.dp),
+                verticalItemSpacing = 12.dp,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Each section of Home, by name; they are laid out in the order the person arranged them.
+                val parts = LinkedHashMap<String, () -> Unit>()
+                // The sections below say "item" as usual. While arranging, what they would add to the page is
+                // gathered instead, so each section can be drawn inside one card that moves as a whole.
+                val grid = this
+                var into: MutableList<@Composable () -> Unit>? = null
+                // The section being laid out, for the size of its cards.
+                var section: String? = null
+                fun spanOf(size: CardSize) =
+                    if (narrow && size != CardSize.S) androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine
+                    else androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.SingleLane
+                fun item(key: Any? = null, content: @Composable () -> Unit) {
+                    val sink = into
+                    val size = section?.let { HomeArrange.cardSize(it) } ?: CardSize.M
+                    if (sink != null) sink += content else grid.item(key = key, span = spanOf(size)) {
+                        // A card slides to its new place when a pinch or a new size moves it.
+                        Box(Modifier.animateItem(placementSpec = LocalMotion.current.spatial())) {
+                            androidx.compose.runtime.CompositionLocalProvider(LocalCardSize provides size) { content() }
+                        }
+                    }
+                }
+                fun <T> itemsIndexed(list: List<T>, key: (Int, T) -> Any, content: @Composable (Int, T) -> Unit) {
+                    val sink = into
+                    val size = section?.let { HomeArrange.cardSize(it) } ?: CardSize.M
+                    if (sink != null) {
+                        list.forEachIndexed { i, each -> sink += { content(i, each) } }
+                    } else {
+                        grid.itemsIndexed(list, key = key, span = { _, _ -> spanOf(size) }) { i, each ->
+                            Box(Modifier.animateItem(placementSpec = LocalMotion.current.spatial())) {
+                                androidx.compose.runtime.CompositionLocalProvider(LocalCardSize provides size) { content(i, each) }
+                            }
+                        }
+                    }
+                }
+                parts["storage"] = {
+                itemsIndexed(state.volumes, key = { _, v -> "volume:${v.path}" }) { index, volume ->
+                    VolumeCard(
+                        volume = volume,
+                        // The split by kind covers every volume together, so only show it when there is one.
+                        scan = scan.takeIf { state.volumes.size == 1 },
+                        onClick = { openVolume(volume) },
+                        modifier = Modifier.entrance(entrance, index),
+                    )
+                }
+                }
+                // The newest files as a strip of pictures to swipe through, as in Samsung's My Files.
+                parts["recent"] = {
+                if (recent.isNotEmpty()) {
+                    item(key = "recent") {
+                        val cardSize = LocalCardSize.current
+                        if (cardSize != CardSize.M) {
+                            RecentCard(
+                                recent, cardSize, Modifier.entrance(entrance, 1),
+                                onOpen = { file ->
+                                    if (!onOpenFile(file)) {
+                                        openWithOtherApp(context, file)?.let { problem -> scope.launch { snackbar.showSnackbar(problem) } }
+                                    }
+                                },
+                                onAll = { onOpenFiles(FilesView.RECENT) },
+                            )
+                            return@item
+                        }
+                        Column(Modifier.fillMaxWidth().entrance(entrance, 1).skinCard().padding(top = 6.dp, bottom = 12.dp)) {
+                            val recentFolded = HomeFolds.folded(context, "recent")
+                            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                FoldTitle("Recent files", recentFolded, Modifier.weight(1f)) { HomeFolds.toggle(context, "recent") }
+                                TextButton(onClick = { onOpenFiles(FilesView.RECENT) }) { Text("Show all") }
+                            }
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = !recentFolded,
+                                enter = androidx.compose.animation.expandVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeIn(),
+                                exit = androidx.compose.animation.shrinkVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeOut(),
+                            ) {
+                            // When a newer file arrives the row goes back to its start, so it isn't hidden off to the left.
+                            val recentRow = androidx.compose.foundation.lazy.rememberLazyListState()
+                            LaunchedEffect(recent.first().path) { recentRow.scrollToItem(0) }
+                            androidx.compose.foundation.lazy.LazyRow(
+                                state = recentRow,
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                items(recent.size, key = { recent[it].path }) { i ->
+                                    val file = recent[i]
+                                    val press = rememberPressFeel(rest = 16.dp, held = 10.dp, squeezeTo = 0.93f)
+                                    Column(
+                                        Modifier
+                                            .width(88.dp)
+                                            .squeeze(press)
+                                            .clip(RoundedCornerShape(press.corner))
+                                            .clickable(interactionSource = press.interaction, indication = LocalIndication.current) {
+                                                if (!onOpenFile(file)) {
+                                                    openWithOtherApp(context, file)?.let { problem -> scope.launch { snackbar.showSnackbar(problem) } }
+                                                }
+                                            }
+                                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        app.strata.browser.KindIcon(file, selected = false, base = 64.dp)
+                                        Spacer(Modifier.height(6.dp))
+                                        app.strata.browser.FileNameText(
+                                            file.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.text,
+                                            maxLines = 2,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        )
+                                    }
+                                }
+                            }
+                            }
+                        }
+                    }
+                }
+                }
+                parts["categories"] = {
+                item(key = "categories") {
+                    Column(Modifier.entrance(entrance, 2), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val tiles = categoryTiles()
                         // The kinds of file sit together on one card as round badges, four to a row so two rows are even.
                         Column(Modifier.fillMaxWidth().skinCard().padding(horizontal = 4.dp, vertical = 8.dp)) {
-                            for (row in (kinds + places).chunked(fitColumns())) {
+                            for (row in tiles.chunked(fitColumns())) {
                                 CentredRow(row.size) { for (tile in row) TileBadge(tile, Modifier.weight(1f)) }
                             }
                         }
@@ -782,7 +817,12 @@ fun HomeScreen(
                                     modifier = Modifier.padding(start = 16.dp, top = 8.dp),
                                 )
                             }
-                            Row(
+                            // The big card lists them, one to a line, with where each is.
+                            if (LocalCardSize.current == CardSize.L) Column(Modifier.padding(top = 4.dp)) {
+                                for (path in paths) {
+                                    HomeLine(Icons.Filled.Bookmark, colors.accent, Paths.name(path).ifEmpty { "Device" }, Paths.parent(path).orEmpty()) { onOpenFolder(path) }
+                                }
+                            } else Row(
                                 Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
@@ -848,7 +888,12 @@ fun HomeScreen(
                                     HomeArrange.sections != before
                                 },
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { for (piece in sink) piece() }
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    CardSizeChips(HomeArrange.cardSizes[part.id] ?: CardSize.M) { HomeArrange.setCardSize(context, part.id, it); pinchHaptics.tick() }
+                                    // Shown at the full width here, so the frames stay one list to drag in.
+                                    val shownAs = if (HomeArrange.cardSizes[part.id] == CardSize.L) CardSize.L else CardSize.M
+                                    androidx.compose.runtime.CompositionLocalProvider(LocalCardSize provides shownAs) { for (piece in sink) piece() }
+                                }
                             }
                         }
                     }
@@ -861,8 +906,61 @@ fun HomeScreen(
                             }
                         }
                     }
+                } else if (homeView == HomeView.LINES) {
+                // Lines: every section is a slim line or a few, so all of Home fits one screen. A section with
+                // more than one thing to show opens in place when its line is tapped.
+                for (part in HomeArrange.sections.arrange(HomeArrange.SECTIONS) { it.id }) {
+                    val sink = ArrayList<@Composable () -> Unit>()
+                    into = sink
+                    parts[part.id]?.invoke()
+                    into = null
+                    if (sink.isEmpty()) continue
+                    grid.item(key = "line:${part.id}") {
+                        Column(Modifier.fillMaxWidth().animateItem(placementSpec = LocalMotion.current.spatial()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.fillMaxWidth().skinCard().padding(vertical = 4.dp)) {
+                                when (part.id) {
+                                    "storage" -> for (volume in state.volumes) {
+                                        val used = if (volume.total > 0) "${volume.used * 100 / volume.total}% used" else "Tap to open"
+                                        HomeLine(Icons.Rounded.Storage, colors.accent, volume.label, used) { openVolume(volume) }
+                                    }
+                                    "recent" -> HomeLine(Icons.Rounded.History, colors.accent2, "Recent files", "${recent.size} newest") { onOpenFiles(FilesView.RECENT) }
+                                    "categories" -> for (tile in categoryTiles()) {
+                                        HomeLine(null, tile.tint, tile.label, tile.note, tile = tile, onClick = tile.onClick)
+                                    }
+                                    else -> {
+                                        val open = openLine == part.id
+                                        val icon = when (part.id) {
+                                            "sources" -> Icons.Filled.Apps
+                                            "cloud" -> Icons.Rounded.Cloud
+                                            else -> Icons.Filled.Bookmark
+                                        }
+                                        val note = when (part.id) {
+                                            "sources" -> HomeSources.shown(found).size.let { if (it == 1) "1 folder" else "$it folders" }
+                                            "bookmarks" -> pinned.size.toString()
+                                            else -> ""
+                                        }
+                                        HomeLine(icon, colors.accent3, part.label, note, opens = !open) { openLine = if (open) null else part.id }
+                                    }
+                                }
+                            }
+                            if (part.id !in setOf("storage", "recent", "categories")) {
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = openLine == part.id,
+                                    enter = androidx.compose.animation.expandVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeIn(),
+                                    exit = androidx.compose.animation.shrinkVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeOut(),
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { for (piece in sink) piece() }
+                                }
+                            }
+                        }
+                    }
+                }
                 } else {
-                for (part in HomeArrange.sections.arrange(HomeArrange.SECTIONS) { it.id }) parts[part.id]?.invoke()
+                for (part in HomeArrange.sections.arrange(HomeArrange.SECTIONS) { it.id }) {
+                    section = part.id
+                    parts[part.id]?.invoke()
+                    section = null
+                }
                 // Where people look for it: at the end of Home. Holding any card does the same.
                 grid.item("arrange") {
                     Box(Modifier.fillMaxWidth().animateItem(), contentAlignment = Alignment.Center) {
@@ -1580,6 +1678,45 @@ private fun VolumeCard(volume: Volume, scan: StorageScan?, onClick: () -> Unit, 
     // 0 to 1 once: the number counts up and the bar fills while it runs.
     val grow by animateFloatAsState(if (volume.total > 0) 1f else 0f, motion.effect<Float>(900), label = "storage")
     val segments = remember(volume, scan, colors) { segments(volume, scan, colors) }
+    val cardSize = LocalCardSize.current
+    if (cardSize == CardSize.S) {
+        // Small: a ring that fills, with the share used inside it.
+        Column(
+            modifier
+                .fillMaxWidth()
+                .squeeze(press)
+                .skinCard(press.corner)
+                .clickable(interactionSource = press.interaction, indication = LocalIndication.current, onClick = onClick)
+                .padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(volume.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.padding(vertical = 10.dp).size(84.dp), contentAlignment = Alignment.Center) {
+                val track = colors.line.copy(alpha = 0.5f)
+                Canvas(Modifier.fillMaxSize()) {
+                    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(10.dp.toPx())
+                    val inset = stroke.width / 2
+                    val box = Size(size.width - stroke.width, size.height - stroke.width)
+                    drawArc(track, 0f, 360f, false, Offset(inset, inset), box, style = stroke)
+                    var from = -90f
+                    for ((fraction, color) in segments) {
+                        val sweep = 360f * fraction * grow
+                        drawArc(color, from, sweep, false, Offset(inset, inset), box, style = stroke)
+                        from += sweep
+                    }
+                }
+                Text(
+                    if (volume.total > 0) "${(volume.used * 100 * grow / volume.total).toInt()}%" else "",
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Text(
+                if (volume.needsPicker) "Tap to open" else "${app.strata.settings.Sizes.short(context, volume.free)} free",
+                style = MaterialTheme.typography.labelMedium, color = colors.textSecondary, maxLines = 1,
+            )
+        }
+        return
+    }
     Column(
         modifier
             .fillMaxWidth()
@@ -1618,6 +1755,30 @@ private fun VolumeCard(volume: Volume, scan: StorageScan?, onClick: () -> Unit, 
                 val width = size.width * fraction * grow
                 drawRect(color, topLeft = Offset(x, 0f), size = Size(width, size.height))
                 x += width
+            }
+        }
+        // Big: what takes the space, kind by kind, under the bar.
+        if (cardSize == CardSize.L && scan != null && volume.used > 0) {
+            Spacer(Modifier.height(6.dp))
+            val kinds = Category.entries.map { it to scan.total(it).bytes }.filter { it.second > 0 }.sortedByDescending { it.second }
+            val most = kinds.firstOrNull()?.second ?: 1L
+            for ((category, bytes) in kinds) {
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (category == Category.APPS) "APK files" else category.label,
+                        style = MaterialTheme.typography.bodySmall, maxLines = 1, modifier = Modifier.width(92.dp),
+                    )
+                    val tint = category.kind().color(colors)
+                    Canvas(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(50))) {
+                        drawRect(track)
+                        drawRect(tint, size = Size(size.width * (bytes.toFloat() / most) * grow, size.height))
+                    }
+                    Text(
+                        app.strata.settings.Sizes.short(context, bytes),
+                        style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(68.dp),
+                    )
+                }
             }
         }
     }
@@ -1708,8 +1869,12 @@ private fun Modifier.pressable(
  * so names such as "Documents" and "Recycle bin" still fit under their badges.
  */
 @Composable
-private fun fitColumns(): Int =
-    if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) minOf(HomeArrange.columns, 3) else HomeArrange.columns
+private fun fitColumns(): Int = when (LocalCardSize.current) {
+    // A small card is half as wide, a big one has bigger badges.
+    CardSize.S -> 2
+    CardSize.L -> 3
+    CardSize.M -> if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) minOf(HomeArrange.columns, 3) else HomeArrange.columns
+}
 
 /** Dropbox's own five-diamond mark, so it isn't mistaken for OneDrive's cloud or the Archives box. */
 private val DropboxMark: ImageVector by lazy {
@@ -1927,10 +2092,104 @@ private fun CentredRow(count: Int, modifier: Modifier = Modifier, content: @Comp
     }
 }
 
+/** How big the card being drawn is; set for each section of Home. */
+private val LocalCardSize = androidx.compose.runtime.compositionLocalOf { CardSize.M }
+
+/** One slim line of Home: a picture, a name and a short note at the end. [opens]: an arrow that turns when it is open. */
+@Composable
+private fun HomeLine(
+    icon: ImageVector?,
+    tint: Color,
+    label: String,
+    note: String,
+    tile: Tile? = null,
+    opens: Boolean? = null,
+    onClick: () -> Unit,
+) {
+    val colors = LocalSkin.current.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (tile != null) TileIcon(tile, 28.dp)
+        else if (icon != null) Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(note, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (opens != null) {
+            val turn by animateFloatAsState(if (opens) -90f else 0f, LocalMotion.current.effect<Float>(200), label = "line")
+            Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.padding(start = 4.dp).size(20.dp).graphicsLayer { rotationZ = turn })
+        }
+    }
+}
+
+/** Recent files as a small or a big card: pictures in rows of two or three instead of a strip to swipe. */
+@Composable
+private fun RecentCard(recent: List<FileEntry>, size: CardSize, modifier: Modifier, onOpen: (FileEntry) -> Unit, onAll: () -> Unit) {
+    val colors = LocalSkin.current.colors
+    val small = size == CardSize.S
+    val across = if (small) 2 else 3
+    Column(modifier.fillMaxWidth().skinCard().padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 12.dp)) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onAll).padding(horizontal = 6.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (small) "Recent" else "Recent files", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(if (small) "All" else "Show all", style = MaterialTheme.typography.labelLarge, color = colors.accent)
+        }
+        for (row in recent.take(across * 2).chunked(across)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (file in row) {
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onOpen(file) }.padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        app.strata.browser.KindIcon(file, selected = false, base = if (small) 48.dp else 72.dp)
+                        if (!small) {
+                            Spacer(Modifier.height(6.dp))
+                            app.strata.browser.FileNameText(
+                                file.name, style = MaterialTheme.typography.labelMedium, color = colors.text, maxLines = 1,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+                repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** S, M and L for one card, while Home is being arranged. */
+@Composable
+private fun CardSizeChips(now: CardSize, onPick: (CardSize) -> Unit) {
+    val colors = LocalSkin.current.colors
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Size", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
+        for (size in CardSize.entries) {
+            val picked = size == now
+            Text(
+                when (size) { CardSize.S -> "S  half"; CardSize.M -> "M  full"; CardSize.L -> "L  more" },
+                style = MaterialTheme.typography.labelLarge,
+                color = if (picked) colors.onAccent else colors.text,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (picked) colors.accent else colors.line.copy(alpha = 0.4f))
+                    .clickable { onPick(size) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
 /** The badge size on Home's cards, gliding to its new value when a pinch changes how many sit in a row. */
 @Composable
 private fun homeBadge(): androidx.compose.ui.unit.Dp =
-    androidx.compose.animation.core.animateDpAsState(HomeArrange.badge, LocalMotion.current.spatial(), label = "home badge").value
+    androidx.compose.animation.core.animateDpAsState(
+        when (LocalCardSize.current) {
+            CardSize.S -> 46.dp
+            CardSize.L -> 66.dp
+            CardSize.M -> HomeArrange.badge
+        },
+        LocalMotion.current.spatial(), label = "home badge",
+    ).value
 
 
 /** "1 copy was stopped part way", with Go on, a look at Transfers, and Later to put it away. */

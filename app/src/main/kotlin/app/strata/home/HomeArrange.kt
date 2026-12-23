@@ -57,6 +57,38 @@ data class PartOrder(val order: List<String> = emptyList(), val hidden: Set<Stri
     fun shown(id: String, show: Boolean): PartOrder = copy(hidden = if (show) hidden - id else hidden + id)
 }
 
+/** Home's views, from the most on a screen to the least. A pinch goes through them in this order. */
+enum class HomeView { LINES, TILES, CARDS, LARGE }
+
+/** How big one card on Home is: half the width, the full width, or the full width with more inside. */
+enum class CardSize { S, M, L }
+
+/**
+ * The steps a pinch on Home goes through, smallest first: Lines, Tiles, the Cards view at each of its
+ * [cardSteps] sizes, then Large.
+ */
+object HomeSteps {
+    fun last(cardSteps: Int): Int = cardSteps + 2
+    fun view(step: Int, cardSteps: Int): HomeView = when {
+        step <= 0 -> HomeView.LINES
+        step == 1 -> HomeView.TILES
+        step >= last(cardSteps) -> HomeView.LARGE
+        else -> HomeView.CARDS
+    }
+    /** The size (badges to a row and zoom) a step shows: Lines and Tiles the usual one, Large the second biggest. */
+    fun size(step: Int, cardSteps: Int, usual: Int): Int = when (view(step, cardSteps)) {
+        HomeView.CARDS -> step - 2
+        HomeView.LARGE -> cardSteps - 2
+        else -> usual
+    }
+    /** The size a card has in a view: Tiles are all small but the categories, Large all big, Cards as chosen. */
+    fun card(view: HomeView, id: String, chosen: CardSize?): CardSize = when (view) {
+        HomeView.TILES -> if (id == "categories") CardSize.M else CardSize.S
+        HomeView.LARGE -> CardSize.L
+        else -> chosen ?: CardSize.M
+    }
+}
+
 /** How Home is arranged: its sections, the categories and the shortcuts. Kept between launches. */
 object HomeArrange {
     val SECTIONS = listOf(
@@ -91,16 +123,37 @@ object HomeArrange {
         shortcuts = read("shortcuts")
         // The older setting kept only badges to a row (3, 4 or 5); it becomes the nearest size step.
         val old = when (p.getInt("columns", 4)) { 3 -> 4; 5 -> 1; else -> DEFAULT_SIZE }
-        size = p.getInt("size", old).coerceIn(0, SIZES.lastIndex)
+        val oldSize = p.getInt("size", old).coerceIn(0, SIZES.lastIndex)
+        step = p.getInt("step", oldSize + 2).coerceIn(0, HomeSteps.last(SIZES.size))
+        cardSizes = p.getString("card.sizes", "").orEmpty().split('|').mapNotNull { one ->
+            val (id, size) = one.split('=').takeIf { it.size == 2 } ?: return@mapNotNull null
+            CardSize.entries.firstOrNull { it.name == size }?.let { id to it }
+        }.toMap()
     }
 
     /** Home's size steps, smallest first: badges to a row, and how much every card's contents are zoomed. */
     private val SIZES = listOf(5 to 0.9f, 5 to 1f, 4 to 1f, 4 to 1.1f, 3 to 1.1f, 3 to 1.22f)
     private const val DEFAULT_SIZE = 2
 
-    /** Which size step Home is at; pinching apart goes up a step, together down one. */
-    var size by androidx.compose.runtime.mutableIntStateOf(DEFAULT_SIZE)
+    /** Which step of [HomeSteps] Home is at; pinching apart goes up a step, together down one. */
+    var step by androidx.compose.runtime.mutableIntStateOf(DEFAULT_SIZE + 2)
         private set
+
+    val view: HomeView get() = HomeSteps.view(step, SIZES.size)
+
+    private val size: Int get() = HomeSteps.size(step, SIZES.size, DEFAULT_SIZE)
+
+    /** The size chosen for each card in the Cards view, by section id. Cards not in it are M. */
+    var cardSizes by mutableStateOf(emptyMap<String, CardSize>())
+        private set
+
+    /** How big the card of section [id] is drawn in the view Home shows. */
+    fun cardSize(id: String): CardSize = HomeSteps.card(view, id, cardSizes[id])
+
+    fun setCardSize(context: Context, id: String, size: CardSize) {
+        cardSizes = cardSizes + (id to size)
+        prefs(context).edit().putString("card.sizes", cardSizes.entries.joinToString("|") { "${it.key}=${it.value.name}" }).apply()
+    }
 
     /** Badges to a row on Home's cards: larger steps have fewer, larger ones. */
     val columns: Int get() = SIZES[size].first
@@ -108,11 +161,11 @@ object HomeArrange {
     /** How much the cards' text, badges and tiles are enlarged or reduced at this step. */
     val zoom: Float get() = SIZES[size].second
 
-    fun setSize(context: Context, value: Int) {
-        val n = value.coerceIn(0, SIZES.lastIndex)
-        if (n == size) return
-        size = n
-        prefs(context).edit().putInt("size", n).apply()
+    fun setStep(context: Context, value: Int) {
+        val n = value.coerceIn(0, HomeSteps.last(SIZES.size))
+        if (n == step) return
+        step = n
+        prefs(context).edit().putInt("step", n).apply()
     }
 
     /** How big a badge is at the current number to a row. */
