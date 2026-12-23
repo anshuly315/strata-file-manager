@@ -1,5 +1,7 @@
 # Strata, MiXplorer and ReFile side by side (22 December 2026)
 
+> **Updated 23 December 2026, evening.** Added: Strata updates itself from inside the app; pinch to resize in steps with tiles that grow and slide to their place (as Poweramp does), going on between list and grid; Home in four views by pinching (Lines, Tiles, Cards, Large) with a size for each card (S, M, L). The build on the phone is now a release one. The pinch was timed on the owner's phone; the Home views were checked on an emulator only.
+>
 > **Updated 23 December 2026, later.** Added: sharing several folders, Windows sharing (SMB server), a command line on SSH servers, storage / recent / bookmarks / folder widgets, undo with a list of recent changes, vault backup, music playlists and an equaliser. Windows sharing was tried from a Windows 11 computer; the redirect of the usual port (root) has not been tried.
 >
 > **Updated 23 December 2026.** Added: rename steps one after another, pinned tabs and the full tab menu, song tags and lyrics, photo editing and photo details, printing, scheduled copy / move / archive tasks, playing on a TV (DLNA), folders as ZIP on the web page, encrypted web sharing, sending by link and QR code, downloading from a link, checksum files, recycle bin search and limits, servers in Android's file picker, an app icon menu, dark by the clock, an editor key bar, Google shared drives and Wake on LAN. Checked on an emulator and by tests; **not** yet with a real TV, work Google account or sleeping computer. Corrected: "one archive per item" and moving or closing other tabs were already in Strata when this table first said they weren't.
@@ -96,7 +98,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | Select all, invert, by name | Yes | Yes | Yes |
 | Select between, same type, only files | Yes | Yes | Part (type, files, folders) |
 | Sort and group | Yes (also shuffled) | Yes (also shuffled) | Yes |
-| View modes | 7 (also minimal, wrapped), with pinch sizes | 8 (also columned, wrapped, minimal) | Grid and list with sizes |
+| View modes | 7 (also minimal, wrapped), with pinch sizes; a pinch also goes between list and grid | 8 (also columned, wrapped, minimal) | Grid and list with sizes |
 | Per-folder view | Yes | Yes | Yes |
 | Tags | Yes (fixed colours) | Yes | Yes (named) |
 | Bookmarks | Yes | Yes | Yes |
@@ -210,7 +212,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | Skins / themes | Yes | Yes | Yes |
 | Icon packs | Yes | Yes | Part |
 | Arrange menus, bars, side panel | Yes | Yes | Yes |
-| Arrange Home | Yes (hold a card) | — (no Home page) | Yes |
+| Arrange Home | Yes (hold a card; four views by pinching; a size for each card) | — (no Home page) | Yes |
 | Simple and Power modes | Yes | No | Yes |
 | Swipe actions on rows | Part | No | Yes |
 | In-app language | No | Yes | Yes |
@@ -230,6 +232,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | Widgets: storage, bookmarks, recent, folder | Yes | No | Yes |
 | Shows as a place in Android's file picker | Yes (saved servers and clouds; off until switched on) | Yes | Yes |
 | Tablet and foldable layouts | Yes | Yes | Yes |
+| Updates itself from inside the app | Yes | ? | ? |
 
 ## Where Strata stands
 
