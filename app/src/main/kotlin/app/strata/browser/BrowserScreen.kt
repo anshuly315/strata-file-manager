@@ -333,6 +333,7 @@ fun BrowserScreen(
     var songTags by remember { mutableStateOf<List<String>?>(null) }
     var toPlaylist by remember { mutableStateOf<List<String>?>(null) }
     var sendLink by remember { mutableStateOf<List<String>?>(null) }
+    var localSend by remember { mutableStateOf<List<String>?>(null) }
     var askHideNames by remember { mutableStateOf(false) }
     // Files carried by a finger, and the folder they were let go on, waiting for "move or copy".
     val carry = remember { CarryState() }
@@ -743,6 +744,7 @@ fun BrowserScreen(
                                                     onEditTags = if (picked.isNotEmpty() && picked.all { !it.isDirectory && app.strata.vfs.SongTagFiles.canEdit(it.name) && !Operations.fs.needsCopyToOpen(it.path) }) ({ songTags = picked.map { it.path } }) else null,
                                                     onPlaylist = if (picked.isNotEmpty() && picked.all { !it.isDirectory && it.extension in app.strata.tools.Tools.audioTypes && !Operations.fs.needsCopyToOpen(it.path) }) ({ toPlaylist = picked.map { it.path } }) else null,
                                                     onSendLink = if (picked.isNotEmpty() && picked.none { Operations.fs.needsCopyToOpen(it.path) }) ({ sendLink = picked.map { it.path }; vm.clearSelection() }) else null,
+                                                    onLocalSend = if (app.strata.settings.Features.on(app.strata.settings.Feature.LOCALSEND) && picked.isNotEmpty() && picked.none { Operations.fs.needsCopyToOpen(it.path) }) ({ localSend = picked.map { it.path }; vm.clearSelection() }) else null,
                                                     onCheckChecksums = oneFile?.takeIf { app.strata.vfs.ChecksumFiles.isOne(it.name) }?.let { file -> { vm.checkChecksums(file.path) } },
                                                     onWriteChecksums = if (picked.isNotEmpty() && tab.search == null) ({ vm.writeChecksums() }) else null,
                                                     onPrint = oneFile?.takeIf { app.strata.tools.Printing.canPrint(it) }?.let { file -> {
@@ -1137,6 +1139,7 @@ fun BrowserScreen(
     }
     }
 
+    localSend?.let { files -> app.strata.tools.LocalSendDialog(files) { localSend = null } }
     sendLink?.let { files -> app.strata.tools.SendLinkDialog(files) { sendLink = null } }
     if (app.strata.browser.LinkAsk.open) app.strata.tools.DownloadLinkDialog(onDismiss = { app.strata.browser.LinkAsk.open = false }, onDownload = { app.strata.browser.LinkAsk.open = false; vm.downloadLink(it) })
     toPlaylist?.let { songs ->
@@ -1856,6 +1859,7 @@ private fun SelectionBar(
     onPlaylist: (() -> Unit)? = null,
     onPrint: (() -> Unit)? = null,
     onSendLink: (() -> Unit)? = null,
+    onLocalSend: (() -> Unit)? = null,
     onWriteChecksums: (() -> Unit)? = null,
     onCheckChecksums: (() -> Unit)? = null,
     onOrganise: (() -> Unit)? = null,
@@ -1915,6 +1919,7 @@ private fun SelectionBar(
                 MenuEntry("songTags", "Edit song tags", Icons.Outlined.MusicNote, 1) { onEditTags?.invoke() } to (onEditTags != null),
                 MenuEntry("playlist", "Add to a playlist", Icons.AutoMirrored.Outlined.PlaylistAdd, 1) { onPlaylist?.invoke() } to (onPlaylist != null),
                 MenuEntry("print", "Print", Icons.Outlined.Print, 2) { onPrint?.invoke() } to (onPrint != null),
+                MenuEntry("localSend", "LocalSend", Icons.Outlined.Devices, 2) { onLocalSend?.invoke() } to (onLocalSend != null),
                 MenuEntry("sendLink", "Send by link", Icons.Outlined.QrCode2, 2) { onSendLink?.invoke() } to (onSendLink != null),
                 MenuEntry("checksumCheck", "Check the files", Icons.Outlined.FactCheck, 4) { onCheckChecksums?.invoke() } to (onCheckChecksums != null),
                 MenuEntry("checksumWrite", "Write checksums", Icons.Outlined.FactCheck, 4) { onWriteChecksums?.invoke() } to (onWriteChecksums != null),

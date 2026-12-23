@@ -90,6 +90,8 @@ open class HttpShare(
         val headers: Map<String, String>,
         val body: InputStream,
         val keepAlive: Boolean,
+        /** The address of the device that asks. */
+        val from: String = "",
     )
 
     internal class Reply(
@@ -119,7 +121,7 @@ open class HttpShare(
                 return
             }
             while (true) {
-                val request = readRequest(input, output) ?: break
+                val request = readRequest(input, output, client.inetAddress?.hostAddress.orEmpty()) ?: break
                 val reply = try {
                     handle(request)
                 } catch (e: Refusal) {
@@ -156,7 +158,7 @@ open class HttpShare(
         return line.toString(Charsets.ISO_8859_1.name())
     }
 
-    private fun readRequest(input: InputStream, output: OutputStream): Request? {
+    private fun readRequest(input: InputStream, output: OutputStream, from: String): Request? {
         var first = readLine(input) ?: return null
         while (first.isEmpty()) first = readLine(input) ?: return null
         val parts = first.split(' ')
@@ -183,7 +185,7 @@ open class HttpShare(
             "keep-alive" -> true
             else -> parts[2] == "HTTP/1.1"
         }
-        return Request(parts[0].uppercase(Locale.ROOT), decodePath(rawPath), query, headers, body, keepAlive)
+        return Request(parts[0].uppercase(Locale.ROOT), decodePath(rawPath), query, headers, body, keepAlive, from)
     }
 
     private fun splitTarget(target: String): Pair<String, String> {

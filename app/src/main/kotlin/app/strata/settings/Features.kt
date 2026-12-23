@@ -26,6 +26,7 @@ enum class Feature(val label: String, val note: String, val group: String) {
     APPS("Installed apps", "Back up, remove", TOOLS),
     VAULT("Vault", "Locked files", TOOLS),
     SHARING("Share this phone", "Web, FTP, SFTP, Windows", TOOLS),
+    LOCALSEND("LocalSend", "To and from nearby devices", TOOLS),
     NETWORK("Network", "Cloud drives and servers", TOOLS),
     COMPARE("Compare", "Files or folders", TOOLS),
     JOIN_PDF("Join PDFs", "", TOOLS),

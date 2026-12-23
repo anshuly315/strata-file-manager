@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BugReport
@@ -388,6 +389,8 @@ fun HomeScreen(
             if (tab == 1 && !arrangeMode) {
                 val storagePath = storage ?: android.os.Environment.getExternalStorageDirectory().path
                 var aiNames by remember { mutableStateOf(false) }
+                var localSend by remember { mutableStateOf(false) }
+                if (localSend) app.strata.tools.LocalSendDialog(emptyList()) { localSend = false }
                 if (aiNames) app.strata.ai.AiNamingDialog(onDismiss = { aiNames = false })
                 fun needsFiles(tool: String, how: String): () -> Unit = { toolHelp = tool to how }
                 val featureOn = app.strata.settings.Features::on
@@ -404,6 +407,7 @@ fun HomeScreen(
                             vivid = Color(0xFFFF8A5C) to Color(0xFFF2512A), symbol = Icons.Rounded.Share,
                         ),
                     )
+                    if (featureOn(app.strata.settings.Feature.LOCALSEND)) add(Tile("LocalSend", "Nearby devices", Icons.Rounded.Devices, colors.accent2, { localSend = true }, vivid = Color(0xFF35C9C1) to Color(0xFF0E9AA7), symbol = Icons.Rounded.Devices))
                     if (featureOn(app.strata.settings.Feature.NETWORK)) add(Tile("Network", "Cloud and servers", Icons.Filled.Router, colors.accent, onOpenNetwork, vivid = Color(0xFF4FB6FF) to Color(0xFF1F7AEC), symbol = Icons.Rounded.Cloud))
                     add(Tile("Recycle bin", binNote(), Icons.Filled.Delete, colors.textSecondary, onOpenTrash, role = IconRole.TRASH, vivid = Color(0xFFFF7B7B) to Color(0xFFD93C3C), symbol = Icons.Rounded.Delete))
                     if (featureOn(app.strata.settings.Feature.COMPARE)) add(Tile("Compare", "Files or folders", Icons.Rounded.Compare, colors.accent2, needsFiles("Compare", "Open a folder and select two files or two folders. Then tap More and pick Compare."), vivid = Color(0xFFFF6FA5) to Color(0xFFE0267A), symbol = Icons.Rounded.Compare))

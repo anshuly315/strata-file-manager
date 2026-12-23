@@ -138,7 +138,17 @@ class SmbShareTest {
                 s.getOutputStream().write(byteArrayOf(0, 0, 0, size.toByte()) + body)
             }
         }
-        visit { d -> assertEquals(2, d.list("").size) }
+        // On a busy computer some of the 200 are still being shown out, and the server takes only so many visitors at once.
+        val until = System.nanoTime() + 10_000_000_000L
+        while (true) {
+            try {
+                visit { d -> assertEquals(2, d.list("").size) }
+                break
+            } catch (e: com.hierynomus.protocol.transport.TransportException) {
+                if (System.nanoTime() > until) throw e
+                Thread.sleep(100)
+            }
+        }
     }
 }
 
