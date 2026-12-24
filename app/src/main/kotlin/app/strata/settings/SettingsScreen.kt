@@ -347,6 +347,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                             )
                         }
                     }
+                    var peopleKeys by remember { mutableStateOf(false) }
+                    if (peopleKeys) app.strata.tools.PeopleKeysDialog { peopleKeys = false }
+                    Link("Keys for sharing files", "Lock files so that only a person you choose can open them", Icons.Filled.Key) { peopleKeys = true }
                     Link("Signing keys", "Keys for signing APKs: make, bring in, export", Icons.Filled.Key, onOpenKeys)
                     if (AppLock.enabled) {
                         Label("Lock again")

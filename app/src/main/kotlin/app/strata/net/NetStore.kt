@@ -69,7 +69,7 @@ class NetStore(context: Context) {
 }
 
 /** AES-GCM with a key kept in the Android keystore. */
-private object Vault {
+internal object Vault {
     private const val ALIAS = "strata-network"
     private const val STORE = "AndroidKeyStore"
     private const val TRANSFORM = "AES/GCM/NoPadding"

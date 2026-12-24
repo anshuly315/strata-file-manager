@@ -54,7 +54,7 @@ object MenuLayout {
     private val startHidden: Map<String, Set<String>> = mapOf(
         "selection.simple" to setOf(
             "invert", "selectByName", "selectBetween", "sameType", "onlyFiles", "changeDate", "organise", "openAs", "editText", "nearby", "tags", "colour", "pin", "explore", "compare", "resize",
-            "joinPdfs", "join", "split", "songTags", "print", "checksumWrite", "openLocked", "lock", "shred", "copyPath", "copyName", "toOther", "moveOther",
+            "joinPdfs", "join", "split", "songTags", "print", "checksumWrite", "openLocked", "lock", "lockFor", "shred", "copyPath", "copyName", "toOther", "moveOther",
         ),
     )
 

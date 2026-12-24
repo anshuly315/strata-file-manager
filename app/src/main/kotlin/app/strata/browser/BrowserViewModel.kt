@@ -1576,6 +1576,48 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Writes a copy of each selected file that only the owners of [keys] can open (".age") beside it. */
+    fun lockFor(keys: List<String>, names: String) = eachBeside("Locking", { "$it.${app.strata.net.Age.ENDING}" }, { n -> "Locked ${if (n == 1) "1 file" else "$n files"} for $names" }) { input, output, stopped, onBytes ->
+        app.strata.net.Age.encrypt(input, output, keys, stopped, onBytes)
+    }
+
+    /** Opens each selected ".age" file with this phone's own key. */
+    fun openForMe() = eachBeside("Unlocking", app.strata.net.Age::openedName, { n -> if (n == 1) "Unlocked 1 file" else "Unlocked $n files" }) { input, output, stopped, onBytes ->
+        app.strata.net.Age.decrypt(input, output, app.strata.net.PeopleKeys.secret(getApplication()), stopped, onBytes)
+    }
+
+    /** Makes a changed copy of each selected file beside it. What is half made when something goes wrong is removed. */
+    private fun eachBeside(
+        doing: String, named: (String) -> String, said: (Int) -> String,
+        work: (java.io.InputStream, java.io.OutputStream, () -> Boolean, (Long) -> Unit) -> Unit,
+    ) {
+        val files = selectedFiles()
+        if (files.isEmpty()) return
+        clearSelection()
+        Operations.enqueue(getApplication(), "$doing ${if (files.size == 1) files[0].name else "${files.size} files"}") {
+            val context = currentCoroutineContext()
+            val total = files.sumOf { it.size }
+            var before = 0L
+            files.forEachIndexed { done, file ->
+                context.ensureActive()
+                val folder = Paths.parent(file.path) ?: return@forEachIndexed
+                val target = Paths.join(folder, freeName(folder, named(file.name)))
+                try {
+                    withContext(Dispatchers.IO) {
+                        fs.openInput(file.path).buffered().use { input ->
+                            fs.openOutput(target).buffered().use { output -> work(input, output, { !context.isActive }) { report(Progress(done, files.size, before + it, total, file.name)) } }
+                        }
+                    }
+                } catch (e: Exception) {
+                    runCatching { fs.delete(target) }
+                    throw if (e is java.io.IOException && context.isActive) FileSystemException("${file.name}: ${e.message}") else e
+                }
+                before += file.size
+            }
+            said(files.size)
+        }
+    }
+
     /** Cuts the selected file into parts of [partBytes] (".001", ".002", ...) beside it. The file itself stays. */
     fun splitSelection(partBytes: Long) {
         val file = selectedFiles().singleOrNull() ?: return

@@ -320,6 +320,7 @@ fun BrowserScreen(
     // Password, split and shred questions for what is selected.
     var askLock by remember { mutableStateOf(false) }
     var askOpenLocked by remember { mutableStateOf(false) }
+    var askLockFor by remember { mutableStateOf(false) }
     var askSplit by remember { mutableStateOf<FileEntry?>(null) }
     var askJoinPdfs by remember { mutableStateOf<List<FileEntry>?>(null) }
     var askSync by remember { mutableStateOf(false) }
@@ -770,6 +771,8 @@ fun BrowserScreen(
                                                     ) ({ askResize = picked.size }) else null,
                                                     onLock = if (picked.any { !it.isDirectory }) ({ askLock = true }) else null,
                                                     onOpenLocked = if (picked.isNotEmpty() && picked.all { !it.isDirectory && AesCrypt.isLocked(it.name) }) ({ askOpenLocked = true }) else null,
+                                                    onLockFor = if (picked.any { !it.isDirectory }) ({ askLockFor = true }) else null,
+                                                    onOpenAge = if (picked.isNotEmpty() && picked.all { !it.isDirectory && app.strata.net.Age.isLocked(it.name) }) ({ vm.openForMe() }) else null,
                                                     onSplit = oneFile?.takeIf { it.size > 1 }?.let { file -> { askSplit = file } },
                                                     onJoin = oneFile?.takeIf { FileParts.isFirstPart(it.name) }?.let { { vm.joinSelection() } },
                                                     // PDFs on the phone itself; the library reads them where they are.
@@ -1344,6 +1347,12 @@ fun BrowserScreen(
         ) { password, removeOriginals ->
             askLock = false
             vm.lockSelection(password, removeOriginals)
+        }
+    }
+    if (askLockFor) {
+        app.strata.tools.LockForDialog(state.active.shown.count { it.path in state.active.selection && !it.isDirectory }, onDismiss = { askLockFor = false }) { keys, names ->
+            askLockFor = false
+            vm.lockFor(keys, names)
         }
     }
     if (askOpenLocked) {
@@ -1923,6 +1932,8 @@ private fun SelectionBar(
     /** These are null when they don't fit what is selected. */
     onLock: (() -> Unit)? = null,
     onOpenLocked: (() -> Unit)? = null,
+    onLockFor: (() -> Unit)? = null,
+    onOpenAge: (() -> Unit)? = null,
     onOpenAs: (() -> Unit)? = null,
     onResize: (() -> Unit)? = null,
     /** True when everything selected is a favourite already. */
@@ -1997,7 +2008,9 @@ private fun SelectionBar(
                 MenuEntry("join", "Join parts", Icons.Outlined.CallMerge, 4) { onJoin?.invoke() } to (onJoin != null),
                 MenuEntry("split", "Split", Icons.Outlined.CallSplit, 4) { onSplit?.invoke() } to (onSplit != null),
                 MenuEntry("openLocked", "Unlock", Icons.Outlined.LockOpen, 5) { onOpenLocked?.invoke() } to (onOpenLocked != null),
+                MenuEntry("openAge", "Unlock with my key", Icons.Outlined.LockOpen, 5) { onOpenAge?.invoke() } to (onOpenAge != null),
                 MenuEntry("lock", "Lock", Icons.Outlined.Lock, 5) { onLock?.invoke() } to (onLock != null),
+                MenuEntry("lockFor", "Lock for a person", Icons.Outlined.Lock, 5) { onLockFor?.invoke() } to (onLockFor != null),
                 MenuEntry("vault", "Move to vault", Icons.Outlined.Shield, 5) { onVault?.invoke() } to (onVault != null && app.strata.settings.Features.on(app.strata.settings.Feature.VAULT)),
                 MenuEntry("delete", "Delete", Icons.Filled.Delete, 5) { onDelete() } to (true),
                 MenuEntry("shred", "Shred", Icons.Outlined.DeleteForever, 5) { onShred?.invoke() } to (onShred != null),
@@ -2634,7 +2647,8 @@ private fun shortLabel(entry: MenuEntry): String = when (entry.id) {
     "invert" -> "Invert"
     "joinPdfs" -> "Join PDF"
     "resize" -> "Smaller"
-    "openLocked" -> "Unlock"
+    "openLocked", "openAge" -> "Unlock"
+    "lockFor" -> "Lock for"
     "vault" -> "Vault"
     "editText" -> "Edit"
     "offline" -> "Offline"
