@@ -45,6 +45,30 @@ fun partPath(path: String): String = Paths.join(Paths.parent(path) ?: "/", "." +
 /** The ending of a file that a copy has not finished. */
 const val PART_SUFFIX = ".strata-part"
 
+/**
+ * Writes [bytes] as the whole of the file at [path]. Where the place allows, the new contents take the old ones' place
+ * only once they are all written, so a save that fails half way leaves the file as it was.
+ */
+suspend fun FileSystem.writeWhole(path: String, bytes: ByteArray) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    val part = partPath(path)
+    // A link keeps pointing where it did only if it is written through.
+    val out = if (keepsPartFiles(path) && stat(path)?.isSymlink != true) runCatching { openOutput(part) }.getOrNull() else null
+    if (out == null) {
+        openOutput(path).use { it.write(bytes) }
+        return@withContext
+    }
+    try {
+        out.use { it.write(bytes) }
+        if (!moveFast(part, path)) {
+            if (stat(path) != null) delete(path)
+            rename(part, Paths.name(path))
+        }
+    } catch (e: Exception) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { delete(part) } }
+        throw e
+    }
+}
+
 class FileOperations(
     private val bufferSize: Int = 256 * 1024,
 ) {
@@ -133,12 +157,14 @@ class FileOperations(
                 } else if (options.resume) {
                     // Going on with a stopped run: what is there came from that run. A folder is filled in,
                     // a file that is whole is left, anything else is written again. Nothing is asked twice.
-                    if (!entry.isDirectory && !existing.isDirectory && !sameFile(entry, existing)) target.delete(existing.path)
+                    // The old file stays until the new one is whole: copyTree swaps it in at the end.
                 } else {
                     when (onConflict(existing)) {
                         ConflictChoice.SKIP -> { skipped++; continue }
                         ConflictChoice.KEEP_BOTH -> destName = freeName(target, targetDir, entry.name, entry.isDirectory)
-                        ConflictChoice.REPLACE -> if (!(existing.isDirectory && entry.isDirectory)) target.delete(existing.path)
+                        // A file replacing a file leaves the old one where it is until the new one has arrived whole, so a
+                        // copy that breaks off loses nothing. Only a folder in a file's place (or the other way) must go first.
+                        ConflictChoice.REPLACE -> if (existing.isDirectory != entry.isDirectory) target.delete(existing.path)
                     }
                 }
             }
@@ -149,6 +175,18 @@ class FileOperations(
                 if (move && fs.id == target.id && target.stat(destPath) == null && fs.moveFast(path, destPath)) {
                     val (f, b) = measure(target, destPath)
                     state.add(f, b, destName)
+                } else if (move && fs.id == target.id && !entry.isDirectory && target.keepsPartFiles(destPath) &&
+                    target.stat(destPath)?.isDirectory == false && fs.moveFast(path, partPath(destPath))
+                ) {
+                    // Replacing a file on the same storage: it waits under its hidden name for the moment the old one goes.
+                    try {
+                        target.delete(destPath)
+                        target.rename(partPath(destPath), destName)
+                    } catch (e: Exception) {
+                        runCatching { fs.moveFast(partPath(destPath), path) }
+                        throw e
+                    }
+                    state.add(1, entry.size, destName)
                 } else {
                     copyTree(fs, entry, target, destPath, state, options)
                     if (move) fs.delete(path)

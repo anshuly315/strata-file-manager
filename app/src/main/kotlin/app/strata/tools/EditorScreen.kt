@@ -250,7 +250,12 @@ fun EditorScreen(
         saving = true
         scope.launch {
             try {
-                withContext(Dispatchers.IO) { fs.openOutput(path).use { it.write(TextFiles.encode(text, doc)) } }
+                withContext(Dispatchers.IO) {
+                    val bytes = TextFiles.encode(text, doc)
+                    // On the phone's own storage the new text takes the old one's place only once it is all written.
+                    // Behind the helper or on a server it is written in place, so owner and rights stay as they were.
+                    if (app.strata.ops.Operations.fs.needsCopyToOpen(path)) fs.openOutput(path).use { it.write(bytes) } else fs.writeWhole(path, bytes)
+                }
                 saved = text
                 formatChanged = false
                 then()

@@ -60,11 +60,19 @@ class NetStore(context: Context) {
         }
     }
 
-    private fun load(): NetData = try {
-        if (file.exists()) NetData.decode(Vault.open(file.readBytes()).decodeToString()) else NetData()
-    } catch (_: Exception) {
-        // The key is gone (for example after restoring a backup onto another phone): start afresh.
-        NetData()
+    private fun load(): NetData {
+        val aside = File(file.path + ".unreadable")
+        fun read(from: File): NetData? = if (!from.isFile) null else runCatching { NetData.decode(Vault.open(from.readBytes()).decodeToString()) }.getOrNull()
+        // Android's key store now and then fails once and works the next moment.
+        val got = read(file) ?: file.takeIf { it.isFile }?.let { Thread.sleep(150); read(it) }
+        if (got != null) {
+            aside.delete()
+            return got
+        }
+        // The key is gone for good (for example after restoring a backup onto another phone), or only for now. The
+        // file is kept aside instead of being written over by the next change, and tried again the next time.
+        if (file.isFile) runCatching { file.copyTo(aside, overwrite = true); file.delete() }
+        return read(aside) ?: NetData()
     }
 }
 

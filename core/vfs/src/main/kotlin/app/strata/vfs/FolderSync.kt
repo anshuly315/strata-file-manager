@@ -51,17 +51,22 @@ class FolderSync(private val bufferSize: Int = 256 * 1024) {
         steps: MutableList<SyncStep>, clashes: MutableList<String>, rel: String,
     ) {
         currentCoroutineContext().ensureActive()
-        val left = a.list(aDir).associateBy { it.name }
-        val right = runCatching { b.list(bDir) }.getOrDefault(emptyList()).associateBy { it.name }
+        // Files still being written (by a copy or an earlier sync that broke off) are nobody's to sync.
+        val left = a.list(aDir).filter { !it.name.endsWith(PART_SUFFIX) }.associateBy { it.name }
+        // Only a folder that isn't there counts as empty. One that can't be read stops the sync: taking it for empty
+        // would copy everything over whatever is in it.
+        val right = (if (b.stat(bDir) == null) emptyList() else b.list(bDir)).filter { !it.name.endsWith(PART_SUFFIX) }.associateBy { it.name }
         for ((name, l) in left) {
             val r = right[name]
             val here = if (rel.isEmpty()) name else "$rel/$name"
             val to = Paths.join(bDir, name)
+            // Both sides are named from the folders asked for, not from how a listing happens to spell them.
+            val at = Paths.join(aDir, name)
             when {
                 r == null -> copyAll(a, l, b, to, steps)
-                l.isDirectory && r.isDirectory -> compare(a, l.path, b, r.path, mode, steps, clashes, here)
+                l.isDirectory && r.isDirectory -> compare(a, at, b, to, mode, steps, clashes, here)
                 l.isDirectory != r.isDirectory -> if (mode == SyncMode.MIRROR) {
-                    steps += SyncStep(SyncStep.Kind.DELETE, null, null, b, r.path)
+                    steps += SyncStep(SyncStep.Kind.DELETE, null, null, b, to)
                     copyAll(a, l, b, to, steps)
                 } else {
                     clashes += here
@@ -69,11 +74,11 @@ class FolderSync(private val bufferSize: Int = 256 * 1024) {
                 same(l, r) -> Unit
                 // Mirror replaces whatever differs; one way only replaces what isn't newer over there.
                 mode == SyncMode.MIRROR || mode == SyncMode.ONE_WAY && l.lastModified + 2_000 >= r.lastModified ->
-                    steps += SyncStep(SyncStep.Kind.COPY, a, l.path, b, r.path, l.size, l.lastModified)
+                    steps += SyncStep(SyncStep.Kind.COPY, a, at, b, to, l.size, l.lastModified)
                 mode == SyncMode.BOTH_WAYS -> if (l.lastModified >= r.lastModified) {
-                    steps += SyncStep(SyncStep.Kind.COPY, a, l.path, b, r.path, l.size, l.lastModified)
+                    steps += SyncStep(SyncStep.Kind.COPY, a, at, b, to, l.size, l.lastModified)
                 } else {
-                    steps += SyncStep(SyncStep.Kind.COPY, b, r.path, a, l.path, r.size, r.lastModified)
+                    steps += SyncStep(SyncStep.Kind.COPY, b, to, a, at, r.size, r.lastModified)
                 }
                 // One way, and the other side's copy is newer: leave it.
                 else -> Unit
@@ -119,17 +124,31 @@ class FolderSync(private val bufferSize: Int = 256 * 1024) {
                     SyncStep.Kind.DELETE -> step.toFs.delete(step.to)
                     SyncStep.Kind.COPY -> {
                         val from = step.fromFs!!
-                        from.openInput(step.from!!).use { input ->
-                            step.toFs.openOutput(step.to).use { output ->
-                                while (true) {
-                                    currentCoroutineContext().ensureActive()
-                                    val n = input.read(buffer)
-                                    if (n < 0) break
-                                    output.write(buffer, 0, n)
-                                    bytes += n
-                                    onProgress(Progress(i, total, bytes, bytesTotal, Paths.name(step.to)))
+                        // Under a hidden name until it is whole. A copy that broke off used to leave a short file with a
+                        // new date, which the next sync took for the newer one and copied back over the good file.
+                        val hidden = step.toFs.keepsPartFiles(step.to)
+                        val writeTo = if (hidden) partPath(step.to) else step.to
+                        try {
+                            from.openInput(step.from!!).use { input ->
+                                step.toFs.openOutput(writeTo).use { output ->
+                                    while (true) {
+                                        currentCoroutineContext().ensureActive()
+                                        val n = input.read(buffer)
+                                        if (n < 0) break
+                                        output.write(buffer, 0, n)
+                                        bytes += n
+                                        onProgress(Progress(i, total, bytes, bytesTotal, Paths.name(step.to)))
+                                    }
                                 }
                             }
+                            if (hidden && !step.toFs.moveFast(writeTo, step.to)) {
+                                if (step.toFs.stat(step.to) != null) step.toFs.delete(step.to)
+                                step.toFs.rename(writeTo, Paths.name(step.to))
+                            }
+                        } catch (e: Exception) {
+                            // Half a file must not stay: without a hidden name it already has the real one.
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { step.toFs.delete(writeTo) } }
+                            throw e
                         }
                         if (step.time > 0) runCatching { step.toFs.setLastModified(step.to, step.time) }
                     }

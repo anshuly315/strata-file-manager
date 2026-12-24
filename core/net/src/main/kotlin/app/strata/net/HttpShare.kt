@@ -299,7 +299,11 @@ open class HttpShare(
         }
         val colon = decoded.indexOf(':')
         if (colon < 0) return false
-        return decoded.substring(0, colon) == settings.user && decoded.substring(colon + 1) == settings.password
+        // Compared in the same time whatever is wrong, and a wrong try costs a moment, so guessing is slow.
+        fun same(a: String, b: String) = java.security.MessageDigest.isEqual(a.toByteArray(), b.toByteArray())
+        val right = same(decoded.substring(0, colon), settings.user) and same(decoded.substring(colon + 1), settings.password)
+        if (!right) runCatching { Thread.sleep(400) }
+        return right
     }
 
     /** The file a request path stands for; never anything outside the shared folder. */

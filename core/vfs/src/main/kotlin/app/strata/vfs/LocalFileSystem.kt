@@ -69,8 +69,13 @@ class LocalFileSystem : FileSystem {
 
     override suspend fun delete(path: String) = withContext(Dispatchers.IO) {
         val f = File(path)
-        val ok = if (f.isDirectory && !Files.isSymbolicLink(f.toPath())) f.deleteRecursively() else f.delete()
-        if (!ok && f.exists()) throw FileSystemException("Couldn't delete ${f.name}")
+        if (!deleteTree(f) && f.exists()) throw FileSystemException("Couldn't delete ${f.name}")
+    }
+
+    /** Deletes [f] and what is in it. A link is removed itself; what it points to is never entered. */
+    private fun deleteTree(f: File): Boolean {
+        if (f.isDirectory && !Files.isSymbolicLink(f.toPath())) f.listFiles()?.forEach { if (!deleteTree(it)) return false }
+        return f.delete() || !Files.exists(f.toPath(), LinkOption.NOFOLLOW_LINKS)
     }
 
     override fun openInput(path: String): InputStream = File(path).inputStream()

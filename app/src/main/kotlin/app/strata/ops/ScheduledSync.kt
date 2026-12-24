@@ -183,6 +183,10 @@ object SyncSchedules {
                 val plan = sync.plan(fs, schedule.here, fs, schedule.there, schedule.mode)
                 if (plan.isEmpty) {
                     "Already in step"
+                } else if (schedule.mode == SyncMode.MIRROR && plan.deletes > 0 && plan.copies == 0 && fs.list(schedule.here).isEmpty()) {
+                    // With nobody watching, an empty source more likely means a card or server that isn't there than a wish
+                    // to empty the other side.
+                    "Nothing was deleted: ${app.strata.vfs.Paths.name(schedule.here)} is empty, which may mean it isn't connected. Sync by hand if the other side should be emptied."
                 } else {
                     val done = sync.run(plan)
                     buildString {

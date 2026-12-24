@@ -28,6 +28,35 @@ class Vault(val dir: File) {
     private val check = File(dir, "vault.check")
     private val index = File(dir, "index.aes")
     private val lock = Any()
+    /** Says that a password change has locked everything again and only the swap is left. */
+    private val pending = File(dir, "rekey.pending")
+
+    /**
+     * Finishes or takes back a password change that was cut short. Until every file is locked again beside its old
+     * copy nothing is touched, so a change that stopped before then is simply dropped; after that it is carried through.
+     */
+    private fun settle(onSwap: () -> Unit = {}) {
+        val waiting = dir.listFiles().orEmpty().filter { it.name.endsWith(REKEY) }
+        if (pending.isFile) {
+            for (next in waiting) {
+                replace(next, File(dir, next.name.removeSuffix(REKEY)))
+                onSwap()
+            }
+            pending.delete()
+        } else {
+            waiting.forEach { it.delete() }
+        }
+    }
+
+    /** Puts [from] in the place of [to] in one step, so there is never a moment with neither. */
+    private fun replace(from: File, to: File) {
+        val (a, b) = from.toPath() to to.toPath()
+        try {
+            java.nio.file.Files.move(a, b, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+            java.nio.file.Files.move(a, b, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
 
     /** True once a password has been chosen. */
     val exists: Boolean get() = check.isFile
@@ -44,10 +73,13 @@ class Vault(val dir: File) {
     }
 
     /** True when [password] opens this vault. */
-    fun opens(password: String): Boolean = try {
-        String(readLocked(check, password)) == MAGIC
-    } catch (_: Exception) {
-        false
+    fun opens(password: String): Boolean = synchronized(lock) {
+        try {
+            settle()
+            String(readLocked(check, password)) == MAGIC
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun items(password: String): List<VaultItem> = synchronized(lock) { readIndex(password) }
@@ -86,26 +118,32 @@ class Vault(val dir: File) {
         for (id in ids) File(dir, "$id.aes").delete()
     }
 
-    /** Locks everything again with [new]. */
-    fun changePassword(old: String, new: String) = synchronized(lock) {
+    /**
+     * Locks everything again with [new]. Every file is first locked anew beside its old copy, which stays untouched;
+     * only when all of them are there do they change places. Stopped at any point, the vault opens with one password
+     * for everything: the old one before that moment, the new one after it.
+     */
+    fun changePassword(old: String, new: String) = changePassword(old, new) {}
+
+    internal fun changePassword(old: String, new: String, onSwap: () -> Unit) = synchronized(lock) {
         require(new.isNotEmpty()) { "The password is empty" }
+        settle()
         val list = readIndex(old)
-        for (item in list) {
-            val file = File(dir, "${item.id}.aes")
-            val next = File(dir, "${item.id}.aes.new")
-            next.outputStream().buffered().use { out ->
-                val plain = File(dir, "${item.id}.tmp")
-                try {
-                    plain.outputStream().buffered().use { tmp -> file.inputStream().buffered().use { AesCrypt.decrypt(it, tmp, old) } }
-                    plain.inputStream().buffered().use { AesCrypt.encrypt(it, out, new) }
-                } finally {
-                    plain.delete()
-                }
+        try {
+            for (item in list) {
+                val file = File(dir, "${item.id}.aes")
+                // A file that has gone missing has nothing to lock again. The open contents pass through memory only.
+                if (file.isFile) relock(file, old, File(dir, file.name + REKEY), new) { false }
             }
-            if (!file.delete() || !next.renameTo(file)) throw java.io.IOException("Couldn't relock ${item.name}")
+            File(dir, index.name + REKEY).outputStream().use { AesCrypt.encrypt(ByteArrayInputStream(indexBytes(list)), it, new) }
+            File(dir, check.name + REKEY).outputStream().use { AesCrypt.encrypt(ByteArrayInputStream(MAGIC.toByteArray()), it, new) }
+            // From here on the change is carried through, now or the next time the vault is opened.
+            java.io.FileOutputStream(pending).use { it.write(1); it.fd.sync() }
+        } catch (e: Throwable) {
+            runCatching { settle() }
+            throw e
         }
-        writeIndex(list, new)
-        writeLocked(check, MAGIC.toByteArray(), new)
+        settle(onSwap)
     }
 
     /**
@@ -217,17 +255,17 @@ class Vault(val dir: File) {
     }
 
     private fun writeIndex(items: List<VaultItem>, password: String) {
-        val text = items.joinToString("\n") { i ->
-            listOf(i.id, i.name, i.from, i.size.toString(), i.modified.toString(), i.added.toString()).joinToString("\t", transform = ::escape)
-        }
-        writeLocked(index, text.toByteArray(Charsets.UTF_8), password)
+        writeLocked(index, indexBytes(items), password)
     }
+
+    private fun indexBytes(items: List<VaultItem>): ByteArray = items.joinToString("\n") { i ->
+        listOf(i.id, i.name, i.from, i.size.toString(), i.modified.toString(), i.added.toString()).joinToString("\t", transform = ::escape)
+    }.toByteArray(Charsets.UTF_8)
 
     private fun writeLocked(file: File, data: ByteArray, password: String) {
         val next = File(file.parentFile, file.name + ".new")
         next.outputStream().use { AesCrypt.encrypt(ByteArrayInputStream(data), it, password) }
-        if (file.exists() && !file.delete()) throw java.io.IOException("Couldn't update ${file.name}")
-        if (!next.renameTo(file)) throw java.io.IOException("Couldn't update ${file.name}")
+        replace(next, file)
     }
 
     private fun readLocked(file: File, password: String): ByteArray {
@@ -238,6 +276,8 @@ class Vault(val dir: File) {
 
     private companion object {
         const val MAGIC = "strata-vault-1"
+        /** The ending of a file locked with the new password, waiting to take the old one's place. */
+        const val REKEY = ".rekey"
         val BACKUP_NAME = Regex("vault\\.check|index\\.aes|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.aes")
         fun escape(s: String) = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")
         fun unescape(s: String): String {
