@@ -1903,6 +1903,16 @@ private val DropboxMark: ImageVector by lazy {
     ).clearGroup().build()
 }
 
+/**
+ * The service's own colour for the clouds people know by it (Drive, Dropbox, OneDrive, MEGA), the same in light and
+ * dark but for its brightness; null for every other kind, which takes one of the skin's colours.
+ */
+private fun brandColour(kind: app.strata.net.NetKind, dark: Boolean): Color? = when (kind) {
+    app.strata.net.NetKind.GDRIVE, app.strata.net.NetKind.DROPBOX, app.strata.net.NetKind.ONEDRIVE, app.strata.net.NetKind.MEGA ->
+        netLook(kind).let { if (dark) it.second else it.third }
+    else -> null
+}
+
 /** The look of each kind of connection on Home: a symbol and its two badge colours. */
 private fun netLook(kind: app.strata.net.NetKind): Triple<ImageVector, Color, Color> = when (kind) {
     app.strata.net.NetKind.GDRIVE -> Triple(Icons.Rounded.AddToDrive, Color(0xFF4FB6FF), Color(0xFF1A73E8))
@@ -1942,7 +1952,7 @@ private fun CloudCard(onOpenFolder: (String) -> Unit, onOpenNetwork: () -> Unit,
             app.strata.net.NetKind.MEGA to "MEGA",
         ).filter { (kind, _) -> saved.none { it.kind == kind } }.mapIndexed { i, (kind, name) ->
             val (symbol, light, deep) = netLook(kind)
-            val tint = own.getOrElse(saved.size + i) { colors.accent }
+            val tint = brandColour(kind, colors.background.luminance() < 0.5f) ?: own.getOrElse(saved.size + i) { colors.accent }
             Tile(label = name, note = "Sign in", icon = symbol, tint = if (gradient) deep else tint, vivid = if (gradient) light to deep else null, symbol = symbol, onClick = {
                 // "Sign in" means sign in: the Network screen opens with the service's own page on its way.
                 app.strata.net.Net.pendingSignIn.value = kind
@@ -1990,8 +2000,9 @@ private fun CloudSpaceCard(config: app.strata.net.NetConfig, own: Color, gradien
     val look = netLook(config.kind)
     val symbol = look.first
     // A gradient skin keeps the service's bright pair; any other draws the badge and bar in the skin's colour.
-    val light = if (gradient) look.second else own
-    val deep = if (gradient) look.third else own
+    val brand = brandColour(config.kind, colors.background.luminance() < 0.5f) ?: own
+    val light = if (gradient) look.second else brand
+    val deep = if (gradient) look.third else brand
     // Null while asking; a failed or unsupported answer is shown as such, never as an error.
     val space by produceState<Result<app.strata.vfs.StorageSpace?>?>(null, config.id) {
         value = withContext(Dispatchers.IO) {

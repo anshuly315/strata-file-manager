@@ -51,6 +51,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -462,12 +463,13 @@ private fun HistoryArrows(tab: TabState, root: String, onBack: () -> Unit, onFor
         "/" -> "Device"
         else -> Paths.name(path)
     }
-    Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Box {
             val can = tab.past.isNotEmpty()
             Box(
                 Modifier
-                    .size(34.dp)
+                    // 44 dp, the comfortable size for a finger; the arrow itself stays small.
+                    .size(44.dp)
                     .clip(CircleShape)
                     .combinedClickable(
                         enabled = can,
@@ -491,7 +493,7 @@ private fun HistoryArrows(tab: TabState, root: String, onBack: () -> Unit, onFor
         val can = tab.ahead.isNotEmpty()
         Box(
             Modifier
-                .size(34.dp)
+                .size(44.dp)
                 .clip(CircleShape)
                 .combinedClickable(enabled = can, onClickLabel = "Forward", onClick = onForward),
             contentAlignment = Alignment.Center,
@@ -530,7 +532,7 @@ private fun Breadcrumbs(
             .fillMaxWidth()
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { haptics.tick(); onToTop() }) }
             .horizontalScroll(scroll)
-            .padding(horizontal = 12.dp, vertical = 2.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         segments.forEachIndexed { i, (label, target) ->
@@ -566,14 +568,15 @@ private fun Breadcrumbs(
                         startIcon,
                         contentDescription = shown,
                         tint = if (last) colors.pathCurrent else colors.pathText,
-                        modifier = stepModifier.padding(horizontal = 6.dp, vertical = 5.dp).size(18.dp),
+                        modifier = stepModifier.padding(horizontal = 6.dp, vertical = 13.dp).size(18.dp),
                     )
                 } else Text(
                     text = shown,
                     style = MaterialTheme.typography.labelLarge,
                     color = if (last) colors.pathCurrent else colors.pathText,
                     fontWeight = if (last) FontWeight.SemiBold else FontWeight.Normal,
-                    modifier = stepModifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                    // Each step is 44 dp high to the finger, whatever the size of its word.
+                    modifier = stepModifier.heightIn(min = 44.dp).wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 6.dp),
                 )
                 DropdownMenu(expanded = menuFor == target, onDismissRequest = { menuFor = null }) {
                     DropdownMenuItem(text = { Text("New tab") }, onClick = { menuFor = null; onNewTab(target) })
