@@ -253,7 +253,7 @@ fun BrowserDrawer(
             if (tagCounts.isNotEmpty()) {
                 blocks += "Tags" to { first -> Section("Tags", first) {
                 for ((i, n) in tagCounts) {
-                    Item("${TAG_COLOURS[i].first} ($n)", Icons.AutoMirrored.Filled.Label, false, tint = TAG_COLOURS[i].second) { onShowTag(i) }
+                    Item("${TagNames.of(i)} ($n)", Icons.AutoMirrored.Filled.Label, false, tint = TAG_COLOURS[i].second) { onShowTag(i) }
                 }
                 } }
             }

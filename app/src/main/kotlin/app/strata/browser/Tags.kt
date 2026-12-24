@@ -15,12 +15,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import android.content.Context
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,11 +50,31 @@ val TAG_COLOURS: List<Pair<String, Color>> = listOf(
     "Grey" to Color(0xFF8D8D8D),
 )
 
+/** The owner's own names for the tag colours, such as "Work" for red. A colour without one goes by its colour. */
+object TagNames {
+    private const val MOST = 24
+    private var own by mutableStateOf(emptyMap<Int, String>())
+
+    private fun prefs(context: Context) = context.getSharedPreferences(app.strata.settings.AppSettings.PREFS, Context.MODE_PRIVATE)
+    fun load(context: Context) { own = TAG_COLOURS.indices.mapNotNull { i -> prefs(context).getString("tagName.$i", null)?.let { i to it } }.toMap() }
+    fun of(colour: Int): String = own[colour] ?: TAG_COLOURS[colour].first
+    fun isOwn(colour: Int): Boolean = colour in own
+
+    /** Names [colour]; an empty name gives it its colour back. False if another tag goes by that name. */
+    fun set(context: Context, colour: Int, name: String): Boolean {
+        val tidy = name.trim().replace(Regex("\\s+"), " ").take(MOST)
+        if (tidy.isNotEmpty() && TAG_COLOURS.indices.any { it != colour && of(it).equals(tidy, ignoreCase = true) }) return false
+        own = if (tidy.isEmpty() || tidy == TAG_COLOURS[colour].first) own - colour else own + (colour to tidy)
+        prefs(context).edit().apply { own[colour]?.let { putString("tagName.$colour", it) } ?: remove("tagName.$colour") }.apply()
+        return true
+    }
+}
+
 /** Tagged paths and their tag bits, for the rows to show. */
 val LocalTags = compositionLocalOf { emptyMap<String, Int>() }
 
 /** The title of the list that shows everything with tag [colour]. */
-fun tagTitle(colour: Int): String = "${TAG_COLOURS[colour].first} tag"
+fun tagTitle(colour: Int): String = "${TagNames.of(colour)} tag"
 
 /** Small coloured dots for a row's tags, or nothing when it has none. */
 @Composable
@@ -82,12 +113,31 @@ fun TagDots(path: String, size: Dp = 8.dp) {
  */
 @Composable
 fun TagDialog(count: Int, ticked: (Int) -> Boolean, onToggle: (colour: Int, on: Boolean) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var naming by remember { mutableStateOf<Int?>(null) }
+    naming?.let { i ->
+        var typed by remember(i) { mutableStateOf(if (TagNames.isOwn(i)) TagNames.of(i) else "") }
+        var taken by remember(i) { mutableStateOf(false) }
+        MovingDialog(
+            onDismissRequest = { naming = null },
+            title = { Text("Name the ${TAG_COLOURS[i].first.lowercase()} tag") },
+            text = {
+                OutlinedTextField(
+                    typed, { typed = it; taken = false }, label = { Text("Name") }, placeholder = { Text(TAG_COLOURS[i].first) }, singleLine = true, isError = taken,
+                    supportingText = { Text(if (taken) "Another tag has that name" else "Leave it empty to use the colour's name") }, modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = { TextButton(onClick = { if (TagNames.set(context, i, typed)) naming = null else taken = true }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { naming = null }) { Text("Cancel") } },
+        )
+        return
+    }
     MovingDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (count == 1) "Tags" else "Tags for $count items") },
         text = {
             Column {
-                TAG_COLOURS.forEachIndexed { i, (name, colour) ->
+                TAG_COLOURS.forEachIndexed { i, (_, colour) ->
                     val on = ticked(i)
                     Row(
                         Modifier.fillMaxWidth().clickable { onToggle(i, !on) }.padding(vertical = 4.dp),
@@ -95,7 +145,8 @@ fun TagDialog(count: Int, ticked: (Int) -> Boolean, onToggle: (colour: Int, on: 
                     ) {
                         Box(Modifier.size(20.dp).background(colour, CircleShape).border(1.dp, Color.Black.copy(alpha = 0.15f), CircleShape))
                         Spacer(Modifier.width(16.dp))
-                        Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(TagNames.of(i), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { naming = i }) { Icon(Icons.Outlined.Edit, contentDescription = "Name the ${TAG_COLOURS[i].first.lowercase()} tag", modifier = Modifier.size(20.dp)) }
                         Checkbox(checked = on, onCheckedChange = { onToggle(i, it) })
                     }
                 }

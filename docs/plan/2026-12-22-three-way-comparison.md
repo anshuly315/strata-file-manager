@@ -1,6 +1,6 @@
 # Strata, MiXplorer and ReFile side by side (22 December 2026)
 
-> **Updated 24 December 2026.** Added: music keeps playing when Strata is put away, with Android's own controls (notification, lock screen, headset buttons); a list in Settings to switch off viewers and tools that are not used; the Skins screen reworked, with looks of one idea folded into one tile (19 tiles), the skin in use shown large, and the icon sets listed with samples of their pictures; a full video player; unused apps, app caches and uninstalling several apps; LocalSend; drawing on photos. Tried on the emulator only.
+> **Updated 24 December 2026.** Added: music keeps playing when Strata is put away, with Android's own controls (notification, lock screen, headset buttons); a list in Settings to switch off viewers and tools that are not used; the Skins screen reworked, with looks of one idea folded into one tile (19 tiles), the skin in use shown large, and the icon sets listed with samples of their pictures; a full video player; unused apps, app caches and uninstalling several apps; LocalSend; drawing on photos; named tags; keyboard shortcuts; a PIN of its own for the app lock; weekly settings copies. Tried on the emulator only.
 >
 > **Updated 23 December 2026, evening.** Added: Strata updates itself from inside the app; pinch to resize in steps with tiles that grow and slide to their place (as Poweramp does), going on between list and grid; Home in four views by pinching (Lines, Tiles, Cards, Large) with a size for each card (S, M, L). The build on the phone is now a release one. The pinch was timed on the owner's phone; the Home views were checked on an emulator only.
 >
@@ -102,7 +102,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | Sort and group | Yes (also shuffled) | Yes (also shuffled) | Yes |
 | View modes | 7 (also minimal, wrapped), with pinch sizes; a pinch also goes between list and grid | 8 (also columned, wrapped, minimal) | Grid and list with sizes |
 | Per-folder view | Yes | Yes | Yes |
-| Tags | Yes (fixed colours) | Yes | Yes (named) |
+| Tags | Yes (seven colours, each can be named) | Yes | Yes (named) |
 | Bookmarks | Yes | Yes | Yes |
 | Smart folders / saved searches | Yes | Yes ("custom queries") | Yes |
 | Hide items in the app | Yes (also by pattern) | Yes | Yes (also by pattern) |
@@ -122,7 +122,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | New-files notice | No | Part (app added/removed) | Yes |
 | Tasker / automation plugin | No | No | Yes |
 | Drag and drop | Yes (folders, other pane, path, tabs, bin, share, other apps) | Yes | ? |
-| Keyboard shortcuts | No | ? | Yes |
+| Keyboard shortcuts | Yes (21, in the file list) | ? | Yes |
 
 ## 5. Search and storage
 
@@ -203,9 +203,9 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 |---|---|---|---|
 | Vault | Yes | Part (encrypted folders) | Yes |
 | Vault backup export / import | Yes (one locked file) | — | Yes |
-| App lock | Yes (phone's lock) | Yes | Yes (own PIN, pattern, password) |
+| App lock | Yes (phone's lock, or its own PIN; no pattern) | Yes | Yes (own PIN, pattern, password) |
 | Hide from recent apps | Yes | Yes | Yes |
-| Settings backup | Yes (by hand) | Yes | Yes (also scheduled) |
+| Settings backup | Yes (by hand, or a copy each week) | Yes | Yes (also scheduled) |
 
 ## 10. Look and customising
 
@@ -246,5 +246,5 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 - **Behind both:** casting, Wi-Fi Direct, in-app language, encrypted
   volumes, read aloud (not wanted).
 - **Behind MiXplorer only:** torrent server, extra clouds with their own sign-in (left out for now).
-- **Behind ReFile only:** PDF page tools (not wanted), keyboard
-  shortcuts, document scanner, storage speed test, new-files notice, automation plugin.
+- **Behind ReFile only:** PDF page tools (not wanted),
+  document scanner, storage speed test, new-files notice, automation plugin.

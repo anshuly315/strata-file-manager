@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -45,7 +46,7 @@ enum class LockDelay(val label: String, val millis: Long) {
 /**
  * App lock, as Refile has it: Strata asks for the phone's own fingerprint, face or screen lock when it
  * opens, and again after it has been away longer than the chosen delay. It never sees or keeps the
- * PIN; Android checks it.
+ * PIN; Android checks it. Or it asks for a PIN of its own (see [PinLock]), for a phone whose PIN others know.
  */
 object AppLock {
     private const val REQUEST = 4711
@@ -53,6 +54,9 @@ object AppLock {
     var enabled by mutableStateOf(false)
         private set
     var delay by mutableStateOf(LockDelay.NOW)
+        private set
+    /** True when Strata's own PIN opens it instead of the phone's lock. */
+    var ownPin by mutableStateOf(false)
         private set
     /** True while the lock screen covers the app. */
     var locked by mutableStateOf(false)
@@ -65,6 +69,8 @@ object AppLock {
 
     fun load(context: Context) {
         val p = prefs(context)
+        ownPin = PinLock.isSet(context)
+        // A phone that has lost its screen lock could not be asked, so only the PIN still locks there.
         enabled = p.getBoolean("appLock", false)
         delay = runCatching { LockDelay.valueOf(p.getString("lockDelay", null) ?: "NOW") }.getOrDefault(LockDelay.NOW)
     }
@@ -80,13 +86,28 @@ object AppLock {
         if (on && !canLock(activity)) { onDone("Set up a screen lock on this phone first"); return }
         authenticate(activity, if (on) "Confirm to turn on app lock" else "Confirm to turn off app lock") { ok ->
             if (ok) {
-                enabled = on
-                prefs(activity).edit().putBoolean("appLock", on).apply()
-                hideFromRecents(activity)
+                keep(activity, on)
                 onDone(if (on) "App lock is on" else "App lock is off")
             }
         }
     }
+
+    /** Sets Strata's own PIN and turns the lock on. Whoever calls this has proved they may. */
+    fun usePin(activity: Activity, pin: String) { PinLock.set(activity, pin); ownPin = true; keep(activity, true) }
+
+    /** Back to the phone's lock, or no lock at all. The PIN has been checked before this. */
+    fun dropPin(activity: Activity, stayLocked: Boolean) { PinLock.clear(activity); ownPin = false; keep(activity, stayLocked && canLock(activity)) }
+
+    /** Proves with the phone's lock that the lock may be changed. */
+    fun prove(activity: Activity, title: String, onYes: () -> Unit) = authenticate(activity, title) { if (it) onYes() }
+
+    private fun keep(activity: Activity, on: Boolean) {
+        enabled = on
+        prefs(activity).edit().putBoolean("appLock", on).apply()
+        hideFromRecents(activity)
+    }
+
+    fun openedByPin() { locked = false }
 
     /** Called as Strata comes to the front: locks if it has been away long enough. */
     fun onStart(activity: Activity) {
@@ -152,18 +173,18 @@ fun AppLockCover(activity: Activity) {
         onDismissRequest = { activity.moveTaskToBack(true) },
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false),
     ) {
-        LaunchedEffect(Unit) { AppLock.unlock(activity) }
+        LaunchedEffect(Unit) { if (!AppLock.ownPin) AppLock.unlock(activity) }
         Column(
-            Modifier.fillMaxSize().background(colors.background).padding(32.dp),
+            Modifier.fillMaxSize().background(colors.background).imePadding().padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Icon(Icons.Filled.Lock, contentDescription = null, tint = colors.accent, modifier = Modifier.size(56.dp))
             Spacer(Modifier.height(16.dp))
             Text("Strata is locked", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = colors.text)
-            Text("Use your fingerprint, face or screen lock", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+            Text(if (AppLock.ownPin) "Type Strata's PIN" else "Use your fingerprint, face or screen lock", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
             Spacer(Modifier.height(24.dp))
-            Button(onClick = { AppLock.unlock(activity) }) { Text("Unlock") }
+            if (AppLock.ownPin) PinQuestion("Unlock") { AppLock.openedByPin() } else Button(onClick = { AppLock.unlock(activity) }) { Text("Unlock") }
         }
     }
 }

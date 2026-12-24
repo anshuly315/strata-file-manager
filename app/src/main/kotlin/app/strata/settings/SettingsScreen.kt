@@ -104,6 +104,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
             }
             result.onSuccess { count ->
                 AppSettings.load(context)
+                app.strata.browser.TagNames.load(context)
                 ViewTuning.load(context, force = true)
                 snackbar.showSnackbar("Restored $count settings")
                 // The skin, home and browser read their settings when the screen is made, so it is made again.
@@ -311,10 +312,32 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                     Link("Gestures and touch", "Vibration, swipes, dragging and pinching", Icons.Filled.TouchApp, onOpenGestures)
                 }
 
-                Card("Security", "Strata asks for your fingerprint, face or screen lock. It never sees your PIN.") {
-                    Toggle("App lock", if (AppLock.canLock(context)) "Lock Strata when it opens and after you leave it" else "Needs a screen lock on this phone", AppLock.enabled) { on ->
-                        (context as? Activity)?.let { activity ->
-                            AppLock.setEnabled(activity, on) { message -> scope.launch { snackbar.showSnackbar(message) } }
+                Card("Security", "Strata asks for your fingerprint, face or screen lock, or for a PIN of its own.") {
+                    val activity = context as? Activity
+                    var newPin by remember { mutableStateOf(false) }
+                    // What to do once Strata's PIN has been typed.
+                    var afterPin by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+                    fun say(text: String) { scope.launch { snackbar.showSnackbar(text) } }
+                    if (newPin && activity != null) NewPinDialog(onDismiss = { newPin = false }) { AppLock.usePin(activity, it); newPin = false; say("Strata now opens with its own PIN") }
+                    afterPin?.let { (title, then) -> CheckPinDialog(title, onDismiss = { afterPin = null }) { afterPin = null; then() } }
+                    Toggle("App lock", if (AppLock.canLock(context) || AppLock.ownPin) "Lock Strata when it opens and after you leave it" else "This phone has no screen lock, so Strata will use its own PIN", AppLock.enabled) { on ->
+                        if (activity != null) when {
+                            AppLock.ownPin -> afterPin = "Turn off app lock" to { AppLock.dropPin(activity, stayLocked = false); say("App lock is off") }
+                            on && !AppLock.canLock(context) -> newPin = true
+                            else -> AppLock.setEnabled(activity, on) { say(it) }
+                        }
+                    }
+                    if (AppLock.enabled && activity != null) {
+                        Label("Unlock with")
+                        FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = !AppLock.ownPin, enabled = !AppLock.ownPin || AppLock.canLock(context), label = { Text("The phone's lock") },
+                                onClick = { if (AppLock.ownPin) afterPin = "Use the phone's lock" to { AppLock.dropPin(activity, stayLocked = true); say("Strata opens with the phone's lock") } },
+                            )
+                            FilterChip(
+                                selected = AppLock.ownPin, label = { Text(if (AppLock.ownPin) "Change Strata's PIN" else "Its own PIN") },
+                                onClick = { if (AppLock.ownPin) afterPin = "Change the PIN" to { newPin = true } else AppLock.prove(activity, "Confirm to set a PIN") { newPin = true } },
+                            )
                         }
                     }
                     Link("Signing keys", "Keys for signing APKs: make, bring in, export", Icons.Filled.Key, onOpenKeys)
@@ -372,6 +395,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                 }
 
                 Card("Backup and restore", "Keeps the look, layouts, menus, bookmarks and sorting in one file.") {
+                    Toggle("Weekly copy", if (OwnBackups.on) "The last ${OwnBackups.MOST} are kept in ${OwnBackups.FOLDER}" else "Saves the settings by itself once a week, when you open Strata", OwnBackups.on) { OwnBackups.set(context, it) }
                     Link("Save settings to a file…", "Never included: AI keys, the vault, servers and their passwords", null) {
                         exporter.launch("Strata settings " + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) + ".json")
                     }

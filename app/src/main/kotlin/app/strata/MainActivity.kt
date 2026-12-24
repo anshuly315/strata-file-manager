@@ -103,6 +103,15 @@ class MainActivity : ComponentActivity() {
         if (!app.strata.settings.AppLock.onActivityResult(requestCode, resultCode)) super.onActivityResult(requestCode, resultCode, data)
     }
 
+    /** Keys nothing on the screen wanted: Ctrl+C, F2 and the like in the file list. */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
+        (!app.strata.settings.AppLock.locked && app.strata.browser.Shortcuts.onKey(event)) || super.onKeyDown(keyCode, event)
+
+    override fun onProvideKeyboardShortcuts(data: MutableList<android.view.KeyboardShortcutGroup>, menu: android.view.Menu?, deviceId: Int) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        data.add(app.strata.browser.Shortcuts.list())
+    }
+
     /** Holding the Quick Settings tile asks for the share page. */
     private fun wantsShare(intent: Intent?) {
         if (intent?.action == android.service.quicksettings.TileService.ACTION_QS_TILE_PREFERENCES) Net.pendingShare.value = true
@@ -136,6 +145,8 @@ class MainActivity : ComponentActivity() {
         app.strata.browser.ViewTuning.load(this)
         app.strata.settings.AppSettings.load(this)
         app.strata.settings.Features.load(this)
+        app.strata.browser.TagNames.load(this)
+        app.strata.settings.OwnBackups.keep(applicationContext)
         app.strata.settings.AppLock.load(this)
         app.strata.settings.AppSettings.applyRecents(this)
         app.strata.settings.Customise.load(this)

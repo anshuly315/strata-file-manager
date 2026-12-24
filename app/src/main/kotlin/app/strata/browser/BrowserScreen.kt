@@ -211,6 +211,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -378,6 +379,44 @@ fun BrowserScreen(
                 if (undo != null && result == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.undo(undo)
             }
         }
+    }
+
+    val onShortcut by androidx.compose.runtime.rememberUpdatedState<(Shortcut) -> Boolean> { shortcut ->
+        val picked = tab.selection
+        // What was found inside an archive isn't a file of its own to copy or delete.
+        val loose = picked.isNotEmpty() && picked.none { Archives.splitInside(it) != null }
+        when (shortcut) {
+            Shortcut.COPY, Shortcut.CUT -> loose.also { if (it) vm.copySelection(cut = shortcut == Shortcut.CUT) }
+            Shortcut.PASTE -> (state.clipboard != null).also { if (it) vm.paste() }
+            Shortcut.UNDO -> {
+                // Changes are remembered for long, but a key press should not take back something from last week.
+                val last = app.strata.ops.ChangeLog.changes.value.firstOrNull { !it.undone && System.currentTimeMillis() - it.at in 0..15 * 60_000L }
+                if (last != null) vm.undo(last) else vm.showMessage("Nothing changed in the last 15 minutes")
+                true
+            }
+            Shortcut.SELECT_ALL -> { vm.selectAll(); true }
+            Shortcut.RENAME -> loose.also { if (it) { if (picked.size == 1) nameDialog = NameDialog.RENAME else batchRename = true } }
+            Shortcut.DELETE -> loose.also { if (it) confirmDelete = true }
+            Shortcut.PROPERTIES -> tab.shown.filter { it.path in picked }.let { if (it.isNotEmpty()) properties = it; it.isNotEmpty() }
+            Shortcut.NEW_FOLDER -> { nameDialog = NameDialog.NEW_FOLDER; true }
+            Shortcut.SEARCH -> { searching = true; true }
+            Shortcut.GO_TO -> { nameDialog = NameDialog.GO_TO; true }
+            Shortcut.HIDDEN -> { vm.setOptions(state.options.copy(showHidden = !state.options.showHidden)); true }
+            Shortcut.REFRESH -> { vm.refresh(); true }
+            Shortcut.UP -> { vm.up(); true }
+            Shortcut.BACK -> { vm.historyBack(); true }
+            Shortcut.FORWARD -> { vm.historyForward(); true }
+            Shortcut.NEW_TAB -> { vm.newTab(); true }
+            Shortcut.CLOSE_TAB -> (state.tabs.size > 1).also { if (it) vm.closeTab(tab.id) }
+            Shortcut.REOPEN_TAB -> { vm.reopenTab(); true }
+            Shortcut.NEXT_TAB -> { vm.focus(state.tabs[(state.tabs.indexOfFirst { it.id == tab.id } + 1) % state.tabs.size].id); true }
+            Shortcut.LEAVE -> tab.selecting.also { if (it) vm.clearSelection() }
+        }
+    }
+    DisposableEffect(Unit) {
+        val answer: (Shortcut) -> Boolean = { onShortcut(it) }
+        Shortcuts.answer = answer
+        onDispose { if (Shortcuts.answer === answer) Shortcuts.answer = null }
     }
 
     val onItemClick: (TabState, FileEntry) -> Unit = { t, entry ->
