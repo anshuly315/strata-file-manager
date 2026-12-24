@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
@@ -173,6 +174,8 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
     val motion = LocalMotion.current
 
     LaunchedEffect(root) { vm.show(root) }
+    var testing by remember { mutableStateOf<String?>(null) }
+    testing?.let { SpeedDialog(it) { testing = null } }
     var asMap by remember { mutableStateOf(mapPrefs(context).getBoolean("map", false)) }
     BackHandler(enabled = state.inside != state.root && state.tree != null) { vm.up() }
 
@@ -208,6 +211,7 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
         actions = {
             if (node != null) {
                 TextButton(onClick = { onOpenFolder(node.path) }, colors = barTextButtonColors()) { Text("Open") }
+                IconButton(onClick = { testing = node.path }) { Icon(Icons.Rounded.Speed, contentDescription = "Test the write speed") }
                 IconButton(onClick = { vm.scan() }) { PackIcon(IconRole.REFRESH, Icons.Filled.Refresh, contentDescription = "Measure again") }
             }
         },

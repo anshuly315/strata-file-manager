@@ -41,6 +41,10 @@ enum class SwipeChoice(val label: String) {
     CUT("Cut"),
     PROPERTIES("Properties"),
     OPEN_WITH("Open with another app"),
+    RENAME("Rename"),
+    TAGS("Tags"),
+    FAVOURITE("Favourite"),
+    PIN("Pin to the top"),
 }
 
 /** The gesture and feedback choices, kept between launches. */

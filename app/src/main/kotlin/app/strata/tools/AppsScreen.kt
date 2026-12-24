@@ -290,6 +290,46 @@ fun AppsScreen(
             if (runCatching { remove.launch(Intent(Intent.ACTION_DELETE, Uri.parse("package:$name")).putExtra(Intent.EXTRA_RETURN_RESULT, true)) }.isFailure) leaving = emptyList()
         }
     }
+    var missing by remember { mutableStateOf<List<ListedApp>?>(null) }
+    val pickList = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val listed = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)!!.use { input ->
+                        val head = ByteArray(1 shl 20)
+                        var n = 0
+                        while (n < head.size) { val got = input.read(head, n, head.size - n); if (got < 0) break; n += got }
+                        AppList.read(String(head, 0, n, Charsets.UTF_8))
+                    }
+                }.getOrNull()
+            }
+            if (listed == null) snackbar.showSnackbar("That isn't an app list from Strata") else {
+                val here = apps.orEmpty().map { it.packageName }.toSet()
+                missing = listed.filter { it.packageName !in here }
+            }
+        }
+    }
+    missing?.let { gone ->
+        app.strata.motion.MovingDialog(
+            onDismissRequest = { missing = null },
+            title = { Text(if (gone.isEmpty()) "Nothing is missing" else if (gone.size == 1) "1 app isn't on this phone" else "${gone.size} apps aren't on this phone") },
+            text = {
+                if (gone.isEmpty()) Text("Every app on that list is installed here.") else LazyColumn {
+                    items(gone.size) { i ->
+                        Column(Modifier.fillMaxWidth().clickable {
+                            // The phone's app store, or its web page where there is none.
+                            val store = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${gone[i].packageName}"))
+                            if (runCatching { context.startActivity(store) }.isFailure) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${gone[i].packageName}"))) }
+                        }.padding(vertical = 8.dp)) {
+                            Text(gone[i].label, style = MaterialTheme.typography.bodyLarge)
+                            Text(gone[i].packageName, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { missing = null }) { Text("Close") } },
+        )
+    }
     // An app may have been removed while Android's own screen was in front.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { loads++ }
     LaunchedEffect(Unit) { Operations.finished.collect { snackbar.showSnackbar(it) } }
@@ -354,6 +394,25 @@ fun AppsScreen(
                             onClick = { sort = choice; sortMenu = false },
                         )
                     }
+                    DropdownMenuItem(
+                        text = { Text("Save the list of your apps") },
+                        onClick = {
+                            sortMenu = false
+                            scope.launch {
+                                val said = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val folder = backupFolder().apply { mkdirs() }
+                                        val file = freeFile(folder, "App list " + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()), "txt")
+                                        val mine = apps.orEmpty().filter { !it.system }.sortedBy { it.label.lowercase() }
+                                        file.writeText(AppList.write(mine.map { ListedApp(it.label, it.packageName, it.versionName) }))
+                                        "${mine.size} apps listed in Strata/Apps/${file.name}"
+                                    }.getOrElse { "Couldn't save the list: ${it.message}" }
+                                }
+                                snackbar.showSnackbar(said)
+                            }
+                        },
+                    )
+                    DropdownMenuItem(text = { Text("Compare with a saved list…") }, onClick = { sortMenu = false; pickList.launch(arrayOf("text/plain", "application/octet-stream")) })
                     DropdownMenuItem(
                         text = { Text("Backup folder") },
                         onClick = { sortMenu = false; backupFolder().mkdirs(); onShowFolder(backupFolder().absolutePath) },

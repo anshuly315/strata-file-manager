@@ -61,6 +61,6 @@ class ShareWidget : AppWidgetProvider() {
 /** Starts the servers ticked "Start when the phone starts". */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) runCatching { Shares.startOnBoot(context) }
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) { runCatching { app.strata.ops.Arrivals.load(context) }; runCatching { Shares.startOnBoot(context) } }
     }
 }

@@ -124,6 +124,12 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Told by Android when its list of files changes, for the note about new files. -->
+        <service
+            android:name=".ops.ArrivalService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Runs the FTP server and the web share while sharing is switched on. -->
         <service
             android:name=".net.ShareService"

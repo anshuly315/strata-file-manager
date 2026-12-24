@@ -534,6 +534,15 @@ fun BrowserScreen(
                 swipedAway = true
                 confirmDelete = true
             }
+            SwipeChoice.RENAME, SwipeChoice.TAGS -> {
+                vm.setSelection(t.id, setOf(entry.path))
+                swipedAway = true
+                if (choice == SwipeChoice.TAGS) askTags = true else nameDialog = NameDialog.RENAME
+            }
+            SwipeChoice.FAVOURITE, SwipeChoice.PIN -> {
+                vm.setSelection(t.id, setOf(entry.path))
+                if (choice == SwipeChoice.PIN) vm.togglePinned() else vm.toggleFavourites()
+            }
         }
     }
 
@@ -1199,7 +1208,8 @@ fun BrowserScreen(
             if (path == null) {
                 nameDialog = null
             } else {
-                NameInputDialog("Rename", Paths.name(path), "Rename", validate = ::nameProblem, renaming = path, onDismiss = { nameDialog = null }) {
+                NameInputDialog("Rename", Paths.name(path), "Rename", validate = ::nameProblem, renaming = path, onDismiss = { nameDialog = null; if (swipedAway) vm.clearSelection(); swipedAway = false }) {
+                    swipedAway = false
                     vm.rename(path, it); nameDialog = null
                 }
             }
@@ -1435,7 +1445,7 @@ fun BrowserScreen(
                 count = picked.size,
                 ticked = { colour -> picked.all { (state.tags[it] ?: 0) and (1 shl colour) != 0 } },
                 onToggle = { colour, on -> haptics.tick(); vm.setTag(colour, on) },
-                onDismiss = { askTags = false },
+                onDismiss = { askTags = false; if (swipedAway) vm.clearSelection(); swipedAway = false },
             )
         }
     }

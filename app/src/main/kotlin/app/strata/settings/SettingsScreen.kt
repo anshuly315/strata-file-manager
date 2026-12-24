@@ -284,6 +284,13 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                     }
                 }
 
+                if (android.os.Build.VERSION.SDK_INT >= 29) Card("New files", "") {
+                    Toggle("Tell me about new files", "A quiet notification when another app puts files in these places", app.strata.ops.Arrivals.on) { app.strata.ops.Arrivals.set(context, it) }
+                    if (app.strata.ops.Arrivals.on) FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (place in app.strata.ops.ArrivalPlace.entries) FilterChip(selected = place in app.strata.ops.Arrivals.places, onClick = { app.strata.ops.Arrivals.choose(context, place) }, label = { Text(place.label) })
+                    }
+                }
+
                 Card("Transfers", "Copies, moves and deletes of different files can run side by side. Ones that touch the same files always wait their turn.") {
                     Label("At once")
                     FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

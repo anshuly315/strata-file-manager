@@ -192,7 +192,7 @@ object Shares {
                 runCatching { ears.acquire() }
                 Closeable { runCatching { ears.release() }; server.close() }
             }
-            ShareKind.WEB -> HttpShare(settings, tls = if (setup.webSecure) ShareKeys.tlsStore(File(dir, TLS_STORE)) else null).also { it.start() }
+            ShareKind.WEB -> HttpShare(settings, tls = if (setup.webSecure) ShareKeys.tlsStore(File(dir, TLS_STORE)) else null, onText = { words -> takeText(app, words) }).also { it.start() }
             // The ordinary FTP port also encrypts for programs that ask ("explicit" FTPS).
             ShareKind.FTP -> FtpShare(settings, tls = ShareKeys.tlsStore(File(dir, TLS_STORE))).also { it.start() }
             ShareKind.FTPS -> FtpShare(settings, tls = ShareKeys.tlsStore(File(dir, TLS_STORE)), secureOnly = true).also { it.start() }
@@ -226,6 +226,16 @@ object Shares {
     }.getOrDefault(false)
 
     /** What televisions show this phone as. */
+    /** Text typed on the web page goes to the phone's clipboard, and says so. */
+    private fun takeText(app: Context, words: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching {
+                app.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("From the web page", words))
+                android.widget.Toast.makeText(app, "Text from the web page copied", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     fun mediaName(context: Context): String =
         "Strata on " + (runCatching { android.provider.Settings.Global.getString(context.contentResolver, "device_name") }.getOrNull()?.takeIf { it.isNotBlank() } ?: Build.MODEL)
 

@@ -147,6 +147,7 @@ class MainActivity : ComponentActivity() {
         app.strata.settings.Features.load(this)
         app.strata.browser.TagNames.load(this)
         app.strata.settings.OwnBackups.keep(applicationContext)
+        app.strata.ops.Arrivals.load(applicationContext)
         app.strata.settings.AppLock.load(this)
         app.strata.settings.AppSettings.applyRecents(this)
         app.strata.settings.Customise.load(this)

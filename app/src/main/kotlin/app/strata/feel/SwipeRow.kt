@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
@@ -67,6 +71,10 @@ val SwipeChoice.icon: ImageVector
         SwipeChoice.CUT -> Icons.Filled.ContentCut
         SwipeChoice.PROPERTIES -> Icons.Filled.Info
         SwipeChoice.OPEN_WITH -> Icons.AutoMirrored.Filled.OpenInNew
+        SwipeChoice.RENAME -> Icons.Filled.DriveFileRenameOutline
+        SwipeChoice.TAGS -> Icons.AutoMirrored.Filled.Label
+        SwipeChoice.FAVOURITE -> Icons.Filled.Star
+        SwipeChoice.PIN -> Icons.Filled.PushPin
     }
 
 /** The action for a choice in the skin's colours, or null for "nothing". */

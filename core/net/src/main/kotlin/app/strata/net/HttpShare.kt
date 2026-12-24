@@ -34,6 +34,8 @@ open class HttpShare(
     private val title: String = "Strata",
     /** A key store from [ShareKeys.tlsStore]: with it everything sent is encrypted (https). */
     private val tls: File? = null,
+    /** Gets text typed on the web page. Without it, or on a read-only share, the page has no box for it. */
+    private val onText: ((String) -> Unit)? = null,
 ) : Closeable {
     private var socket: ServerSocket? = null
     private var workers: ExecutorService? = null
@@ -260,9 +262,28 @@ open class HttpShare(
             "COPY" -> writing { transfer(request, file, move = false) }
             "LOCK" -> writing { lock(request) }
             "UNLOCK" -> Reply(204)
+            "POST" -> writing { takeText(request) }
             "PROPPATCH" -> writing { propfind(request, file) }
             else -> text(405, "Not supported")
         }
+    }
+
+    /** Text from the page's own box. The odd header keeps other web sites open in the same browser from sending any. */
+    private fun takeText(request: Request): Reply {
+        val take = onText ?: return text(405, "Not supported")
+        if (request.headers["x-strata"] != "text") return text(403, "Not allowed")
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        while (true) {
+            val n = request.body.read(buffer)
+            if (n < 0) break
+            out.write(buffer, 0, n)
+            if (out.size() > MOST_TEXT) return text(413, "That is too long. Send it as a file.")
+        }
+        val words = out.toString("UTF-8")
+        if (words.isBlank()) return text(400, "There is no text")
+        take(words)
+        return Reply(204)
     }
 
     private fun writing(block: () -> Reply): Reply =
@@ -479,6 +500,10 @@ open class HttpShare(
                 "<div class=\"bar\"><label class=\"btn\">Upload files<input id=\"pick\" type=\"file\" multiple hidden></label>" +
                     "<button class=\"btn\" id=\"mk\">New folder</button><span id=\"state\"></span></div>",
             )
+            if (onText != null) html.append(
+                "<div class=\"bar\"><textarea id=\"words\" rows=\"2\" placeholder=\"Text or a link to copy to the phone\"></textarea>" +
+                    "<button class=\"btn\" id=\"send\">Copy to phone</button></div>",
+            )
         }
         html.append("<ul>")
         if (here != "/") {
@@ -628,6 +653,8 @@ open class HttpShare(
             409 to "Conflict", 412 to "Precondition Failed", 416 to "Range Not Satisfiable", 500 to "Internal Server Error",
         )
 
+        private const val MOST_TEXT = 256 * 1024
+
         private val MIME = mapOf(
             "html" to "text/html; charset=utf-8", "htm" to "text/html; charset=utf-8", "txt" to "text/plain; charset=utf-8",
             "log" to "text/plain; charset=utf-8", "md" to "text/plain; charset=utf-8", "csv" to "text/csv; charset=utf-8",
@@ -648,6 +675,7 @@ open class HttpShare(
             "header{padding:20px 20px 8px}h1{margin:0 0 6px;font-size:22px}nav{color:var(--dim);word-break:break-all}" +
             "a{color:var(--accent);text-decoration:none}.bar{display:flex;gap:10px;align-items:center;padding:8px 20px;flex-wrap:wrap}" +
             ".btn{background:var(--accent);color:#fff;border:0;border-radius:999px;padding:9px 16px;font:inherit;cursor:pointer}" +
+            "textarea{flex:1;min-width:200px;font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 12px}" +
             "#state{color:var(--dim)}ul{list-style:none;margin:12px 20px 40px;padding:0;background:var(--card);border-radius:16px;overflow:hidden}" +
             "li{display:flex;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}li:first-child{border-top:0}" +
             ".n{flex:1;word-break:break-all;color:var(--text)}.d{font-weight:600}.d:before{content:'\\1F4C1  '}" +
@@ -662,6 +690,8 @@ open class HttpShare(
             "location.reload()};" +
             "const mk=document.getElementById('mk');if(mk)mk.onclick=async()=>{const name=prompt('Folder name');if(!name)return;" +
             "const r=await fetch(here+enc(name)+'/',{method:'MKCOL'});if(r.ok)location.reload();else say('Could not create the folder: '+await r.text())};" +
+            "const send=document.getElementById('send');if(send)send.onclick=async()=>{const w=document.getElementById('words');if(!w.value.trim())return;" +
+            "const r=await fetch(here,{method:'POST',headers:{'X-Strata':'text'},body:w.value});if(r.ok){w.value='';say('Copied to the phone')}else say(await r.text())};" +
             "document.querySelectorAll('.x').forEach(b=>b.onclick=async()=>{if(!confirm('Delete '+b.dataset.name+'?'))return;" +
             "const r=await fetch(b.dataset.path,{method:'DELETE'});if(r.ok)location.reload();else say('Could not delete: '+await r.text())});" +
             "</script>"
