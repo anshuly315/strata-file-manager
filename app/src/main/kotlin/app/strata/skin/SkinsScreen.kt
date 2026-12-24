@@ -95,6 +95,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -159,6 +165,10 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
     var choicesFor by rememberSaveable { mutableStateOf<String?>(null) }
     // Which kinds of skin the one list shows.
     var kindShown by rememberSaveable { mutableStateOf(SkinKind.ALL) }
+    // The sheet with the choices laid over the skin (icons, motion, font...), the search box, and "From a colour".
+    var makeYours by rememberSaveable { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var making by rememberSaveable { mutableStateOf(false) }
     if (editingSkin != null) {
         SkinEditorScreen(
             start = editingSkin,
@@ -360,7 +370,6 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                                 compact = true,
                                 skin = skin,
                                 choices = emptyList(),
-                                tag = "",
                                 onChoose = {},
                                 systemDark = systemDark,
                                 previewDark = previewDark,
@@ -374,6 +383,23 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                                 onPreview = { showcase = skin },
                             )
                         }
+                    }
+                }
+            }
+            if (makeYours) {
+                androidx.compose.material3.ModalBottomSheet(
+                    onDismissRequest = { makeYours = false },
+                    containerColor = LocalSkin.current.colors.background,
+                    contentColor = LocalSkin.current.colors.text,
+                ) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+                        Text("Make it yours", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
+                        Text(
+                            "Choices of your own on top of ${current.name}. They stay when you change the skin.",
+                            style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                        )
+                        LookPicker(tweaks, current, onChange = store::setTweaks, sheet = true)
                     }
                 }
             }
@@ -400,7 +426,6 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                 // The skin in use comes first, large, with what can be done to it.
                 item(key = "\u0000tools", span = { GridItemSpan(maxLineSpan) }) {
                     val builtIn = store.isBuiltIn(current)
-                    var making by rememberSaveable { mutableStateOf(false) }
                     val night = nightSkin
                     CurrentSkinCard(
                         skin = current,
@@ -415,7 +440,6 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                             val copy = if (builtIn) current.copy(name = "${current.name} (mine)", author = "", description = "", family = null, variant = null) else current
                             editing = SkinJson.encode(copy)
                         },
-                        onMake = { making = true },
                         night = {
                             NightSkinButton(
                                 all = (BuiltInSkins.all + userSkins).filter { store.keyOf(it) !in hidden },
@@ -432,17 +456,38 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                         }
                     }
                 }
+                // What is laid over the skin, as one row of chips; the choices themselves open in a sheet.
                 item(key = "\u0000motion", span = { GridItemSpan(maxLineSpan) }) {
-                    LookPicker(tweaks, current, onChange = store::setTweaks)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.AssistChip(
+                            onClick = { making = true },
+                            label = { Text("From a colour") },
+                            leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        )
+                        androidx.compose.material3.AssistChip(
+                            onClick = { makeYours = true },
+                            label = { Text("Icons: ${tweaks.iconSet?.label ?: "skin\u2019s own"}") },
+                        )
+                        val own = tweaks.count - if (tweaks.iconSet != null) 1 else 0
+                        androidx.compose.material3.AssistChip(
+                            onClick = { makeYours = true },
+                            label = { Text(if (own > 0) "Motion \u00b7 Font \u00b7 $own yours" else "Motion \u00b7 Font") },
+                        )
+                    }
                 }
-                item(key = "\u0000search", span = { GridItemSpan(maxLineSpan) }) {
+                if (searchOpen || query.isNotBlank()) item(key = "\u0000search", span = { GridItemSpan(maxLineSpan) }) {
+                    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
                         placeholder = { Text("Search skins") },
                         leadingIcon = { PackIcon(IconRole.SEARCH, Icons.Filled.Search, contentDescription = null) },
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { searching = it.isFocused },
+                        trailingIcon = {
+                            IconButton(onClick = { query = ""; searchOpen = false }) { Icon(Icons.Filled.Close, contentDescription = "Close the search") }
+                        },
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { searching = it.isFocused },
                         shape = RoundedCornerShape(LocalSkin.current.skin.shape.button.dp),
                     )
                 }
@@ -459,50 +504,67 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                 val inUseKeys = setOfNotNull(store.keyOf(daySkin), nightSkin?.let(store::keyOf))
                 val kindsHere = SkinKind.entries.filter { k ->
                     when (k) {
-                        SkinKind.ALL -> true
-                        SkinKind.FAVOURITES -> favouriteSkins.isNotEmpty()
+                        SkinKind.ALL, SkinKind.FAVOURITES -> true
                         SkinKind.HIDDEN -> hiddenSkins.isNotEmpty()
-                        else -> visible.any { kindOf(it, store) == k }
+                        else -> visible.any { inKind(it, k, store) }
                     }
                 }
                 // The chip chosen, unless its last skin has just left it.
                 val kind = if (kindShown in kindsHere) kindShown else SkinKind.ALL
+                // Looks of one idea are one tile: the one in use (or the first) stands for them.
+                fun tiles(all: List<Skin>): List<Skin> {
+                    val choicesOf = all.filter { it.family != null }.groupBy { it.family!! }
+                    return all.filter { s -> s.family == null || s === (choicesOf[s.family]!!.firstOrNull { it.id == current.id } ?: choicesOf[s.family]!!.first()) }
+                }
                 item(key = "\u0000kinds", span = { GridItemSpan(maxLineSpan) }) {
-                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        item(key = "\u0000find") {
+                            androidx.compose.material3.FilterChip(
+                                selected = searchOpen || query.isNotBlank(),
+                                onClick = { if (searchOpen || query.isNotBlank()) { query = ""; searchOpen = false } else searchOpen = true },
+                                label = { PackIcon(IconRole.SEARCH, Icons.Filled.Search, contentDescription = "Search skins", modifier = Modifier.size(18.dp)) },
+                            )
+                        }
                         items(kindsHere.size, key = { kindsHere[it].name }) { i ->
                             val k = kindsHere[i]
                             androidx.compose.material3.FilterChip(
                                 selected = kind == k,
                                 onClick = { kindShown = k },
-                                label = { Text(if (k == SkinKind.HIDDEN) "${k.label} (${hiddenSkins.distinctBy(store::keyOf).size})" else k.label) },
+                                leadingIcon = if (k == SkinKind.FAVOURITES) ({ Icon(Icons.Filled.Favorite, contentDescription = null, modifier = Modifier.size(16.dp)) }) else null,
+                                label = {
+                                    Text(
+                                        when (k) {
+                                            SkinKind.ALL -> "${k.label} ${tiles(visible).size}"
+                                            SkinKind.HIDDEN -> "${k.label} (${hiddenSkins.distinctBy(store::keyOf).size})"
+                                            else -> k.label
+                                        },
+                                    )
+                                },
                             )
                         }
                     }
                 }
-                // "All" is one grid: favourites first, then the person's own skins, then every look.
-                val sections = when (kind) {
-                    SkinKind.ALL -> listOf(
-                        SkinKind.FAVOURITES.label to favouriteSkins,
-                        SkinKind.YOURS.label to visible.filter { kindOf(it, store) == SkinKind.YOURS },
-                        "Looks" to visible.filter { kindOf(it, store) != SkinKind.YOURS },
-                    )
-                    SkinKind.FAVOURITES -> listOf(kind.label to favouriteSkins)
-                    SkinKind.HIDDEN -> listOf(kind.label to hiddenSkins)
-                    else -> listOf(kind.label to visible.filter { kindOf(it, store) == kind })
-                }.map { it.first to it.second.filter(matches) }
-                if (favourites.isEmpty() && hidden.isEmpty() && query.isBlank()) {
+                // "All" is one grid without headings: favourites first, then the person's own skins, then every other look.
+                val sections = listOf(
+                    when (kind) {
+                        SkinKind.ALL -> kind.label to (favouriteSkins + visible.filter { !store.isBuiltIn(it) } + visible).distinctBy { it.id }
+                        SkinKind.FAVOURITES -> kind.label to favouriteSkins
+                        SkinKind.HIDDEN -> kind.label to hiddenSkins
+                        else -> kind.label to visible.filter { inKind(it, kind, store) }
+                    },
+                ).map { it.first to it.second.filter(matches) }
+                if (kind == SkinKind.FAVOURITES && favouriteSkins.isEmpty()) {
                     item(key = "\u0000hint", span = { GridItemSpan(maxLineSpan) }) {
                         Text(
-                            "Too many to choose from? Tap a heart to keep a skin under Favourites. Hold a skin to hide it.",
+                            "No favourites yet. Tap the heart on a look to keep it here. Holding a look offers to hide it.",
                             style = MaterialTheme.typography.bodySmall,
                             color = LocalSkin.current.colors.textSecondary,
-                            modifier = Modifier.padding(horizontal = 4.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                         )
                     }
-                }
-                if (sections.all { it.second.isEmpty() }) {
+                } else if (sections.all { it.second.isEmpty() }) {
                     item(key = "\u0000none", span = { GridItemSpan(maxLineSpan) }) {
-                        Text("No skins match \u201c${query.trim()}\u201d", color = LocalSkin.current.colors.textSecondary, modifier = Modifier.padding(8.dp))
+                        Text(if (query.isBlank()) "Nothing here" else "No skins match \u201c${query.trim()}\u201d", color = LocalSkin.current.colors.textSecondary, modifier = Modifier.padding(8.dp))
                     }
                 }
                 // A theme that brings its own icons shows them: an icon set chosen on top of every skin gives way.
@@ -515,7 +577,8 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                     // Colour choices of one theme are one tile: the one in use (or the first) stands for them.
                     val choicesOf = all.filter { it.family != null }.groupBy { it.family!! }
                     val skins = all.filter { s -> s.family == null || s === (choicesOf[s.family]!!.firstOrNull { it.id == current.id } ?: choicesOf[s.family]!!.first()) }
-                    item(key = "\u0000head$title", span = { GridItemSpan(maxLineSpan) }) {
+                    // Only the pages with something to do in their heading have one.
+                    if (kind == SkinKind.FAVOURITES || kind == SkinKind.HIDDEN) item(key = "\u0000head$title", span = { GridItemSpan(maxLineSpan) }) {
                         Row(Modifier.fillMaxWidth().padding(top = 4.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text("  ${skins.size}", style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary, modifier = Modifier.weight(1f))
@@ -534,13 +597,13 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                     fun tile(skin: Skin, modifier: Modifier) = SkinTile(
                         skin = skin,
                         choices = skin.family?.let { choicesOf[it] }.orEmpty(),
-                        tag = (skin.family?.let { choicesOf[it] }?.size ?: 1).let { n -> if (n > 1) "$n choices" else kindOf(skin, store).tag },
                         onChoices = if ((skin.family?.let { choicesOf[it] }?.size ?: 1) > 1) ({ choicesFor = skin.family }) else null,
                         onChoose = { haptics.tick(); choose(it) },
                         systemDark = systemDark,
                         previewDark = previewDark,
                         selected = skin.id == current.id,
-                        onClick = { haptics.tick(); choose(skin) },
+                        // A tile that holds several looks opens them; any other is put on.
+                        onClick = { haptics.tick(); if ((skin.family?.let { choicesOf[it] }?.size ?: 1) > 1) choicesFor = skin.family else choose(skin) },
                         onDelete = if (store.isBuiltIn(skin)) null else ({ (skin.family?.let { choicesOf[it] } ?: listOf(skin)).forEach(store::delete) }),
                         onPreview = { showcase = skin },
                         favourite = store.keyOf(skin) in favourites,
@@ -556,23 +619,24 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
     }
 }
 
-/** The kinds of look in the one skin list. */
-private enum class SkinKind(val label: String, val tag: String) {
-    ALL("All", ""),
-    FAVOURITES("Favourites", ""),
-    PLAIN("Plain", ""),
-    GLASS("Glass", "Glass"),
-    ICONS("Own icons", "Own icons"),
-    YOURS("Yours", "Yours"),
-    HIDDEN("Hidden", ""),
+/** What the chips over the skin list narrow it to. */
+private enum class SkinKind(val label: String) {
+    ALL("All"),
+    FAVOURITES("Favourites"),
+    LIGHT("Light"),
+    DARK("Dark"),
+    GLASS("Glass"),
+    YOURS("Yours"),
+    HIDDEN("Hidden"),
 }
 
-/** What a chip narrows the list to: the person's own skins, themes that bring their own icons, glass, and the rest. */
-private fun kindOf(skin: Skin, store: SkinStore): SkinKind = when {
-    !store.isBuiltIn(skin) -> SkinKind.YOURS
-    skin.layout.iconPack != null -> SkinKind.ICONS
-    skin.style == SkinStyle.GLASS -> SkinKind.GLASS
-    else -> SkinKind.PLAIN
+/** Whether [skin] is under the chip [kind]. Light and Dark go by how the skin looks by day: a dark one is dark always. */
+private fun inKind(skin: Skin, kind: SkinKind, store: SkinStore): Boolean = when (kind) {
+    SkinKind.LIGHT -> skin.palette(false).background.toColor().luminance() >= 0.5f
+    SkinKind.DARK -> skin.palette(false).background.toColor().luminance() < 0.5f
+    SkinKind.GLASS -> skin.style == SkinStyle.GLASS
+    SkinKind.YOURS -> !store.isBuiltIn(skin)
+    else -> true
 }
 
 /** The skin in use, as a large picture of the real screen, with what can be done to it underneath. */
@@ -584,7 +648,6 @@ private fun CurrentSkinCard(
     /** How day and night share the skins, when dark mode has one of its own. */
     nightNote: String?,
     onEdit: () -> Unit,
-    onMake: () -> Unit,
     night: @Composable () -> Unit,
 ) {
     val colors = LocalSkin.current.colors
@@ -593,25 +656,23 @@ private fun CurrentSkinCard(
         Box(Modifier.fillMaxWidth().height(232.dp)) {
             MiniScreen(skin, skin.palette(previewDark), Modifier.matchParentSize())
         }
-        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 12.dp)) {
-            Text("IN USE", style = MaterialTheme.typography.labelSmall, color = colors.accent)
-            Text(
-                if (skin.family != null && skin.variant != null) "${skin.family} \u00b7 ${skin.variant}" else skin.name,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (skin.description.isNotBlank()) {
-                Text(skin.description, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            androidx.compose.foundation.layout.FlowRow(
-                Modifier.padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilledTonalButton(onClick = onEdit) { Text("Edit") }
+        Column(Modifier.padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 12.dp)) {
+            // The name and what it is on the left, what can be done to it on the right.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (skin.family != null && skin.variant != null) "${skin.family} \u00b7 ${skin.variant}" else skin.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (skin.description.isNotBlank()) {
+                        Text(skin.description, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Pill("Edit", null, onEdit)
                 night()
-                androidx.compose.material3.OutlinedButton(onClick = onMake) { Text("From a colour") }
             }
             if (nightNote != null) {
                 Text(nightNote, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, modifier = Modifier.padding(top = 6.dp))
@@ -620,14 +681,29 @@ private fun CurrentSkinCard(
     }
 }
 
+/** A small rounded button for the card of the skin in use. */
+@Composable
+private fun Pill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, onClick: () -> Unit) {
+    val colors = LocalSkin.current.colors
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(colors.accent.copy(alpha = 0.16f)).clickable(onClick = onClick)
+            .heightIn(min = 40.dp).widthIn(max = 150.dp).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(label, style = MaterialTheme.typography.labelLarge, color = colors.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 /** Lets dark mode have a skin of its own, for example a bright skin by day and a glass one at night. */
 @Composable
 private fun NightSkinButton(all: List<Skin>, night: Skin?, onPick: (Skin?) -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    FilledTonalButton(onClick = { menu = true }) {
-        Icon(Icons.Filled.DarkMode, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(if (night == null) "Night: same" else "Night: ${night.name}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Box {
+        Pill(if (night == null) "Night: same" else "Night: ${night.name}", Icons.Filled.DarkMode) { menu = true }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("Same as day") }, onClick = { menu = false; onPick(null) })
             for (skin in all) {
@@ -702,15 +778,16 @@ private fun sampleIcons(set: IconSet): List<Pair<IconRole, androidx.compose.ui.g
  * row starts with "From the skin", which hands that choice back to the skin.
  */
 @Composable
-private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit) {
+private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit, sheet: Boolean = false) {
     val systemMotionOff = app.strata.motion.rememberSystemMotionOff()
     val active = LocalSkin.current
     val colors = active.colors
     val motion = LocalMotion.current
-    var open by rememberSaveable { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(sheet) }
     val turn by animateFloatAsState(if (open) 180f else 0f, motion.spatial(), label = "arrow")
-    Column(Modifier.fillMaxWidth().skinCard()) {
-        Row(
+    Column(if (sheet) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().skinCard()) {
+        // In a sheet the choices stand open under the sheet's own title.
+        if (!sheet) Row(
             Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1002,8 +1079,6 @@ private fun SkinTile(
     skin: Skin,
     /** The theme's colour choices, this one among them; empty for a skin that has none. */
     choices: List<Skin>,
-    /** What picking it changes, in a word or two. */
-    tag: String,
     /** Opens the tile's choices as pictures; null for a skin with none. */
     onChoices: (() -> Unit)? = null,
     onChoose: (Skin) -> Unit,
@@ -1054,6 +1129,9 @@ private fun SkinTile(
                 onClick = { menu = false; onHide?.invoke() },
             )
             if (onChoices != null) DropdownMenuItem(text = { Text("See all ${choices.size} choices") }, onClick = { menu = false; onChoices() })
+            if (choices.size > 1) for (choice in choices) if (choice.id != skin.id) {
+                DropdownMenuItem(text = { Text("Put on ${choice.variant ?: choice.name}") }, onClick = { menu = false; onChoose(choice) })
+            }
             if (onDelete != null) DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
         }
         // A small picture of the real screen in the skin's colours, fonts, icons and shapes, as in ReFile:
@@ -1086,85 +1164,53 @@ private fun SkinTile(
                 )
             }
         }
-        Row(
-            Modifier.fillMaxWidth().background(LocalSkin.current.colors.card).padding(start = 12.dp, top = 8.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Every tile the same height, as in ReFile: one line for the name, one row of colour dots, and the
-            // description fills what is left, cut short with an ellipsis. Worked out from the text sizes, so a
-            // larger font keeps the tiles even too.
-            val typo = MaterialTheme.typography
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            fun lines(style: androidx.compose.ui.text.TextStyle, n: Int) = with(density) {
-                val line = if (style.lineHeight.isSpecified) style.lineHeight else style.fontSize * 1.4f
-                (line * n).toDp()
-            }
-            val infoHeight = lines(typo.titleMedium, 1) + lines(typo.labelSmall, 1) + 28.dp +
-                if (compact) 0.dp else lines(typo.labelSmall, 1) + 2.dp + lines(typo.bodySmall, 3)
-            Column(Modifier.weight(1f).height(infoHeight)) {
-                // The theme's name comes first and largest; what kind of skin it is sits smaller beneath.
-                Text(
-                    if (choices.size > 1) skin.family ?: skin.name else skin.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = skin.type.titleFont.family(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (tag.isNotEmpty()) Text(
-                    if (onChoices != null) "${tag.uppercase()} \u203a" else tag.uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LocalSkin.current.colors.accent,
-                    maxLines = 1,
-                    modifier = if (onChoices != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "See the choices as pictures", onClick = onChoices) else Modifier,
-                )
+        // Under the picture, the same on every tile: the name, then one line. A tile that holds several looks
+        // shows a dot for each and how many; any other says what it is.
+        Column(Modifier.fillMaxWidth().background(LocalSkin.current.colors.card).padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)) {
+            Text(
+                when {
+                    compact -> skin.variant ?: skin.name
+                    choices.size > 1 -> skin.family ?: skin.name
+                    else -> skin.name
+                },
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = skin.type.titleFont.family(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!compact) Box(Modifier.fillMaxWidth().height(22.dp), contentAlignment = Alignment.CenterStart) {
                 if (choices.size > 1) {
-                    // One dot per colour; the ring marks the one this tile shows. Each dot shows whichever of the
-                    // theme's colours differs most between its choices (Dracula's choices share an accent).
-                    // If the choices look alike in this mode (Windows Platinum's differ only by day), the dots use the other mode.
+                    // Each dot shows whichever of the theme's colours differs most between its choices (Dracula's
+                    // share an accent). If they look alike in this mode, the dots use the other mode.
                     val (sign, dotsDark) = remember(choices, systemDark) {
                         val parts = listOf<(Palette) -> String>({ it.accent }, { it.folder }, { it.bar }, { it.accent2 }, { it.background })
                         parts.flatMap { part -> listOf(systemDark, !systemDark).map { mode -> Triple(part, mode, choices.map { part(it.palette(mode)) }.distinct().size) } }
                             .maxBy { it.third }.let { it.first to it.second }
                     }
-                    // One row, so every tile keeps its height; a long row slides sideways.
                     Row(
-                        Modifier.padding(top = 6.dp).then(if (compact) Modifier else Modifier.horizontalScroll(rememberScrollState())),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        Modifier.semantics(mergeDescendants = true) { contentDescription = "${choices.size} choices" },
+                        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        for (choice in choices.take(if (compact) 5 else 16)) {
+                        for (choice in choices.take(7)) {
                             val on = choice.id == skin.id
                             Box(
-                                Modifier.size(if (on) 22.dp else 18.dp).clip(CircleShape)
+                                Modifier.size(14.dp).clip(CircleShape)
                                     .border(if (on) 2.dp else 1.dp, if (on) LocalSkin.current.colors.text else LocalSkin.current.colors.line, CircleShape)
-                                    .padding(if (on) 3.dp else 1.dp).clip(CircleShape).background(sign(choice.palette(dotsDark)).toColor())
-                                    .clickable { onChoose(choice) }
-                                    .semantics { contentDescription = "${choice.variant ?: choice.name}" + if (on) ", shown" else "" },
+                                    .padding(if (on) 3.dp else 1.dp).clip(CircleShape).background(sign(choice.palette(dotsDark)).toColor()),
                             )
                         }
-                        if (compact && choices.size > 5) Text("+${choices.size - 5}", style = MaterialTheme.typography.labelSmall)
+                        Text("${choices.size}", style = MaterialTheme.typography.labelSmall, color = LocalSkin.current.colors.textSecondary, modifier = Modifier.padding(start = 3.dp))
                     }
-                    if (!compact) Text(
-                        skin.variant.orEmpty(),
-                        style = MaterialTheme.typography.labelSmall,
+                } else {
+                    Text(
+                        skin.description.ifBlank { if (onDelete != null) "Yours" else "" },
+                        style = MaterialTheme.typography.bodySmall,
                         color = LocalSkin.current.colors.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
                     )
                 }
-                if (!compact) Text(
-                    skin.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = LocalSkin.current.colors.textSecondary,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-            }
-            IconButton(onClick = onPreview) { PackIcon(IconRole.HIDDEN, Icons.Filled.Visibility, contentDescription = "Preview ${skin.name}", tint = LocalSkin.current.colors.textSecondary) }
-            if (onDelete != null && !compact) {
-                IconButton(onClick = onDelete) { PackIcon(IconRole.DELETE, Icons.Filled.Delete, contentDescription = "Delete ${skin.name}") }
             }
         }
     }

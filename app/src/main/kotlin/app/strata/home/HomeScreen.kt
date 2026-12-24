@@ -902,11 +902,11 @@ fun HomeScreen(
                                     if (HomeArrange.sections != before) pinchHaptics.tick()
                                     HomeArrange.sections != before
                                 },
+                                tools = { CardSizeChips(HomeArrange.cardSize(part.id)) { HomeArrange.setCardSize(context, part.id, it); pinchHaptics.tick() } },
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    CardSizeChips(HomeArrange.cardSizes[part.id] ?: CardSize.M) { HomeArrange.setCardSize(context, part.id, it); pinchHaptics.tick() }
                                     // Shown at the full width here, so the frames stay one list to drag in.
-                                    val shownAs = if (HomeArrange.cardSizes[part.id] == CardSize.L) CardSize.L else CardSize.M
+                                    val shownAs = if (HomeArrange.cardSize(part.id) == CardSize.L) CardSize.L else CardSize.M
                                     androidx.compose.runtime.CompositionLocalProvider(LocalCardSize provides shownAs) { for (piece in sink) piece() }
                                 }
                             }
@@ -1304,6 +1304,8 @@ private fun ArrangeFrame(
     modifier: Modifier,
     onShow: () -> Unit,
     onMove: (Int) -> Boolean,
+    /** Buttons for the card, between its strip and the card itself, where the layer that lifts the card doesn't cover them. */
+    tools: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
     val colors = LocalSkin.current.colors
@@ -1311,6 +1313,7 @@ private fun ArrangeFrame(
     val dragging = drag.id == id
     val move by androidx.compose.runtime.rememberUpdatedState(onMove)
     var stripHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var toolsHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     fun sections() = grid.layoutInfo.visibleItemsInfo.filter {
         val k = it.key as? String
         k != null && k.startsWith("arrange:") && k != "arrange:hint" && k != "arrange:more"
@@ -1429,6 +1432,7 @@ private fun ArrangeFrame(
                 modifier = Modifier.fillMaxWidth().skinCard().padding(16.dp),
             )
         } else {
+            Box(Modifier.fillMaxWidth().onSizeChanged { toolsHeight = it.height }.padding(bottom = 12.dp)) { tools() }
             Box(
                 if (dragging) Modifier.border(1.5.dp, colors.accent, RoundedCornerShape(LocalSkin.current.skin.shape.card.dp)) else Modifier,
             ) {
@@ -1437,7 +1441,7 @@ private fun ArrangeFrame(
                 Box(
                     Modifier.matchParentSize().pointerInput(id) {
                         detectDragGesturesAfterLongPress(
-                            onDragStart = { at -> begin(stripHeight + at.y) },
+                            onDragStart = { at -> begin(stripHeight + toolsHeight + at.y) },
                             onDragEnd = { end() },
                             onDragCancel = { end() },
                         ) { change, amount ->

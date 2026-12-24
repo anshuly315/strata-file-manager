@@ -81,6 +81,13 @@ object HomeSteps {
         HomeView.LARGE -> cardSteps - 2
         else -> usual
     }
+    /**
+     * The sizes to keep for the Cards view when Home leaves [view] for it: what each card of [ids] showed there.
+     * Lines has no cards, so the sizes chosen before stay.
+     */
+    fun keptSizes(view: HomeView, ids: List<String>, chosen: Map<String, CardSize>): Map<String, CardSize> =
+        if (view == HomeView.TILES || view == HomeView.LARGE) chosen + ids.associateWith { card(view, it, chosen[it]) } else chosen
+
     /** The size a card has in a view: Tiles are all small but the categories, Large all big, Cards as chosen. */
     fun card(view: HomeView, id: String, chosen: CardSize?): CardSize = when (view) {
         HomeView.TILES -> if (id == "categories") CardSize.M else CardSize.S
@@ -151,6 +158,14 @@ object HomeArrange {
     fun cardSize(id: String): CardSize = HomeSteps.card(view, id, cardSizes[id])
 
     fun setCardSize(context: Context, id: String, size: CardSize) {
+        // Only the Cards view draws each card at its own size: Tiles and Large give every card theirs, and Lines has
+        // no cards. A size picked for one card used to change nothing there. Now Home goes to Cards, every other
+        // card keeping the size it had on screen, at the same zoom.
+        val was = view
+        if (was != HomeView.CARDS) {
+            cardSizes = HomeSteps.keptSizes(was, SECTIONS.map { it.id }, cardSizes)
+            setStep(context, this.size + 2)
+        }
         cardSizes = cardSizes + (id to size)
         prefs(context).edit().putString("card.sizes", cardSizes.entries.joinToString("|") { "${it.key}=${it.value.name}" }).apply()
     }

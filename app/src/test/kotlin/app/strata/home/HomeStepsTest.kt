@@ -23,4 +23,17 @@ class HomeStepsTest {
         assertEquals(CardSize.M, HomeSteps.card(HomeView.TILES, "categories", null))
         assertEquals(CardSize.L, HomeSteps.card(HomeView.LARGE, "storage", CardSize.S))
     }
+
+    /** A size picked in Tiles or Large takes Home to Cards with what was on screen; it used to change nothing. */
+    @org.junit.Test
+    fun leavingTilesOrLargeKeepsWhatEachCardShowed() {
+        val ids = listOf("storage", "recent", "categories")
+        val chosen = mapOf("recent" to CardSize.L)
+        assertEquals(mapOf("storage" to CardSize.S, "recent" to CardSize.S, "categories" to CardSize.M), HomeSteps.keptSizes(HomeView.TILES, ids, chosen))
+        assertEquals(ids.associateWith { CardSize.L }, HomeSteps.keptSizes(HomeView.LARGE, ids, chosen))
+        assertEquals(chosen, HomeSteps.keptSizes(HomeView.LINES, ids, chosen))
+        assertEquals(chosen, HomeSteps.keptSizes(HomeView.CARDS, ids, chosen))
+        // In Cards the size chosen is the size drawn.
+        assertEquals(CardSize.S, HomeSteps.card(HomeView.CARDS, "storage", CardSize.S))
+    }
 }
