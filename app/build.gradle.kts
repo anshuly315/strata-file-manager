@@ -86,6 +86,9 @@ android {
         "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!<dir>windows:!<dir>mit-*"
 
     packaging {
+        // The USB library's two native files exist twice: its own, laid out for 4 KB memory pages, and the ones in
+        // src/main/jniLibs rebuilt for 16 KB (tools/usb16k). The app's own come first and are the ones kept.
+        jniLibs.pickFirsts += setOf("lib/arm64-v8a/liberrno-lib.so", "lib/arm64-v8a/libusb-lib.so", "lib/x86_64/liberrno-lib.so", "lib/x86_64/libusb-lib.so")
         resources {
             // Notices that several libraries ship under the same name; none is read at run time.
             excludes += setOf(
