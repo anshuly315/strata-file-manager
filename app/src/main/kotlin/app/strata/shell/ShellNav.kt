@@ -4,7 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** Asks for the Terminal, Logcat or Licences screen from anywhere; MainActivity opens it and clears the ask. */
+/** Asks for the Terminal, Logcat or Licences screen from anywhere; StrataActivity opens it and clears the ask. */
 object ShellNav {
     enum class Kind { TERMINAL, LOGCAT, LICENCES, SSH }
     data class Ask(val kind: Kind, val dir: String? = null)

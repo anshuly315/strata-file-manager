@@ -119,7 +119,7 @@ object Arrivals {
         val folder = news[0].folder.trimEnd('/')
         val oneFolder = news.all { it.folder == news[0].folder }
         AppLock.load(context)
-        val open = Intent(context, app.strata.MainActivity::class.java).setAction("app.strata.arrivals").putExtra(EXTRA_FOLDER, "/storage/emulated/0/$folder").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val open = Intent(context, app.strata.StrataActivity::class.java).setAction("app.strata.arrivals").putExtra(EXTRA_FOLDER, "/storage/emulated/0/$folder").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val names = news.take(6).joinToString("\n") { it.name } + if (news.size > 6) "\nand ${news.size - 6} more" else ""
         val note = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)

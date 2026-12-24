@@ -17,7 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import app.strata.MainActivity
+import app.strata.StrataActivity
 import app.strata.R
 import app.strata.ops.Operations
 import app.strata.vfs.Paths
@@ -223,7 +223,7 @@ class CastService : Service() {
             .setContentTitle(Casting.now?.let(Paths::name) ?: "Playing on a TV")
             .setContentText(Casting.tv?.let { "On ${it.name}" })
             .setContentIntent(
-                PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE),
+                PendingIntent.getActivity(this, 0, Intent(this, StrataActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE),
             )
             .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
             .addAction(if (playing) button(android.R.drawable.ic_media_pause, "Pause", TOGGLE, 1) else button(android.R.drawable.ic_media_play, "Play", TOGGLE, 1))

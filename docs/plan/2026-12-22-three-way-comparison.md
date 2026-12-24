@@ -1,6 +1,6 @@
 # Strata, MiXplorer and ReFile side by side (22 December 2026)
 
-> **Updated 24 December 2026.** Added: music keeps playing when Strata is put away, with Android's own controls (notification, lock screen, headset buttons); a list in Settings to switch off viewers and tools that are not used; the Skins screen reworked, with looks of one idea folded into one tile (19 tiles), the skin in use shown large, and the icon sets listed with samples of their pictures; a full video player; unused apps, app caches and uninstalling several apps; LocalSend; drawing on photos; named tags; keyboard shortcuts; a PIN of its own for the app lock; weekly settings copies; a note about new files; write-speed test; saved app lists; text from the web page; four more swipe actions; running saved tasks from Tasker and similar apps; files locked for one person (the open age format); films, songs and photos played on a TV over Wi-Fi (DLNA, not Chromecast). Tried on the emulator only.
+> **Updated 24 December 2026.** Added: music keeps playing when Strata is put away, with Android's own controls (notification, lock screen, headset buttons); a list in Settings to switch off viewers and tools that are not used; the Skins screen reworked, with looks of one idea folded into one tile (19 tiles), the skin in use shown large, and the icon sets listed with samples of their pictures; a full video player; unused apps, app caches and uninstalling several apps; LocalSend; drawing on photos; named tags; keyboard shortcuts; a PIN of its own for the app lock; weekly settings copies; a note about new files; write-speed test; saved app lists; text from the web page; four more swipe actions; running saved tasks from Tasker and similar apps; files locked for one person (the open age format); films, songs and photos played on a TV over Wi-Fi (DLNA, not Chromecast); eight app icons to choose from. Tried on the emulator only.
 >
 > **Updated 23 December 2026, evening.** Added: Strata updates itself from inside the app; pinch to resize in steps with tiles that grow and slide to their place (as Poweramp does), going on between list and grid; Home in four views by pinching (Lines, Tiles, Cards, Large) with a size for each card (S, M, L). The build on the phone is now a release one. The pinch was timed on the owner's phone; the Home views were checked on an emulator only.
 >
@@ -224,7 +224,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | Select by tapping the icon | Yes | Yes | No |
 | Highlight visited folders | Yes | Yes | No |
 | Press back twice to exit | Yes | Yes | No |
-| Other app icons | No | No | Yes |
+| Other app icons | Yes (eight) | No | Yes |
 
 ## 11. Home screen and system
 

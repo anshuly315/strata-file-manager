@@ -19,7 +19,7 @@ import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import android.widget.Toast
-import app.strata.MainActivity
+import app.strata.StrataActivity
 import app.strata.Prefs
 import app.strata.R
 import app.strata.browser.EXTRA_FILE
@@ -57,7 +57,7 @@ object WidgetData {
 }
 
 private fun openApp(context: Context, code: Int, change: Intent.() -> Unit = {}): PendingIntent = PendingIntent.getActivity(
-    context, code, Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).apply(change),
+    context, code, Intent(context, StrataActivity::class.java).setAction(Intent.ACTION_VIEW).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).apply(change),
     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
 )
 
@@ -116,7 +116,7 @@ abstract class ListWidget(private val kind: String) : AppWidgetProvider() {
             val refresh = Intent(context, javaClass).setAction(ACTION_REFRESH).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             views.setOnClickPendingIntent(R.id.widget_refresh, PendingIntent.getBroadcast(context, id, refresh, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             // Each row fills in what it opens, so this one has to stay open to that; it can only ever start Strata.
-            val open = Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val open = Intent(context, StrataActivity::class.java).setAction(Intent.ACTION_VIEW).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
             views.setPendingIntentTemplate(R.id.widget_items, PendingIntent.getActivity(context, 5000 + id, open, flags))
             runCatching { manager.updateAppWidget(id, views) }

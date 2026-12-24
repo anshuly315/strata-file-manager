@@ -83,7 +83,7 @@ import app.strata.ui.PermissionGate
 
 private enum class Screen { SOURCE, KEYS, CUSTOMISE, SETTINGS, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT, HTML, AUDIO, EPUB, COMIC, TERMINAL, SSH, LOGCAT, LICENCES }
 
-class MainActivity : ComponentActivity() {
+class StrataActivity : ComponentActivity() {
     /** The folder a home-screen shortcut asked for, until the screen has opened it. */
     private val askedFolder = MutableStateFlow<String?>(null)
 
@@ -156,7 +156,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) intent?.getStringExtra(EXTRA_FOLDER)?.let { askedFolder.value = it }
         if (savedInstanceState == null) wantsBin(intent)
         if (savedInstanceState == null) wantsFile(intent)
-        Thread { app.strata.browser.setIconMenu(applicationContext) }.start()
+        Thread { app.strata.settings.AppIcon.moveShortcuts(applicationContext); app.strata.browser.setIconMenu(applicationContext) }.start()
         enableEdgeToEdge()
         val store = SkinStore(applicationContext)
         val prefs = Prefs(applicationContext)
@@ -193,7 +193,7 @@ class MainActivity : ComponentActivity() {
             SkinTheme(look, tweaks.motion, tweaks.accent, tweaks.trueBlack) {
               CompositionLocalProvider(LocalFolderColors provides folderColors) {
                // App lock covers everything until the phone's lock is passed (see AppLock).
-               app.strata.settings.AppLockCover(this@MainActivity)
+               app.strata.settings.AppLockCover(this@StrataActivity)
                // A device asking to reach the phone while sharing is on is answered from any screen.
                app.strata.net.ShareAskDialog()
                app.strata.tools.CastDialog()
@@ -304,7 +304,7 @@ class MainActivity : ComponentActivity() {
                         fileAsked?.let { path ->
                             askedFile.value = null
                             val entry = runCatching { Operations.fs.stat(path) }.getOrNull()
-                            if (entry == null) android.widget.Toast.makeText(this@MainActivity, "That file is no longer there", android.widget.Toast.LENGTH_SHORT).show()
+                            if (entry == null) android.widget.Toast.makeText(this@StrataActivity, "That file is no longer there", android.widget.Toast.LENGTH_SHORT).show()
                             else if (!openBuiltIn(entry)) vm.openPathElsewhere(path)
                         }
                     }
@@ -314,7 +314,7 @@ class MainActivity : ComponentActivity() {
                         val now = android.os.SystemClock.elapsedRealtime()
                         if (now - backAt < 2500) finish() else {
                             backAt = now
-                            android.widget.Toast.makeText(this@MainActivity, "Press Back again to leave", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(this@StrataActivity, "Press Back again to leave", android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }
                     val storage = remember { android.os.Environment.getExternalStorageDirectory().absolutePath }

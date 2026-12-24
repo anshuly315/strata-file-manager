@@ -25,6 +25,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Palette
@@ -316,6 +317,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
 
                 Card("Look and feel", "") {
                     Link("Skins", "Colours, glass, icons and fonts", Icons.Filled.Palette, onOpenSkins)
+                    var icons by remember { mutableStateOf(false) }
+                    if (icons) AppIconDialog { icons = false }
+                    Link("App icon", "Eight looks for the home screen", Icons.Filled.Apps) { icons = true }
                     Link("Gestures and touch", "Vibration, swipes, dragging and pinching", Icons.Filled.TouchApp, onOpenGestures)
                 }
 

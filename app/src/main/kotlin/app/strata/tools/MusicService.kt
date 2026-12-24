@@ -19,7 +19,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.core.content.ContextCompat
-import app.strata.MainActivity
+import app.strata.StrataActivity
 import app.strata.R
 import app.strata.vfs.Paths
 
@@ -116,7 +116,7 @@ class MusicService : Service() {
         // Opens the player on the song that plays, the way a tap on its file would.
         val open = PendingIntent.getActivity(
             this, 0,
-            Intent(this, MainActivity::class.java)
+            Intent(this, StrataActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(app.strata.browser.EXTRA_FILE, if (Music.source.isNotEmpty() && Music.source != now && isPlaylist(Music.source)) Music.source else now)
                 .putExtra(app.strata.browser.EXTRA_KEY, app.strata.widget.WidgetData.key(this)),

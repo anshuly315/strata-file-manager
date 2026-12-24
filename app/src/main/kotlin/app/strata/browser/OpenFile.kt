@@ -153,7 +153,7 @@ fun pinFolder(context: Context, path: String): String {
     if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) return "This launcher doesn't take shortcuts"
     val name = Paths.name(path).ifEmpty { "Device" }
     return try {
-        val intent = Intent(context, app.strata.MainActivity::class.java)
+        val intent = Intent(context, app.strata.StrataActivity::class.java)
             .setAction(Intent.ACTION_VIEW)
             .putExtra(EXTRA_FOLDER, path)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -254,7 +254,7 @@ const val ACTION_BIN = "app.strata.OPEN_BIN"
 fun setIconMenu(context: Context) {
     fun entry(id: String, label: String, icon: Int, intent: android.content.Intent) = ShortcutInfoCompat.Builder(context, id)
         .setShortLabel(label).setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(context, icon))
-        .setIntent(intent.setClass(context, app.strata.MainActivity::class.java)).build()
+        .setIntent(intent.setClass(context, app.strata.StrataActivity::class.java)).build()
     val downloads = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).absolutePath
     runCatching {
         ShortcutManagerCompat.setDynamicShortcuts(context, listOf(
