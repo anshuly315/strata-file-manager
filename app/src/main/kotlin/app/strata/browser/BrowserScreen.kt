@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Category
@@ -320,6 +321,7 @@ fun BrowserScreen(
     // Password, split and shred questions for what is selected.
     var askLock by remember { mutableStateOf(false) }
     var askOpenLocked by remember { mutableStateOf(false) }
+    val castContext = androidx.compose.ui.platform.LocalContext.current
     var askLockFor by remember { mutableStateOf(false) }
     var askSplit by remember { mutableStateOf<FileEntry?>(null) }
     var askJoinPdfs by remember { mutableStateOf<List<FileEntry>?>(null) }
@@ -796,6 +798,7 @@ fun BrowserScreen(
                                                     onPlaylist = if (picked.isNotEmpty() && picked.all { !it.isDirectory && it.extension in app.strata.tools.Tools.audioTypes && !Operations.fs.needsCopyToOpen(it.path) }) ({ toPlaylist = picked.map { it.path } }) else null,
                                                     onSendLink = if (picked.isNotEmpty() && picked.none { Operations.fs.needsCopyToOpen(it.path) }) ({ sendLink = picked.map { it.path }; vm.clearSelection() }) else null,
                                                     onLocalSend = if (app.strata.settings.Features.on(app.strata.settings.Feature.LOCALSEND) && picked.isNotEmpty() && picked.none { Operations.fs.needsCopyToOpen(it.path) }) ({ localSend = picked.map { it.path }; vm.clearSelection() }) else null,
+                                                    onCast = if (app.strata.settings.Features.on(app.strata.settings.Feature.CAST) && picked.isNotEmpty() && picked.all { !it.isDirectory && app.strata.net.Casting.canCast(it.path) }) ({ app.strata.net.Casting.offer(castContext, picked.map { it.path }); vm.clearSelection() }) else null,
                                                     onCheckChecksums = oneFile?.takeIf { app.strata.vfs.ChecksumFiles.isOne(it.name) }?.let { file -> { vm.checkChecksums(file.path) } },
                                                     onWriteChecksums = if (picked.isNotEmpty() && tab.search == null) ({ vm.writeChecksums() }) else null,
                                                     onPrint = oneFile?.takeIf { app.strata.tools.Printing.canPrint(it) }?.let { file -> {
@@ -1918,6 +1921,7 @@ private fun SelectionBar(
     onPrint: (() -> Unit)? = null,
     onSendLink: (() -> Unit)? = null,
     onLocalSend: (() -> Unit)? = null,
+    onCast: (() -> Unit)? = null,
     onWriteChecksums: (() -> Unit)? = null,
     onCheckChecksums: (() -> Unit)? = null,
     onOrganise: (() -> Unit)? = null,
@@ -1980,6 +1984,7 @@ private fun SelectionBar(
                 MenuEntry("playlist", "Add to a playlist", Icons.AutoMirrored.Outlined.PlaylistAdd, 1) { onPlaylist?.invoke() } to (onPlaylist != null),
                 MenuEntry("print", "Print", Icons.Outlined.Print, 2) { onPrint?.invoke() } to (onPrint != null),
                 MenuEntry("localSend", "LocalSend", Icons.Outlined.Devices, 2) { onLocalSend?.invoke() } to (onLocalSend != null),
+                MenuEntry("cast", "Play on a TV", Icons.Outlined.Tv, 2) { onCast?.invoke() } to (onCast != null),
                 MenuEntry("sendLink", "Send by link", Icons.Outlined.QrCode2, 2) { onSendLink?.invoke() } to (onSendLink != null),
                 MenuEntry("checksumCheck", "Check the files", Icons.Outlined.FactCheck, 4) { onCheckChecksums?.invoke() } to (onCheckChecksums != null),
                 MenuEntry("checksumWrite", "Write checksums", Icons.Outlined.FactCheck, 4) { onWriteChecksums?.invoke() } to (onWriteChecksums != null),

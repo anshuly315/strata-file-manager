@@ -196,6 +196,7 @@ class MainActivity : ComponentActivity() {
                app.strata.settings.AppLockCover(this@MainActivity)
                // A device asking to reach the phone while sharing is on is answered from any screen.
                app.strata.net.ShareAskDialog()
+               app.strata.tools.CastDialog()
                ProvideFeel {
                 // The screens opened on top of home, newest last. Back closes the newest.
                 var stack by rememberSaveable {

@@ -112,6 +112,12 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <!-- Keeps the phone awake while a television plays a file from it. -->
+        <service
+            android:name=".net.CastService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <!-- Keeps Strata awake for a few minutes while a cloud's sign-in page is open in the browser. -->
         <service
             android:name=".net.SignInService"

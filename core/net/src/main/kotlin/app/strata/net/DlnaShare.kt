@@ -252,7 +252,7 @@ class DlnaShare(
         }
     }
 
-    private companion object {
+    internal companion object {
         const val DEVICE = "urn:schemas-upnp-org:device:MediaServer:1"
         val SERVICES = listOf("urn:schemas-upnp-org:service:ContentDirectory:1", "urn:schemas-upnp-org:service:ConnectionManager:1")
 

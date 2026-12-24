@@ -16,6 +16,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Compare
@@ -408,6 +409,13 @@ fun HomeScreen(
                         ),
                     )
                     if (featureOn(app.strata.settings.Feature.LOCALSEND)) add(Tile("LocalSend", "Nearby devices", Icons.Rounded.Devices, colors.accent2, { localSend = true }, vivid = Color(0xFF35C9C1) to Color(0xFF0E9AA7), symbol = Icons.Rounded.Devices))
+                    if (featureOn(app.strata.settings.Feature.CAST)) add(
+                        Tile(
+                            "Play on a TV", app.strata.net.Casting.tv?.let { "On ${it.name}" } ?: "Over Wi-Fi", Icons.Rounded.Tv, colors.accent3,
+                            { if (app.strata.net.Casting.tv != null) app.strata.net.Casting.open = true else toolHelp = "Play on a TV" to "Open a folder and select films, songs or photos. Then tap More and pick Play on a TV. The film, photo and music players have it too." },
+                            vivid = Color(0xFF9C8CFF) to Color(0xFF6A4BE0), symbol = Icons.Rounded.Tv,
+                        ),
+                    )
                     if (featureOn(app.strata.settings.Feature.NETWORK)) add(Tile("Network", "Cloud and servers", Icons.Filled.Router, colors.accent, onOpenNetwork, vivid = Color(0xFF4FB6FF) to Color(0xFF1F7AEC), symbol = Icons.Rounded.Cloud))
                     add(Tile("Recycle bin", binNote(), Icons.Filled.Delete, colors.textSecondary, onOpenTrash, role = IconRole.TRASH, vivid = Color(0xFFFF7B7B) to Color(0xFFD93C3C), symbol = Icons.Rounded.Delete))
                     if (featureOn(app.strata.settings.Feature.COMPARE)) add(Tile("Compare", "Files or folders", Icons.Rounded.Compare, colors.accent2, needsFiles("Compare", "Open a folder and select two files or two folders. Then tap More and pick Compare."), vivid = Color(0xFFFF6FA5) to Color(0xFFE0267A), symbol = Icons.Rounded.Compare))

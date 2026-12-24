@@ -62,8 +62,21 @@ object Dlna {
         target: InetSocketAddress = InetSocketAddress("239.255.255.250", 1900),
         onFound: (MediaServer) -> Unit = {},
     ): List<MediaServer> = withContext(Dispatchers.IO) {
+        val out = ArrayList<MediaServer>()
+        for (location in whoIs(SEARCH, waitMs, target)) {
+            val server = runCatching { describe(location) }.getOrNull() ?: continue
+            if (out.none { it.udn == server.udn }) {
+                out += server
+                onFound(server)
+            }
+        }
+        out.sortedBy { it.name.lowercase() }
+    }
+
+    /** Where the devices of the kind [search] on this network describe themselves. */
+    internal fun whoIs(search: String, waitMs: Int, target: InetSocketAddress): Set<String> {
         val locations = LinkedHashSet<String>()
-        val ask = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: $SEARCH\r\n\r\n").toByteArray()
+        val ask = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: $search\r\n\r\n").toByteArray()
         runCatching {
             DatagramSocket().use { socket ->
                 socket.soTimeout = 400
@@ -82,15 +95,7 @@ object Dlna {
                 }
             }
         }
-        val out = ArrayList<MediaServer>()
-        for (location in locations) {
-            val server = runCatching { describe(location) }.getOrNull() ?: continue
-            if (out.none { it.udn == server.udn }) {
-                out += server
-                onFound(server)
-            }
-        }
-        out.sortedBy { it.name.lowercase() }
+        return locations
     }
 
     internal fun locationOf(answer: String): String? =
@@ -195,9 +200,9 @@ object Dlna {
         java.text.SimpleDateFormat(pattern, java.util.Locale.US).parse(t.take(if (t.length >= 19) 19 else 10))?.time ?: 0
     }.getOrDefault(0)
 
-    private fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    internal fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-    private fun parse(xml: String) = DocumentBuilderFactory.newInstance().apply {
+    internal fun parse(xml: String) = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true
         // Nothing outside the text itself is ever fetched or expanded.
         runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
@@ -216,7 +221,7 @@ object Dlna {
         return out
     }
 
-    private fun Element.child(name: String): String? = children(name).firstOrNull()?.textContent
+    internal fun Element.child(name: String): String? = children(name).firstOrNull()?.textContent
 
     /** The file ending for a kind of media, for titles that carry none. */
     internal fun endingFor(mime: String): String = when (mime.lowercase().substringBefore(';')) {

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lyrics
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -226,6 +227,7 @@ fun AudioScreen(
     }
     val canChange = isList && !Operations.fs.needsCopyToOpen(path)
     val at = songs.indexOf(now)
+    val castContext = androidx.compose.ui.platform.LocalContext.current
     ViewerScaffold(
         title = if (isList) Paths.name(path).substringBeforeLast('.') else Paths.name(now),
         subtitle = note ?: if (songs.size > 1 && at >= 0) "${at + 1} of ${songs.size}" else null,
@@ -241,6 +243,10 @@ fun AudioScreen(
             if (now.isNotEmpty() && app.strata.vfs.SongTagFiles.canEdit(now) && !Operations.fs.needsCopyToOpen(now)) {
                 IconButton(onClick = { tagging = now }) { Icon(Icons.Outlined.Edit, contentDescription = "Edit tags") }
             }
+            if (now.isNotEmpty() && app.strata.settings.Features.on(app.strata.settings.Feature.CAST) && app.strata.net.Casting.canCast(now)) IconButton(onClick = {
+                Music.pause()
+                app.strata.net.Casting.offer(castContext, songs.filter { app.strata.net.Casting.canCast(it) }, now)
+            }) { Icon(androidx.compose.material.icons.Icons.Outlined.Tv, contentDescription = "Play on a TV") }
             IconButton(onClick = { onOpenElsewhere(now) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open with another app") }
         },
     ) {

@@ -81,6 +81,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.DisposableEffect
@@ -190,6 +191,7 @@ private fun OneVideo(
     // Where the finger is on the seek bar; null when it isn't being dragged.
     var dragging by remember { mutableStateOf<Float?>(null) }
     var controls by remember { mutableStateOf(true) }
+    val castContext = LocalContext.current
     val activity = LocalContext.current as? ComponentActivity
     // Floating over other apps in a small window (picture in picture).
     var floating by remember { mutableStateOf(activity?.isInPictureInPictureMode == true) }
@@ -507,6 +509,12 @@ private fun OneVideo(
                         }
                     }
                 }
+                // Also for a film this phone can't show itself: the television may know it.
+                if (app.strata.settings.Features.on(app.strata.settings.Feature.CAST) && app.strata.net.Casting.canCast(path)) IconButton(onClick = {
+                    runCatching { player?.pause() }
+                    playing = false
+                    app.strata.net.Casting.offer(castContext, listOf(path))
+                }) { Icon(Icons.Filled.Tv, contentDescription = "Play on a TV", tint = Color.White) }
                 if (activity != null && !failed) {
                     IconButton(onClick = {
                         runCatching { activity.enterPictureInPictureMode(pipParams(videoSize, autoEnter = playing)) }

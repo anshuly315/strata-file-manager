@@ -1,6 +1,6 @@
 # Strata, MiXplorer and ReFile side by side (22 December 2026)
 
-> **Updated 24 December 2026.** Added: music keeps playing when Strata is put away, with Android's own controls (notification, lock screen, headset buttons); a list in Settings to switch off viewers and tools that are not used; the Skins screen reworked, with looks of one idea folded into one tile (19 tiles), the skin in use shown large, and the icon sets listed with samples of their pictures; a full video player; unused apps, app caches and uninstalling several apps; LocalSend; drawing on photos; named tags; keyboard shortcuts; a PIN of its own for the app lock; weekly settings copies; a note about new files; write-speed test; saved app lists; text from the web page; four more swipe actions; running saved tasks from Tasker and similar apps; files locked for one person (the open age format). Tried on the emulator only.
+> **Updated 24 December 2026.** Added: music keeps playing when Strata is put away, with Android's own controls (notification, lock screen, headset buttons); a list in Settings to switch off viewers and tools that are not used; the Skins screen reworked, with looks of one idea folded into one tile (19 tiles), the skin in use shown large, and the icon sets listed with samples of their pictures; a full video player; unused apps, app caches and uninstalling several apps; LocalSend; drawing on photos; named tags; keyboard shortcuts; a PIN of its own for the app lock; weekly settings copies; a note about new files; write-speed test; saved app lists; text from the web page; four more swipe actions; running saved tasks from Tasker and similar apps; files locked for one person (the open age format); films, songs and photos played on a TV over Wi-Fi (DLNA, not Chromecast). Tried on the emulator only.
 >
 > **Updated 23 December 2026, evening.** Added: Strata updates itself from inside the app; pinch to resize in steps with tiles that grow and slide to their place (as Poweramp does), going on between list and grid; Home in four views by pinching (Lines, Tiles, Cards, Large) with a size for each card (S, M, L). The build on the phone is now a release one. The pinch was timed on the owner's phone; the Home views were checked on an emulator only.
 >
@@ -78,7 +78,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | LocalSend | Yes (send and receive while its window is open; tested with a stand-in, not the real app) | No | Yes |
 | Phone to phone over Wi-Fi Direct | No | Yes | Yes |
 | Send to a browser (link and QR) | Yes (only the picked files, while the window is open) | Yes ("Share local link") | Yes |
-| Cast to a TV | No | Yes | Yes |
+| Cast to a TV | Yes (DLNA sets; no Chromecast) | Yes | Yes |
 | Download from a link | Yes | Yes | Yes |
 | Keys so only one person can open a file | No | No | Yes ("Secure share") |
 
@@ -243,7 +243,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
   HTML viewer, EPUB reader, slide show, show on map, smart folders, change a file's date, quick look, drag and drop.
 - **Ahead of both:** logcat, auto-off for servers, arranging Home by holding a card, one-tap delete in every viewer
   with a swipe to the next file.
-- **Behind both:** casting, Wi-Fi Direct, in-app language, encrypted
+- **Behind both:** Wi-Fi Direct, in-app language, encrypted
   volumes, read aloud (not wanted).
 - **Behind MiXplorer only:** torrent server, extra clouds with their own sign-in (left out for now).
 - **Behind ReFile only:** PDF page tools (not wanted),

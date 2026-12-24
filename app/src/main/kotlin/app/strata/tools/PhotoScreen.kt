@@ -271,6 +271,11 @@ private fun PhotoPager(
                                 note = Printing.print(context, java.io.File(target), Paths.name(target)) { picture?.let { it.asAndroidBitmap() } }
                             }
                         })
+                        if (app.strata.settings.Features.on(app.strata.settings.Feature.CAST) && app.strata.net.Casting.canCast(photos[pager.currentPage])) DropdownMenuItem(text = { Text("Play on a TV") }, onClick = {
+                            menu = false
+                            playing = false
+                            app.strata.net.Casting.offer(context, photos.filter { app.strata.net.Casting.canCast(it) }, photos[pager.currentPage])
+                        })
                         if (local) DropdownMenuItem(text = { Text("Caption, date and place") }, onClick = { menu = false; notes = photos[pager.currentPage] })
                     }
                 }
