@@ -165,6 +165,8 @@ class StrataActivity : ComponentActivity() {
         FeelStore.init(applicationContext)
         // Files unpacked from archives for a look, left from last time.
         Thread { java.io.File(cacheDir, app.strata.tools.PEEK_DIR).deleteRecursively() }.start()
+        // Files opened from an encrypted folder last time, if Strata ended before it was locked.
+        if (app.strata.net.Unlocked.open.isEmpty()) app.strata.net.Unlocked.sweep(this)
         setContent {
             val daySkin by store.current.collectAsStateWithLifecycle()
             val nightSkin by store.night.collectAsStateWithLifecycle()

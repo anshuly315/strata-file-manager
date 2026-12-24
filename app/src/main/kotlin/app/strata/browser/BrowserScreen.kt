@@ -363,7 +363,7 @@ fun BrowserScreen(
     // browser starts, so Back leaves from there (to Home).
     // The grid keeps one number of columns upright and another on its side.
     val onSide = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
-    val atStart = Paths.normalize(tab.path).let { it == Paths.normalize(state.root) || it == Net.ROOT || Paths.parent(it) == Net.ROOT } && !vm.backByHistory(tab)
+    val atStart = Paths.normalize(tab.path).let { it == Paths.normalize(state.root) || it == Net.ROOT || (Paths.parent(it) == Net.ROOT && !app.strata.net.Unlocked.has(it)) } && !vm.backByHistory(tab)
     BackSwipe(enabled = !drawer.isOpen && (searching || tab.selecting || tab.search != null || !atStart)) {
         if (searching && !tab.selecting && tab.search == null) {
             searching = false
@@ -816,7 +816,7 @@ fun BrowserScreen(
                                                     onCopyPath = { vm.showMessage(copyText(context, "Path", picked.joinToString("\n") { it.path })) },
                                                     onCopyName = { vm.showMessage(copyText(context, "Name", picked.joinToString("\n") { it.name })) },
                                                     // One item on a cloud that makes links: a link others can open, copied.
-                                                    onOffline = picked.takeIf { p -> p.isNotEmpty() && p.all { !it.isDirectory && app.strata.elevated.RoutingFileSystem.isRemote(it.path) } }
+                                                    onOffline = picked.takeIf { p -> p.isNotEmpty() && p.all { !it.isDirectory && app.strata.elevated.RoutingFileSystem.isRemote(it.path) && !app.strata.net.Unlocked.has(it.path) } }
                                                         ?.let { files -> Pair(files.all { app.strata.net.OfflineFiles.isKept(it.path) }, { vm.toggleOffline() }) },
                                                     onCopyLink = picked.singleOrNull()?.takeIf { vm.sharesLinks(it.path) }?.let { item ->
                                                         {
@@ -1066,6 +1066,7 @@ fun BrowserScreen(
                                 listOf(tab, companion).sortedBy { t -> state.tabs.indexOfFirst { it.id == t.id } }
                             }
                             val header: @Composable (TabState, Modifier) -> Unit = { t, modifier ->
+                                Column(modifier) {
                                 PaneHeader(
                                     tab = t,
                                     root = state.root,
@@ -1079,7 +1080,7 @@ fun BrowserScreen(
                                     },
                                     onSearchOptions = { vm.focus(t.id); searchOptions = true },
                                     onCloseSearch = { vm.focus(t.id); vm.closeSearch(); searching = false },
-                                    modifier = modifier,
+                                    modifier = Modifier,
                                     onStepNewTab = { path -> vm.newTab(path) },
                                     onStepCopy = { path -> vm.showMessage(copyText(context, "Path", path)) },
                                     onToTop = { vm.scrollToTop(t.id) },
@@ -1087,6 +1088,8 @@ fun BrowserScreen(
                                     onHistoryForward = { vm.focus(t.id); vm.historyForward(t.id) },
                                     onHistoryJump = { i -> vm.focus(t.id); vm.historyJump(i, t.id) },
                                 )
+                                if (t.search == null) app.strata.net.LockedStrip(t.path, t.entries, t.loading) { path -> vm.focus(t.id); vm.open(path, t.id) }
+                                }
                             }
                             val body: @Composable (TabState, Modifier, PaddingValues) -> Unit = { t, modifier, room ->
                                 androidx.compose.runtime.CompositionLocalProvider(
@@ -1352,6 +1355,7 @@ fun BrowserScreen(
             vm.lockSelection(password, removeOriginals)
         }
     }
+    app.strata.net.LockedDialogs { path -> vm.open(path) }
     if (askLockFor) {
         app.strata.tools.LockForDialog(state.active.shown.count { it.path in state.active.selection && !it.isDirectory }, onDismiss = { askLockFor = false }) { keys, names ->
             askLockFor = false
@@ -1688,6 +1692,7 @@ private fun MainBar(
                 add(MenuEntry("newTab", "New tab", Icons.Outlined.Tab, 0, onNewTab))
                 add(MenuEntry("newFile", "New file", Icons.AutoMirrored.Outlined.NoteAdd, 0, onNewFile))
                 if (tab.search == null && power) add(MenuEntry("pasteText", "Paste as file", Icons.Outlined.ContentPaste, 0, onPasteText))
+                if (tab.search == null && app.strata.settings.Features.on(app.strata.settings.Feature.LOCKED) && !app.strata.net.Unlocked.has(tab.path) && tab.path != app.strata.net.Net.ROOT) add(MenuEntry("newLocked", "New encrypted folder", Icons.Outlined.Lock, 0) { app.strata.net.Unlocked.making = tab.path })
                 if (tab.search == null) add(MenuEntry("download", "Download from a link", Icons.Outlined.Download, 0) { LinkAsk.open = true })
                 if (power) add(MenuEntry("goTo", "Go to folder", Icons.Outlined.FolderOpen, 1, onGoTo))
                 add(MenuEntry("bookmark", if (marked) "Remove bookmark" else "Bookmark", if (marked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, 1, onToggleBookmark))

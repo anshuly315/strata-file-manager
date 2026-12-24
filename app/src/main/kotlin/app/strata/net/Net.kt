@@ -19,14 +19,17 @@ object Net {
     val store: NetStore get() = saved ?: error("Net.init has not run")
 
     @Volatile
-    private var app: Context? = null
+    private var context: Context? = null
 
     val mounts: NetMounts = NetMounts(
         prefix = ROOT,
-        configs = { saved?.connections ?: emptyList() },
+        configs = { saved?.connections.orEmpty() + Unlocked.open },
         open = { config ->
-            val context = app
-            if (config.kind == NetKind.DOCUMENTS && context != null) {
+            val context = context
+            if (config.kind == NetKind.LOCKED) {
+                // The encrypted folder may itself be on a server, so it is read through everything Strata reaches.
+                LockedFolders.open(config, app.strata.ops.Operations.fs)
+            } else if (config.kind == NetKind.DOCUMENTS && context != null) {
                 SharedFolderFileSystem(context, config)
             } else if (config.kind == NetKind.BLUETOOTH && context != null) {
                 BluetoothFileSystem(context, config)
@@ -50,7 +53,7 @@ object Net {
             if (saved == null) {
                 // Android ships a cut-down set of ciphers; SSH needs the full one.
                 runCatching { Remotes.useFullCrypto() }
-                app = context.applicationContext
+                this.context = context.applicationContext
                 OfflineFiles.load(context.applicationContext)
                 saved = NetStore(context.applicationContext)
             }

@@ -44,14 +44,15 @@ class ServerDocuments : DocumentsProvider() {
     }
 
     /** Only places on saved servers; never the phone's own files, whatever id is asked for. */
-    private fun path(id: String): String = Paths.normalize(id).also { if (!Net.isRemote(it) || it == Net.ROOT) throw FileNotFoundException(id) }
+    private fun path(id: String): String = Paths.normalize(id).also { if (!Net.isRemote(it) || it == Net.ROOT || Unlocked.has(it)) throw FileNotFoundException(id) }
 
     override fun queryRoots(projection: Array<out String>?): Cursor {
         val out = MatrixCursor(projection ?: ROOTS)
         val c = context ?: return out
         if (!isOn(c)) return out
         Net.init(c)
-        for (config in Net.store.connections) out.newRow().apply {
+        // An encrypted folder is unlocked for Strata alone, never for other apps.
+        for (config in Net.store.connections.filter { it.kind != NetKind.LOCKED }) out.newRow().apply {
             add(Root.COLUMN_ROOT_ID, config.id)
             add(Root.COLUMN_DOCUMENT_ID, Net.folderOf(config))
             add(Root.COLUMN_TITLE, config.name)

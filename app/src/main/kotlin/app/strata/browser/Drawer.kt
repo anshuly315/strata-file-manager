@@ -189,11 +189,11 @@ fun BrowserDrawer(
             }
             if (app.strata.settings.Features.on(app.strata.settings.Feature.NETWORK)) Item("Network", Icons.Filled.Router, current == "/net" || current.startsWith("/net/"), role = IconRole.SERVER, chip = Chip.NETWORK, onClick = onOpenNetwork)
             // Saved clouds and servers, each with how full it is where the service says, as Refile lists them.
-            for (config in app.strata.net.Net.store.connections) {
+            for (config in app.strata.net.Net.store.connections + app.strata.net.Unlocked.open) {
                 val folder = app.strata.net.Net.folderOf(config)
-                val space = DrawerSpace.of(folder)
+                val space = if (config.kind == app.strata.net.NetKind.LOCKED) null else DrawerSpace.of(folder)
                 Item(
-                    config.name, Icons.Filled.Cloud, current == folder || current.startsWith("$folder/"), chip = Chip.NETWORK,
+                    config.name, if (config.kind == app.strata.net.NetKind.LOCKED) Icons.Filled.Lock else Icons.Filled.Cloud, current == folder || current.startsWith("$folder/"), chip = Chip.NETWORK,
                     note = space?.let { sp ->
                         val used = app.strata.settings.Sizes.short(drawerContext, sp.used)
                         sp.total?.let { "$used of ${app.strata.settings.Sizes.short(drawerContext, it)} used" } ?: "$used used"

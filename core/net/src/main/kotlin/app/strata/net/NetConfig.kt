@@ -40,6 +40,8 @@ enum class NetKind(val label: String, val defaultPort: Int, val securePort: Int)
     BLUETOOTH("Bluetooth device", 0, 0),
     /** MEGA. [NetConfig.user] is the e-mail address, password a [MegaSession.secret]; the real password isn't kept. */
     MEGA("MEGA", 443, 443),
+    /** An encrypted folder seen unlocked. [NetConfig.host] is its path in Strata, label the [LockedKind], password what opens it. */
+    LOCKED("Encrypted folder", 0, 0),
     ;
 
     /** Plugged into the phone rather than reached over a network. */
@@ -50,7 +52,7 @@ enum class NetKind(val label: String, val defaultPort: Int, val securePort: Int)
     val signsIn: Boolean get() = this == GDRIVE || this == DROPBOX || this == ONEDRIVE || this == MEGA
 
     /** Kinds that are typed into the connection form, as opposed to picked in Android's chooser or signed in to. */
-    val typed: Boolean get() = this != DOCUMENTS && this != DLNA && this != BLUETOOTH && !onCable && !signsIn
+    val typed: Boolean get() = this != DOCUMENTS && this != DLNA && this != BLUETOOTH && this != LOCKED && !onCable && !signsIn
 }
 
 /** One saved connection. Its [name] is also the folder it appears as under the network root. */
@@ -108,6 +110,7 @@ data class NetConfig(
             if (kind.signsIn) return if (user.isEmpty()) kind.label else "${kind.label} · $user"
             if (kind == NetKind.DLNA) return "Media server · $host"
             if (kind.onCable) return label.ifEmpty { kind.label }
+            if (kind == NetKind.LOCKED) return "$label · $host"
             if (kind == NetKind.BLUETOOTH) return "Bluetooth · $host"
             val scheme = when (kind) {
                 NetKind.FTP -> if (secure) "ftps" else "ftp"
@@ -120,6 +123,7 @@ data class NetConfig(
                 NetKind.NFS -> "nfs"
                 NetKind.MTP, NetKind.USBDRIVE -> "usb"
                 NetKind.BLUETOOTH -> "bluetooth"
+                NetKind.LOCKED -> "file"
                 NetKind.GDRIVE, NetKind.DROPBOX, NetKind.ONEDRIVE, NetKind.MEGA -> "https"
             }
             val who = if (user.isEmpty()) "" else "$user@"

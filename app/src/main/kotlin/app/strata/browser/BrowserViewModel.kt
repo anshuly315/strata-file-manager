@@ -708,6 +708,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             // The list of network connections is a starting point of its own, not a folder under "/".
             Paths.normalize(tab.path) == Net.ROOT -> false
             // The top of a cloud or server goes back to where it was opened from (Home), not to that list.
+            // An unlocked folder goes back to where its encrypted one is kept.
+            Paths.parent(Paths.normalize(tab.path)) == Net.ROOT && app.strata.net.Unlocked.has(tab.path) -> {
+                open(Net.mounts.configFor(tab.path)?.host?.let { Paths.parent(it) } ?: s.root); true
+            }
             Paths.parent(Paths.normalize(tab.path)) == Net.ROOT -> false
             Paths.normalize(tab.path) != Paths.normalize(s.root) && s.canGoUp(tab) -> {
                 open(Paths.parent(tab.path) ?: "/"); true

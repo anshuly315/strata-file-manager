@@ -28,6 +28,7 @@ enum class Feature(val label: String, val note: String, val group: String) {
     SHARING("Share this phone", "Web, FTP, SFTP, Windows", TOOLS),
     LOCALSEND("LocalSend", "To and from nearby devices", TOOLS),
     CAST("Play on a TV", "Films, songs and photos over Wi-Fi", TOOLS),
+    LOCKED("Encrypted folders", "Cryptomator, gocryptfs, EncFS", TOOLS),
     NETWORK("Network", "Cloud drives and servers", TOOLS),
     COMPARE("Compare", "Files or folders", TOOLS),
     JOIN_PDF("Join PDFs", "", TOOLS),

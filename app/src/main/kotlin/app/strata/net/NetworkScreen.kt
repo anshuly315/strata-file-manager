@@ -425,7 +425,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                         detail = "Browse the files of a paired device that offers them, such as an older phone or a computer",
                         onClick = { onBluetooth = true },
                     )
-                    for (config in data.connections.filter { it.kind == NetKind.DOCUMENTS || it.kind.onCable || it.kind == NetKind.BLUETOOTH }) {
+                    for (config in data.connections.filter { it.kind == NetKind.DOCUMENTS || it.kind.onCable || it.kind == NetKind.BLUETOOTH || it.kind == NetKind.LOCKED }) {
                         ConnectionCard(
                             config = config,
                             onOpen = { onOpenFolder(Net.folderOf(config)) },
@@ -652,7 +652,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
         MovingDialog(
             onDismissRequest = { removing = null },
             title = { Text("Remove ${config.name}?") },
-            text = { Text("Strata forgets this connection and its password. Nothing on the server is deleted.") },
+            text = { Text(if (config.kind == NetKind.LOCKED) "Strata forgets the password and locks the folder. The encrypted files stay where they are." else "Strata forgets this connection and its password. Nothing on the server is deleted.") },
             confirmButton = {
                 TextButton(onClick = {
                     store.remove(config.id)
@@ -661,6 +661,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                     // Not the screen's own scope: this should finish even if the screen is left.
                     if (config.kind == NetKind.MEGA) kotlin.concurrent.thread { Mega.signOut(config.password) }
                     SharedFolderFileSystem.disconnect(context, config)
+                    if (config.kind == NetKind.LOCKED) Unlocked.sweep(context)
                     removing = null
                 }) { Text("Remove") }
             },
@@ -698,7 +699,7 @@ private fun iconFor(kind: NetKind): ImageVector = when (kind) {
     NetKind.GDRIVE -> Icons.Filled.AddToDrive
     NetKind.DROPBOX -> Icons.Filled.CloudQueue
     NetKind.ONEDRIVE -> Icons.Filled.CloudCircle
-    NetKind.MEGA -> Icons.Filled.Lock
+    NetKind.MEGA, NetKind.LOCKED -> Icons.Filled.Lock
 }
 
 @Composable

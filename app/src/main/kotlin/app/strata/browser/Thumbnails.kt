@@ -64,8 +64,9 @@ object Thumbnails {
     }
 
     private suspend fun remote(context: Context, entry: FileEntry, px: Int, key: String): Bitmap? {
-        val disk = diskFile(context, key)
-        if (disk.isFile) return decode(disk.readBytes(), px)
+        // Nothing readable from an encrypted folder is ever kept on the phone: its previews live in memory only.
+        val disk = if (app.strata.net.Unlocked.has(entry.path)) null else diskFile(context, key)
+        if (disk?.isFile == true) return decode(disk.readBytes(), px)
         val made = runCatching { Operations.fs.thumbnail(entry.path, px) }.getOrNull()
             ?.takeIf { it.isNotEmpty() }
             ?: if (entry.extension in Tools.photoTypes && entry.size in 1..REMOTE_PHOTO_LIMIT) {
@@ -76,7 +77,7 @@ object Thumbnails {
             ?: return null
         val bitmap = decode(made, px) ?: return null
         // A small copy on disk, whatever size came down.
-        runCatching { disk.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) } }
+        if (disk != null) runCatching { disk.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) } }
         return bitmap
     }
 
