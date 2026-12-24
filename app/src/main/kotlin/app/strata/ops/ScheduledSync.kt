@@ -69,6 +69,7 @@ val SYNC_REPEATS = listOf("Once" to 0, "Every hour" to 1, "Every 6 hours" to 6, 
 object SyncSchedules {
     private const val PREFS = "syncs"
     private const val JOB_BASE = 7_000
+    private const val NOW_BASE = 7_000_000
 
     /** The schedules, for the screen that lists them. */
     var all by mutableStateOf<List<SyncSchedule>>(emptyList())
@@ -140,7 +141,16 @@ object SyncSchedules {
         save(context, all.filter { it.id != schedule.id })
     }
 
-    internal fun idOf(jobId: Int): Int = jobId - JOB_BASE
+    internal fun idOf(jobId: Int): Int = if (jobId >= NOW_BASE) jobId - NOW_BASE else jobId - JOB_BASE
+
+    /** Runs [schedule] once, as soon as Android allows, beside its own times. Asking again while it waits changes nothing. */
+    fun runSoon(context: Context, schedule: SyncSchedule) {
+        val job = JobInfo.Builder(NOW_BASE + schedule.id, ComponentName(context, SyncJobService::class.java))
+        if (Net.isRemote(schedule.here) || Net.isRemote(schedule.there)) job.setRequiredNetworkType(if (schedule.wifiOnly) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY)
+        if (android.os.Build.VERSION.SDK_INT >= 31) job.setExpedited(true) else job.setMinimumLatency(0)
+        val jobs = context.getSystemService(JobScheduler::class.java)
+        if (jobs.getPendingJob(NOW_BASE + schedule.id) == null) jobs.schedule(job.build())
+    }
 
     internal fun record(context: Context, id: Int, result: String) {
         load(context)

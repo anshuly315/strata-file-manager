@@ -358,7 +358,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                     }
                 }
 
-                Card("Scheduled tasks", "Copying, moving and archiving that runs by itself.") {
+                Card("Scheduled tasks", "Copying, moving and archiving that runs by itself. Tasker, MacroDroid and similar apps can run these too: look for Strata among their plug-ins.") {
                     var adding by remember { mutableStateOf(false) }
                     if (adding) app.strata.ops.TaskDialog("", onDismiss = { adding = false }, onDone = { adding = false; scope.launch { snackbar.showSnackbar(it) } })
                     LaunchedEffect(Unit) { app.strata.ops.SyncSchedules.load(context) }

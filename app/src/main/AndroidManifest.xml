@@ -273,6 +273,27 @@
                 android:value="true" />
         </service>
 
+        <!-- For Tasker, MacroDroid and the like: pick one of the owner's own tasks, and run it when asked with its secret. -->
+        <activity
+            android:name=".ops.AutomationActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="Strata task"
+            android:icon="@mipmap/ic_launcher"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <receiver
+            android:name=".ops.AutomationReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.FIRE_SETTING" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".widget.BootReceiver"
             android:exported="false">
