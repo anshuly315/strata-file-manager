@@ -217,7 +217,7 @@ data class BrowserState(
     fun viewFor(tab: TabState): ViewMode = lookOf(tab)?.viewMode ?: viewMode
 }
 
-class BrowserViewModel(app: Application) : AndroidViewModel(app) {
+class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.SavedStateHandle) : AndroidViewModel(app) {
     private val prefs = Prefs(app)
     private val fs = Operations.fs
     private val root: String = Environment.getExternalStorageDirectory().absolutePath
@@ -236,12 +236,23 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val searchJobs = mutableMapOf<Long, Job>()
     private var nextId = 1L
 
+    /**
+     * The tabs to start with: the pinned ones at the front, then a tab at the phone's storage. When Android closed
+     * Strata in the background to free memory, the folders that were open then come back instead.
+     */
+    private val startTabs: List<TabState> = run {
+        val pinned = prefs.pinnedTabs.mapIndexed { i, p -> TabState(id = -1L - i, path = p, pinned = true) }
+        val open = kept.get<ArrayList<String>>(KEPT_TABS).orEmpty()
+        if (open.isEmpty()) pinned + TabState(id = 0, path = root)
+        else pinned + open.mapIndexed { i, p -> TabState(id = if (i == 0) 0 else nextId++, path = p) }
+    }
+
     private val _state = MutableStateFlow(
         BrowserState(
             root = root,
             // Pinned tabs come back at the front, then a tab at the phone's storage to start in.
-            tabs = prefs.pinnedTabs.mapIndexed { i, p -> TabState(id = -1L - i, path = p, pinned = true) } + TabState(id = 0, path = root),
-            activeId = 0,
+            tabs = startTabs,
+            activeId = startTabs.getOrNull(kept.get<Int>(KEPT_ACTIVE) ?: -1)?.id ?: 0,
             options = prefs.listOptions.copy(pinned = prefs.pinned.toSet(), hide = prefs.hidePatterns, shuffleSeed = System.nanoTime()),
             viewMode = prefs.viewMode,
             gridSize = prefs.gridSize,
@@ -264,6 +275,14 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         _state.value.tabs.forEach { load(it.id) }
+        viewModelScope.launch {
+            // Remembered for the case that Android closes Strata while it is in the background.
+            _state.map { s -> s.tabs.filter { !it.pinned }.map { it.path } to s.tabs.indexOfFirst { it.id == s.activeId } }
+                .distinctUntilChanged().collect { (paths, active) ->
+                    kept[KEPT_TABS] = ArrayList(paths)
+                    kept[KEPT_ACTIVE] = active
+                }
+        }
         SearchIndex.start(getApplication(), root)
         viewModelScope.launch {
             Operations.finished.collect { message ->
@@ -2154,6 +2173,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         /** Folders kept per tab for Back and Forward. */
         const val HISTORY = 50
         const val TRASH_DIR = ".strata-recycle-bin"
+        private const val KEPT_TABS = "tabs"
+        private const val KEPT_ACTIVE = "active"
         const val MAX_PINNED = 500
         const val MAX_SMART = 30
         private const val MAX_RESULTS = 2000

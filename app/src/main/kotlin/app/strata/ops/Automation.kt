@@ -7,6 +7,8 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
@@ -66,8 +68,9 @@ class AutomationActivity : ComponentActivity() {
         AppLock.load(this)
         val store = SkinStore(applicationContext)
         setContent {
-            val day = store.current.value
-            SkinTheme(if (isSystemInDarkTheme()) store.night.value ?: day else day) {
+            val day by store.current.collectAsState()
+            val night by store.night.collectAsState()
+            SkinTheme(if (isSystemInDarkTheme()) night ?: day else day) {
                 AppLockCover(this@AutomationActivity)
                 if (!AppLock.locked) MovingDialog(
                     onDismissRequest = ::finish,

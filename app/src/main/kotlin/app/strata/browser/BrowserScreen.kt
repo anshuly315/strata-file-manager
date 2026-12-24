@@ -157,6 +157,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -616,7 +617,7 @@ fun BrowserScreen(
                         val wide = state.panes.twoPanes(window) || (fold?.tabletop == true && state.panes != app.strata.ui.PaneChoice.NEVER)
                         // Two panes in a narrow window sit one above the other: side by side, names would not fit.
                         // A foldable bent like a laptop shows one pane above the fold and one below it.
-                val stacked = wide && ((window == WindowClass.COMPACT && maxHeight >= 480.dp) || fold?.tabletop == true)
+                        val stacked = wide && ((window == WindowClass.COMPACT && maxHeight >= 480.dp) || fold?.tabletop == true)
                         LaunchedEffect(wide, state.tabs.size) { if (wide) vm.ensureCompanion() }
                         val companion = if (wide) state.tabs.firstOrNull { it.id == state.companionId && it.id != state.activeId } else null
 
@@ -1746,13 +1747,14 @@ private fun tabTitle(tab: TabState, root: String): String = when {
 /** A menu row with its icon in front, in the colour of the text beside it. */
 @Composable
 private fun MenuItem(label: String, icon: ImageVector, onClick: () -> Unit) {
-    // Slim rows: a menu should not cover half the screen.
+    // Slim rows: a menu should not cover half the screen. With large text a row grows instead of cutting its words short.
+    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
     DropdownMenuItem(
-        text = { Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        text = { Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
         onClick = onClick,
         contentPadding = PaddingValues(horizontal = 12.dp),
-        modifier = Modifier.height(40.dp).widthIn(max = 230.dp),
+        modifier = if (big) Modifier.heightIn(min = 48.dp).widthIn(max = 300.dp) else Modifier.height(40.dp).widthIn(max = 230.dp),
     )
 }
 

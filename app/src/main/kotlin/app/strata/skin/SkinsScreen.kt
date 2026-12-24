@@ -1173,6 +1173,15 @@ private fun SkinTile(
 /** One side of a skin's small picture: a bar, a row of folders, two file rows and the round button, in [p]'s colours. */
 @Composable
 private fun MiniScreen(skin: Skin, p: Palette, modifier: Modifier = Modifier, compact: Boolean = false) {
+    // A picture of a screen, not text to read: it keeps its proportions whatever text size the phone is set to.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, 1f),
+    ) { MiniScreenPicture(skin, p, modifier, compact) }
+}
+
+@Composable
+private fun MiniScreenPicture(skin: Skin, p: Palette, modifier: Modifier, compact: Boolean) {
     val text = p.text.toColor()
     val soft = p.textSecondary.toColor()
     val accent = p.accent.toColor()

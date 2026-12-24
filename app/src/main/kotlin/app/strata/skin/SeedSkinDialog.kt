@@ -49,9 +49,10 @@ private val SeedChoices: List<Pair<String, String>> = NamedColours + listOf(
 fun SeedSkinDialog(onDismiss: () -> Unit, onMake: (Skin) -> Unit) {
     val context = LocalContext.current
     val colors = LocalSkin.current.colors
-    val wallpaperHex = remember {
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    val wallpaperHex = remember(resources) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching { Colors.toHex(context.getColor(android.R.color.system_accent1_500)) }.getOrNull()
+            runCatching { Colors.toHex(resources.getColor(android.R.color.system_accent1_500, context.theme)) }.getOrNull()
         } else null
     }
     var seed by rememberSaveable { mutableStateOf(wallpaperHex ?: "#2196F3") }

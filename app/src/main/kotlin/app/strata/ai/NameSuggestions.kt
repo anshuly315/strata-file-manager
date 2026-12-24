@@ -166,7 +166,7 @@ suspend fun aiNames(file: File): List<String> {
 @Composable
 fun NameSuggestions(path: String, onPick: (String) -> Unit) {
     val context = LocalContext.current
-    remember { NamingAi.init(context) }
+    NamingAi.init(context)
     val config by NamingAi.config.collectAsState()
     val file = remember(path) { File(path) }
     val name = file.name
@@ -233,7 +233,7 @@ fun NameSuggestions(path: String, onPick: (String) -> Unit) {
 @Composable
 fun AiNamingDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    remember { NamingAi.init(context) }
+    NamingAi.init(context)
     val config by NamingAi.config.collectAsState()
     var key by remember(config.provider) { mutableStateOf("") }
     var model by remember(config.provider, config.model) { mutableStateOf(config.model) }

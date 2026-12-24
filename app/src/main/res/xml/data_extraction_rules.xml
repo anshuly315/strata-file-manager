@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only how Strata looks and behaves leaves the phone in a backup or a move to a new phone: the same files as
+     Settings, Back up settings (SettingsBackup.FILES; BackupRulesTest keeps the two in step). The app lock's PIN,
+     saved servers, keys and anything else stay behind. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="browser.xml" />
+        <include domain="sharedpref" path="drawer.xml" />
+        <include domain="sharedpref" path="home.xml" />
+        <include domain="sharedpref" path="menulayout.xml" />
+        <include domain="sharedpref" path="viewtuning.xml" />
+        <include domain="sharedpref" path="folderlooks.xml" />
+        <include domain="sharedpref" path="folderpreview.xml" />
+        <include domain="sharedpref" path="iconpacks.xml" />
+        <include domain="sharedpref" path="skins.xml" />
+        <include domain="sharedpref" path="folder-colours.xml" />
+        <include domain="sharedpref" path="feel.xml" />
+        <include domain="sharedpref" path="open_with.xml" />
+        <include domain="sharedpref" path="home_folds.xml" />
+        <include domain="sharedpref" path="rename_presets.xml" />
+        <include domain="sharedpref" path="appsettings.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="browser.xml" />
+        <include domain="sharedpref" path="drawer.xml" />
+        <include domain="sharedpref" path="home.xml" />
+        <include domain="sharedpref" path="menulayout.xml" />
+        <include domain="sharedpref" path="viewtuning.xml" />
+        <include domain="sharedpref" path="folderlooks.xml" />
+        <include domain="sharedpref" path="folderpreview.xml" />
+        <include domain="sharedpref" path="iconpacks.xml" />
+        <include domain="sharedpref" path="skins.xml" />
+        <include domain="sharedpref" path="folder-colours.xml" />
+        <include domain="sharedpref" path="feel.xml" />
+        <include domain="sharedpref" path="open_with.xml" />
+        <include domain="sharedpref" path="home_folds.xml" />
+        <include domain="sharedpref" path="rename_presets.xml" />
+        <include domain="sharedpref" path="appsettings.xml" />
+    </device-transfer>
+</data-extraction-rules>

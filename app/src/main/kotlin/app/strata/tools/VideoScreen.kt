@@ -130,7 +130,7 @@ fun VideoScreen(
             }
         }
     }
-    val activity = LocalContext.current as? ComponentActivity
+    val activity = androidx.activity.compose.LocalActivity.current as? ComponentActivity
     // The screen's own brightness and turning go back to the phone's on leaving the player.
     DisposableEffect(activity) {
         val turned = activity?.requestedOrientation
@@ -192,7 +192,7 @@ private fun OneVideo(
     var dragging by remember { mutableStateOf<Float?>(null) }
     var controls by remember { mutableStateOf(true) }
     val castContext = LocalContext.current
-    val activity = LocalContext.current as? ComponentActivity
+    val activity = androidx.activity.compose.LocalActivity.current as? ComponentActivity
     // Floating over other apps in a small window (picture in picture).
     var floating by remember { mutableStateOf(activity?.isInPictureInPictureMode == true) }
     var videoSize by remember(path) { mutableStateOf<Rational?>(null) }

@@ -60,7 +60,8 @@ android {
     }
 
     lint {
-        abortOnError = false
+        // An error stops `gradlew lint`. The baseline holds nothing: it is there so a new error can't hide.
+        abortOnError = true
     }
 
     // Builds for tools/publish.sh leave out the icon sets that may not be passed on (see .gitignore).

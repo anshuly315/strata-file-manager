@@ -90,6 +90,7 @@ import app.strata.skin.skinTopBarColors
 import app.strata.vfs.Paths
 import app.strata.vfs.TextDocument
 import app.strata.vfs.TextFiles
+import app.strata.vfs.writeWhole
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.RadioButton
 import app.strata.vfs.UnencodableTextException

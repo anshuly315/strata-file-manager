@@ -320,7 +320,13 @@ fun BrowserDrawer(
         }
         // Always in reach, however long the panel grows: the look and the settings, as Refile pins them.
         HorizontalDivider(color = colors.line)
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // With very large text the two no longer fit side by side ("Settin"), so they sit one above the other.
+        if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FooterButton("Skins", Icons.Filled.Palette, Chip.SKINS, Modifier.fillMaxWidth(), onOpenSkins)
+                FooterButton("Settings", Icons.Filled.Settings, Chip.DEVICE, Modifier.fillMaxWidth(), onOpenFeel)
+            }
+        } else Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FooterButton("Skins", Icons.Filled.Palette, Chip.SKINS, Modifier.weight(1f), onOpenSkins)
             FooterButton("Settings", Icons.Filled.Settings, Chip.DEVICE, Modifier.weight(1f), onOpenFeel)
         }
@@ -336,7 +342,7 @@ private fun FooterButton(label: String, icon: ImageVector, chip: Chip, modifier:
     ) {
         ChipBadge(icon, chip.pair, 28.dp)
         Spacer(Modifier.width(10.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -483,8 +489,9 @@ private object Folded {
 /** A section of the drawer under its title. A tap on the title folds the section away or opens it again. */
 @Composable
 private fun Section(title: String, first: Boolean = false, content: @Composable () -> Unit) {
+    // Reads the saved folds the first time only.
     val context = LocalContext.current
-    remember { Folded.load(context) }
+    Folded.load(context)
     val shut = Folded.isShut(title)
     val turn by androidx.compose.animation.core.animateFloatAsState(if (shut) -90f else 0f, label = "fold")
     // Each section is a soft rounded card of its own, as in Refile's panel.

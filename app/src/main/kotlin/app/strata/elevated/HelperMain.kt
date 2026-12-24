@@ -136,5 +136,7 @@ object HelperMain {
         throw IllegalStateException("no usable IContentProvider.call on Android ${Build.VERSION.SDK_INT}")
     }
 
+    // Only reached when this Android's own method asks for an AttributionSource, which is Android 12 and newer.
+    @android.annotation.SuppressLint("NewApi")
     private fun attribution(): Any = AttributionSource.Builder(Os.getuid()).setPackageName(SHELL_PACKAGE).build()
 }
