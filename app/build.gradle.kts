@@ -1,3 +1,4 @@
+import java.util.Properties
 plugins {
     id("com.android.application")
     alias(libs.plugins.kotlin.compose)
@@ -19,29 +20,45 @@ android {
         versionName = "0.2.$commits"
     }
 
+    // Strata's own signing key is kept outside the repository (audit of 24 Dec 2026, S1): the key in the repo is
+    // public, so anyone could sign an "update" with it. Where the private key is set up (its keystore.properties in
+    // the owner's strata-signing folder, or wherever -Pstrata.signing points), every build is signed with it. Elsewhere
+    // builds fall back to the repo's key: they work, but never install over the owner's builds.
+    val privateKey = file(providers.gradleProperty("strata.signing").orNull ?: "${System.getProperty("user.home")}/strata-signing/keystore.properties")
+        .takeIf { it.isFile }?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
+    if (privateKey == null && providers.gradleProperty("publish").isPresent) error("The private signing key is not set up here: nothing can be published.")
+
     signingConfigs {
-        // A fixed debug key kept in the repo, so each new build installs over the last one.
+        // The old public key. Still needed once, as the first signer of a build that hands over to the private key.
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        if (privateKey != null) create("own") {
+            storeFile = file(privateKey.getProperty("storeFile"))
+            storePassword = privateKey.getProperty("storePassword")
+            keyAlias = privateKey.getProperty("keyAlias")
+            keyPassword = privateKey.getProperty("keyPassword")
+        }
     }
+    val signer = signingConfigs.findByName("own") ?: signingConfigs.getByName("debug")
 
     buildTypes {
         // The build people use, on the phone and from Strata's own updater: not debuggable, which makes Compose
-        // several times faster. Signed with the same repo key as debug, so either installs over the other and
+        // several times faster. Signed with the same key as debug, so either installs over the other and
         // nothing is lost.
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signer
         }
-        // A release build beside the everyday one (its own app id, signed with the repo's debug key), for
+        debug { signingConfig = signer }
+        // A release build beside the everyday one (its own app id), for
         // timing start-up and scrolling as people would see them: debug builds of Compose run far slower.
         create("bench") {
             initWith(getByName("release"))
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signer
             applicationIdSuffix = ".bench"
             versionNameSuffix = "-bench"
             matchingFallbacks += listOf("release")

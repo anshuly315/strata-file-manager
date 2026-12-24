@@ -18,6 +18,13 @@ apk, work, code, name, *notes = sys.argv[1:]
 # Icon sets that may not be passed on: see .gitignore.
 bad = [n for n in zipfile.ZipFile(apk).namelist() if re.match(r'assets/iconpacks/(windows|mit-)', n)]
 if bad: sys.exit(f'{len(bad)} pictures in this build must not be published, such as {bad[0]}')
+# Signed by the old public key handing over to Strata's private one, so it installs over older installs too.
+import subprocess
+here = os.path.dirname(os.path.abspath(apk))
+signed = os.path.join(work, 'signed.apk')
+done = subprocess.run([sys.executable, '-I', 'tools/sign_rotated.py', apk, signed], capture_output=True, text=True)
+if done.returncode: sys.exit(done.stdout + done.stderr)
+apk = signed
 data = open(apk, 'rb').read()
 if len(data) > 95_000_000: sys.exit('Too big for GitHub')
 file = f'strata-{code}.apk'
