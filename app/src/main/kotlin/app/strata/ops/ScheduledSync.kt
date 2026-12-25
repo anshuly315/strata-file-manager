@@ -22,6 +22,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -80,18 +86,25 @@ object SyncSchedules {
         if (loaded) return
         loaded = true
         val text = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("list", null) ?: return
-        all = runCatching {
-            val array = JSONArray(text)
-            (0 until array.length()).map { i ->
-                val o = array.getJSONObject(i)
+        all = read(text)
+    }
+
+    /** The schedules in [text]. One that can't be read is left out; the others still run. */
+    internal fun read(text: String): List<SyncSchedule> {
+        val entries = runCatching { Json.parseToJsonElement(text).jsonArray }.getOrNull() ?: return emptyList()
+        return entries.mapNotNull { entry ->
+            runCatching {
+                val o = entry.jsonObject
+                fun word(key: String) = o[key]?.jsonPrimitive?.content
                 SyncSchedule(
-                    o.getInt("id"), o.getString("here"), o.getString("there"),
-                    runCatching { SyncMode.valueOf(o.getString("mode")) }.getOrDefault(SyncMode.ONE_WAY),
-                    o.getInt("every"), o.optBoolean("wifi"), o.optBoolean("charging"), o.optLong("last"), o.optString("result"),
-                    runCatching { TaskKind.valueOf(o.getString("kind")) }.getOrDefault(TaskKind.SYNC), o.optInt("older"), o.optInt("keep"),
+                    word("id")!!.toInt(), word("here")!!, word("there")!!,
+                    SyncMode.entries.firstOrNull { it.name == word("mode") } ?: SyncMode.ONE_WAY,
+                    word("every")!!.toInt(), word("wifi") == "true", word("charging") == "true", word("last")?.toLongOrNull() ?: 0, word("result").orEmpty(),
+                    // An unknown kind is from a newer Strata. Guessing could copy or delete what wasn't meant.
+                    word("kind").let { k -> if (k == null) TaskKind.SYNC else TaskKind.valueOf(k) }, word("older")?.toIntOrNull() ?: 0, word("keep")?.toIntOrNull() ?: 0,
                 )
-            }
-        }.getOrDefault(emptyList())
+            }.getOrNull()
+        }
     }
 
     private fun save(context: Context, list: List<SyncSchedule>) {
@@ -161,7 +174,12 @@ object SyncSchedules {
      * Runs [schedule] now and returns what happened in words. Works out the plan afresh each time, so only
      * what changed since the last run is copied.
      */
-    suspend fun run(context: Context, schedule: SyncSchedule): String {
+    suspend fun run(context: Context, schedule: SyncSchedule): String = turns.getOrPut(schedule.id) { Mutex() }.withLock { runNow(context, schedule) }
+
+    /** One turn at a time for each schedule: its own time and "run now" can fall together. */
+    private val turns = java.util.concurrent.ConcurrentHashMap<Int, Mutex>()
+
+    private suspend fun runNow(context: Context, schedule: SyncSchedule): String {
         Net.init(context)
         val fs = Operations.fs
         val result = try {
@@ -239,13 +257,14 @@ object SyncSchedules {
 /** Where Android runs a scheduled sync. */
 class SyncJobService : JobService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var running: Job? = null
+    /** By job: Android runs several through this one service at the same time. */
+    private val running = java.util.concurrent.ConcurrentHashMap<Int, Job>()
 
     override fun onStartJob(params: JobParameters): Boolean {
         val id = SyncSchedules.idOf(params.jobId)
         SyncSchedules.load(applicationContext)
         val schedule = SyncSchedules.all.firstOrNull { it.id == id } ?: return false
-        running = scope.launch {
+        running[params.jobId] = scope.launch {
             val result = SyncSchedules.run(applicationContext, schedule)
             SyncSchedules.notify(applicationContext, schedule, result)
             jobFinished(params, false)
@@ -255,7 +274,7 @@ class SyncJobService : JobService() {
 
     /** Android took the chance away (Wi-Fi lost, charger pulled): stop, and try again later. */
     override fun onStopJob(params: JobParameters): Boolean {
-        running?.cancel()
+        running.remove(params.jobId)?.cancel()
         return true
     }
 
