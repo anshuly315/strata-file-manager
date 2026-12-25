@@ -400,8 +400,8 @@ fun EditorScreen(
                         )
                         val vertical = rememberScrollState()
                         val darkPage = colors.background.luminance() < 0.5f
-                        val colouring = remember(codeKind, codeColours, darkPage) {
-                            if (codeColours && codeKind != CodeKind.NONE) CodeColouring(codeKind, if (darkPage) CodePalette.dark else CodePalette.light) else null
+                        val colouring = remember(codeKind, codeColours, colors) {
+                            if (codeColours && codeKind != CodeKind.NONE) CodeColouring(codeKind, (if (darkPage) CodePalette.dark else CodePalette.light).fitted(colors::words)) else null
                         }
                         Box(Modifier.weight(1f)) { if (wrap) {
                             BasicTextField(

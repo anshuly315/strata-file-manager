@@ -43,6 +43,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.strata.motion.LocalMotion
 import app.strata.motion.MotionChoice
 import app.strata.motion.SkinMotion
@@ -89,11 +90,42 @@ data class SkinColors(
     val fileName: Color get() = parts[Part.FILE_NAME] ?: text
     val fileDetails: Color get() = parts[Part.FILE_DETAILS] ?: textSecondary
     val divider: Color get() = parts[Part.DIVIDER] ?: line
+
+    /** Where a banner in the accent ends: deeper, but never so deep that [onAccent] stops reading on it. */
+    val bannerEnd: Color get() = Color(Readability.bannerEnd(accent.toArgbInt(), onAccent.toArgbInt()))
+
+    /** The accent under the phone's clock and battery, which are white over a dark skin and black over a light one. */
+    val underClock: Color get() = Color(Readability.fit(accent.toArgbInt(), listOf(if (isDark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()), Readability.TEXT))
+
+    /** [colour], hue kept, for a symbol drawn in it on a card or on a light tint of itself. */
+    fun mark(colour: Color): Color {
+        val under = card.toArgbInt()
+        return Color(Readability.fit(colour.toArgbInt(), listOf(under, Colors.mix(under, colour.toArgbInt(), 0.24f)), Readability.MARK))
+    }
+
+    /** [colour], hue kept, for words written in it on the page or on a card: code, log levels, values in a tree. */
+    fun words(colour: Color): Color = if (colour == Color.Unspecified) colour else Color(
+        Readability.settle(colour.toArgbInt(), listOf(background.toArgbInt(), card.toArgbInt()), Readability.TEXT, Readability.MARK),
+    )
     val progress: Color get() = parts[Part.PROGRESS] ?: accent
     val progressTrack: Color get() = parts[Part.PROGRESS_TRACK] ?: line.copy(alpha = 0.5f)
 }
 
-data class ActiveSkin(val skin: Skin, val colors: SkinColors)
+data class ActiveSkin(val skin: Skin, val colors: SkinColors) {
+    private val grounds by lazy(LazyThreadSafetyMode.NONE) {
+        Readability.grounds(skin, colors.background.toArgbInt(), colors.card.toArgbInt(), colors.bar.toArgbInt(), colors.isDark)
+    }
+    /** Every colour the bare page shows: its background, or each colour of its gradient. */
+    internal val pages: List<Int> get() = grounds.page
+
+    /** The name and the details of a picked row whose fill is a wash of colour: readable on that wash. */
+    val pickedText: Pair<Color, Color> by lazy(LazyThreadSafetyMode.NONE) {
+        val own = colors.parts[Part.SELECTED_ROW]
+        val tint = (own ?: colors.accent).toArgbInt()
+        fun on(c: Color) = Color(Readability.onPicked(c.toArgbInt(), grounds.page + grounds.card, tint, own?.alpha ?: Readability.TINT))
+        on(colors.fileName) to on(colors.fileDetails)
+    }
+}
 
 val LocalSkin = staticCompositionLocalOf<ActiveSkin> { error("No skin provided") }
 
@@ -161,27 +193,30 @@ private fun SkinColors.withParts(given: Map<Part, String>, bars: Bars, glass: Bo
 private fun SkinColors.readableIn(skin: Skin): SkinColors {
     val before = Readability.Set(
         background.toArgbInt(), card.toArgbInt(), bar.toArgbInt(), text.toArgbInt(), textSecondary.toArgbInt(),
-        accent.toArgbInt(), onAccent.toArgbInt(), parts.mapValues { it.value.toArgbInt() },
+        accent.toArgbInt(), onAccent.toArgbInt(), parts.mapValues { it.value.toArgbInt() }, error.toArgbInt(),
     )
     val after = Readability.repair(skin, before, isDark)
     if (after == before) return this
     return copy(
         text = Color(after.text), textSecondary = Color(after.textSecondary),
         accent = Color(after.accent), onAccent = Color(after.onAccent),
-        parts = after.parts.mapValues { Color(it.value) },
+        parts = after.parts.mapValues { Color(it.value) }, error = after.error?.let { Color(it) } ?: error,
     )
 }
 
 private fun SkinColors.toScheme(): ColorScheme {
     val container = Color(Colors.mix(card.toArgbInt(), accent.toArgbInt(), 0.22f))
     val base = if (isDark) darkColorScheme() else lightColorScheme()
+    // Words on a tinted chip or button, and on a fill of one of the skin's other colours.
+    val onContainer = Color(Readability.settle(text.toArgbInt(), listOf(container.toArgbInt()), Readability.COMFORT, Readability.TEXT))
+    fun on(fill: Color) = Color(Colors.onColor(fill.toArgbInt()))
     val strip = parts[Part.SNACKBAR] ?: text
     return base.copy(
         primary = accent, onPrimary = onAccent,
-        primaryContainer = parts[Part.BUTTON] ?: container, onPrimaryContainer = parts[Part.BUTTON_CONTENT] ?: text,
-        secondary = accent2, onSecondary = if (isDark) Color.Black else Color.White,
-        secondaryContainer = container, onSecondaryContainer = text,
-        tertiary = accent3, onTertiary = if (isDark) Color.Black else Color.White,
+        primaryContainer = parts[Part.BUTTON] ?: container, onPrimaryContainer = parts[Part.BUTTON_CONTENT] ?: onContainer,
+        secondary = accent2, onSecondary = on(accent2),
+        secondaryContainer = container, onSecondaryContainer = onContainer,
+        tertiary = accent3, onTertiary = on(accent3),
         background = background, onBackground = text,
         surface = background, onSurface = text,
         surfaceVariant = card, onSurfaceVariant = textSecondary,
@@ -201,11 +236,11 @@ private fun SkinColors.toScheme(): ColorScheme {
             Color(Colors.ensureContrast(seen, under, 3.0))
         },
         outlineVariant = line,
-        error = error, onError = if (isDark) Color.Black else Color.White,
+        error = error, onError = on(error),
     )
 }
 
-private fun Color.toArgbInt(): Int {
+internal fun Color.toArgbInt(): Int {
     val a = (alpha * 255 + 0.5f).toInt()
     val r = (red * 255 + 0.5f).toInt()
     val g = (green * 255 + 0.5f).toInt()
@@ -218,7 +253,8 @@ private fun Typography.skinned(t: app.strata.skin.Typography): Typography {
     val body = t.bodyFont.family()
     fun TextStyle.with(f: FontFamily) = copy(
         fontFamily = f,
-        fontSize = fontSize * t.scale,
+        // The smallest words stay at 12 sp or more, also in the skins that set their text a little smaller.
+        fontSize = (fontSize.value * t.scale).coerceAtLeast(12f).sp,
         lineHeight = lineHeight * t.scale,
     )
     return copy(
@@ -336,9 +372,13 @@ fun SkinBackdrop(modifier: Modifier = Modifier, content: @Composable () -> Unit)
     val backdrop = active.skin.backdrop
     Box(modifier.fillMaxSize().background(active.colors.background)) {
         var covered = false
+        var fade = backdrop.dim
         if (backdrop.kind == BackdropKind.GRADIENT && backdrop.colors.size >= 2) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(backdrop.stops(active.colors.isDark).map { it.toColor() })))
             covered = true
+            fade = remember(active) {
+                Readability.gradientFade(active.skin, active.colors.background.toArgbInt(), active.colors.card.toArgbInt(), active.colors.isDark)
+            }
         } else if (backdrop.kind == BackdropKind.PHOTO && backdrop.image.isNotEmpty()) {
             val photo = rememberBackdropPhoto(backdrop.image)
             if (photo != null) {
@@ -349,12 +389,18 @@ fun SkinBackdrop(modifier: Modifier = Modifier, content: @Composable () -> Unit)
                     modifier = Modifier.fillMaxSize().then(if (backdrop.blur > 0) Modifier.blur(backdrop.blur.dp) else Modifier),
                 )
                 covered = true
+                // A photo knows nothing of the skin: it fades a little more than asked where words wouldn't read on it.
+                val tones = rememberPhotoTones(backdrop.image)
+                fade = remember(tones, active.colors, backdrop.dim) {
+                    val c = active.colors
+                    Readability.fade(tones, c.background.toArgbInt(), c.text.toArgbInt(), c.textSecondary.toArgbInt(), backdrop.dim)
+                }
             }
         }
-        if (covered && backdrop.dim > 0f) {
-            Box(Modifier.fillMaxSize().background(active.colors.background.copy(alpha = backdrop.dim)))
+        if (covered && fade > 0f) {
+            Box(Modifier.fillMaxSize().background(active.colors.background.copy(alpha = fade)))
         }
-        if (backdrop.scene != Scene.NONE) SceneLayer(backdrop.scene, active.colors, Modifier.fillMaxSize())
+        if (backdrop.scene != Scene.NONE) SceneLayer(backdrop.scene, active.colors, active.pages, Modifier.fillMaxSize())
         // Text and icons drawn straight on the backdrop take the skin's text colour.
         CompositionLocalProvider(LocalContentColor provides active.colors.text, content = content)
     }

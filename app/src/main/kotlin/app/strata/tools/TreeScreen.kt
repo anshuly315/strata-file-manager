@@ -197,7 +197,7 @@ fun TreeScreen(path: String, onBack: () -> Unit, onEditAsText: () -> Unit) {
                                     Text(
                                         if (node.kind == TreeNode.Kind.ATTRIBUTE) "@${node.name}" else node.name.ifEmpty { "top" },
                                         fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
-                                        color = if (node.kind == TreeNode.Kind.ATTRIBUTE) colors.kindCode else colors.accent,
+                                        color = if (node.kind == TreeNode.Kind.ATTRIBUTE) colors.words(colors.kindCode) else colors.accent,
                                         style = MaterialTheme.typography.bodyMedium, maxLines = 1,
                                     )
                                     val value = when (node.kind) {
@@ -209,8 +209,8 @@ fun TreeScreen(path: String, onBack: () -> Unit, onEditAsText: () -> Unit) {
                                     Text(
                                         "  $value", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium,
                                         color = when (node.kind) {
-                                            TreeNode.Kind.NUMBER -> colors.kindAudio
-                                            TreeNode.Kind.WORD -> colors.kindVideo
+                                            TreeNode.Kind.NUMBER -> colors.words(colors.kindAudio)
+                                            TreeNode.Kind.WORD -> colors.words(colors.kindVideo)
                                             TreeNode.Kind.OBJECT, TreeNode.Kind.ARRAY -> colors.textSecondary
                                             else -> colors.text
                                         },

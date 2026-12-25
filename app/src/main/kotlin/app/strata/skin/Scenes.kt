@@ -10,6 +10,7 @@ import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -36,24 +37,25 @@ import kotlin.random.Random
  * and stays still. The same seed is used every time, so a scene never jumps around.
  */
 @Composable
-internal fun SceneLayer(scene: Scene, colors: SkinColors, modifier: Modifier = Modifier) {
+internal fun SceneLayer(scene: Scene, colors: SkinColors, pages: List<Int>, modifier: Modifier = Modifier) {
+    val calm = remember(colors, pages) { Calm(pages, colors.textSecondary.toArgbInt()) }
     Canvas(modifier) {
         when (scene) {
             Scene.NONE -> Unit
-            Scene.GRID -> grid(colors)
+            Scene.GRID -> grid(colors, calm)
             Scene.DOTS -> dots(colors)
-            Scene.STARS -> stars(colors)
-            Scene.SUNSET -> sunset(colors)
-            Scene.PETALS -> petals(colors)
-            Scene.SNOW -> snow(colors)
+            Scene.STARS -> stars(colors, calm)
+            Scene.SUNSET -> sunset(colors, calm)
+            Scene.PETALS -> petals(colors, calm)
+            Scene.SNOW -> snow(colors, calm)
         }
     }
 }
 
-private fun DrawScope.grid(c: SkinColors) {
+private fun DrawScope.grid(c: SkinColors, calm: Calm) {
     val step = 22.dp.toPx()
     val thin = c.line.copy(alpha = 0.28f)
-    val bold = c.line.copy(alpha = 0.6f)
+    val bold = c.line.copy(alpha = calm.shape(c.line, 0.6f))
     var i = 0
     var x = 0f
     while (x <= size.width) {
@@ -72,6 +74,15 @@ private fun DrawScope.grid(c: SkinColors) {
     }
 }
 
+/** Holds a scene back to where the quietest words, sizes and dates, still read when they cross it. */
+private class Calm(private val pages: List<Int>, private val words: Int) {
+    /** How strongly a shape in [mark], big enough to lie behind whole words, may show: up to [wanted]. */
+    fun shape(mark: Color, wanted: Float): Float = Readability.calm(mark.toArgbInt(), pages, words, wanted)
+
+    /** The same for specks smaller than a letter, which may be stronger. */
+    fun speck(mark: Color, wanted: Float): Float = Readability.calm(mark.toArgbInt(), pages, words, wanted, Readability.MARK)
+}
+
 private fun DrawScope.dots(c: SkinColors) {
     val step = 14.dp.toPx()
     val points = ArrayList<Offset>()
@@ -87,14 +98,15 @@ private fun DrawScope.dots(c: SkinColors) {
     drawPoints(points, PointMode.Points, c.text.copy(alpha = 0.13f), strokeWidth = 2.6.dp.toPx(), cap = StrokeCap.Round)
 }
 
-private fun DrawScope.stars(c: SkinColors) {
+private fun DrawScope.stars(c: SkinColors, calm: Calm) {
     val random = Random(11)
     val light = if (c.isDark) c.text else c.textSecondary
+    val most = calm.speck(light, 0.85f)
     repeat(150) {
         // More stars toward the top of the sky.
         val y = random.nextFloat().let { it * it } * size.height
         val x = random.nextFloat() * size.width
-        drawCircle(light, (0.5f + random.nextFloat() * 1.2f).dp.toPx(), Offset(x, y), alpha = 0.2f + random.nextFloat() * 0.65f)
+        drawCircle(light, (0.5f + random.nextFloat() * 1.2f).dp.toPx(), Offset(x, y), alpha = (0.2f + random.nextFloat() * 0.65f).coerceAtMost(most))
     }
     val r = 30.dp.toPx()
     val centre = Offset(size.width * 0.78f, size.height * 0.17f)
@@ -103,26 +115,28 @@ private fun DrawScope.stars(c: SkinColors) {
     // A crescent: the disc with a second disc bitten out of it.
     val disc = Path().apply { addOval(Rect(centre, r)) }
     val bite = Path().apply { addOval(Rect(Offset(centre.x - r * 0.42f, centre.y - r * 0.18f), r * 0.92f)) }
-    drawPath(Path.combine(PathOperation.Difference, disc, bite), moon, alpha = 0.92f)
+    drawPath(Path.combine(PathOperation.Difference, disc, bite), moon, alpha = calm.shape(moon, 0.92f))
 }
 
-private fun DrawScope.sunset(c: SkinColors) {
+private fun DrawScope.sunset(c: SkinColors, calm: Calm) {
     val horizon = size.height * 0.62f
     val r = size.width * 0.27f
     val centre = Offset(size.width / 2f, horizon - r * 0.3f)
     val sun = Brush.verticalGradient(listOf(c.accent3, c.accent), startY = centre.y - r, endY = centre.y + r)
-    drawCircle(Brush.radialGradient(listOf(c.accent.copy(alpha = 0.28f), Color.Transparent), centre, r * 1.9f), r * 1.9f, centre)
+    drawCircle(Brush.radialGradient(listOf(c.accent.copy(alpha = calm.shape(c.accent, 0.28f)), Color.Transparent), centre, r * 1.9f), r * 1.9f, centre)
+    // Names and dates run across the sun, so it glows behind them instead of blazing.
+    val sunlight = minOf(calm.shape(c.accent, 1f), calm.shape(c.accent3, 1f))
     // The sun is drawn in slices, with gaps that widen toward the horizon.
     var top = centre.y - r
     for (i in 0 until 7) {
         val gapTop = centre.y + r * (0.02f + i * 0.14f)
         val gap = r * (0.025f + i * 0.016f)
         val bottom = minOf(gapTop, horizon)
-        if (bottom > top) clipRect(0f, top, size.width, bottom) { drawCircle(sun, r, centre) }
+        if (bottom > top) clipRect(0f, top, size.width, bottom) { drawCircle(sun, r, centre, alpha = sunlight) }
         top = gapTop + gap
         if (top >= horizon) break
     }
-    val lines = c.accent2.copy(alpha = 0.55f)
+    val lines = c.accent2.copy(alpha = calm.shape(c.accent2, 0.55f))
     val w = 1.2.dp.toPx()
     clipRect(0f, horizon, size.width, size.height) {
         val ground = size.height - horizon
@@ -137,8 +151,10 @@ private fun DrawScope.sunset(c: SkinColors) {
     drawLine(c.accent, Offset(0f, horizon), Offset(size.width, horizon), 2.dp.toPx())
 }
 
-private fun DrawScope.petals(c: SkinColors) {
+private fun DrawScope.petals(c: SkinColors, calm: Calm) {
     val random = Random(5)
+    // Leaves drift behind the words, so they stay faint and never as strong as what is written over them.
+    val most = minOf(calm.shape(c.accent, 0.3f), calm.shape(c.accent3, 0.3f))
     repeat(46) {
         val length = (9f + random.nextFloat() * 11f).dp.toPx()
         val width = length * 0.5f
@@ -153,16 +169,16 @@ private fun DrawScope.petals(c: SkinColors) {
         }
         translate(x, y) {
             rotate(random.nextFloat() * 360f, Offset.Zero) {
-                drawPath(petal, colour, alpha = 0.16f + random.nextFloat() * 0.3f)
+                drawPath(petal, colour, alpha = (0.12f + random.nextFloat() * 0.18f).coerceAtMost(most))
             }
         }
     }
 }
 
-private fun DrawScope.snow(c: SkinColors) {
+private fun DrawScope.snow(c: SkinColors, calm: Calm) {
     // A line of firs along the bottom edge.
     val trees = 9
-    val tree = c.accent2.copy(alpha = if (c.isDark) 0.28f else 0.2f)
+    val tree = c.accent2.copy(alpha = calm.shape(c.accent2, if (c.isDark) 0.28f else 0.2f))
     val random = Random(3)
     for (i in 0 until trees) {
         val cx = size.width * (i + 0.5f) / trees + (random.nextFloat() - 0.5f) * 18.dp.toPx()
@@ -183,12 +199,13 @@ private fun DrawScope.snow(c: SkinColors) {
         drawRect(tree, Offset(cx - half * 0.1f, size.height - height * 0.14f), androidx.compose.ui.geometry.Size(half * 0.2f, height * 0.14f))
     }
     val flake = if (c.isDark) Color.White else c.line
+    val most = calm.speck(flake, 1f)
     repeat(120) {
         drawCircle(
             flake,
             (0.9f + random.nextFloat() * 2.3f).dp.toPx(),
             Offset(random.nextFloat() * size.width, random.nextFloat() * size.height),
-            alpha = if (c.isDark) 0.25f + random.nextFloat() * 0.6f else 0.5f + random.nextFloat() * 0.5f,
+            alpha = (if (c.isDark) 0.25f + random.nextFloat() * 0.6f else 0.5f + random.nextFloat() * 0.5f).coerceAtMost(most),
         )
     }
 }
@@ -250,6 +267,15 @@ internal object BackdropPhotos {
 internal fun rememberBackdropPhoto(path: String): ImageBitmap? {
     val state = produceState(BackdropPhotos.cached(path), path) {
         value = BackdropPhotos.cached(path) ?: withContext(Dispatchers.IO) { BackdropPhotos.load(path) }
+    }
+    return state.value
+}
+
+/** The darkest and lightest tones of the photo at [path], empty until they are known. */
+@Composable
+internal fun rememberPhotoTones(path: String): List<Int> {
+    val state = produceState(emptyList<Int>(), path) {
+        value = withContext(Dispatchers.IO) { BackdropPhotos.pixels(path)?.let(Readability::tones).orEmpty() }
     }
     return state.value
 }

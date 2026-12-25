@@ -25,6 +25,10 @@ enum class CodeKind { C_LIKE, JSON, MARKUP, HASH, CSS, SQL, NONE;
 
 /** The colours for each kind of token, picked to read on a dark or a light background. */
 class CodePalette(val comment: Color, val string: Color, val number: Color, val keyword: Color, val tag: Color, val attribute: Color, val key: Color) {
+    /** The same colours, each passed through [fit] so that it reads on the page it is shown on. */
+    fun fitted(fit: (Color) -> Color) =
+        CodePalette(fit(comment), fit(string), fit(number), fit(keyword), fit(tag), fit(attribute), fit(key))
+
     companion object {
         val dark = CodePalette(Color(0xFF7F8C98), Color(0xFFA5D6A7), Color(0xFFFFCC80), Color(0xFFCE93D8), Color(0xFF81D4FA), Color(0xFFFFE082), Color(0xFF90CAF9))
         val light = CodePalette(Color(0xFF6A737D), Color(0xFF2E7D32), Color(0xFFB45309), Color(0xFF7B1FA2), Color(0xFF0369A1), Color(0xFF9A6700), Color(0xFF1D4ED8))

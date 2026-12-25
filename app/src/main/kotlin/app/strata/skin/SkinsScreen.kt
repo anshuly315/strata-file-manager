@@ -1227,7 +1227,10 @@ private fun MiniScreen(skin: Skin, p: Palette, modifier: Modifier = Modifier, co
 }
 
 @Composable
-private fun MiniScreenPicture(skin: Skin, p: Palette, modifier: Modifier, compact: Boolean) {
+private fun MiniScreenPicture(skin: Skin, given: Palette, modifier: Modifier, compact: Boolean) {
+    val dark = given != skin.light
+    // The colours the app will draw, not the ones the skin asked for: a preview shows what you get.
+    val p = remember(skin, given) { Readability.shown(skin, given, dark) }
     val text = p.text.toColor()
     val soft = p.textSecondary.toColor()
     val accent = p.accent.toColor()
@@ -1242,8 +1245,9 @@ private fun MiniScreenPicture(skin: Skin, p: Palette, modifier: Modifier, compac
     val onBar = androidx.compose.ui.graphics.Color(app.strata.skin.Colors.onColor(bar.toArgb()))
     Box(modifier.background(p.background.toColor())) {
         if (skin.backdrop.kind == BackdropKind.GRADIENT && skin.backdrop.colors.size >= 2) {
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(skin.backdrop.stops(p != skin.light).map { it.toColor() })))
-            Box(Modifier.matchParentSize().background(p.background.toColor().copy(alpha = skin.backdrop.dim)))
+            val fade = remember(skin, p) { Readability.gradientFade(skin, p.background.toColor().toArgb(), p.card.toColor().toArgb(), dark) }
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(skin.backdrop.stops(dark).map { it.toColor() })))
+            Box(Modifier.matchParentSize().background(p.background.toColor().copy(alpha = fade)))
         }
         Column(Modifier.fillMaxSize().drawBehind { if (coloured) drawRect(bar, size = androidx.compose.ui.geometry.Size(size.width, 26.dp.toPx())) }) {
             Column(Modifier.weight(1f).padding(start = 8.dp, end = 8.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1273,7 +1277,7 @@ private fun MiniScreenPicture(skin: Skin, p: Palette, modifier: Modifier, compac
                             (Icons.Filled.Archive to IconRole.ARCHIVE) to p.kindArchive,
                         )) {
                             // A skin with its own icons shows them, as it will on Home.
-                            val own = rememberSkinPackIcon(skin, p !== skin.light, kind.second, p.background.toColor(), accent)
+                            val own = rememberSkinPackIcon(skin, dark, kind.second, p.background.toColor(), accent)
                             if (own != null) androidx.compose.foundation.Image(own, contentDescription = null, modifier = Modifier.size(18.dp))
                             else MiniBadge(skin, kind.first, if (skin.layout.oneKindColor) accent else tint.toColor(), 16.dp)
                         }
@@ -1296,7 +1300,7 @@ private fun MiniScreenPicture(skin: Skin, p: Palette, modifier: Modifier, compac
                     for ((name, detail, look) in if (compact) rows.take(3) else rows) {
                         val picked = name == "Report.pdf"
                         val role = when (name) { "Camera" -> IconRole.FOLDER; "Holiday.jpg" -> IconRole.IMAGE; "Report.pdf" -> IconRole.PDF; else -> IconRole.AUDIO }
-                        val own = rememberSkinPackIcon(skin, p !== skin.light, role, p.card.toColor(), accent)
+                        val own = rememberSkinPackIcon(skin, dark, role, p.card.toColor(), accent)
                         MiniRow(skin, p, name, detail, look.first, if (skin.layout.oneKindColor && look.first != Icons.Filled.Folder) accent else look.second.toColor(), picked, bodyFont, own)
                     }
                 }

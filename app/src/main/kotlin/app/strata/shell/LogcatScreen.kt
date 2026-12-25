@@ -206,7 +206,7 @@ fun LogcatScreen(onBack: () -> Unit) {
                 SelectionContainer(Modifier.weight(1f)) {
                     LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
                         items(shown) { l ->
-                            val tint = levelColour(l.level, colors.isDark)
+                            val tint = remember(l.level, colors) { colors.words(levelColour(l.level, colors.isDark)) }
                             Text(
                                 buildAnnotatedString {
                                     if (l.time.isNotEmpty()) withStyle(SpanStyle(color = colors.textSecondary)) { append("${l.time} ") }

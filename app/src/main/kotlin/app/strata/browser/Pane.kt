@@ -1740,9 +1740,10 @@ private fun Modifier.cardSelection(
 internal fun rowTextColors(selected: Boolean): Pair<Color, Color> {
     val active = LocalSkin.current
     val colors = active.colors
-    if (!(selected && active.skin.layout.selected == SelectedRow.SOLID)) return colors.fileName to colors.fileDetails
+    if (!selected || active.skin.layout.selected == SelectedRow.OUTLINE) return colors.fileName to colors.fileDetails
+    if (active.skin.layout.selected == SelectedRow.WASH) return active.pickedText
     val on = colors.parts[Part.SELECTED_ROW]?.let { Color(Colors.onColor(it.toArgb())) } ?: colors.onAccent
-    return on to on.copy(alpha = 0.8f)
+    return on to on.copy(alpha = 0.9f)
 }
 
 /** The group headings for [shown], kept while the list and its sorting stay the same. */

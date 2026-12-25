@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.Usb
 import app.strata.skin.toShape
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.width
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
@@ -603,8 +605,11 @@ private fun ChipBadge(
     val shape = layout.iconShape.let { if (it == app.strata.skin.IconShape.SKIN) app.strata.skin.IconShape.SQUIRCLE else it }.toShape(size * 0.3f)
     val mid = androidx.compose.ui.graphics.lerp(colors.first, colors.second, 0.5f)
     // Deep enough to read clearly on the page, not a pale pastel (Midnight's rings).
-    val ink = if (active.colors.isDark) androidx.compose.ui.graphics.lerp(mid, androidx.compose.ui.graphics.Color.White, 0.35f)
-        else androidx.compose.ui.graphics.lerp(mid, androidx.compose.ui.graphics.Color.Black, 0.25f)
+    // Yellow and light grey places need more than the usual step to show on a light panel.
+    val ink = active.colors.mark(
+        if (active.colors.isDark) androidx.compose.ui.graphics.lerp(mid, androidx.compose.ui.graphics.Color.White, 0.35f)
+        else androidx.compose.ui.graphics.lerp(mid, androidx.compose.ui.graphics.Color.Black, 0.25f),
+    )
     val white = androidx.compose.ui.graphics.Color.White
     when (layout.iconStyle) {
         app.strata.skin.IconStyle.GRADIENT -> Box(
@@ -646,8 +651,13 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
     }
     val share = if (total > 0L) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
     val ink = colors.onAccent
-    val deep = androidx.compose.ui.graphics.lerp(colors.accent, androidx.compose.ui.graphics.Color.Black, 0.35f)
+    val deep = colors.bannerEnd
+    // Bands and the button's fill lean away from the words, so nothing behind them ever comes closer to their colour.
+    val away = if (ink.luminance() > colors.accent.luminance()) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
     val dark = app.strata.settings.AppSettings.darkChoice
+    // The clock keeps the page's black or white, so the banner is shaded just behind it and clear again below.
+    val clock = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current).toFloat()
+    val shade = colors.underClock
     Column(
         Modifier
             .fillMaxWidth()
@@ -655,6 +665,10 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
             .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(colors.accent, deep)))
             // Strata means layers: three soft bands of rock lie along the bottom of the banner.
             .drawBehind {
+                if (clock > 0f) {
+                    val fade = androidx.compose.ui.graphics.Brush.verticalGradient(0f to shade, 0.6f to shade, 1f to shade.copy(alpha = 0f), endY = clock * 1.15f)
+                    drawRect(fade, size = androidx.compose.ui.geometry.Size(size.width, clock * 1.15f))
+                }
                 for (layer in 0 until 3) {
                     val top = size.height * (0.52f + layer * 0.17f)
                     val band = androidx.compose.ui.graphics.Path().apply {
@@ -664,7 +678,7 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
                         lineTo(0f, size.height)
                         close()
                     }
-                    drawPath(band, ink.copy(alpha = 0.07f))
+                    drawPath(band, away.copy(alpha = 0.07f))
                 }
             }
             .clickable(onClickLabel = "Open internal storage", onClick = onClick)
@@ -681,7 +695,7 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             // Light, dark or as the phone: one tap steps to the next.
             Row(
-                Modifier.clip(CircleShape).background(ink.copy(alpha = 0.16f))
+                Modifier.clip(CircleShape).background(away.copy(alpha = 0.18f))
                     .clickable(onClickLabel = "Light or dark: ${dark.label}") { app.strata.settings.AppSettings.setDarkChoice(context, dark.next()) }
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -719,11 +733,11 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
                 }
                 Spacer(Modifier.width(16.dp))
                 Column {
-                    Text("Internal storage", style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f))
+                    Text("Internal storage", style = MaterialTheme.typography.bodyMedium, color = ink)
                     Text("${app.strata.settings.Sizes.short(context, total - used)} free", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = ink)
                     Text(
                         "${app.strata.settings.Sizes.short(context, used)} of ${app.strata.settings.Sizes.short(context, total)} used",
-                        style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.bodySmall, color = ink,
                     )
                 }
             }
