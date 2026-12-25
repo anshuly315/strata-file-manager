@@ -577,4 +577,16 @@ class NetTest {
         assertNotNull(ShareSetup(ftpPort = 8080).problem())
         assertNotNull(ShareSetup(user = "me").problem())
     }
+
+    /** Servers that couldn't be read for a while come back beside the ones added since. */
+    @Test
+    fun oldServersJoinTheNewOnes() {
+        fun c(id: String, name: String, host: String = "h") = NetConfig(id, name, NetKind.FTP, host)
+        val now = NetData(listOf(c("3", "Home"), c("1", "NAS", "new")))
+        val old = NetData(listOf(c("1", "NAS", "old"), c("2", "Home")), ShareSetup(user = "me"))
+        val all = now.joinedWith(old)
+        assertEquals(listOf("3" to "Home", "1" to "NAS", "2" to "Home (2)"), all.connections.map { it.id to it.name })
+        assertEquals("new", all.connections[1].host)
+        assertEquals("me", all.share.user)
+    }
 }

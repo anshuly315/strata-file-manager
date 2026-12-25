@@ -70,7 +70,6 @@ object AppLock {
     fun load(context: Context) {
         val p = prefs(context)
         ownPin = PinLock.isSet(context)
-        // A phone that has lost its screen lock could not be asked, so only the PIN still locks there.
         enabled = p.getBoolean("appLock", false)
         delay = runCatching { LockDelay.valueOf(p.getString("lockDelay", null) ?: "NOW") }.getOrDefault(LockDelay.NOW)
     }
@@ -83,7 +82,10 @@ object AppLock {
 
     /** Turns the lock on or off, after the person proves they can unlock the phone. */
     fun setEnabled(activity: Activity, on: Boolean, onDone: (String) -> Unit) {
-        if (on && !canLock(activity)) { onDone("Set up a screen lock on this phone first"); return }
+        if (!canLock(activity)) {
+            if (on) onDone("Set up a screen lock on this phone first") else { keep(activity, false); onDone("App lock is off") }
+            return
+        }
         authenticate(activity, if (on) "Confirm to turn on app lock" else "Confirm to turn off app lock") { ok ->
             if (ok) {
                 keep(activity, on)
@@ -113,6 +115,9 @@ object AppLock {
     fun onStart(activity: Activity) {
         hideFromRecents(activity)
         if (!enabled) return
+        // A phone that has lost its screen lock can't be asked, so only Strata's own PIN still locks there. Taking the
+        // phone's lock away needs that lock, so nobody gets in this way who couldn't already.
+        if (!ownPin && !canLock(activity)) { locked = false; return }
         val away = if (leftAt == 0L) Long.MAX_VALUE else SystemClock.elapsedRealtime() - leftAt
         if (away >= delay.millis) locked = true
     }

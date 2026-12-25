@@ -48,32 +48,36 @@ class NetStore(context: Context) {
         val next = change(_data.value)
         if (next == _data.value) return
         _data.value = next
-        try {
-            val part = File(file.path + ".part")
-            part.writeBytes(Vault.seal(next.encode().toByteArray()))
-            if (!part.renameTo(file)) {
-                file.delete()
-                part.renameTo(file)
-            }
-        } catch (_: Exception) {
-            // Still in memory for this run; the Network screen keeps working.
-        }
+        // If it can't be written it is still in memory for this run; the Network screen keeps working.
+        write(next)
     }
 
+    private fun write(data: NetData): Boolean = runCatching {
+        val part = File(file.path + ".part")
+        part.writeBytes(Vault.seal(data.encode().toByteArray()))
+        if (!part.renameTo(file)) {
+            file.delete()
+            part.renameTo(file)
+        }
+        file.isFile
+    }.getOrDefault(false)
+
     private fun load(): NetData {
-        val aside = File(file.path + ".unreadable")
         fun read(from: File): NetData? = if (!from.isFile) null else runCatching { NetData.decode(Vault.open(from.readBytes()).decodeToString()) }.getOrNull()
         // Android's key store now and then fails once and works the next moment.
         val got = read(file) ?: file.takeIf { it.isFile }?.let { Thread.sleep(150); read(it) }
-        if (got != null) {
-            aside.delete()
-            return got
-        }
         // The key is gone for good (for example after restoring a backup onto another phone), or only for now. The
-        // file is kept aside instead of being written over by the next change, and tried again the next time.
-        if (file.isFile) runCatching { file.copyTo(aside, overwrite = true); file.delete() }
-        return read(aside) ?: NetData()
+        // file is put aside instead of being written over by the next change, and tried again at every start.
+        if (got == null && file.isFile) runCatching { file.renameTo(File("${file.path}$ASIDE-${System.currentTimeMillis()}")) }
+        val aside = file.parentFile?.listFiles { f -> f.name.startsWith(file.name + ASIDE) }.orEmpty().sortedByDescending { it.lastModified() }
+        val back = aside.mapNotNull { f -> read(f)?.let { f to it } }
+        // Servers added since then stay; the ones that couldn't be read come back beside them.
+        val data = back.fold(got ?: NetData()) { now, (_, old) -> now.joinedWith(old) }
+        if (back.isNotEmpty() && write(data)) back.forEach { it.first.delete() }
+        return data
     }
+
+    private companion object { const val ASIDE = ".unreadable" }
 }
 
 /** AES-GCM with a key kept in the Android keystore. */

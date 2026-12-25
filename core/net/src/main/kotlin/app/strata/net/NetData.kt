@@ -61,6 +61,13 @@ data class NetData(
         return copy(connections = if (at < 0) connections + saved else connections.toMutableList().also { it[at] = saved })
     }
 
+    /** These connections and those of [older] that aren't among them; a name in use gets a number. */
+    fun joinedWith(older: NetData): NetData {
+        val have = connections.map { it.id }.toSet()
+        val all = older.connections.filter { it.id !in have }.fold(this) { data, c -> data.with(c) }
+        return if (share == ShareSetup()) all.copy(share = older.share) else all
+    }
+
     fun without(id: String): NetData = copy(connections = connections.filter { it.id != id })
 
     fun encode(): String = json.encodeToString(serializer(), this)
