@@ -4,6 +4,8 @@ import android.content.Context
 import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -79,14 +81,16 @@ fun ChangesList(header: @Composable () -> Unit) {
     val changes by ChangeLog.changes.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf<Long?>(null) }
     if (changes.isEmpty()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            header()
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                app.strata.ui.EmptyState(
-                    Icons.Outlined.History, "No changes yet",
-                    "Files you copy, move, rename, make or delete show here, and can be put back.", Modifier.align(Alignment.Center),
-                )
-            }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Box(Modifier.fillMaxWidth()) { header() }
+            app.strata.ui.EmptyState(
+                Icons.Outlined.History, "No changes yet",
+                "Files you copy, move, rename, make or delete show here, and can be put back.",
+            )
+            Box(Modifier)
         }
         return
     }

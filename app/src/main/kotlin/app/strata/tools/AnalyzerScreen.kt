@@ -723,8 +723,8 @@ private fun PhonePart(tone: Color, name: String, size: String, modifier: Modifie
         Box(Modifier.size(10.dp).clip(CircleShape).background(tone).border(1.dp, LocalSkin.current.colors.textSecondary.copy(alpha = 0.35f), CircleShape))
         Spacer(Modifier.width(6.dp))
         Column {
-            Text(name, style = MaterialTheme.typography.labelSmall, color = LocalSkin.current.colors.textSecondary, maxLines = 1)
-            Text(size, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            Text(name, style = MaterialTheme.typography.labelSmall, color = LocalSkin.current.colors.textSecondary, maxLines = 2)
+            Text(size, style = MaterialTheme.typography.labelLarge, maxLines = 2)
         }
     }
 }

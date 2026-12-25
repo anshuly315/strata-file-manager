@@ -141,7 +141,8 @@ fun SqliteScreen(path: String, onBack: () -> Unit) {
                     }
                 }
             } catch (e: Throwable) {
-                problem = "This isn't a database Strata can read: ${e.message?.lineSequence()?.firstOrNull() ?: "unknown format"}"
+                android.util.Log.w("Strata", "database not opened", e)
+                problem = if (e is app.strata.vfs.FileSystemException) "This database can't be opened: ${e.message}" else "This isn't a database Strata can read. It may be damaged, locked with a password, or something else under a database's name."
                 null
             }
         }

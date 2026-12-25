@@ -143,8 +143,10 @@ fun LocalSendDialog(paths: List<String>, onDismiss: () -> Unit) {
                 }
                 desk = made
             }
-        } catch (e: IllegalStateException) {
-            problem = e.message
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            problem = if (e is IllegalStateException && e.message != null) e.message else "Couldn't get ready: ${e.message ?: e.javaClass.simpleName}. Close this window and try again."
             searching = false
             return@LaunchedEffect
         }
@@ -216,6 +218,11 @@ fun LocalSendDialog(paths: List<String>, onDismiss: () -> Unit) {
                 pinFor?.let { device ->
                     OutlinedTextField(pin, { pin = it }, singleLine = true, label = { Text("PIN shown on ${device.name}") }, modifier = Modifier.fillMaxWidth())
                     TextButton(enabled = pin.isNotBlank(), onClick = { pinFor = null; send(device, pin.trim()); pin = "" }) { Text("Send with PIN") }
+                }
+                if (desk == null && problem == null) {
+                    // The first time, this phone makes a key of its own, which takes a while on slow phones.
+                    Text("Getting ready\u2026", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.progress, trackColor = colors.progressTrack)
                 }
                 if (desk != null && going == null) {
                     if (devices.isEmpty()) {

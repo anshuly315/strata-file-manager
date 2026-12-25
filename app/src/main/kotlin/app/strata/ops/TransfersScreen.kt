@@ -5,6 +5,8 @@ import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -97,13 +99,19 @@ fun TransfersScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
             Box(Modifier.fillMaxSize().padding(padding)) {
                 if (showChanges) ChangesList(header)
                 else if (records.isEmpty()) {
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { header(); ScreenOffCard() }
-                    app.strata.ui.EmptyState(
-                        androidx.compose.material.icons.Icons.Outlined.SwapVert,
-                        "No transfers yet",
-                        "Copies and moves show here while they run and after they finish. One that stops part way can be resumed from here.",
-                        Modifier.align(Alignment.Center),
-                    )
+                    // At least as tall as the screen, so the words sit in the middle, and longer when large text needs it.
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) { header(); ScreenOffCard() }
+                        app.strata.ui.EmptyState(
+                            androidx.compose.material.icons.Icons.Outlined.SwapVert,
+                            "No transfers yet",
+                            "Copies and moves show here while they run and after they finish. One that stops part way can be resumed from here.",
+                        )
+                        Box(Modifier)
+                    }
                 } else {
                     LazyColumn(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),

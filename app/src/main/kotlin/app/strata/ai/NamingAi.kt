@@ -161,6 +161,14 @@ object NamingAi {
                     }
                 }
             }
+        } catch (e: java.net.UnknownHostException) {
+            throw IllegalStateException("The service can't be reached. Check the internet connection", e)
+        } catch (e: java.net.SocketTimeoutException) {
+            throw IllegalStateException("The service took too long to answer. Try again soon", e)
+        } catch (e: java.io.IOException) {
+            throw IllegalStateException("The connection to the service broke off. Try again", e)
+        } catch (e: org.json.JSONException) {
+            throw IllegalStateException("The service answered with something Strata can't read. Check the address and model in AI naming", e)
         } finally {
             connection.disconnect()
         }

@@ -1834,9 +1834,7 @@ internal fun HomeFileRow(
     val corner = active.skin.shape.card.dp
     val press = rememberPressFeel(rest = corner, held = corner * 0.6f, squeezeTo = 0.98f)
     val (nameColor, detailColor) = rowTextColors(selected)
-    val details = remember(entry.path, entry.size, entry.lastModified, showFolder) {
-        if (showFolder) "${entry.details(context)}\n${Paths.parent(entry.path) ?: "/"}" else entry.details(context)
-    }
+    val details = remember(entry.path, entry.size, entry.lastModified) { entry.details(context) }
     Row(
         modifier
             .fillMaxWidth()
@@ -1864,6 +1862,14 @@ internal fun HomeFileRow(
                 color = detailColor,
                 maxLines = if (showFolder) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+            // On a line of its own, so large text above can't push it out. A long one keeps its end, which tells most.
+            if (showFolder) Text(
+                Paths.parent(entry.path) ?: "/",
+                style = MaterialTheme.typography.bodySmall,
+                color = detailColor,
+                maxLines = 1,
+                overflow = TextOverflow.StartEllipsis,
             )
         }
         if (trailing != null) trailing()

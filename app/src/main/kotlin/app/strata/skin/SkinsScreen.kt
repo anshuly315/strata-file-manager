@@ -654,11 +654,14 @@ private fun CurrentSkinCard(
     val colors = LocalSkin.current.colors
     val shape = RoundedCornerShape(18.dp)
     Column(Modifier.fillMaxWidth().clip(shape).border(2.dp, colors.accent, shape).background(colors.card)) {
-        Box(Modifier.fillMaxWidth().height(232.dp)) {
-            MiniScreen(skin, skin.palette(previewDark), Modifier.matchParentSize())
+        // On its side a phone is about 360 dp high: a smaller picture leaves room for the skins under it.
+        val low = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
+        Box(Modifier.fillMaxWidth().height(if (low) 136.dp else 232.dp)) {
+            MiniScreen(skin, skin.palette(previewDark), Modifier.matchParentSize(), compact = low)
         }
         Column(Modifier.padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 12.dp)) {
-            // The name and what it is on the left, what can be done to it on the right.
+            // The name and what it is on the left, what can be done to it on the right, or underneath with large text.
+            val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -672,9 +675,11 @@ private fun CurrentSkinCard(
                         Text(skin.description, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Pill("Edit", null, onEdit)
-                night()
+                if (!large) { Pill("Edit", null, onEdit); night() }
             }
+            if (large) androidx.compose.foundation.layout.FlowRow(
+                Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { Pill("Edit", null, onEdit); night() }
             if (nightNote != null) {
                 Text(nightNote, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, modifier = Modifier.padding(top = 6.dp))
             }
@@ -688,7 +693,7 @@ private fun Pill(label: String, icon: androidx.compose.ui.graphics.vector.ImageV
     val colors = LocalSkin.current.colors
     Row(
         Modifier.clip(RoundedCornerShape(50)).background(colors.accent.copy(alpha = 0.16f)).clickable(onClick = onClick)
-            .heightIn(min = 40.dp).widthIn(max = 150.dp).padding(horizontal = 14.dp),
+            .heightIn(min = 40.dp).widthIn(max = 150.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -1142,10 +1147,12 @@ private fun SkinTile(
             MiniScreen(skin, shown, Modifier.matchParentSize(), compact = compact)
             // The heart keeps the skin under Favourites.
             if (onFavourite != null) Box(
-                Modifier.align(Alignment.TopStart).padding(4.dp).size(30.dp).clip(CircleShape)
+                // 48 dp to touch, round a small heart.
+                Modifier.align(Alignment.TopStart).size(48.dp).clip(CircleShape)
+                    .clickable(onClickLabel = if (favourite) "Remove ${skin.name} from Favourites" else "Add ${skin.name} to Favourites", onClick = onFavourite)
+                    .padding(start = 4.dp, top = 4.dp, end = 14.dp, bottom = 14.dp).clip(CircleShape)
                     // Solid, so the little picture's bars don't show through and cut across the heart.
-                    .background(shown.background.toColor())
-                    .clickable(onClickLabel = if (favourite) "Remove ${skin.name} from Favourites" else "Add ${skin.name} to Favourites", onClick = onFavourite),
+                    .background(shown.background.toColor()),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

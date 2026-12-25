@@ -108,7 +108,7 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /** Saved network connections, and the switches that share this phone's files with other devices. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
     val context = LocalContext.current
@@ -376,7 +376,8 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                             }),
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Large text puts the second button on a line of its own.
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(
                             onClick = { editing = NetConfig(id = UUID.randomUUID().toString(), name = "", kind = NetKind.SMB, host = "") },
                         ) {
@@ -387,7 +388,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                         OutlinedButton(onClick = { findingComputers = true }) {
                             Icon(Icons.Filled.Computer, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Find on this Wi-Fi", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Find on this Wi-Fi")
                         }
                     }
 
