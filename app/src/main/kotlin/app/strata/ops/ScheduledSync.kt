@@ -131,18 +131,39 @@ object SyncSchedules {
         val id = old?.id ?: ((all.maxOfOrNull { it.id } ?: 0) + 1)
         val schedule = SyncSchedule(id, here, there, mode, everyHours, wifiOnly, chargingOnly, old?.lastRun ?: 0, old?.lastResult.orEmpty(), kind, olderDays, keep)
         save(context, all.filter { it.id != id } + schedule)
-        val remote = Net.isRemote(here) || Net.isRemote(there)
-        val info = JobInfo.Builder(JOB_BASE + id, ComponentName(context, SyncJobService::class.java))
-            .setPeriodic(everyHours * 3_600_000L)
+        plan(context, schedule)
+    }
+
+    /**
+     * Gives Android back the tasks it has lost. It forgets them when an app is force-stopped, which some phones do to
+     * every app when recent apps are cleared; the task would still be listed here and never run again.
+     */
+    fun restore(context: Context) {
+        load(context)
+        val jobs = context.getSystemService(JobScheduler::class.java)
+        for (schedule in all) if (jobs.getPendingJob(JOB_BASE + schedule.id) == null) plan(context, schedule)
+    }
+
+    /**
+     * Whether a task that last ran at [lastRun] should run at its next turn. Android starts a task it is given at once,
+     * so one that was given back must not run again right after: each run of "Keep dated archives" lets go of an old one.
+     */
+    internal fun isDue(lastRun: Long, everyHours: Int, now: Long): Boolean =
+        lastRun <= 0 || now < lastRun || now - lastRun >= everyHours * 3_600_000L / 2
+
+    private fun plan(context: Context, schedule: SyncSchedule) {
+        val remote = Net.isRemote(schedule.here) || Net.isRemote(schedule.there)
+        val info = JobInfo.Builder(JOB_BASE + schedule.id, ComponentName(context, SyncJobService::class.java))
+            .setPeriodic(schedule.everyHours * 3_600_000L)
             .setPersisted(true)
             .setRequiredNetworkType(
                 when {
-                    wifiOnly -> JobInfo.NETWORK_TYPE_UNMETERED
+                    schedule.wifiOnly -> JobInfo.NETWORK_TYPE_UNMETERED
                     remote -> JobInfo.NETWORK_TYPE_ANY
                     else -> JobInfo.NETWORK_TYPE_NONE
                 },
             )
-            .setRequiresCharging(chargingOnly)
+            .setRequiresCharging(schedule.chargingOnly)
             .setRequiresBatteryNotLow(true)
             .build()
         context.getSystemService(JobScheduler::class.java).schedule(info)
@@ -153,6 +174,9 @@ object SyncSchedules {
         context.getSystemService(JobScheduler::class.java).cancel(JOB_BASE + schedule.id)
         save(context, all.filter { it.id != schedule.id })
     }
+
+    /** Whether the job is a "Run now" rather than one of the task's own turns. */
+    internal fun isAskedFor(jobId: Int): Boolean = jobId >= NOW_BASE
 
     internal fun idOf(jobId: Int): Int = if (jobId >= NOW_BASE) jobId - NOW_BASE else jobId - JOB_BASE
 
@@ -264,6 +288,7 @@ class SyncJobService : JobService() {
         val id = SyncSchedules.idOf(params.jobId)
         SyncSchedules.load(applicationContext)
         val schedule = SyncSchedules.all.firstOrNull { it.id == id } ?: return false
+        if (!SyncSchedules.isAskedFor(params.jobId) && !SyncSchedules.isDue(schedule.lastRun, schedule.everyHours, System.currentTimeMillis())) return false
         running[params.jobId] = scope.launch {
             val result = SyncSchedules.run(applicationContext, schedule)
             SyncSchedules.notify(applicationContext, schedule, result)

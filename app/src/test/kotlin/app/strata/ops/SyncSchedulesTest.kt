@@ -23,4 +23,19 @@ class SyncSchedulesTest {
         assertEquals(30, got[1].olderDays)
         assertTrue(SyncSchedules.read("not a list").isEmpty())
     }
+
+    /** A task Android had dropped starts as soon as it is given back; one that has just run must not run again. */
+    @Test
+    fun aTaskGivenBackWaitsWhenItHasJustRun() {
+        val hour = 3_600_000L
+        val now = 1_000 * hour
+        assertTrue("never ran", SyncSchedules.isDue(0, 24, now))
+        assertEquals(false, SyncSchedules.isDue(now - hour, 24, now))
+        assertEquals(false, SyncSchedules.isDue(now - 11 * hour, 24, now))
+        assertTrue("half its time has passed", SyncSchedules.isDue(now - 12 * hour, 24, now))
+        assertTrue("missed for days", SyncSchedules.isDue(now - 90 * hour, 24, now))
+        assertTrue("the clock was set back", SyncSchedules.isDue(now + 5 * hour, 24, now))
+        assertTrue(SyncSchedules.isAskedFor(7_000_001))
+        assertEquals(false, SyncSchedules.isAskedFor(7_001))
+    }
 }

@@ -229,7 +229,7 @@ fun SqliteScreen(path: String, onBack: () -> Unit) {
         subtitle = note ?: when {
             r != null -> "${r.rows.size}${if (r.more) "+" else ""} rows"
             t != null -> (if (t.rows >= 0) "${t.rows} rows" else t.kind) + (page?.let { p -> if (p.rows.isNotEmpty()) "  ·  showing ${first + 1} to ${first + p.rows.size}" else "" } ?: "")
-            else -> tables?.let { "${it.size} tables and views  ·  " + if (canChange) "changes allowed" else "read only" }
+            else -> tables?.let { (if (it.size == 1) (if (it[0].kind == "view") "1 view" else "1 table") else "${it.size} tables and views") + "  ·  " + if (canChange) "changes allowed" else "read only" }
         },
         onBack = leave,
         actions = {

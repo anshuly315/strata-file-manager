@@ -287,6 +287,7 @@ class StrataActivity : ComponentActivity() {
                     AskForNotifications(prefs)
                     LaunchedEffect(Unit) {
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { app.strata.skin.PackPictures.keep(applicationContext) } }
+                        app.strata.ops.SyncSchedules.restore(applicationContext)
                         app.strata.settings.Updates.lookNowAndThen(applicationContext)
                     }
                     if (!app.strata.settings.AppLock.locked) app.strata.settings.UpdateDialog()
