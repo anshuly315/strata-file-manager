@@ -139,7 +139,14 @@ fun VaultScreen(toAdd: List<String>, onAdded: () -> Unit, onBack: () -> Unit, on
     DisposableEffect(Unit) { onDispose { password = null } }
 
     suspend fun reload(pw: String) {
-        items = withContext(Dispatchers.IO) { vault.items(pw) }.sortedByDescending { it.added }
+        val now = withContext(Dispatchers.IO) { runCatching { vault.items(pw) } }
+        now.exceptionOrNull()?.let { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            // Its password was changed since, from another window of this screen: ask again rather than fall over.
+            password = null
+            message = if (e is app.strata.vfs.WrongPasswordException) "The vault's password has changed. Open it with the new one." else "The vault couldn't be read: ${e.message}"
+        }
+        items = now.getOrDefault(emptyList()).sortedByDescending { it.added }
     }
 
     // Files sent from the browser go in once the vault is open; each original is deleted only after its locked copy checks out.
@@ -431,20 +438,22 @@ fun VaultScreen(toAdd: List<String>, onAdded: () -> Unit, onBack: () -> Unit, on
             changing = false
             scope.launch {
                 busy = "Locking again with the new password…"
-                val problem = withContext(Dispatchers.IO) { runCatching { vault.changePassword(pw, next) }.exceptionOrNull() }
+                val hadFingerprint = VaultKeys.isOn(context)
+                val app = context.applicationContext
+                val (changed, problem) = withContext(Dispatchers.IO) {
+                    val failure = runCatching { vault.changePassword(pw, next) }.exceptionOrNull()
+                    val done = failure == null || vault.opens(next)
+                    // The fingerprint held the old password. Done here, where leaving the screen can't skip it.
+                    if (done && hadFingerprint) VaultKeys.turnOff(app)
+                    done to failure
+                }
                 busy = null
-                if (problem == null) {
+                if (changed) {
                     password = next
-                    // The fingerprint held the old password.
-                    if (VaultKeys.isOn(context)) {
-                        VaultKeys.turnOff(context)
-                        fingerprintOn = false
-                        message = "Password changed. Turn fingerprint opening on again from the menu."
-                    } else {
-                        message = "Password changed."
-                    }
+                    if (hadFingerprint) fingerprintOn = false
+                    message = "Password changed." + if (hadFingerprint) " Turn fingerprint opening on again from the menu." else ""
                 } else {
-                    message = "Couldn't change it: ${problem.message}"
+                    message = "Couldn't change it: ${problem?.message}"
                 }
             }
         }

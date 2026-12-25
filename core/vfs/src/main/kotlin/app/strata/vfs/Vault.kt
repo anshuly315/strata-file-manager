@@ -27,7 +27,8 @@ data class VaultItem(
 class Vault(val dir: File) {
     private val check = File(dir, "vault.check")
     private val index = File(dir, "index.aes")
-    private val lock = Any()
+    /** One for the folder, not for this object: the vault screen can be opened again while an earlier one still works. */
+    private val lock = locks.computeIfAbsent(dir.absoluteFile.normalize().path) { Any() }
     /** Says that a password change has locked everything again and only the swap is left. */
     private val pending = File(dir, "rekey.pending")
 
@@ -94,7 +95,10 @@ class Vault(val dir: File) {
         val id = UUID.randomUUID().toString()
         val target = File(dir, "$id.aes")
         try {
-            target.outputStream().buffered().use { out -> AesCrypt.encrypt(input, out, password, isCancelled = isCancelled, onBytes = onBytes) }
+            var arrived = 0L
+            target.outputStream().buffered().use { out -> AesCrypt.encrypt(input, out, password, isCancelled = isCancelled) { arrived = it; onBytes(it) } }
+            // From a server a file can end early without an error, and the original is deleted after this.
+            if (arrived < size) throw java.io.IOException("only $arrived of $size bytes arrived")
             // Reads it all back: a damaged copy must never take the original's place.
             target.inputStream().buffered().use { AesCrypt.decrypt(it, OutputStream.nullOutputStream(), password, isCancelled = isCancelled) }
         } catch (e: Exception) {
@@ -102,7 +106,13 @@ class Vault(val dir: File) {
             throw e
         }
         val item = VaultItem(id, name, from, size, modified, System.currentTimeMillis())
-        synchronized(lock) { writeIndex(readIndex(password) + item, password) }
+        try {
+            synchronized(lock) { writeIndex(readIndex(password) + item, password) }
+        } catch (e: Exception) {
+            // The password was changed in the meantime: this copy has the old one, and nothing points to it.
+            target.delete()
+            throw e
+        }
         return item
     }
 
@@ -140,10 +150,16 @@ class Vault(val dir: File) {
             // From here on the change is carried through, now or the next time the vault is opened.
             java.io.FileOutputStream(pending).use { it.write(1); it.fd.sync() }
         } catch (e: Throwable) {
+            // Without the mark, what was locked anew is dropped and the old password stays.
+            pending.delete()
             runCatching { settle() }
             throw e
         }
-        settle(onSwap)
+        try {
+            settle(onSwap)
+        } catch (e: java.io.IOException) {
+            throw java.io.IOException("The password is changed, but not every file could be finished (${e.message}). Open the vault with the new password to go on.", e)
+        }
     }
 
     /**
@@ -275,6 +291,7 @@ class Vault(val dir: File) {
     }
 
     private companion object {
+        val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
         const val MAGIC = "strata-vault-1"
         /** The ending of a file locked with the new password, waiting to take the old one's place. */
         const val REKEY = ".rekey"
