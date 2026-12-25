@@ -137,4 +137,27 @@ class BatchRenameTest {
         val withFacts = BatchRename.plan(listOf(a), RenameRule(template = "{taken:yyyy} {artist} {size}", newExtension = ""), facts = facts)
         assertEquals("2023 AC-DC 2.4MB", withFacts.steps[0].newName)
     }
+
+    /** A swap within the group and a name the place refuses: everything goes back to the names it had. */
+    @Test
+    fun aRefusedNamePutsEverythingBack() = kotlinx.coroutines.runBlocking {
+        val d = java.nio.file.Files.createTempDirectory("rename").toFile()
+        try {
+            listOf("a", "b", "c", "d").forEach { java.io.File(d, it).writeText(it) }
+            val real = LocalFileSystem()
+            val fs = object : FileSystem by real {
+                override suspend fun rename(path: String, newName: String): FileEntry {
+                    if (newName == "z") throw FileSystemException("That name isn't allowed here")
+                    return real.rename(path, newName)
+                }
+            }
+            val e = real.list(d.path.replace('\\', '/')).associateBy { it.name }
+            val plan = RenamePlan(listOf(RenameStep(e["a"]!!, "b"), RenameStep(e["b"]!!, "a"), RenameStep(e["d"]!!, "y"), RenameStep(e["c"]!!, "z")), null)
+            val said = runCatching { BatchRename.apply(fs, plan) }.exceptionOrNull()?.message
+            org.junit.Assert.assertEquals("That name isn't allowed here. Nothing was renamed.", said)
+            org.junit.Assert.assertEquals(listOf("a=a", "b=b", "c=c", "d=d"), d.listFiles()!!.map { it.name + "=" + it.readText() }.sorted())
+        } finally {
+            d.deleteRecursively()
+        }
+    }
 }

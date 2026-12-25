@@ -1,5 +1,8 @@
 package app.strata.vfs
 
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -235,17 +238,29 @@ object BatchRename {
         val changing = plan.steps.filter { it.changes }
         val current = changing.map { it.entry.name.lowercase() }.toSet()
         val stamp = System.nanoTime().toString(36)
-        // Anything whose new name is still held by another item in the group steps aside first.
-        val (blocked, free) = changing.withIndex().partition { it.value.newName.lowercase() in current }
-        val parked = blocked.map { (i, step) -> step to fs.rename(step.entry.path, ".strata-rename-$stamp-$i").path }
-        var done = 0
-        for ((_, step) in free) {
-            fs.rename(step.entry.path, step.newName)
-            done++
+        // Where each item is now and what it was called before, to take the steps back if one is refused.
+        val made = ArrayList<Pair<String, String>>()
+        suspend fun name(path: String, old: String, new: String): String {
+            val now = fs.rename(path, new).path
+            made += now to old
+            return now
         }
-        for ((step, path) in parked) {
-            fs.rename(path, step.newName)
-            done++
+        var done = 0
+        try {
+            // Anything whose new name is still held by another item in the group steps aside first.
+            val (blocked, free) = changing.withIndex().partition { it.value.newName.lowercase() in current }
+            val parked = blocked.map { (i, step) -> Triple(step, name(step.entry.path, step.entry.name, ".strata-rename-$stamp-$i"), ".strata-rename-$stamp-$i") }
+            for ((_, step) in free) { name(step.entry.path, step.entry.name, step.newName); done++ }
+            for ((step, path, hidden) in parked) { name(path, hidden, step.newName); done++ }
+        } catch (e: Exception) {
+            // Back to the old names, last one first, so that nothing is left half renamed or under a hidden name.
+            var stuck = 0
+            withContext(NonCancellable) {
+                for ((path, old) in made.asReversed()) if (runCatching { fs.rename(path, old) }.isFailure) stuck++
+            }
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            val reason = e.message ?: "A name was refused"
+            throw FileSystemException(if (stuck == 0) "$reason. Nothing was renamed." else "$reason. $stuck of the names could not be put back; they may start with \".strata-rename\".", e)
         }
         return done
     }
