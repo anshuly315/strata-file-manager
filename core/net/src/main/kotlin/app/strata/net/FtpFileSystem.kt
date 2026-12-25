@@ -8,7 +8,6 @@ import org.apache.commons.net.ftp.FTPClient
 import org.apache.commons.net.ftp.FTPFile
 import org.apache.commons.net.ftp.FTPReply
 import org.apache.commons.net.ftp.FTPSClient
-import org.apache.commons.net.util.TrustManagerUtils
 import java.io.ByteArrayInputStream
 import java.io.FilterInputStream
 import java.io.FilterOutputStream
@@ -24,7 +23,15 @@ import java.util.TimeZone
  * FTP, optionally with explicit TLS. An FTP connection carries one conversation at a time,
  * so a few are kept: a download can run while the folder list refreshes.
  */
-class FtpFileSystem(config: NetConfig) : RemoteFileSystem(config) {
+class FtpFileSystem(
+    config: NetConfig,
+    /** Told the fingerprint of a server's own certificate the first time it is trusted. */
+    onHostKey: (String) -> Unit = {},
+) : RemoteFileSystem(config) {
+    /** Checks who answers, on the line for commands and on each line for files. The library itself looks at the dates only. */
+    private val certificate: OwnCertificate? =
+        if (config.secure) OwnCertificate(allowOwn = config.trustAll, config.hostKey, config.host.trim(), onHostKey) else null
+
     private class Idle(val client: FTPClient, val since: Long)
 
     private val idle = ArrayDeque<Idle>()
@@ -32,9 +39,7 @@ class FtpFileSystem(config: NetConfig) : RemoteFileSystem(config) {
 
     private fun connect(): FTPClient {
         val client: FTPClient = if (config.secure) {
-            FTPSClient(config.implicitTls).apply {
-                if (config.trustAll) trustManager = TrustManagerUtils.getAcceptAllTrustManager()
-            }
+            FTPSClient(config.implicitTls).apply { trustManager = certificate }
         } else {
             FTPClient()
         }
@@ -155,15 +160,28 @@ class FtpFileSystem(config: NetConfig) : RemoteFileSystem(config) {
                 // MLST answers with the full path as the name.
                 return file.toEntry(parent)?.copy(path = p, name = Paths.name(p))
             }
-            if (client.replyCode !in 500..504) return null
+            if (client.saysAbsent()) return null
+            // Anything else, such as "try again later", says nothing about the file: the folder's list decides.
         }
         val name = Paths.name(p)
         return try {
             listRaw(client, parent).firstOrNull { it.name == name }
-        } catch (_: FileSystemException) {
-            null
+        } catch (e: FileSystemException) {
+            // Only a folder that isn't there proves that the file isn't. Taking "busy" for "gone" would let a copy
+            // write over the file without asking.
+            if (client.saysAbsent()) null else throw e
         }
     }
+
+    /** Whether the last answer means that there is no such file or folder, rather than that the server couldn't say. */
+    private fun FTPClient.saysAbsent(): Boolean = when (replyCode) {
+        550, 553 -> true
+        // Some servers use a "try again" code for it and say so only in words.
+        450 -> replyString.orEmpty().lowercase().let { "no such" in it || "not found" in it || "no files" in it || "not exist" in it }
+        else -> false
+    }
+
+    override fun explain(e: Exception): String = certificate?.refusal(config) ?: super.explain(e)
 
     override suspend fun stat(path: String): FileEntry? = io { withClient { statRaw(it, path) } }
 
@@ -237,6 +255,31 @@ class FtpFileSystem(config: NetConfig) : RemoteFileSystem(config) {
         }
         object : FilterInputStream(raw) {
             private var done = false
+
+            override fun read(): Int = `in`.read().also { if (it < 0) finish() }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int = `in`.read(b, off, len).also { if (it < 0) finish() }
+
+            /** FTP ends a file and loses the line in the same way; only the answer that follows tells which it was. */
+            private fun finish() {
+                if (done) return
+                done = true
+                var ok = false
+                try {
+                    `in`.close()
+                    if (!client.completePendingCommand()) {
+                        ok = true
+                        throw client.refusal("${Paths.name(path)} broke off")
+                    }
+                    ok = true
+                } catch (e: FileSystemException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw FileSystemException("${Paths.name(path)} broke off: ${explain(e)}", e)
+                } finally {
+                    giveBack(client, ok)
+                }
+            }
 
             override fun close() {
                 if (done) return

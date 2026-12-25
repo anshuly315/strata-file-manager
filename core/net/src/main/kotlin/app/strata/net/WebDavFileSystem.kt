@@ -20,12 +20,10 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.SecureRandom
-import java.security.cert.X509Certificate
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLContext
-import javax.net.ssl.X509TrustManager
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.concurrent.thread
 
@@ -35,48 +33,20 @@ class WebDavFileSystem(
     /** Told the fingerprint of a server's own certificate the first time it is trusted. */
     private val onHostKey: (String) -> Unit = {},
 ) : RemoteFileSystem(config) {
-    /** The certificate trusted for this server ("SHA256:…"), remembered the first time like an SFTP key. */
-    @Volatile private var knownCert: String = config.hostKey
-    /** A certificate that differs from the remembered one, to name in the error. */
-    @Volatile private var mismatch: String? = null
+    private val certificate: OwnCertificate? = if (config.secure && config.trustAll) OwnCertificate(allowOwn = true, config.hostKey, onFirst = onHostKey) else null
 
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .apply {
-            if (config.secure && config.trustAll) {
-                // A certificate the phone can verify is taken as usual. A home server's own certificate is
-                // trusted the first time and remembered by its fingerprint; a different one later is refused,
-                // so nobody can slip in between unnoticed.
-                val system = javax.net.ssl.TrustManagerFactory.getInstance(javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm())
-                    .apply { init(null as java.security.KeyStore?) }
-                    .trustManagers.filterIsInstance<X509TrustManager>().first()
-                var pinned = false
-                val remembering = object : X509TrustManager {
-                    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = system.checkClientTrusted(chain, authType)
-                    override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
-                        try {
-                            system.checkServerTrusted(chain, authType)
-                            return
-                        } catch (e: java.security.cert.CertificateException) {
-                            val leaf = chain?.firstOrNull() ?: throw e
-                            val print = fingerprint(leaf)
-                            when {
-                                knownCert.isEmpty() -> { knownCert = print; onHostKey(print) }
-                                knownCert != print -> { mismatch = print; throw java.security.cert.CertificateException("The certificate changed") }
-                            }
-                            pinned = true
-                        }
-                    }
-                    override fun getAcceptedIssuers(): Array<X509Certificate> = system.acceptedIssuers
-                }
-                val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf(remembering), SecureRandom()) }
-                sslSocketFactory(context.socketFactory, remembering)
+            if (certificate != null) {
+                val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf(certificate), SecureRandom()) }
+                sslSocketFactory(context.socketFactory, certificate)
                 // A home server's certificate rarely names the address it is reached by; the remembered
                 // fingerprint is what vouches for it then.
                 val usual = okhttp3.internal.tls.OkHostnameVerifier
-                hostnameVerifier { host, session -> usual.verify(host, session) || pinned }
+                hostnameVerifier { host, session -> usual.verify(host, session) || certificate.pinned }
             }
         }
         .build()
@@ -321,15 +291,7 @@ class WebDavFileSystem(
         }
     }
 
-    override fun explain(e: Exception): String = mismatch?.let { seen ->
-        "${config.host} now shows a different certificate ($seen) than the one remembered. If the server's " +
-            "certificate was renewed, edit the connection and choose Forget server certificate."
-    } ?: super.explain(e)
-
-    /** "SHA256:" and the certificate's SHA-256 in base64, as SFTP keys are shown. */
-    private fun fingerprint(cert: X509Certificate): String =
-        "SHA256:" + java.util.Base64.getEncoder().withoutPadding()
-            .encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(cert.encoded))
+    override fun explain(e: Exception): String = certificate?.refusal(config) ?: super.explain(e)
 
     override fun close() {
         runCatching { http.dispatcher.executorService.shutdown() }

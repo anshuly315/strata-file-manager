@@ -169,6 +169,9 @@ class NetMounts(
     override fun keepsPartFiles(path: String): Boolean =
         runCatching { target(path).let { it.fs.keepsPartFiles(it.inner) } }.getOrDefault(false)
 
+    override fun keepsOldUntilClosed(path: String): Boolean =
+        runCatching { target(path).let { it.fs.keepsOldUntilClosed(it.inner) } }.getOrDefault(false)
+
     override suspend fun setLastModified(path: String, time: Long) {
         val t = target(path)
         if (t.inner != "/") t.fs.setLastModified(t.inner, time)
@@ -188,9 +191,9 @@ object Remotes {
         java.security.Security.addProvider(full)
     }
 
-    /** The right client for a connection. [onHostKey] is told an SFTP server's key, or a WebDAV server's own certificate, the first time it is seen. */
+    /** The right client for a connection. [onHostKey] is told an SFTP server's key, or an FTP or WebDAV server's own certificate, the first time it is seen. */
     fun open(config: NetConfig, onHostKey: (NetConfig, String) -> Unit = { _, _ -> }): RemoteFileSystem = when (config.kind) {
-        NetKind.FTP -> FtpFileSystem(config)
+        NetKind.FTP -> FtpFileSystem(config) { key -> onHostKey(config, key) }
         NetKind.SFTP -> SftpFileSystem(config) { key -> onHostKey(config, key) }
         NetKind.SMB -> SmbFileSystem(config)
         NetKind.WEBDAV -> WebDavFileSystem(config) { key -> onHostKey(config, key) }

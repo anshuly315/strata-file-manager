@@ -401,13 +401,31 @@ open class HttpShare(
         val part = File(parent, ".${file.name}.strata-upload")
         try {
             part.outputStream().use { out -> request.body.copyTo(out, 64 * 1024) }
-            if (existed && !file.delete()) throw IOException("Couldn't replace ${file.name}")
-            if (!part.renameTo(file)) throw IOException("Couldn't save ${file.name}")
+            if (!inPlaceOf(file) { part.renameTo(file) }) throw IOException("Couldn't save ${file.name}")
         } finally {
             part.delete()
         }
         return Reply(if (existed) 204 else 201)
     }
+
+    /**
+     * Lets [bring] put something new at [target]. What was there waits under a hidden name until that has worked, and
+     * comes back when it hasn't.
+     */
+    private fun inPlaceOf(target: File, bring: () -> Boolean): Boolean {
+        if (!target.exists()) return bring()
+        val aside = File(target.parentFile, ".${target.name}.${java.lang.Long.toString(System.nanoTime(), 36)}.strata-old")
+        if (!target.renameTo(aside)) return false
+        val ok = try { bring() } catch (_: IOException) { false }
+        if (ok) { aside.deleteRecursively(); return true }
+        target.deleteRecursively()
+        aside.renameTo(target)
+        return false
+    }
+
+    private fun same(a: File, b: File): Boolean = a == b || a.exists() && b.exists() && runCatching { java.nio.file.Files.isSameFile(a.toPath(), b.toPath()) }.getOrDefault(false)
+
+    private fun inside(child: File, folder: File): Boolean = generateSequence(child.absoluteFile.parentFile) { it.parentFile }.any { same(it, folder.absoluteFile) }
 
     private fun delete(request: Request, file: File): Reply {
         if (tree.fixed(file)) return text(403, "The shared folder itself can't be deleted")
@@ -428,18 +446,16 @@ open class HttpShare(
         if (tree.fixed(file)) return text(403, "Not allowed")
         val destination = request.headers["destination"] ?: return text(400, "No destination")
         val target = resolve(decodePath(splitTarget(destination).first))
-        if (tree.fixed(target) || target == file) return text(403, "Not allowed")
+        if (tree.fixed(target) || target.path == file.path) return text(403, "Not allowed")
         if (target.parentFile?.isDirectory != true) return text(409, "The folder it belongs in is missing")
+        // Phones don't tell "a.txt" from "A.txt": a new way of writing the same name is a rename, not a replacement.
+        if (same(file, target)) return if (move && file.renameTo(target)) Reply(201) else text(403, "Not allowed")
+        // A folder can't go into itself, and nothing can take the place of the folder it is in.
+        if (inside(target, file) || inside(file, target)) return text(403, "One of the two is inside the other")
         val existed = target.exists()
-        if (existed) {
-            if (request.headers["overwrite"]?.equals("F", ignoreCase = true) == true) return text(412, "Already exists")
-            if (!(if (target.isDirectory) target.deleteRecursively() else target.delete())) return text(500, "Couldn't replace ${target.name}")
-        }
-        val ok = if (move) {
-            file.renameTo(target) || (file.copyRecursively(target, overwrite = true) && file.deleteRecursively())
-        } else {
-            file.copyRecursively(target, overwrite = true)
-        }
+        if (existed && request.headers["overwrite"]?.equals("F", ignoreCase = true) == true) return text(412, "Already exists")
+        val ok = inPlaceOf(target) { move && file.renameTo(target) || file.copyRecursively(target, overwrite = true) }
+        if (ok && move && file.exists()) file.deleteRecursively()
         return if (ok) Reply(if (existed) 204 else 201) else text(500, "Couldn't ${if (move) "move" else "copy"} ${file.name}")
     }
 
