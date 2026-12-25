@@ -50,10 +50,7 @@ object SongTagFiles {
                     if (!sameSound(from, song.sound, back, again.sound)) throw FileSystemException("The sound didn't copy whole, so the song was left as it was")
                 }
             }
-            if (!made.renameTo(file)) {
-                // Some storage won't rename over a file: copy over it instead.
-                made.inputStream().use { i -> file.outputStream().use { i.copyTo(it) } }
-            }
+            putInPlace(made, file)
         } finally {
             made.delete()
         }

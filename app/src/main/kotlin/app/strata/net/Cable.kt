@@ -282,12 +282,21 @@ class MtpFileSystem(private val context: Context, config: NetConfig) : RemoteFil
         }
     }
 
+    /** What is written is gathered on the phone first, so the old file stays until the stream is closed. */
+    override fun keepsOldUntilClosed(path: String): Boolean = true
+
     override fun openOutput(path: String): OutputStream {
         // The device must be told the size first, so the file is gathered on the phone and sent when closed.
         val p = remote(path)
         val temp = File.createTempFile("mtp", null, context.cacheDir)
-        return object : FilterOutputStream(FileOutputStream(temp)) {
+        return object : FilterOutputStream(FileOutputStream(temp)), app.strata.vfs.Abandonable {
             private var closed = false
+            override fun abandon() {
+                if (closed) return
+                closed = true
+                runCatching { out.close() }
+                temp.delete()
+            }
             override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
             override fun close() {
                 if (closed) return
@@ -295,8 +304,15 @@ class MtpFileSystem(private val context: Context, config: NetConfig) : RemoteFil
                 try {
                     out.close()
                     onDevice { d ->
-                        runCatching { spot(d, p) }.getOrNull()?.let { old -> if (old.handle != -1) { d.deleteObject(old.handle); spots.remove(p) } }
-                        send(d, Paths.parent(p) ?: "/", Paths.name(p), folder = false, from = temp)
+                        val old = runCatching { spot(d, p) }.getOrNull()?.takeIf { it.handle != -1 }
+                        // Two files can't share a name here and nothing can be renamed over a cable, so the old one goes first.
+                        if (old != null) { d.deleteObject(old.handle); spots.remove(p) }
+                        try {
+                            send(d, Paths.parent(p) ?: "/", Paths.name(p), folder = false, from = temp)
+                        } catch (e: Exception) {
+                            if (old == null) throw e
+                            throw FileSystemException("${e.message ?: "It could not be sent"}. The old ${Paths.name(p)} on ${config.name} had already been removed", e)
+                        }
                     }
                 } finally {
                     temp.delete()

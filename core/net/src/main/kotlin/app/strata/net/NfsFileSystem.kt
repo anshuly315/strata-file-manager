@@ -340,9 +340,10 @@ class NfsFileSystem(config: NetConfig) : RemoteFileSystem(config) {
         val x = c.call(14) { opaque(fromDir); string(Paths.name(from)); opaque(toDir); string(Paths.name(to)) }
         val status = x.int()
         if (status != 0) say(status, Paths.name(from))
-        // Everything under the old name is found afresh.
+        // Everything under the old name is found afresh, and so is a file that was replaced.
         val old = remote(from)
-        handles.keys.removeAll { it == old || it.startsWith("$old/") }
+        val new = remote(to)
+        handles.keys.removeAll { it == old || it == new || it.startsWith("$old/") || it.startsWith("$new/") }
     }
 
     override suspend fun rename(path: String, newName: String): FileEntry = io {
@@ -511,6 +512,7 @@ class NfsFileSystem(config: NetConfig) : RemoteFileSystem(config) {
         }
     }
 
+    override fun keepsPartFiles(path: String): Boolean = true
     override fun openOutput(path: String): OutputStream = writer(path, append = false)
     override fun openAppend(path: String): OutputStream? = writer(path, append = true)
 

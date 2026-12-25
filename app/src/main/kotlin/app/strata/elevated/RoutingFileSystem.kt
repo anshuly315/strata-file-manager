@@ -62,6 +62,7 @@ class RoutingFileSystem(
     override fun openOutput(path: String): OutputStream = route(path).openOutput(path)
 
     override fun keepsPartFiles(path: String): Boolean = route(path).keepsPartFiles(path)
+    override fun keepsOldUntilClosed(path: String): Boolean = route(path).keepsOldUntilClosed(path)
 
     override fun openAppend(path: String): OutputStream? = route(path).openAppend(path)
 
@@ -80,7 +81,7 @@ class RoutingFileSystem(
         /** True for a network connection's folder and everything in it. */
         fun isRemote(path: String): Boolean = Paths.isInside(Paths.normalize(path), Net.ROOT)
 
-        /** True for files that are deleted outright because the recycle bin, on shared storage, can't hold them. */
+        /** True for files that are deleted outright because no recycle bin can hold them: those are on the phone's storage, cards and drives. */
         fun skipsTrash(path: String): Boolean = needsHelper(path) || isRemote(path)
 
         /** True for paths that normal storage access can't see. */

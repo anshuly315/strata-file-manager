@@ -234,7 +234,7 @@ internal class BlockInput(private val source: InputStream, private val size: Int
 /** Gathers what is written into blocks of [size] and stores each as [seal] locks it, after [header]. */
 internal class BlockOutput(
     private val target: OutputStream, private val size: Int, private val header: ByteArray, private val headerIfEmpty: Boolean, private val seal: (ByteArray, Long) -> ByteArray,
-) : OutputStream() {
+) : OutputStream(), app.strata.vfs.Abandonable {
     private val block = ByteArray(size)
     private var used = 0
     private var number = 0L
@@ -260,5 +260,11 @@ internal class BlockOutput(
         if (closed) return
         closed = true
         target.use { if (used > 0) send() else if (headerIfEmpty) begin(); it.flush() }
+    }
+
+    override fun abandon() {
+        if (closed) return
+        closed = true
+        (target as? app.strata.vfs.Abandonable)?.abandon() ?: runCatching { target.close() }
     }
 }

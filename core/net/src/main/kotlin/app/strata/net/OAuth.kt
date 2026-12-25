@@ -293,7 +293,7 @@ class LoopbackReceiver(port: Int = PORT, private val page: (ok: Boolean) -> Stri
  * Collects what is written in a temporary file and hands the file over on close, for services whose uploads
  * need the size up front or go up in parts. The file is deleted afterwards either way.
  */
-internal class SpoolOutputStream(private val upload: (File) -> Unit) : OutputStream() {
+internal class SpoolOutputStream(private val upload: (File) -> Unit) : OutputStream(), app.strata.vfs.Abandonable {
     private val file: File = File.createTempFile("strata-up", ".part")
     private val out = FileOutputStream(file).buffered(256 * 1024)
     private var done = false
@@ -311,5 +311,13 @@ internal class SpoolOutputStream(private val upload: (File) -> Unit) : OutputStr
         } finally {
             file.delete()
         }
+    }
+
+    /** Nothing has been sent yet, so nothing changes on the service. */
+    override fun abandon() {
+        if (done) return
+        done = true
+        runCatching { out.close() }
+        file.delete()
     }
 }

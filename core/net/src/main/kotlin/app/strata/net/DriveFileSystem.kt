@@ -340,9 +340,13 @@ class DriveFileSystem(
         }
     }
 
+    /** Drive changes a file only once a whole upload has arrived; one that is cut off is thrown away there. */
+    override fun keepsOldUntilClosed(path: String): Boolean = true
+
     override fun openOutput(path: String): OutputStream = guarded {
         val p = Paths.normalize(path)
-        val item = find(p) ?: create(Paths.parent(p) ?: "/", Paths.name(p), folder = false).let { need(it.path) }
+        val before = find(p)
+        val item = before ?: create(Paths.parent(p) ?: "/", Paths.name(p), folder = false).let { need(it.path) }
         if (item.isFolder) throw FileSystemException("${item.name} is a folder")
         if (item.mime.startsWith(GOOGLE)) throw FileSystemException("${item.name} is a Google file; it can only be changed in Google's apps")
         // The bytes go to Drive as they are written: a pipe feeds the upload running on its own thread.
@@ -369,7 +373,9 @@ class DriveFileSystem(
             }
         }
         val sink = pipe.sink.buffer()
-        object : OutputStream() {
+        // The name had to be there before the upload; if nothing comes of it, it goes again.
+        fun undo() { if (before == null) runCatching { patch(item.id, buildJsonObject { put("trashed", true) }, "Couldn't delete ${item.name}"); forget(p) } }
+        object : OutputStream(), app.strata.vfs.Abandonable {
             private var done = false
 
             override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
@@ -388,8 +394,18 @@ class DriveFileSystem(
                 done = true
                 val closeError = runCatching { sink.close() }.exceptionOrNull()
                 sender.join()
-                failure?.let { throw fail(it) }
-                if (closeError is Exception) throw fail(closeError)
+                val problem = failure ?: closeError as? Exception ?: return
+                undo()
+                throw fail(problem)
+            }
+
+            override fun abandon() {
+                if (done) return
+                done = true
+                // Breaks the upload off instead of ending it, so Drive doesn't take half a file for the whole.
+                pipe.cancel()
+                sender.join()
+                undo()
             }
 
             private fun fail(e: Exception): Exception {

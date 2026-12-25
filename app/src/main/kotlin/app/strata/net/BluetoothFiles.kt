@@ -117,11 +117,20 @@ class BluetoothFileSystem(private val context: Context, config: NetConfig) : Rem
         }
     }
 
+    /** What is written is gathered on the phone first, so the old file stays until the stream is closed. */
+    override fun keepsOldUntilClosed(path: String): Boolean = true
+
     override fun openOutput(path: String): OutputStream {
         val p = remote(path)
         val temp = File.createTempFile("bt", null, context.cacheDir)
-        return object : FilterOutputStream(FileOutputStream(temp)) {
+        return object : FilterOutputStream(FileOutputStream(temp)), app.strata.vfs.Abandonable {
             private var closed = false
+            override fun abandon() {
+                if (closed) return
+                closed = true
+                runCatching { out.close() }
+                temp.delete()
+            }
             override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
             override fun close() {
                 if (closed) return

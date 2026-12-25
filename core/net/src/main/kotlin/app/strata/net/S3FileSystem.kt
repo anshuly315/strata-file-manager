@@ -336,12 +336,15 @@ class S3FileSystem(config: NetConfig, private val clock: () -> Instant = Instant
      * Written to a file in the phone's cache first, then sent in one piece with its checksum signed,
      * which S3 needs before the upload starts. One piece holds up to 5 GB.
      */
+    /** What is written is gathered first and sent when the stream is closed, so the old file stays until then. */
+    override fun keepsOldUntilClosed(path: String): Boolean = true
+
     override fun openOutput(path: String): OutputStream = guarded {
         val spot = spot(path)
         val bucket = spot.bucket ?: throw FileSystemException("Files go inside a bucket")
         val temp = File.createTempFile("s3-", ".part")
         val digest = MessageDigest.getInstance("SHA-256")
-        object : FilterOutputStream(FileOutputStream(temp)) {
+        object : FilterOutputStream(FileOutputStream(temp)), app.strata.vfs.Abandonable {
             private var closed = false
             override fun write(b: Int) { out.write(b); digest.update(b.toByte()) }
             override fun write(b: ByteArray, off: Int, len: Int) { out.write(b, off, len); digest.update(b, off, len) }
@@ -356,6 +359,12 @@ class S3FileSystem(config: NetConfig, private val clock: () -> Instant = Instant
                 } finally {
                     temp.delete()
                 }
+            }
+            override fun abandon() {
+                if (closed) return
+                closed = true
+                runCatching { out.close() }
+                temp.delete()
             }
         }
     }

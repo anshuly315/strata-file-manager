@@ -239,6 +239,9 @@ class DropboxFileSystem(
         }
     }
 
+    /** What is written is gathered first and sent when the stream is closed, so the old file stays until then. */
+    override fun keepsOldUntilClosed(path: String): Boolean = true
+
     override fun openOutput(path: String): OutputStream = guarded {
         val p = Paths.normalize(path)
         if (p == "/") throw FileSystemException("That's the top of Dropbox")

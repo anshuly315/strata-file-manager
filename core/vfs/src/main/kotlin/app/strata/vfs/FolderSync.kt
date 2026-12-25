@@ -126,29 +126,20 @@ class FolderSync(private val bufferSize: Int = 256 * 1024) {
                         val from = step.fromFs!!
                         // Under a hidden name until it is whole. A copy that broke off used to leave a short file with a
                         // new date, which the next sync took for the newer one and copied back over the good file.
-                        val hidden = step.toFs.keepsPartFiles(step.to)
-                        val writeTo = if (hidden) partPath(step.to) else step.to
-                        try {
+                        step.toFs.putFile(step.to) { output, _ ->
+                            var arrived = 0L
                             from.openInput(step.from!!).use { input ->
-                                step.toFs.openOutput(writeTo).use { output ->
-                                    while (true) {
-                                        currentCoroutineContext().ensureActive()
-                                        val n = input.read(buffer)
-                                        if (n < 0) break
-                                        output.write(buffer, 0, n)
-                                        bytes += n
-                                        onProgress(Progress(i, total, bytes, bytesTotal, Paths.name(step.to)))
-                                    }
+                                while (true) {
+                                    currentCoroutineContext().ensureActive()
+                                    val n = input.read(buffer)
+                                    if (n < 0) break
+                                    output.write(buffer, 0, n)
+                                    arrived += n
+                                    bytes += n
+                                    onProgress(Progress(i, total, bytes, bytesTotal, Paths.name(step.to)))
                                 }
                             }
-                            if (hidden && !step.toFs.moveFast(writeTo, step.to)) {
-                                if (step.toFs.stat(step.to) != null) step.toFs.delete(step.to)
-                                step.toFs.rename(writeTo, Paths.name(step.to))
-                            }
-                        } catch (e: Exception) {
-                            // Half a file must not stay: without a hidden name it already has the real one.
-                            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { step.toFs.delete(writeTo) } }
-                            throw e
+                            from.checkWhole(step.from, step.size, arrived)
                         }
                         if (step.time > 0) runCatching { step.toFs.setLastModified(step.to, step.time) }
                     }

@@ -1,7 +1,9 @@
 package app.strata.vfs
 
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 /** What to do when the target already has an item with the same name. */
 enum class ConflictChoice { SKIP, REPLACE, KEEP_BOTH }
@@ -39,36 +41,6 @@ data class OperationResult(
  * Copy, move and delete across any two [FileSystem]s, with progress, cancellation
  * (cancel the coroutine) and a conflict callback.
  */
-/** Where the file at [path] is written until it is whole: hidden, beside it. */
-fun partPath(path: String): String = Paths.join(Paths.parent(path) ?: "/", "." + Paths.name(path) + PART_SUFFIX)
-
-/** The ending of a file that a copy has not finished. */
-const val PART_SUFFIX = ".strata-part"
-
-/**
- * Writes [bytes] as the whole of the file at [path]. Where the place allows, the new contents take the old ones' place
- * only once they are all written, so a save that fails half way leaves the file as it was.
- */
-suspend fun FileSystem.writeWhole(path: String, bytes: ByteArray) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-    val part = partPath(path)
-    // A link keeps pointing where it did only if it is written through.
-    val out = if (keepsPartFiles(path) && stat(path)?.isSymlink != true) runCatching { openOutput(part) }.getOrNull() else null
-    if (out == null) {
-        openOutput(path).use { it.write(bytes) }
-        return@withContext
-    }
-    try {
-        out.use { it.write(bytes) }
-        if (!moveFast(part, path)) {
-            if (stat(path) != null) delete(path)
-            rename(part, Paths.name(path))
-        }
-    } catch (e: Exception) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { delete(part) } }
-        throw e
-    }
-}
-
 class FileOperations(
     private val bufferSize: Int = 256 * 1024,
 ) {
@@ -176,16 +148,8 @@ class FileOperations(
                     val (f, b) = measure(target, destPath)
                     state.add(f, b, destName)
                 } else if (move && fs.id == target.id && !entry.isDirectory && target.keepsPartFiles(destPath) &&
-                    target.stat(destPath)?.isDirectory == false && fs.moveFast(path, partPath(destPath))
+                    target.stat(destPath)?.isDirectory == false && moveOver(target, path, destPath)
                 ) {
-                    // Replacing a file on the same storage: it waits under its hidden name for the moment the old one goes.
-                    try {
-                        target.delete(destPath)
-                        target.rename(partPath(destPath), destName)
-                    } catch (e: Exception) {
-                        runCatching { fs.moveFast(partPath(destPath), path) }
-                        throw e
-                    }
                     state.add(1, entry.size, destName)
                 } else {
                     copyTree(fs, entry, target, destPath, state, options)
@@ -201,6 +165,22 @@ class FileOperations(
         }
         state.finish()
         return OperationResult(done, skipped, failed, placed)
+    }
+
+    /**
+     * Replaces the file at [destPath] by the one at [path], on the same storage and without copying. Stop can't come in
+     * between; when a step fails both files are where they were. False if this move needs a copy.
+     */
+    private suspend fun moveOver(fs: FileSystem, path: String, destPath: String): Boolean = withContext(NonCancellable) {
+        val part = partPath(destPath)
+        if (!fs.moveFast(path, part)) return@withContext false
+        try {
+            fs.takePlace(part, destPath)
+        } catch (e: Exception) {
+            runCatching { fs.moveFast(part, path) }
+            throw e
+        }
+        true
     }
 
     private suspend fun copyTree(
@@ -223,20 +203,10 @@ class FileOperations(
                     return
                 }
             }
-            // The file grows under a hidden name and takes its own name only when it is whole, so a copy
-            // that stops half way never leaves something that looks finished.
-            val usePart = dst.keepsPartFiles(destPath)
-            val writePath = if (usePart) partPath(destPath) else destPath
-            var offset = 0L
-            var appending: java.io.OutputStream? = null
-            if (usePart && options.resume) {
-                val part = dst.stat(writePath)
-                if (part != null && !part.isDirectory && part.size in 1..entry.size) {
-                    appending = dst.openAppend(writePath)
-                    if (appending != null) offset = part.size
-                }
-            }
-            try {
+            // Stopped by the person: what was written stays only if they mean to go on later. Broken off by a fault:
+            // it stays, so a retry need not start over. What was there before stays either way, see putFile.
+            val keep = { e: Exception -> e !is kotlinx.coroutines.CancellationException || options.keepParts() }
+            dst.putFile(destPath, resumeUpTo = if (options.resume) entry.size else 0, keepPart = keep) { output, offset ->
                 src.openInput(entry.path).use { input ->
                     var toSkip = offset
                     while (toSkip > 0) {
@@ -249,32 +219,18 @@ class FileOperations(
                         }
                     }
                     if (offset > 0) state.add(0, offset, entry.name)
-                    (appending ?: dst.openOutput(writePath)).use { output ->
-                        appending = null
-                        val buf = ByteArray(bufferSize)
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            output.write(buf, 0, n)
-                            state.add(0, n.toLong(), entry.name)
-                        }
+                    var arrived = offset
+                    val buf = ByteArray(bufferSize)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        output.write(buf, 0, n)
+                        arrived += n
+                        state.add(0, n.toLong(), entry.name)
                     }
+                    src.checkWhole(entry.path, entry.size, arrived)
                 }
-            } catch (e: Exception) {
-                runCatching { appending?.close() }
-                // Stopped by the person: keep the part only if they mean to go on later. Broken off by a
-                // fault: keep it, so a retry need not start over. Without part files, what was written has
-                // the file's real name, so it must not stay.
-                val stopped = e is kotlinx.coroutines.CancellationException
-                if (!usePart || (stopped && !options.keepParts())) {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { dst.delete(writePath) } }
-                }
-                throw e
-            }
-            if (usePart) {
-                if (dst.stat(destPath) != null) dst.delete(destPath)
-                dst.rename(writePath, Paths.name(destPath))
             }
             dst.setLastModified(destPath, entry.lastModified)
             state.add(1, 0, entry.name)

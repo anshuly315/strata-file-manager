@@ -42,9 +42,15 @@ interface FileSystem {
     /**
      * Whether a file being written to [path] can be kept under a hidden name beside it and given its real
      * name only once it is whole. That takes a cheap, dependable rename. Where this is false, a copy that
-     * stops half way removes what it wrote instead.
+     * stops half way removes what it wrote instead; see [putFile].
      */
     fun keepsPartFiles(path: String): Boolean = false
+
+    /**
+     * Whether the file at [path] stays as it is until the stream from [openOutput] is closed, as with an upload that is
+     * sent in one go. Such a stream is [Abandonable].
+     */
+    fun keepsOldUntilClosed(path: String): Boolean = false
 
     /** Opens [path] to add to its end, so a stopped copy can go on where it left off. Null if this place can't. */
     fun openAppend(path: String): OutputStream? = null

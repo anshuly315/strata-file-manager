@@ -179,6 +179,7 @@ internal abstract class LockedFileSystem(config: NetConfig, protected val under:
     }
 
     override fun keepsPartFiles(path: String): Boolean = under.keepsPartFiles(top)
+    override fun keepsOldUntilClosed(path: String): Boolean = under.keepsOldUntilClosed(top)
     override suspend fun space(path: String): StorageSpace? = under.space(top)
     override suspend fun setLastModified(path: String, time: Long) = io { item(path)?.let { runBlocking { under.setLastModified(it.content, time) } } ?: Unit }
     override fun explain(e: Exception): String = e.message ?: "The encrypted folder couldn't be read"

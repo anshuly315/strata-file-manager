@@ -60,7 +60,7 @@ object FolderTasks {
             fs.openOutput(part).use { Archives.zip(fs, listOf(from), it, isCancelled = { !job.isActive }) }
             fs.rename(part, name)
         } catch (e: Throwable) {
-            runCatching { fs.delete(part) }
+            tidy { fs.delete(part) }
             throw e
         }
         // Old ones go only once the new one is safely there.
