@@ -87,7 +87,7 @@ object FolderLooks {
         private set
 
     /** Tells icons on screen to read the looks again, after a change kept somewhere else. */
-    fun touch() { version++ }
+    fun touch() { covers.evictAll(); version++ }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun coversDir(context: Context) = File(context.filesDir, "covers").apply { mkdirs() }

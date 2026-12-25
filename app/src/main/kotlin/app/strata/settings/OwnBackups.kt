@@ -48,7 +48,7 @@ object OwnBackups {
         runCatching {
             val folder = folder().apply { mkdirs() }
             val part = File(folder, ".strata-settings-part")
-            part.writeText(SettingsBackup.export(context))
+            part.writeText(SettingsBackup.export(context).text)
             val to = File(folder, START + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) + ".json")
             if (!part.renameTo(to)) part.delete()
             files().drop(MOST).forEach { it.delete() }

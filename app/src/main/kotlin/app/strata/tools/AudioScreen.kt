@@ -121,7 +121,7 @@ internal fun readSong(file: java.io.File): Song {
 /** The words of the song at [path]: from a .lrc file of the same name beside it, or from the song itself. */
 private suspend fun readWords(path: String, file: java.io.File): Pair<List<Pair<Long, String>>, String>? {
     val beside = path.substringBeforeLast('.') + ".lrc"
-    val text = runCatching { if (Operations.fs.stat(beside) == null) null else Operations.fs.openInput(beside).use { it.readBytes().decodeToString() } }.getOrNull()
+    val text = runCatching { if (Operations.fs.stat(beside) == null) null else Operations.fs.openInput(beside).use { it.readUpTo(1 shl 20).decodeToString() } }.getOrNull()
         ?: runCatching { app.strata.vfs.SongTagFiles.read(file).lyrics }.getOrNull()
     return text?.takeIf { it.isNotBlank() }?.let { app.strata.vfs.Lyrics.timed(it) to it.trim() }
 }

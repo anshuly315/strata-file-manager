@@ -18,4 +18,8 @@
     <include domain="sharedpref" path="home_folds.xml" />
     <include domain="sharedpref" path="rename_presets.xml" />
     <include domain="sharedpref" path="appsettings.xml" />
+    <include domain="sharedpref" path="smart_folders.xml" />
+    <include domain="sharedpref" path="hidden.xml" />
+    <include domain="sharedpref" path="equaliser.xml" />
+    <include domain="sharedpref" path="analyser.xml" />
 </full-backup-content>

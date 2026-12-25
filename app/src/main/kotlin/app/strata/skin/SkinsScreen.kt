@@ -1,5 +1,6 @@
 package app.strata.skin
 
+import app.strata.tools.readUpTo
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MusicNote
@@ -203,7 +204,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
         var problem: String? = null
         for (uri in uris) {
             try {
-                val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readUpTo(64 shl 20) }
                 // A Strata skin is JSON. A MiXplorer skin is a .mit file (a zip) or its properties.xml; a Refile skin is a .refileskin zip.
                 if (SkinPack.isPack(bytes)) {
                     added += store.importPack(bytes)

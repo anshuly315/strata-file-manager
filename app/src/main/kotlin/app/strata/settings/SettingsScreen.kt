@@ -58,6 +58,7 @@ import app.strata.feel.FeelSwitch
 import app.strata.skin.IconRole
 import app.strata.skin.LocalSkin
 import app.strata.skin.PackIcon
+import app.strata.tools.readUpTo
 import app.strata.skin.SkinBackdrop
 import app.strata.skin.barTitle
 import app.strata.skin.skinCard
@@ -86,10 +87,11 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
         scope.launch {
             val message = runCatching {
                 withContext(Dispatchers.IO) {
-                    val text = SettingsBackup.export(context)
-                    context.contentResolver.openOutputStream(uri)!!.use { it.write(text.toByteArray()) }
+                    val saved = SettingsBackup.export(context)
+                    // "wt": a file that is replaced must not keep the end of a longer one.
+                    context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(saved.text.toByteArray()) }
+                    if (saved.leftOut == 0) "Settings saved" else "Settings saved, without ${saved.leftOut} of your pictures or icon packs that were too large"
                 }
-                "Settings saved"
             }.getOrElse { "Couldn't save the settings: ${it.message}" }
             snackbar.showSnackbar(message)
         }
@@ -99,7 +101,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
         scope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    val text = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                    val text = context.contentResolver.openInputStream(uri)!!.use { it.readUpTo(SettingsBackup.MOST_TEXT).decodeToString() }
                     SettingsBackup.restore(context, text)
                 }
             }
@@ -107,8 +109,12 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                 AppSettings.load(context)
                 app.strata.browser.TagNames.load(context)
                 ViewTuning.load(context, force = true)
+                app.strata.skin.CustomIconPacks.refresh()
+                app.strata.skin.FolderLooks.touch()
                 snackbar.showSnackbar("Restored $count settings")
-                // The skin, home and browser read their settings when the screen is made, so it is made again.
+                // The skin, home and browser read their settings when they are made, so they are made again. Kept as
+                // they were they would show the old choices, and write them back over the restored ones.
+                (context as? androidx.activity.ComponentActivity)?.viewModelStore?.clear()
                 (context as? Activity)?.recreate()
             }.onFailure { snackbar.showSnackbar(it.message ?: "Couldn't read that file") }
         }
@@ -331,7 +337,15 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                     fun say(text: String) { scope.launch { snackbar.showSnackbar(text) } }
                     if (newPin && activity != null) NewPinDialog(onDismiss = { newPin = false }) { AppLock.usePin(activity, it); newPin = false; say("Strata now opens with its own PIN") }
                     afterPin?.let { (title, then) -> CheckPinDialog(title, onDismiss = { afterPin = null }) { afterPin = null; then() } }
-                    Toggle("App lock", if (AppLock.canLock(context) || AppLock.ownPin) "Lock Strata when it opens and after you leave it" else "This phone has no screen lock, so Strata will use its own PIN", AppLock.enabled) { on ->
+                    Toggle(
+                        "App lock",
+                        when {
+                            AppLock.canLock(context) || AppLock.ownPin -> "Lock Strata when it opens and after you leave it"
+                            AppLock.enabled -> "Not locking now, because this phone no longer has a screen lock. Set one up, or turn this off and on again to use a PIN"
+                            else -> "This phone has no screen lock, so Strata will use its own PIN"
+                        },
+                        AppLock.enabled,
+                    ) { on ->
                         if (activity != null) when {
                             AppLock.ownPin -> afterPin = "Turn off app lock" to { AppLock.dropPin(activity, stayLocked = false); say("App lock is off") }
                             on && !AppLock.canLock(context) -> newPin = true

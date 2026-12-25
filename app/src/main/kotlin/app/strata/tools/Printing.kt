@@ -22,6 +22,9 @@ import java.io.FileOutputStream
 
 /** Hands files to Android's own print screen, which finds the printers and can also save as PDF. */
 object Printing {
+    /** The longest text that is printed: past this it would be thousands of pages. */
+    private const val MOST_TEXT = 8 shl 20
+
     /** The page being laid out for printing; it has to be kept until Android has read it. */
     private var page: WebView? = null
 
@@ -39,11 +42,11 @@ object Printing {
                     val picture = photo() ?: return "This picture can't be read"
                     start(context, name, PhotoPage(context.findActivity() ?: return "Printing needs Strata's screen", picture, name))
                 }
-                type in Tools.htmlTypes -> html(context, file.readText(), name)
+                type in Tools.htmlTypes -> html(context, file.inputStream().use { it.readUpTo(MOST_TEXT) }.decodeToString(), name)
                 else -> html(
                     context,
                     "<html><head><meta charset=utf-8></head><body><pre style=\"white-space:pre-wrap;word-wrap:break-word;font:10pt monospace\">" +
-                        file.readText().replace("&", "&amp;").replace("<", "&lt;") + "</pre></body></html>",
+                        file.inputStream().use { it.readUpTo(MOST_TEXT) }.decodeToString().replace("&", "&amp;").replace("<", "&lt;") + "</pre></body></html>",
                     name,
                 )
             }
