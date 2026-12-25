@@ -10,6 +10,7 @@ git fetch -q origin main
 [ -n "${JAVA_HOME:-}" ] || export JAVA_HOME="C:/Program Files/Android/Android Studio1/jbr"
 ./gradlew :app:assembleRelease -Ppublish -Dorg.gradle.daemon.idletimeout=120000 --console=plain -q
 apk=app/build/outputs/apk/release/app-release.apk
+python -I tools/newcalls.py "$apk" || { echo "This build would fail on older Android"; exit 1; }
 code=$(git rev-list --count HEAD); name="0.2.$code"
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 python -I - "$apk" "$work" "$code" "$name" "$@" <<'P'

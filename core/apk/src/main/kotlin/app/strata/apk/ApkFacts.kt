@@ -140,8 +140,11 @@ class ApkFacts(
                 // A code file's header says how many methods it refers to, at byte 88.
                 runCatching {
                     zip.getInputStream(entry).use { stream ->
-                        val head = stream.readNBytes(96)
-                        if (head.size >= 92) methods += ByteBuffer.wrap(head).order(ByteOrder.LITTLE_ENDIAN).getInt(88)
+                        // readNBytes(96) is only there from Android 13.
+                        val head = ByteArray(92)
+                        var got = 0
+                        while (got < head.size) got += stream.read(head, got, head.size - got).also { if (it < 0) return@use }
+                        methods += ByteBuffer.wrap(head).order(ByteOrder.LITTLE_ENDIAN).getInt(88)
                     }
                 }
             }

@@ -121,6 +121,18 @@ object AesCrypt {
         onBytes(done)
     }
 
+    /** Opens the locked [input] from start to end, keeping nothing, and says how many bytes are inside. Throws as [decrypt] does. */
+    fun lengthInside(input: InputStream, password: String, isCancelled: () -> Boolean = { false }): Long {
+        var length = 0L
+        // OutputStream.nullOutputStream() is only there from Android 13.
+        val counter = object : OutputStream() {
+            override fun write(b: Int) { length++ }
+            override fun write(b: ByteArray, off: Int, len: Int) { length += len }
+        }
+        decrypt(input, counter, password, isCancelled)
+        return length
+    }
+
     /**
      * Reads a locked file from [input] and writes what it holds to [output]. Neither stream is closed.
      * Throws [WrongPasswordException] before anything is written if the password is wrong, and

@@ -5,6 +5,7 @@ import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.archivers.zip.ZipFile
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
+import java.io.ByteArrayInputStream
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.InputStream
@@ -460,7 +461,7 @@ object Archives {
                                 if (stop()) return
                                 val path = "/" + child.canonicalPath.removePrefix(base.path).trimStart('/')
                                 if (child.isDirectory) {
-                                    visit(Item(path, true, 0, child.lastModified()) { InputStream.nullInputStream() })
+                                    visit(Item(path, true, 0, child.lastModified()) { ByteArrayInputStream(ByteArray(0)) })
                                     pending.add(child)
                                 } else {
                                     visit(Item(path, false, child.length(), child.lastModified(), ownStream = true) { child.inputStream() })
@@ -867,7 +868,7 @@ object Archives {
                     crc = 0
                     time = f.lastModified()
                 }
-                creator.addArchiveEntry(entry) { InputStream.nullInputStream() }
+                creator.addArchiveEntry(entry) { ByteArrayInputStream(ByteArray(0)) }
             } else {
                 val entry = org.apache.commons.compress.archivers.zip.ZipArchiveEntry(name).apply {
                     method = ZipEntry.DEFLATED

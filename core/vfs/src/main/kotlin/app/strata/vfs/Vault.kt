@@ -100,7 +100,7 @@ class Vault(val dir: File) {
             // From a server a file can end early without an error, and the original is deleted after this.
             if (arrived < size) throw java.io.IOException("only $arrived of $size bytes arrived")
             // Reads it all back: a damaged copy must never take the original's place.
-            target.inputStream().buffered().use { AesCrypt.decrypt(it, OutputStream.nullOutputStream(), password, isCancelled = isCancelled) }
+            target.inputStream().buffered().use { AesCrypt.lengthInside(it, password, isCancelled) }
         } catch (e: Exception) {
             target.delete()
             throw e
@@ -228,7 +228,7 @@ class Vault(val dir: File) {
                 val locked = File(room, "${item.id}.aes")
                 try {
                     if (theirs == password) {
-                        locked.inputStream().buffered().use { AesCrypt.decrypt(it, OutputStream.nullOutputStream(), password, isCancelled = isCancelled) }
+                        locked.inputStream().buffered().use { AesCrypt.lengthInside(it, password, isCancelled) }
                         if (!locked.renameTo(target)) locked.copyTo(target)
                     } else relock(locked, theirs, target, password, isCancelled)
                 } catch (e: Exception) {
@@ -258,7 +258,7 @@ class Vault(val dir: File) {
             reader.join()
         }
         problem?.let { throw it }
-        to.inputStream().buffered().use { AesCrypt.decrypt(it, OutputStream.nullOutputStream(), new, isCancelled = isCancelled) }
+        to.inputStream().buffered().use { AesCrypt.lengthInside(it, new, isCancelled) }
     }
 
     private fun readIndex(password: String): List<VaultItem> {

@@ -23,6 +23,7 @@ class AesCryptTest {
             val plain = Random(size).nextBytes(size)
             val locked = lock(plain, "pässword ✓")
             assertArrayEquals("size $size", plain, open(locked, "pässword ✓"))
+            assertEquals("size $size", size.toLong(), AesCrypt.lengthInside(ByteArrayInputStream(locked), "pässword ✓"))
             assertFalse(size > 32 && String(locked, Charsets.ISO_8859_1).contains(String(plain.copyOf(16), Charsets.ISO_8859_1)))
         }
     }

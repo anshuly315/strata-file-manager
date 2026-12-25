@@ -94,7 +94,7 @@ object Axml {
         }
         // A file cut short still gives what was read: close whatever is open.
         while (root == null && stack.isNotEmpty()) {
-            val open = stack.removeLast()
+            val open = stack.removeAt(stack.lastIndex)
             val element = XmlElement(open.name, open.attributes, open.children, open.text.toString().trim())
             if (stack.isEmpty()) root = element else stack.last().children.add(element)
         }
