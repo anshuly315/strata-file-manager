@@ -6,7 +6,7 @@ Shizuku and wireless-debugging access.
 
 **Download:** the newest published build is at
 [releases/latest](https://github.com/anshuly315/strata-file-manager/releases/download/latest/strata.apk)
-(Android 8.0 and later; it installs over the previous build). It is updated only when a build is published
+(Android 11 and later; it installs over the previous build). It is updated only when a build is published
 by hand, so it can be older than `main`; for the newest app, build it yourself (below).
 
 <p align="center">

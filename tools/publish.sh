@@ -8,10 +8,13 @@ cd "$(dirname "$0")/.."
 git fetch -q origin main
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "Push main first"; exit 1; }
 [ -n "${JAVA_HOME:-}" ] || export JAVA_HOME="C:/Program Files/Android/Android Studio1/jbr"
-./gradlew :app:assembleRelease -Ppublish -Dorg.gradle.daemon.idletimeout=120000 --console=plain -q
+./gradlew :app:assembleDebug :app:assembleRelease -Ppublish -Dorg.gradle.daemon.idletimeout=120000 --console=plain -q
 apk=app/build/outputs/apk/release/app-release.apk
-python -I tools/newcalls.py "$apk" || { echo "This build would fail on older Android"; exit 1; }
+python -I tools/newcalls.py app/build/outputs/apk/debug/app-debug.apk || { echo "This build would fail on older Android"; exit 1; }
+python -I tools/kept.py "$apk" || { echo "The shrinker took away something Strata needs: see app/proguard-rules.pro"; exit 1; }
 code=$(git rev-list --count HEAD); name="0.2.$code"
+# What turns the line numbers of a crash report from this build back into Strata's own. Stays on this computer.
+mkdir -p maps; gzip -c app/build/outputs/mapping/release/mapping.txt > "maps/strata-$code.txt.gz"
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 python -I - "$apk" "$work" "$code" "$name" "$@" <<'P'
 import sys, zipfile, hashlib, json, shutil, os, re

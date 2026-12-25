@@ -11,7 +11,7 @@ for pair in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
   mkdir -p "$out/$abi"
   for lib in errno:errno.c: usb:usb.c:-llog; do
     IFS=: read -r name src link <<<"$lib"
-    # Android 8 (API 26) is the oldest Strata runs on. No build id or paths, so the same source gives the same file.
+    # Built for Android 8 (API 26) and later; Strata itself needs Android 11. No build id or paths, so the same source gives the same file.
     "$bin/clang" --target="${triple}26" -shared -fPIC -O2 -g0 -ffile-prefix-map="$PWD"=. \
       -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -Wl,--build-id=none -Wl,-soname,"lib$name-lib.so" \
       -o "$out/$abi/lib$name-lib.so" "$src" $link

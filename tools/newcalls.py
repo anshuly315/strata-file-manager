@@ -1,12 +1,13 @@
 """Lists the Java calls in Strata's own code that Android's oldest supported version doesn't have, and fails if there are any.
 
 Lint only looks at the Android modules, and core/vfs, core/net and core/apk are plain Kotlin, so it never sees these:
-adding to the Vault failed on Android 8 to 12 this way. Run by publish.sh:  python tools/newcalls.py app.apk
+adding to the Vault failed on Android 8 to 12 this way. Run by publish.sh:  python tools/newcalls.py app-debug.apk
+It needs the debug build: the shrinker (R8) moves such calls, its libraries' guarded ones too, into classes of its own.
 """
 import collections, glob, os, re, subprocess, sys, tempfile, zipfile
 import xml.etree.ElementTree as ET
 
-OLDEST = 26  # minSdk in app/build.gradle.kts
+OLDEST = 30  # minSdk in app/build.gradle.kts
 sdk = os.environ.get('ANDROID_HOME') or os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Android', 'Sdk')
 
 
@@ -43,6 +44,7 @@ with tempfile.TemporaryDirectory() as work:
             cls = method = ''
             for line in p.stdout:
                 if 'Class descriptor' in line: cls = line.split("'")[1]
+                if 'ApiModelOutline' in cls: sys.exit('This build was shrunk, so its calls have moved. Give the debug build instead.')
                 elif re.match(r'\s+name\s+: ', line): method = line.split("'")[1]
                 elif cls.startswith('Lapp/strata') and 'invoke-' in line:
                     m = re.search(r'L(javax?/[\w/$]+);\.([\w<>$]+):(\([^)]*\)\S+)', line)

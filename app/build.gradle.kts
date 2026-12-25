@@ -12,7 +12,8 @@ android {
 
     defaultConfig {
         applicationId = "dev.anshul.strata"
-        minSdk = 26
+        // Android 11 and later only (owner, 26 Dec 2026).
+        minSdk = 30
         targetSdk = 36
         // Goes up with every commit, so Android and Strata's own updater can tell which build is newer.
         val commits = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim().toInt()
@@ -50,7 +51,10 @@ android {
         // several times faster. Signed with the same key as debug, so either installs over the other and
         // nothing is lost.
         release {
-            isMinifyEnabled = false
+            // Leaves out the code and pictures nothing uses. What is found by name is listed in proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signer
         }
         debug { signingConfig = signer }
@@ -86,6 +90,9 @@ android {
         "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!<dir>windows:!<dir>mit-*"
 
     packaging {
+        // Code is packed compressed: with Android 9 or later as the minimum it no longer is by itself, and the file to
+        // download was 7 MB larger.
+        dex.useLegacyPackaging = true
         // The USB library's two native files exist twice: its own, laid out for 4 KB memory pages, and the ones in
         // src/main/jniLibs rebuilt for 16 KB (tools/usb16k). The app's own come first and are the ones kept.
         jniLibs.pickFirsts += setOf("lib/arm64-v8a/liberrno-lib.so", "lib/arm64-v8a/libusb-lib.so", "lib/x86_64/liberrno-lib.so", "lib/x86_64/libusb-lib.so")
@@ -96,6 +103,8 @@ android {
                 "META-INF/LICENSE*",
                 "META-INF/NOTICE*",
                 "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                // Tables for Picnic, a signature scheme no key, server or APK here uses (1.2 MB).
+                "org/bouncycastle/pqc/legacy/picnic/**",
             )
         }
     }
