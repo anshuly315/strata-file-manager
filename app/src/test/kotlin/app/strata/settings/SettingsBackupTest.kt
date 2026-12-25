@@ -26,6 +26,13 @@ class SettingsBackupTest {
         assertArrayEquals(cover, got.own["covers/123.webp"])
     }
 
+    /** Strata's first look has no entry of its own. A file saved with it left the look in use as it was. */
+    @Test
+    fun theFirstLookComesBackToo() {
+        val saved = mapOf("skins" to emptyMap<String, Any>(), "browser" to emptyMap()).filter { (name, values) -> SettingsBackup.worthWriting(name, values) }
+        assertEquals(mapOf("skins" to emptyMap<String, Any>()), read(SettingsBackup.write(saved, emptyMap(), ::pack)).settings)
+    }
+
     @Test
     fun aFileFromAnOlderStrataStillWorks() {
         val got = read("""{"kind":"strata-settings","version":1,"files":{"home":{"x":{"i":3},"f":{"f":1.5}}}}""")

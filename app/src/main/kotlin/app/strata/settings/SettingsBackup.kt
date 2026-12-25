@@ -35,6 +35,14 @@ object SettingsBackup {
     /** Settings files that also hold what was read: only these entries of them are copied. */
     internal val PARTS = mapOf("reader" to setOf("zoom", "paper", "rtl"))
 
+    /**
+     * The look, which is written even while nothing in it was changed: Strata's first look has no entry of its own, so
+     * without this a file saved with it left whatever look was in use when it was put back.
+     */
+    private val LOOK = setOf("skins", "iconpacks")
+
+    internal fun worthWriting(name: String, values: Map<String, Any>) = values.isNotEmpty() || name in LOOK
+
     private const val KIND = "strata-settings"
 
     /** How much of the owner's own pictures goes into the file. What doesn't fit is left out and counted. */
@@ -55,7 +63,7 @@ object SettingsBackup {
         val files = (FILES + PARTS.keys).associateWith { name ->
             val only = PARTS[name]
             context.getSharedPreferences(name, Context.MODE_PRIVATE).all.filterKeys { only == null || it in only }.filterValues { it != null }.mapValues { it.value!! }
-        }.filterValues { it.isNotEmpty() }
+        }.filter { (name, values) -> worthWriting(name, values) }
 
         // Each group goes in whole or not at all; the small ones that matter most come first.
         val root = context.filesDir
