@@ -96,6 +96,46 @@ object HomeSteps {
     }
 }
 
+/** A card on Home while it is being arranged, for working out where a drag would put it. */
+class HomeSlot(val id: String, val height: Int, /** Across both lanes. */ val full: Boolean)
+
+/** Where a dragged card would land. Home is two lanes: a full card takes both, a half one the shorter of the two. */
+object HomePlaces {
+    /** The top left corner of each of [slots] laid out in this order, as Home's grid does it. */
+    fun lay(slots: List<HomeSlot>, lane: Int, gapX: Int, gapY: Int): Map<String, Pair<Int, Int>> {
+        val ends = intArrayOf(0, 0)
+        return slots.associate { slot ->
+            if (slot.full) {
+                val y = maxOf(ends[0], ends[1])
+                ends.fill(y + slot.height + gapY)
+                slot.id to (0 to y)
+            } else {
+                val at = if (ends[1] < ends[0]) 1 else 0
+                val y = ends[at]
+                ends[at] = y + slot.height + gapY
+                slot.id to (at * (lane + gapX) to y)
+            }
+        }
+    }
+
+    /**
+     * The place in the order for [dragged] that brings its corner nearest to ([x], [y]). Every place is tried, so the
+     * answer depends only on where the card is held, not on how it got there. The place it has now wins unless another
+     * is nearer by more than [slack], so a finger resting between two places doesn't make them flicker.
+     */
+    fun best(slots: List<HomeSlot>, dragged: String, x: Float, y: Float, lane: Int, gapX: Int, gapY: Int, slack: Float): Int {
+        val now = slots.indexOfFirst { it.id == dragged }
+        if (now < 0) return now
+        val rest = slots.filter { it.id != dragged }
+        fun away(place: Int): Float {
+            val (px, py) = lay(rest.toMutableList().apply { add(place, slots[now]) }, lane, gapX, gapY).getValue(dragged)
+            return kotlin.math.hypot(px - x, py - y)
+        }
+        val nearest = slots.indices.minBy(::away)
+        return if (away(nearest) + slack < away(now)) nearest else now
+    }
+}
+
 /** How Home is arranged: its sections, the categories and the shortcuts. Kept between launches. */
 object HomeArrange {
     val SECTIONS = listOf(
@@ -103,9 +143,43 @@ object HomeArrange {
         HomePart("recent", "Recent files"),
         HomePart("categories", "Categories"),
         HomePart("sources", "From apps"),
-        HomePart("cloud", "Cloud and network"),
+        HomePart(CLOUD, "Cloud and network"),
         HomePart("bookmarks", "Bookmarks"),
     )
+
+    const val CLOUD = "cloud"
+
+    /** The part for one saved cloud or server: each is a card of its own, with its own place and size. */
+    fun cloudId(connection: String) = "$CLOUD:$connection"
+
+    /** Every part of Home, with a card for each of [clouds] (id to name) before the one that adds more. */
+    fun parts(clouds: List<Pair<String, String>>): List<HomePart> =
+        SECTIONS.flatMap { part ->
+            if (part.id != CLOUD || clouds.isEmpty()) listOf(part)
+            else clouds.map { (id, name) -> HomePart(cloudId(id), name) } + HomePart(CLOUD, "Add more")
+        }
+
+    /**
+     * [order] with a place for clouds it has never seen: right before the card that adds more. They used to be inside
+     * that card, so they stay where the person had put it.
+     */
+    fun withClouds(order: List<String>, clouds: List<String>): List<String> {
+        val fresh = clouds.map(::cloudId).filter { it !in order }
+        val at = order.indexOf(CLOUD)
+        return if (at < 0 || fresh.isEmpty()) order else order.take(at) + fresh + order.drop(at)
+    }
+
+    /** Gives clouds seen for the first time their place. The first time ever, they stay hidden if their old block was. */
+    fun noticeClouds(context: Context, clouds: List<String>) {
+        val p = prefs(context)
+        val seen = p.getStringSet("clouds.seen", null)
+        val fresh = clouds.filter { seen == null || it !in seen }
+        if (seen != null && fresh.isEmpty()) return
+        val hide = if (seen == null && CLOUD in sections.hidden) fresh.map(::cloudId).toSet() else emptySet()
+        val next = PartOrder(withClouds(sections.order, clouds), sections.hidden + hide)
+        if (next != sections) setSections(context, next)
+        p.edit().putStringSet("clouds.seen", seen.orEmpty() + clouds).apply()
+    }
 
     var sections by mutableStateOf(PartOrder())
         private set
@@ -155,15 +229,18 @@ object HomeArrange {
         private set
 
     /** How big the card of section [id] is drawn in the view Home shows. */
-    fun cardSize(id: String): CardSize = HomeSteps.card(view, id, cardSizes[id])
+    fun cardSize(id: String): CardSize = HomeSteps.card(view, id, chosenSize(id))
 
-    fun setCardSize(context: Context, id: String, size: CardSize) {
+    /** A cloud without a size of its own has the one its section was given while the clouds were still one block. */
+    private fun chosenSize(id: String): CardSize? = cardSizes[id] ?: if (id.startsWith("$CLOUD:")) cardSizes[CLOUD] else null
+
+    fun setCardSize(context: Context, id: String, size: CardSize, ids: List<String>) {
         // Only the Cards view draws each card at its own size: Tiles and Large give every card theirs, and Lines has
         // no cards. A size picked for one card used to change nothing there. Now Home goes to Cards, every other
         // card keeping the size it had on screen, at the same zoom.
         val was = view
         if (was != HomeView.CARDS) {
-            cardSizes = HomeSteps.keptSizes(was, SECTIONS.map { it.id }, cardSizes)
+            cardSizes = HomeSteps.keptSizes(was, ids, cardSizes)
             setStep(context, this.size + 2)
         }
         cardSizes = cardSizes + (id to size)

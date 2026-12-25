@@ -8,7 +8,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.selection.selectable
@@ -34,6 +33,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
@@ -72,7 +72,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -305,6 +304,22 @@ fun HomeScreen(
     var sourcesFound by remember { mutableStateOf(emptyList<AppSource>()) }
     HomeArrange.load(context)
     HomeSources.load(context)
+    // The clouds and servers of Home, each a card of its own. Drives handed over by Android's chooser (USB, SD) are shown with Storage.
+    val netData by remember { app.strata.net.Net.init(context); app.strata.net.Net.store.data }.collectAsStateWithLifecycle()
+    val clouds = remember(netData) {
+        netData.connections.filter { it.kind != app.strata.net.NetKind.DOCUMENTS || it.host.contains("cloud", true) || it.host.contains("drive", true) }
+    }
+    remember(clouds) { HomeArrange.noticeClouds(context, clouds.map { it.id }) }
+    val homeParts = remember(clouds) { HomeArrange.parts(clouds.map { it.id to it.name }) }
+    // Hidden by its eye in Arrange Home, or by "Show on Home" in the connection's own settings.
+    fun hiddenOnHome(id: String) = id in HomeArrange.sections.hidden || clouds.any { HomeArrange.cloudId(it.id) == id && !it.showOnHome }
+    fun showOnHome(id: String, show: Boolean) {
+        val cloud = clouds.firstOrNull { HomeArrange.cloudId(it.id) == id }
+        // One answer in both places: the connection's own switch follows the eye.
+        if (cloud != null && cloud.showOnHome != show) app.strata.net.Net.store.save(cloud.copy(showOnHome = show))
+        if (cloud == null || show) HomeArrange.setSections(context, HomeArrange.sections.shown(id, show))
+    }
+    val shownParts = HomeArrange.sections.sorted(homeParts) { it.id }.filter { !hiddenOnHome(it.id) }
     val pinned = remember { app.strata.Prefs(context).bookmarks }
     val pinnedGroups = remember { app.strata.Prefs(context).bookmarkGroups }
 
@@ -328,7 +343,8 @@ fun HomeScreen(
                     // A plain bar: the tall one left a third of the first screen empty.
                     androidx.compose.material3.TopAppBar(
                         colors = skinTopBarColors(),
-                        scrollBehavior = collapse,
+                        // Stays while arranging, so Done is always in reach.
+                        scrollBehavior = if (arrangeMode) null else collapse,
                         // The same menu button as in folders: the sideways swipe still works, but needn't be known.
                         navigationIcon = {
                             if (!arrangeMode) app.strata.browser.LocalOpenPanel.current?.let { open ->
@@ -340,7 +356,7 @@ fun HomeScreen(
                         },
                         actions = {
                             if (arrangeMode) {
-                                TextButton(onClick = { HomeArrange.reset(context) }) { Text("Reset") }
+                                TextButton(onClick = { HomeArrange.reset(context); for (c in clouds) if (!c.showOnHome) app.strata.net.Net.store.save(c.copy(showOnHome = true)) }) { Text("Reset") }
                                 TextButton(onClick = { arrangeMode = false }) { Text("Done", fontWeight = FontWeight.SemiBold) }
                             } else {
                             if (app.strata.settings.Features.on(app.strata.settings.Feature.NETWORK)) {
@@ -481,15 +497,17 @@ fun HomeScreen(
                 },
             ) {
             // On a tablet or a wide window Home's cards sit in two columns, each card going to the shorter one.
-            // While arranging, the cards stand in one column so their order is plain.
-            // A phone has two lanes, so a small card takes half the width; Lines and arranging are one list.
-            val homeColumns = if (arrangeMode || HomeArrange.view == HomeView.LINES) 1 else 2
+            // A phone has two lanes, so a small card takes half the width, while arranging too; Lines is one list.
+            val homeColumns = if (!arrangeMode && HomeArrange.view == HomeView.LINES) 1 else 2
             val holdClaim = remember { BooleanArray(1) }
-            val homeGrid = androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState()
-            // Recent files arrive a moment after the rest and go in near the top. Left alone the list would keep
-            // its place on the card below and open part-way down; if nobody has scrolled yet, stay at the top.
-            LaunchedEffect(recent.isEmpty()) {
-                if (homeGrid.firstVisibleItemIndex <= 2) homeGrid.scrollToItem(0)
+            val homeGrid = rememberHomeLanesState()
+            // A page that fits the screen can't be scrolled back to bring the title bar out again, so it comes by itself.
+            val fits by remember { androidx.compose.runtime.derivedStateOf { homeGrid.scroll.maxValue == 0 } }
+            LaunchedEffect(fits) {
+                if (fits) {
+                    collapse.state.heightOffset = 0f
+                    collapse.state.contentOffset = 0f
+                }
             }
             val transfers by app.strata.ops.TransferLog.records.collectAsStateWithLifecycle()
             var seenStopped by remember { mutableStateOf(context.getSharedPreferences("home", android.content.Context.MODE_PRIVATE).getLong("seenStopped", 0L)) }
@@ -584,26 +602,28 @@ fun HomeScreen(
             var openLine by remember { mutableStateOf<String?>(null) }
             val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 840
             val homeView = HomeArrange.view
-            androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid(
+            val slide = LocalMotion.current.spatial<androidx.compose.ui.unit.IntOffset>()
+            val fade = LocalMotion.current.effect<Float>(200)
+            HomeLanes(
                 state = homeGrid,
-                columns = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells.Fixed(homeColumns),
+                lanes = homeColumns,
+                slide = slide,
+                fade = fade,
                 // Two fingers apart make the badges on Home's cards fewer to a row and larger; together, the other way.
                 // The cards swell or shrink a little under the fingers, as files do in a folder, so the size is felt
                 // before it changes; a tick marks each change and a firmer one the end of the range.
                 modifier = Modifier.fillMaxSize().padding(zoomedPadding)
                     .graphicsLayer { scaleX = pinchSwell; scaleY = pinchSwell }
                     // Holding a card starts arranging, the way holding an icon does on the phone's home screen.
-                    .holdToArrange(!arrangeMode, holdClaim) { pinchHaptics.tick(); arrangeMode = true }
+                    .holdToArrange(!arrangeMode, holdClaim) { pinchHaptics.tick(); homeGrid.keepPlace(); arrangeMode = true }
                     .pinchSteps(pinchOn && !arrangeMode, onStretch = { pinchStretch = it }) { step, _ ->
                         val before = HomeArrange.step
+                        homeGrid.keepPlace()
                         HomeArrange.setStep(context, before + step)
                         val changed = HomeArrange.step != before
-                        if (changed) pinchHaptics.tick() else pinchHaptics.reject()
+                        if (changed) pinchHaptics.tick() else { homeGrid.forgetPlace(); pinchHaptics.reject() }
                         changed
                     },
-                contentPadding = PaddingValues(16.dp),
-                verticalItemSpacing = 12.dp,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Each section of Home, by name; they are laid out in the order the person arranged them.
                 val parts = LinkedHashMap<String, () -> Unit>()
@@ -613,31 +633,16 @@ fun HomeScreen(
                 var into: MutableList<@Composable () -> Unit>? = null
                 // The section being laid out, for the size of its cards.
                 var section: String? = null
-                fun spanOf(size: CardSize) =
-                    if (narrow && size != CardSize.S) androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine
-                    else androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.SingleLane
-                fun item(key: Any? = null, content: @Composable () -> Unit) {
+                fun full(size: CardSize) = narrow && size != CardSize.S
+                fun item(key: String, content: @Composable () -> Unit) {
                     val sink = into
                     val size = section?.let { HomeArrange.cardSize(it) } ?: CardSize.M
-                    if (sink != null) sink += content else grid.item(key = key, span = spanOf(size)) {
-                        // A card slides to its new place when a pinch or a new size moves it.
-                        Box(Modifier.animateItem(placementSpec = LocalMotion.current.spatial())) {
-                            androidx.compose.runtime.CompositionLocalProvider(LocalCardSize provides size) { content() }
-                        }
+                    if (sink != null) sink += content else grid.item(key = key, section = section, full = full(size)) {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalCardSize provides size) { content() }
                     }
                 }
-                fun <T> itemsIndexed(list: List<T>, key: (Int, T) -> Any, content: @Composable (Int, T) -> Unit) {
-                    val sink = into
-                    val size = section?.let { HomeArrange.cardSize(it) } ?: CardSize.M
-                    if (sink != null) {
-                        list.forEachIndexed { i, each -> sink += { content(i, each) } }
-                    } else {
-                        grid.itemsIndexed(list, key = key, span = { _, _ -> spanOf(size) }) { i, each ->
-                            Box(Modifier.animateItem(placementSpec = LocalMotion.current.spatial())) {
-                                androidx.compose.runtime.CompositionLocalProvider(LocalCardSize provides size) { content(i, each) }
-                            }
-                        }
-                    }
+                fun <T> itemsIndexed(list: List<T>, key: (Int, T) -> String, content: @Composable (Int, T) -> Unit) {
+                    list.forEachIndexed { i, each -> item(key(i, each)) { content(i, each) } }
                 }
                 parts["storage"] = {
                 itemsIndexed(state.volumes, key = { _, v -> "volume:${v.path}" }) { index, volume ->
@@ -744,11 +749,7 @@ fun HomeScreen(
                             val sourcesFolded = HomeFolds.folded(context, "sources")
                             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 FoldTitle("From apps", sourcesFolded, Modifier.weight(1f)) { HomeFolds.toggle(context, "sources") }
-                                TextButton(onClick = { addingSource = true }, contentPadding = PaddingValues(horizontal = 10.dp)) {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Add")
-                                }
+                                AddButton("Add a folder") { addingSource = true }
                             }
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = !sourcesFolded,
@@ -797,8 +798,18 @@ fun HomeScreen(
                 }
                 }
                 // Cloud drives and network places: those saved, or a way to add the usual ones.
-                parts["cloud"] = {
-                item(key = "cloud") { CloudCard(onOpenFolder = onOpenFolder, onOpenNetwork = onOpenNetwork, modifier = Modifier.entrance(entrance, 4)) }
+                clouds.forEachIndexed { i, cloud ->
+                    val id = HomeArrange.cloudId(cloud.id)
+                    parts[id] = {
+                        item(key = id) {
+                            CloudSpaceCard(cloud, cloudColour(i, clouds.size), Modifier.entrance(entrance, 4)) { onOpenFolder(app.strata.net.Net.ROOT + "/" + cloud.name) }
+                        }
+                    }
+                }
+                parts[HomeArrange.CLOUD] = {
+                    if (CLOUDS_TO_ADD.any { (kind, _) -> clouds.none { it.kind == kind } }) {
+                        item(key = "cloud") { AddCloudCard(clouds, onOpenNetwork = onOpenNetwork, modifier = Modifier.entrance(entrance, 4)) }
+                    }
                 }
                 // Folders bookmarked in the browser, one tap away.
                 parts["bookmarks"] = {
@@ -870,23 +881,27 @@ fun HomeScreen(
                             seenStopped = newest
                             context.getSharedPreferences("home", android.content.Context.MODE_PRIVATE).edit().putLong("seenStopped", newest).apply()
                         },
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier,
                     )
                 }
                 if (arrangeMode) {
-                    val ids = HomeArrange.SECTIONS.map { it.id }
+                    val ids = homeParts.map { it.id }
                     grid.item(key = "arrange:hint") {
                         app.strata.ui.ArrangeHint(showHide = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp))
                     }
-                    for (part in HomeArrange.sections.sorted(HomeArrange.SECTIONS) { it.id }) {
-                        val hidden = part.id in HomeArrange.sections.hidden
+                    val order = HomeArrange.sections.sorted(homeParts) { it.id }
+                    homeDrag.places = order.map { it.id to full(HomeArrange.cardSize(it.id)) }
+                    for (part in order) {
+                        val hidden = hiddenOnHome(part.id)
+                        val size = HomeArrange.cardSize(part.id)
                         val sink = ArrayList<@Composable () -> Unit>()
                         if (!hidden) {
                             into = sink
                             parts[part.id]?.invoke()
                             into = null
                         }
-                        grid.item(key = "arrange:${part.id}") {
+                        // At its true size, so what S, M and L do shows at once and small cards can be put side by side.
+                        grid.item(key = "arrange:${part.id}", section = part.id, full = full(size), held = homeDrag.id == part.id) {
                             ArrangeFrame(
                                 id = part.id,
                                 label = part.label,
@@ -894,26 +909,23 @@ fun HomeScreen(
                                 empty = sink.isEmpty(),
                                 drag = homeDrag,
                                 grid = homeGrid,
-                                modifier = if (homeDrag.id == part.id) Modifier else Modifier.animateItem(),
-                                onShow = { HomeArrange.setSections(context, HomeArrange.sections.shown(part.id, hidden)) },
+                                onShow = { showOnHome(part.id, hidden) },
                                 onMove = { by ->
                                     val before = HomeArrange.sections
                                     HomeArrange.setSections(context, before.moved(ids, part.id, by))
                                     if (HomeArrange.sections != before) pinchHaptics.tick()
                                     HomeArrange.sections != before
                                 },
-                                tools = { CardSizeChips(HomeArrange.cardSize(part.id)) { HomeArrange.setCardSize(context, part.id, it); pinchHaptics.tick() } },
+                                tools = { CardSizeChips(size, tight = !full(size)) { HomeArrange.setCardSize(context, part.id, it, ids); pinchHaptics.tick() } },
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    // Shown at the full width here, so the frames stay one list to drag in.
-                                    val shownAs = if (HomeArrange.cardSize(part.id) == CardSize.L) CardSize.L else CardSize.M
-                                    androidx.compose.runtime.CompositionLocalProvider(LocalCardSize provides shownAs) { for (piece in sink) piece() }
+                                    androidx.compose.runtime.CompositionLocalProvider(LocalCardSize provides size) { for (piece in sink) piece() }
                                 }
                             }
                         }
                     }
                     grid.item(key = "arrange:more") {
-                        Box(Modifier.fillMaxWidth().animateItem(), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             TextButton(onClick = { arranging = true }) {
                                 Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -924,14 +936,14 @@ fun HomeScreen(
                 } else if (homeView == HomeView.LINES) {
                 // Lines: every section is a slim line or a few, so all of Home fits one screen. A section with
                 // more than one thing to show opens in place when its line is tapped.
-                for (part in HomeArrange.sections.arrange(HomeArrange.SECTIONS) { it.id }) {
+                for (part in shownParts) {
                     val sink = ArrayList<@Composable () -> Unit>()
                     into = sink
                     parts[part.id]?.invoke()
                     into = null
                     if (sink.isEmpty()) continue
-                    grid.item(key = "line:${part.id}") {
-                        Column(Modifier.fillMaxWidth().animateItem(placementSpec = LocalMotion.current.spatial()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    grid.item(key = "line:${part.id}", section = part.id) {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Column(Modifier.fillMaxWidth().skinCard().padding(vertical = 4.dp)) {
                                 when (part.id) {
                                     "storage" -> for (volume in state.volumes) {
@@ -942,7 +954,11 @@ fun HomeScreen(
                                     "categories" -> for (tile in categoryTiles()) {
                                         HomeLine(null, tile.tint, tile.label, tile.note, tile = tile, onClick = tile.onClick)
                                     }
-                                    else -> {
+                                    else -> if (part.id.startsWith("${HomeArrange.CLOUD}:")) clouds.firstOrNull { HomeArrange.cloudId(it.id) == part.id }?.let { cloud ->
+                                        val space = cloudSpace(cloud)
+                                        val note = space?.getOrNull()?.free?.let { app.strata.settings.Sizes.short(context, it) + " free" } ?: cloud.kind.label
+                                        HomeLine(netLook(cloud.kind).first, cloudColour(clouds.indexOf(cloud), clouds.size), cloud.name, note) { onOpenFolder(app.strata.net.Net.ROOT + "/" + cloud.name) }
+                                    } else {
                                         val open = openLine == part.id
                                         val icon = when (part.id) {
                                             "sources" -> Icons.Filled.Apps
@@ -958,7 +974,7 @@ fun HomeScreen(
                                     }
                                 }
                             }
-                            if (part.id !in setOf("storage", "recent", "categories")) {
+                            if (part.id !in setOf("storage", "recent", "categories") && !part.id.startsWith("${HomeArrange.CLOUD}:")) {
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = openLine == part.id,
                                     enter = androidx.compose.animation.expandVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeIn(),
@@ -971,15 +987,15 @@ fun HomeScreen(
                     }
                 }
                 } else {
-                for (part in HomeArrange.sections.arrange(HomeArrange.SECTIONS) { it.id }) {
+                for (part in shownParts) {
                     section = part.id
                     parts[part.id]?.invoke()
                     section = null
                 }
                 // Where people look for it: at the end of Home. Holding any card does the same.
                 grid.item("arrange") {
-                    Box(Modifier.fillMaxWidth().animateItem(), contentAlignment = Alignment.Center) {
-                        TextButton(onClick = { arrangeMode = true }) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        TextButton(onClick = { homeGrid.keepPlace(); arrangeMode = true }) {
                             Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Arrange Home")
@@ -1225,15 +1241,19 @@ private object HomePage {
 private class HomeDrag {
     var id by mutableStateOf<String?>(null)
 
-    /** Where the card's top was, in the list's window, when the drag began. */
-    var startY = 0f
+    /** Where the card's corner was on the page, and how far the page was scrolled, when the drag began. */
+    var start = Offset.Zero
+    var scrolled = 0
 
     /** How far down the card the finger took hold. */
     var grab = 0f
-    var total by androidx.compose.runtime.mutableFloatStateOf(0f)
+    var total by mutableStateOf(Offset.Zero)
 
-    /** The place in the list the card is on its way to; nothing more moves until it is there. */
+    /** The place in the order the card is on its way to; nothing more moves until it is there. */
     var awaiting = -1
+
+    /** Every card in its order and whether it takes both lanes. */
+    var places = emptyList<Pair<String, Boolean>>()
 }
 
 /**
@@ -1273,6 +1293,9 @@ private fun Modifier.holdToArrange(enabled: Boolean, claim: BooleanArray, onHold
         }
     }
 
+/** The shortest arc worth drawing in a ring, in degrees. */
+private const val HAIR = 0.5f
+
 /** Says that this spot has a long press of its own, so holding it doesn't start arranging Home. */
 private fun Modifier.claimsHold(claim: BooleanArray?): Modifier =
     if (claim == null) {
@@ -1300,8 +1323,7 @@ private fun ArrangeFrame(
     hidden: Boolean,
     empty: Boolean,
     drag: HomeDrag,
-    grid: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState,
-    modifier: Modifier,
+    grid: HomeLanesState,
     onShow: () -> Unit,
     onMove: (Int) -> Boolean,
     /** Buttons for the card, between its strip and the card itself, where the layer that lifts the card doesn't cover them. */
@@ -1314,46 +1336,49 @@ private fun ArrangeFrame(
     val move by androidx.compose.runtime.rememberUpdatedState(onMove)
     var stripHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var toolsHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    fun sections() = grid.layoutInfo.visibleItemsInfo.filter {
-        val k = it.key as? String
-        k != null && k.startsWith("arrange:") && k != "arrange:hint" && k != "arrange:more"
-    }
+    val slack = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.toPx() }
     fun begin(grabbedAt: Float) {
-        val me = sections().firstOrNull { it.key == key } ?: return
-        drag.startY = me.offset.y.toFloat()
+        val me = grid.places[key] ?: return
+        drag.start = Offset(me.left.toFloat(), me.top.toFloat())
+        drag.scrolled = grid.scroll.value
         drag.grab = grabbedAt
-        drag.total = 0f
+        drag.total = Offset.Zero
         drag.awaiting = -1
         drag.id = id
     }
-    fun along(by: Float) {
+    // Where on the page the card is held: the page may have scrolled under the finger since.
+    fun held() = drag.start + drag.total + Offset(0f, (grid.scroll.value - drag.scrolled).toFloat())
+    fun along(by: Offset) {
         if (drag.id != id) return
         drag.total += by
-        val all = sections()
-        val me = all.firstOrNull { it.key == key } ?: return
+        val now = drag.places.indexOfFirst { it.first == id }
+        if (now < 0) return
         if (drag.awaiting >= 0) {
-            if (me.index != drag.awaiting) return
+            if (now != drag.awaiting) return
             drag.awaiting = -1
         }
-        val top = drag.startY + drag.total
-        val next = all.firstOrNull { it.index == me.index + 1 }
-        val before = all.firstOrNull { it.index == me.index - 1 }
-        if (next != null && top + me.size.height > next.offset.y + next.size.height / 2) {
-            if (move(1)) drag.awaiting = me.index + 1
-        } else if (before != null && top < before.offset.y + before.size.height / 2) {
-            if (move(-1)) drag.awaiting = me.index - 1
-        }
+        val seen = drag.places.map { (each, both) -> HomeSlot(each, (grid.places["arrange:$each"] ?: return).height, both) }
+        // The hint above the first card has a height of its own.
+        val top = seen.minOf { grid.places.getValue("arrange:${it.id}").top }
+        val at = held()
+        val place = HomePlaces.best(seen, id, if (seen[now].full) 0f else at.x, at.y - top, grid.lane, grid.gap, grid.gap, slack)
+        if (place != now && move(place - now)) drag.awaiting = place
     }
     fun end() {
-        if (drag.id == id) drag.id = null
+        if (drag.id != id) return
+        val me = grid.places[key]
+        val from = held()
+        drag.id = null
+        val aside = drag.places.any { it.first == id && !it.second }
+        if (me != null) grid.release(key, androidx.compose.ui.unit.IntOffset(if (aside) from.x.toInt() - me.left else 0, from.y.toInt() - me.top))
     }
     // Near the top or bottom edge the page scrolls under the finger, so a card can go anywhere.
     if (dragging) {
         LaunchedEffect(Unit) {
             while (true) {
                 androidx.compose.runtime.withFrameNanos { }
-                val finger = drag.startY + drag.grab + drag.total
-                val height = grid.layoutInfo.viewportSize.height
+                val finger = drag.start.y + grid.above - drag.scrolled + drag.grab + drag.total.y
+                val height = grid.viewport
                 val edge = height * 0.12f
                 val push = when {
                     finger < edge -> -(edge - finger).coerceAtMost(edge) * 0.25f
@@ -1361,21 +1386,25 @@ private fun ArrangeFrame(
                     else -> 0f
                 }
                 if (push != 0f) {
-                    grid.scroll { scrollBy(push) }
-                    along(0f)
+                    grid.scrollBy(push)
+                    along(Offset.Zero)
                 }
             }
         }
     }
     val lift by animateFloatAsState(if (dragging) 1f else 0f, label = "arrange lift")
     Column(
-        modifier
+        Modifier
             .fillMaxWidth()
-            .zIndex(if (dragging) 1f else 0f)
             .graphicsLayer {
                 if (drag.id == id) {
-                    val now = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.offset?.y
-                    if (now != null) translationY = drag.startY + drag.total - now
+                    val now = grid.places[key]
+                    if (now != null) {
+                        val at = held()
+                        translationY = at.y - now.top
+                        // Only a half card has another place beside it.
+                        if (drag.places.any { it.first == id && !it.second }) translationX = at.x - now.left
+                    }
                 }
                 scaleX = 1f + 0.02f * lift
                 scaleY = 1f + 0.02f * lift
@@ -1402,7 +1431,7 @@ private fun ArrangeFrame(
                             onDragCancel = { end() },
                         ) { change, amount ->
                             change.consume()
-                            along(amount.y)
+                            along(amount)
                         }
                     },
                 contentAlignment = Alignment.Center,
@@ -1414,6 +1443,8 @@ private fun ArrangeFrame(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = if (hidden) colors.textSecondary else colors.text,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onShow) {
@@ -1446,7 +1477,7 @@ private fun ArrangeFrame(
                             onDragCancel = { end() },
                         ) { change, amount ->
                             change.consume()
-                            along(amount.y)
+                            along(amount)
                         }
                     }.pointerInput(Unit) { detectTapGestures { } },
                 )
@@ -1720,7 +1751,8 @@ private fun VolumeCard(volume: Volume, scan: StorageScan?, onClick: () -> Unit, 
                     var from = -90f
                     for ((fraction, color) in segments) {
                         val sweep = 360f * fraction * grow
-                        drawArc(color, from, sweep, false, Offset(inset, inset), box, style = stroke)
+                        // An arc this short is drawn as a stray line across the ring.
+                        if (sweep >= HAIR) drawArc(color, from, sweep, false, Offset(inset, inset), box, style = stroke)
                         from += sweep
                     }
                 }
@@ -1936,140 +1968,195 @@ private fun netLook(kind: app.strata.net.NetKind): Triple<ImageVector, Color, Co
     else -> Triple(Icons.Rounded.Dns, Color(0xFF9AA8B6), Color(0xFF5F6E7E))
 }
 
-/**
- * Cloud drives and network places on Home. Each saved one is a card like the phone's own storage, with
- * how full it is when the service says; the usual clouds not set up yet are badges that lead to setting one up.
- */
+/** The clouds Home offers to sign in to. */
+private val CLOUDS_TO_ADD = listOf(
+    app.strata.net.NetKind.GDRIVE to "Google Drive",
+    app.strata.net.NetKind.DROPBOX to "Dropbox",
+    app.strata.net.NetKind.ONEDRIVE to "OneDrive",
+    app.strata.net.NetKind.MEGA to "MEGA",
+)
+
+/** A colour of the skin's for the [i]th connection, unlike the tiles above; the first few go to the app folders. */
 @Composable
-private fun CloudCard(onOpenFolder: (String) -> Unit, onOpenNetwork: () -> Unit, modifier: Modifier = Modifier) {
+private fun cloudColour(i: Int, saved: Int): Color {
+    val colors = LocalSkin.current.colors
+    return remember(colors, saved) { ownColours(colors, 4 + saved + 4).drop(4) }.getOrElse(i) { colors.accent }
+}
+
+/** The usual clouds not signed in to yet, as badges that lead to signing in. */
+@Composable
+private fun AddCloudCard(saved: List<app.strata.net.NetConfig>, onOpenNetwork: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val colors = LocalSkin.current.colors
-    val data by remember { app.strata.net.Net.init(context); app.strata.net.Net.store.data }.collectAsStateWithLifecycle()
-    // Drives handed over by Android's chooser (USB, SD) are shown with Storage, not here.
-    val saved = data.connections.filter { it.kind != app.strata.net.NetKind.DOCUMENTS || it.host.contains("cloud", true) || it.host.contains("drive", true) }
-    // Colours of the skin's, each unlike the tiles above; the first few go to the app folders, so these start after.
     val gradient = LocalSkin.current.skin.layout.iconStyle == app.strata.skin.IconStyle.GRADIENT
-    val own = remember(colors, saved.size) { ownColours(colors, 4 + saved.size + 4).drop(4) }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Each connection's own "Show on Home" switch decides.
-        for ((i, c) in saved.filter { it.showOnHome }.withIndex()) {
-            CloudSpaceCard(c, own.getOrElse(i) { colors.accent }, gradient) { onOpenFolder(app.strata.net.Net.ROOT + "/" + c.name) }
-        }
-        val unsaved = listOf(
-            app.strata.net.NetKind.GDRIVE to "Google Drive",
-            app.strata.net.NetKind.DROPBOX to "Dropbox",
-            app.strata.net.NetKind.ONEDRIVE to "OneDrive",
-            app.strata.net.NetKind.MEGA to "MEGA",
-        ).filter { (kind, _) -> saved.none { it.kind == kind } }.mapIndexed { i, (kind, name) ->
-            val (symbol, light, deep) = netLook(kind)
-            val tint = brandColour(kind, colors.background.luminance() < 0.5f) ?: own.getOrElse(saved.size + i) { colors.accent }
-            Tile(label = name, note = "Sign in", icon = symbol, tint = if (gradient) deep else tint, vivid = if (gradient) light to deep else null, symbol = symbol, onClick = {
-                // "Sign in" means sign in: the Network screen opens with the service's own page on its way.
-                app.strata.net.Net.pendingSignIn.value = kind
-                onOpenNetwork()
-            })
-        }
-        // Only the clouds not signed in to yet: a PC or NAS is added from Network (top bar), and once every
-        // cloud is in there is nothing left to offer, so the card goes.
-        if (unsaved.isNotEmpty()) Column(Modifier.fillMaxWidth().skinCard().padding(top = 12.dp, bottom = 10.dp)) {
-            val cloudFolded = HomeFolds.folded(context, "cloud")
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FoldTitle(if (saved.isEmpty()) "Cloud and network" else "Add more", cloudFolded, Modifier.weight(1f)) {
-                    HomeFolds.toggle(context, "cloud")
-                }
-                TextButton(onClick = onOpenNetwork, contentPadding = PaddingValues(horizontal = 10.dp)) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Add")
-                }
+    val unsaved = CLOUDS_TO_ADD.filter { (kind, _) -> saved.none { it.kind == kind } }.mapIndexed { i, (kind, name) ->
+        val (symbol, light, deep) = netLook(kind)
+        val tint = brandColour(kind, colors.background.luminance() < 0.5f) ?: cloudColour(saved.size + i, saved.size)
+        Tile(label = name, note = "Sign in", icon = symbol, tint = if (gradient) deep else tint, vivid = if (gradient) light to deep else null, symbol = symbol, onClick = {
+            // "Sign in" means sign in: the Network screen opens with the service's own page on its way.
+            app.strata.net.Net.pendingSignIn.value = kind
+            onOpenNetwork()
+        })
+    }
+    Column(modifier.fillMaxWidth().skinCard().padding(top = 12.dp, bottom = 10.dp)) {
+        val cloudFolded = HomeFolds.folded(context, "cloud")
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FoldTitle(if (saved.isNotEmpty()) "Add more" else if (LocalCardSize.current == CardSize.S) "Clouds" else "Cloud and network", cloudFolded, Modifier.weight(1f)) {
+                HomeFolds.toggle(context, "cloud")
             }
-            androidx.compose.animation.AnimatedVisibility(
-                visible = !cloudFolded,
-                enter = androidx.compose.animation.expandVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeIn(),
-                exit = androidx.compose.animation.shrinkVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeOut(),
-            ) {
-                Column {
-                    for (row in unsaved.chunked(fitColumns())) {
-                        CentredRow(row.size, Modifier.padding(horizontal = 4.dp)) { for (tile in row) TileBadge(tile, Modifier.weight(1f)) }
-                    }
+            // A PC or NAS is added from there too.
+            AddButton("Add a cloud or server", onOpenNetwork)
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = !cloudFolded,
+            enter = androidx.compose.animation.expandVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.shrinkVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeOut(),
+        ) {
+            Column {
+                for (row in unsaved.chunked(fitColumns())) {
+                    CentredRow(row.size, Modifier.padding(horizontal = 4.dp)) { for (tile in row) TileBadge(tile, Modifier.weight(1f)) }
                 }
             }
         }
     }
 }
 
-/** One saved cloud or network place, drawn like the phone's storage: name, how much is used, and a bar. */
+/** "Add" at the end of a card's title. A small card has room for the plus only. */
 @Composable
-private fun CloudSpaceCard(config: app.strata.net.NetConfig, own: Color, gradient: Boolean, onClick: () -> Unit) {
+private fun AddButton(what: String, onClick: () -> Unit) {
+    if (LocalCardSize.current == CardSize.S) IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+        Icon(Icons.Rounded.Add, contentDescription = what, tint = LocalSkin.current.colors.accent, modifier = Modifier.size(20.dp))
+    } else TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 10.dp)) {
+        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(4.dp))
+        Text("Add")
+    }
+}
+
+/** How full each connection is, kept while the app runs, so a card that is pinched or scrolled back shows it at once. */
+private object CloudSpaces {
+    const val FRESH_MS = 5 * 60_000L
+    class Answer(val space: Result<app.strata.vfs.StorageSpace?>, val at: Long)
+
+    val known = androidx.compose.runtime.mutableStateMapOf<String, Answer>()
+}
+
+/** How full [config] is: null while asking for the first time. A failed or unsupported answer never shows as an error. */
+@Composable
+private fun cloudSpace(config: app.strata.net.NetConfig): Result<app.strata.vfs.StorageSpace?>? {
+    LaunchedEffect(config) {
+        val before = CloudSpaces.known[config.id]
+        if (before != null && before.space.isSuccess && android.os.SystemClock.elapsedRealtime() - before.at < CloudSpaces.FRESH_MS) return@LaunchedEffect
+        val now = withContext(Dispatchers.IO) {
+            runCatching { kotlinx.coroutines.withTimeout(15_000) { Operations.fs.space(app.strata.net.Net.ROOT + "/" + config.name) } }
+        }
+        // The last good answer stays when a later one fails.
+        if (now.isSuccess || before == null || before.space.isFailure) CloudSpaces.known[config.id] = CloudSpaces.Answer(now, android.os.SystemClock.elapsedRealtime())
+    }
+    return CloudSpaces.known[config.id]?.space
+}
+
+/**
+ * One saved cloud or network place, drawn like the phone's storage at each size: a ring when small, a bar at full
+ * width, the figures under it when large. A place that doesn't say how full it is is a name and its kind.
+ */
+@Composable
+private fun CloudSpaceCard(config: app.strata.net.NetConfig, own: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val active = LocalSkin.current
     val colors = active.colors
     val context = LocalContext.current
     val motion = LocalMotion.current
+    val gradient = active.skin.layout.iconStyle == app.strata.skin.IconStyle.GRADIENT
     val corner = active.skin.shape.card.dp
     val press = rememberPressFeel(rest = corner, held = corner * 0.7f, squeezeTo = 0.98f)
     val look = netLook(config.kind)
-    val symbol = look.first
     // A gradient skin keeps the service's bright pair; any other draws the badge and bar in the skin's colour.
     val brand = brandColour(config.kind, colors.background.luminance() < 0.5f) ?: own
     val light = if (gradient) look.second else brand
     val deep = if (gradient) look.third else brand
-    // Null while asking; a failed or unsupported answer is shown as such, never as an error.
-    val space by produceState<Result<app.strata.vfs.StorageSpace?>?>(null, config.id) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { kotlinx.coroutines.withTimeout(15_000) { Operations.fs.space(app.strata.net.Net.ROOT + "/" + config.name) } }
-        }
-    }
+    val badge = Tile(config.name, "", look.first, deep, {}, vivid = if (gradient) light to deep else null, symbol = look.first)
+    val space = cloudSpace(config)
     val known = space?.getOrNull()
     val total = known?.total?.takeIf { it > 0 }
+    val fraction = if (known != null && total != null) (known.used.toFloat() / total).coerceIn(0f, 1f) else 0f
     val grow by animateFloatAsState(if (known != null) 1f else 0f, motion.effect<Float>(900), label = "cloud space")
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .squeeze(press)
-            .skinCard(press.corner)
-            .clickable(interactionSource = press.interaction, indication = LocalIndication.current, onClick = onClick)
-            .padding(16.dp),
-    ) {
+    val track = colors.line.copy(alpha = 0.5f)
+    val size = LocalCardSize.current
+    fun short(bytes: Long) = app.strata.settings.Sizes.short(context, bytes)
+    val free = when {
+        space == null -> "Checking…"
+        total != null -> "${short((total - known.used).coerceAtLeast(0))} free"
+        known != null -> "${short(known.used)} used"
+        else -> config.kind.label
+    }
+    val card = modifier
+        .fillMaxWidth()
+        .squeeze(press)
+        .skinCard(press.corner)
+        .clickable(interactionSource = press.interaction, indication = LocalIndication.current, onClick = onClick)
+    if (size == CardSize.S) {
+        // As tall as the storage ring beside it.
+        Column(card.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(config.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.padding(vertical = 10.dp).size(84.dp), contentAlignment = Alignment.Center) {
+                if (total != null) Canvas(Modifier.fillMaxSize()) {
+                    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(10.dp.toPx())
+                    val inset = stroke.width / 2
+                    val box = Size(this.size.width - stroke.width, this.size.height - stroke.width)
+                    drawArc(track, 0f, 360f, false, Offset(inset, inset), box, style = stroke)
+                    if (360f * fraction * grow >= HAIR) drawArc(deep, -90f, 360f * fraction * grow, false, Offset(inset, inset), box, style = stroke)
+                }
+                VividBadge(badge, if (total != null) 34.dp else 56.dp)
+            }
+            Text(free, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        return
+    }
+    if (known == null) {
+        Row(card.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            VividBadge(badge, 40.dp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(config.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(free, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        return
+    }
+    Column(card.padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            VividBadge(Tile(config.name, "", symbol, deep, {}, vivid = if (gradient) light to deep else null, symbol = symbol), 28.dp)
+            VividBadge(badge, 28.dp)
             Spacer(Modifier.width(10.dp))
             Text(config.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(
-                when {
-                    space == null -> "Checking…"
-                    total != null -> "${app.strata.settings.Sizes.short(context, known.free ?: 0)} free"
-                    known != null -> "No limit"
-                    else -> config.kind.label
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textSecondary,
-            )
+            Text(if (total != null) free else "No limit", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
         }
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
+            Text(short((known.used * grow).toLong()), style = MaterialTheme.typography.headlineMedium, color = colors.text, maxLines = 1)
             Text(
-                if (known != null) app.strata.settings.Sizes.short(context, (known.used * grow).toLong()) else "Open",
-                style = MaterialTheme.typography.headlineMedium,
-                color = colors.text,
-            )
-            Text(
-                when {
-                    total != null -> "  used of ${app.strata.settings.Sizes.short(context, total)}"
-                    known != null -> "  used"
-                    space == null -> ""
-                    else -> "  ${config.kind.label}"
-                },
+                if (total != null) "  used of ${short(total)}" else "  used",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(bottom = 4.dp),
             )
         }
         if (total != null) {
             Spacer(Modifier.height(12.dp))
-            val track = colors.line.copy(alpha = 0.5f)
-            val fraction = (known.used.toFloat() / total).coerceIn(0f, 1f)
             Canvas(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(50))) {
                 drawRect(track)
-                drawRect(Brush.horizontalGradient(listOf(light, deep)), size = Size(size.width * fraction * grow, size.height))
+                drawRect(Brush.horizontalGradient(listOf(light, deep)), size = Size(this.size.width * fraction * grow, this.size.height))
+            }
+        }
+        if (size == CardSize.L) {
+            Spacer(Modifier.height(6.dp))
+            for ((name, value) in listOfNotNull(
+                "Service" to config.kind.label,
+                if (total != null) "Used" to "${(fraction * 100).toInt()}%" else null,
+                if (config.readOnly) "Changes" to "Read only" else null,
+            )) Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Text(name, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, modifier = Modifier.weight(1f))
+                Text(value, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -2194,24 +2281,26 @@ private fun RecentCard(recent: List<FileEntry>, size: CardSize, modifier: Modifi
     }
 }
 
-/** S, M and L for one card, while Home is being arranged. */
+/** S, M and L for one card, while Home is being arranged. [tight]: on a half card, where only the letters fit. */
 @Composable
-private fun CardSizeChips(now: CardSize, onPick: (CardSize) -> Unit) {
+private fun CardSizeChips(now: CardSize, tight: Boolean, onPick: (CardSize) -> Unit) {
     val colors = LocalSkin.current.colors
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Size", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
+    Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (tight) 6.dp else 8.dp)) {
+        if (!tight) Text("Size", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
         for (size in CardSize.entries) {
             val picked = size == now
-            Text(
-                when (size) { CardSize.S -> "S  half"; CardSize.M -> "M  full"; CardSize.L -> "L  more" },
-                style = MaterialTheme.typography.labelLarge,
-                color = if (picked) colors.onAccent else colors.text,
-                modifier = Modifier
+            val word = when (size) { CardSize.S -> "half"; CardSize.M -> "full"; CardSize.L -> "more" }
+            Box(
+                (if (tight) Modifier.weight(1f) else Modifier)
                     .clip(RoundedCornerShape(50))
                     .background(if (picked) colors.accent else colors.line.copy(alpha = 0.4f))
-                    .clickable { onPick(size) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+                    .selectable(picked, role = androidx.compose.ui.semantics.Role.RadioButton) { onPick(size) }
+                    .semantics { contentDescription = "Size ${size.name}, $word" }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(if (tight) size.name else "${size.name}  $word", style = MaterialTheme.typography.labelLarge, color = if (picked) colors.onAccent else colors.text)
+            }
         }
     }
 }
