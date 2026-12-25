@@ -422,9 +422,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenGestures: () -> Unit, onOpenSkins: 
                     TextButton(onClick = { adding = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Add a task") }
                 }
 
-                Card("Backup and restore", "Keeps the look, layouts, menus, bookmarks and sorting in one file.") {
+                Card("Backup and restore", "Keeps the look, your own skins and icon packs, layouts, menus, bookmarks and sorting in one file.") {
                     Toggle("Weekly copy", if (OwnBackups.on) "The last ${OwnBackups.MOST} are kept in ${OwnBackups.FOLDER}" else "Saves the settings by itself once a week, when you open Strata", OwnBackups.on) { OwnBackups.set(context, it) }
-                    Link("Save settings to a file…", "Never included: AI keys, the vault, servers and their passwords", null) {
+                    Link("Save settings to a file…", "Never included: AI keys, the vault, servers and their passwords, scheduled tasks", null) {
                         exporter.launch("Strata settings " + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) + ".json")
                     }
                     Link("Restore from a file…", "Replaces the settings the file holds", null) {

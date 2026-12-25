@@ -1187,7 +1187,8 @@ private fun SkinTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!compact) Box(Modifier.fillMaxWidth().height(22.dp), contentAlignment = Alignment.CenterStart) {
+            // Grows with the text size, by the same for every tile so that a row stays level.
+            if (!compact) Box(Modifier.fillMaxWidth().height(22.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)), contentAlignment = Alignment.CenterStart) {
                 if (choices.size > 1) {
                     // Each dot shows whichever of the theme's colours differs most between its choices (Dracula's
                     // share an accent). If they look alike in this mode, the dots use the other mode.

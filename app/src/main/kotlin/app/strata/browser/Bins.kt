@@ -16,7 +16,7 @@ object Bins {
     const val FOLDER = ".strata-recycle-bin"
 
     /** Said when a bin can't take a file. It is never deleted for good instead, because that isn't what was asked. */
-    const val REFUSED = "The recycle bin can't take it, so it was left where it is. To remove it anyway, delete it permanently"
+    const val REFUSED = "The recycle bin can't take it, so it was left where it is. To remove it anyway, choose Delete for good"
 
     @Volatile private var cached: Pair<Long, List<String>> = 0L to emptyList()
 

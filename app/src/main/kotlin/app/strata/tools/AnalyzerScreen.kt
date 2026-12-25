@@ -709,7 +709,7 @@ private fun RingKey(item: KeyItem, modifier: Modifier = Modifier) {
             Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 "${app.strata.settings.Sizes.short(context, item.bytes)} · ${percent(item.share)}",
-                style = MaterialTheme.typography.labelSmall, color = colors.textSecondary, maxLines = 1,
+                style = MaterialTheme.typography.labelSmall, color = colors.textSecondary, maxLines = 2,
             )
         }
     }
