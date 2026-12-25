@@ -16,18 +16,23 @@ object HelperCommand {
     const val PROCESS_NAME = "strata_helper"
     const val LOG_FILE = "/data/local/tmp/strata_helper.log"
 
-    /** Stops an older helper, then starts a new one from the app's installed APK. */
+    /**
+     * Stops an older helper, then starts a new one from the app's installed APK. On Android 17 the process is not
+     * listed under its own name for pkill any more, so it is also looked up by the name it was started with.
+     */
     fun start(apkPath: String, packageName: String, userId: Int): String =
-        "pkill -x $PROCESS_NAME 2>/dev/null; " + launch("'$apkPath'", packageName, userId)
+        "pkill -x $PROCESS_NAME 2>/dev/null; kill \$(pidof $PROCESS_NAME) 2>/dev/null; " + launch("'$apkPath'", packageName, userId)
 
     /** Finds the app's current APK and starts the helper from it. Does nothing if the app is gone. */
     fun restart(packageName: String, userId: Int): String =
-        "P=\$(pm path --user $userId $packageName | head -n 1 | cut -d: -f2); [ -n \"\$P\" ] && " +
-            launch("\"\$P\"", packageName, userId)
+        "P=\$(pm path --user $userId $packageName | head -n 1 | cut -d: -f2); [ -n \"\$P\" ] && { " +
+            launch("\"\$P\"", packageName, userId) + "; }"
 
+    // The line waits a moment after starting the helper: once it ends, adb clears away everything it started that has
+    // not cut itself loose (setsid) yet. On Android 17 that was faster, and the helper never came up.
     private fun launch(quotedApk: String, packageName: String, userId: Int): String =
         "S=\$(command -v setsid); CLASSPATH=$quotedApk nohup \$S app_process /system/bin --nice-name=$PROCESS_NAME " +
-            "${HelperMain::class.java.name} $packageName $userId >$LOG_FILE 2>&1 </dev/null &"
+            "${HelperMain::class.java.name} $packageName $userId >$LOG_FILE 2>&1 </dev/null & sleep 2"
 }
 
 /**
