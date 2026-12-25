@@ -41,8 +41,9 @@ import app.strata.net.Net
 import app.strata.vfs.Progress
 import app.strata.vfs.SearchQuery
 import app.strata.vfs.PlainSearch
-import app.strata.vfs.Trash
 import app.strata.vfs.TrashItem
+import app.strata.vfs.putFile
+import app.strata.vfs.tidy
 import app.strata.vfs.arrange
 import app.strata.vfs.search
 import kotlinx.coroutines.Dispatchers
@@ -430,12 +431,11 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
                     try {
                         withContext(Dispatchers.IO) {
                             val input = resolver.openInputStream(uri) ?: throw java.io.IOException("The other app gave nothing to read")
-                            input.use { inp -> fs.openOutput(target).use { out -> inp.copyTo(out) } }
+                            input.use { inp -> fs.putFile(target) { out, _ -> inp.copyTo(out) } }
                         }
                         saved++
                     } catch (e: Exception) {
                         if (e is kotlinx.coroutines.CancellationException) throw e
-                        runCatching { fs.delete(target) }
                         failed += plain to (e.message ?: "Couldn't copy it")
                     }
                 }
@@ -1486,7 +1486,10 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
         try {
             return withContext(Dispatchers.IO) {
                 if (partBytes <= 0) {
-                    fs.openOutput(whole).use { out -> write(out) to 1 }
+                    var packed = 0
+                    // Under its own name only once it is whole: an empty or half archive looks like a finished one.
+                    fs.putFile(whole) { out, _ -> packed = write(out) }
+                    packed to 1
                 } else {
                     val out = app.strata.vfs.FileParts.Output(partBytes) { n -> written = n; fs.openOutput(partPath(n)) }
                     val result = out.use { write(it) }
@@ -1495,8 +1498,7 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
             }
         } catch (e: Exception) {
             // Don't leave half an archive behind.
-            runCatching { fs.delete(whole) }
-            if (partBytes > 0) for (n in 1..written) runCatching { fs.delete(partPath(n)) }
+            if (partBytes > 0) for (n in 1..written) tidy { fs.delete(partPath(n)) }
             throw e
         }
     }
@@ -1537,20 +1539,24 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
                 context.ensureActive()
                 val folder = Paths.parent(file.path) ?: continue
                 val target = Paths.join(folder, freeName(folder, "${file.name}.${AesCrypt.ENDING}"))
-                try {
-                    withContext(Dispatchers.IO) {
+                withContext(Dispatchers.IO) {
+                    var read = 0L
+                    // Under its own name only once it is whole, so half a locked file is never left behind.
+                    fs.putFile(target) { out, _ ->
+                        val output = out.buffered()
                         fs.openInput(file.path).use { input ->
-                            fs.openOutput(target).buffered().use { output ->
-                                AesCrypt.encrypt(input, output, password, isCancelled = { !context.isActive }) { bytes ->
-                                    report(Progress(done, files.size, before + bytes, total, file.name))
-                                }
+                            AesCrypt.encrypt(input, output, password, isCancelled = { !context.isActive }) { bytes ->
+                                read = bytes
+                                report(Progress(done, files.size, before + bytes, total, file.name))
                             }
                         }
+                        output.flush()
                     }
-                } catch (e: Exception) {
-                    // Never leave half a locked file behind.
-                    runCatching { fs.delete(target) }
-                    throw e
+                    if (removeOriginals) {
+                        // The original goes only after its locked copy has been opened again from start to end.
+                        val back = fs.openInput(target).buffered().use { locked -> AesCrypt.lengthInside(locked, password) { !context.isActive } }
+                        if (read < file.size || back != read) throw FileSystemException("${file.name} didn't come out whole when it was checked, so the original was kept")
+                    }
                 }
                 if (removeOriginals) fs.delete(file.path)
                 before += file.size
@@ -1576,16 +1582,17 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
                 val target = Paths.join(folder, freeName(folder, AesCrypt.openedName(file.name)))
                 try {
                     withContext(Dispatchers.IO) {
-                        fs.openInput(file.path).buffered().use { input ->
-                            fs.openOutput(target).buffered().use { output ->
+                        fs.putFile(target) { out, _ ->
+                            val output = out.buffered()
+                            fs.openInput(file.path).buffered().use { input ->
                                 AesCrypt.decrypt(input, output, password, isCancelled = { !context.isActive }) { bytes ->
                                     report(Progress(done, files.size, before + bytes, total, file.name))
                                 }
                             }
+                            output.flush()
                         }
                     }
                 } catch (e: Exception) {
-                    runCatching { fs.delete(target) }
                     throw when (e) {
                         is WrongPasswordException -> FileSystemException("That password doesn't open ${file.name}")
                         is DamagedFileException -> FileSystemException("${file.name}: ${e.message}")
@@ -1627,12 +1634,13 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
                 val target = Paths.join(folder, freeName(folder, named(file.name)))
                 try {
                     withContext(Dispatchers.IO) {
-                        fs.openInput(file.path).buffered().use { input ->
-                            fs.openOutput(target).buffered().use { output -> work(input, output, { !context.isActive }) { report(Progress(done, files.size, before + it, total, file.name)) } }
+                        fs.putFile(target) { out, _ ->
+                            val output = out.buffered()
+                            fs.openInput(file.path).buffered().use { input -> work(input, output, { !context.isActive }) { report(Progress(done, files.size, before + it, total, file.name)) } }
+                            output.flush()
                         }
                     }
                 } catch (e: Exception) {
-                    runCatching { fs.delete(target) }
                     throw if (e is java.io.IOException && context.isActive) FileSystemException("${file.name}: ${e.message}") else e
                 }
                 before += file.size
@@ -1672,7 +1680,7 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
                 }
                 "Split ${file.name} into ${if (parts == 1) "1 part" else "$parts parts"}"
             } catch (e: Exception) {
-                written.forEach { runCatching { fs.delete(it) } }
+                written.forEach { tidy { fs.delete(it) } }
                 throw e
             }
         }
@@ -1708,13 +1716,16 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
                             }
                         }
                         report(Progress(paths.size, paths.size, paths.size.toLong(), paths.size.toLong(), Paths.name(target)))
-                        fs.openOutput(target).buffered().use { joined.save(it) }
+                        fs.putFile(target) { out, _ ->
+                            val output = out.buffered()
+                            joined.save(output)
+                            output.flush()
+                        }
                     }
                 }
                 "Joined ${paths.size} PDFs into ${Paths.name(target)}"
-            } catch (e: Throwable) {
-                runCatching { fs.delete(target) }
-                throw e
+            } catch (e: OutOfMemoryError) {
+                throw FileSystemException("These PDFs are too big together for this phone's memory")
             }
         }
     }
@@ -1733,21 +1744,18 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
             }
             val total = parts.sumOf { it.size }
             val target = Paths.join(folder, freeName(folder, base))
-            try {
-                withContext(Dispatchers.IO) {
-                    fs.openOutput(target).buffered().use { output ->
-                        FileParts.join(
-                            output,
-                            isCancelled = { !context.isActive },
-                            onBytes = { bytes -> report(Progress(0, 1, bytes, total, base)) },
-                        ) { n -> parts.getOrNull(n - 1)?.let { fs.openInput(it.path) } }
-                    }
+            withContext(Dispatchers.IO) {
+                fs.putFile(target) { out, _ ->
+                    val output = out.buffered()
+                    FileParts.join(
+                        output,
+                        isCancelled = { !context.isActive },
+                        onBytes = { bytes -> report(Progress(0, 1, bytes, total, base)) },
+                    ) { n -> parts.getOrNull(n - 1)?.let { fs.openInput(it.path) } }
+                    output.flush()
                 }
-                "Joined ${if (parts.size == 1) "1 part" else "${parts.size} parts"} into ${Paths.name(target)}"
-            } catch (e: Exception) {
-                runCatching { fs.delete(target) }
-                throw e
             }
+            "Joined ${if (parts.size == 1) "1 part" else "${parts.size} parts"} into ${Paths.name(target)}"
         }
     }
 

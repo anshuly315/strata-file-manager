@@ -70,7 +70,7 @@ object LinkDownload {
                     }
                     fs.rename(part, name)
                 } catch (e: Throwable) {
-                    runCatching { fs.delete(part) }
+                    app.strata.vfs.tidy { fs.delete(part) }
                     throw e
                 }
                 return name

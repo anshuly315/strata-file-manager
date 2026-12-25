@@ -15,7 +15,9 @@ import android.webkit.MimeTypeMap
 import app.strata.R
 import app.strata.ops.Operations
 import app.strata.vfs.FileEntry
+import app.strata.vfs.FileSystemException
 import app.strata.vfs.Paths
+import app.strata.vfs.putFile
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.io.FileNotFoundException
@@ -133,14 +135,28 @@ class ServerDocuments : DocumentsProvider() {
             if (broke != null) { dir.deleteRecursively(); return@open }
             Operations.enqueue(c, "Saving ${Paths.name(p)}", touches = listOf(p)) {
                 try {
-                    copy.inputStream().use { input -> Operations.fs.openOutput(p).use { input.copyTo(it, 128 * 1024) } }
+                    Operations.fs.putFile(p) { out, _ -> copy.inputStream().use { it.copyTo(out, 128 * 1024) } }
                     "Saved ${Paths.name(p)}"
+                } catch (e: Exception) {
+                    // The other app thinks it has saved, so what it wrote exists only here. It is kept where it can be found.
+                    val kept = keep(copy, Paths.name(p))
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    throw FileSystemException("${Paths.name(p)} couldn't be saved on the server: ${e.message ?: "it didn't answer"}." + if (kept != null) " What was written is in ${kept.parentFile?.name} as ${kept.name}." else "")
                 } finally {
                     dir.deleteRecursively()
                 }
             }
         }
     }
+
+    /** Puts what couldn't be sent to a server into Download, under a free name. Null when even that fails. */
+    private fun keep(copy: File, name: String): File? = runCatching {
+        val folder = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).apply { mkdirs() }
+        var to = File(folder, name)
+        var n = 2
+        while (to.exists()) to = File(folder, Paths.numbered(name, n++, false))
+        copy.copyTo(to)
+    }.getOrNull()
 
     companion object {
         private val ROOTS = arrayOf(Root.COLUMN_ROOT_ID, Root.COLUMN_DOCUMENT_ID, Root.COLUMN_TITLE, Root.COLUMN_SUMMARY, Root.COLUMN_FLAGS, Root.COLUMN_ICON)
