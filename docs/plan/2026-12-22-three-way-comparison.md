@@ -2,6 +2,8 @@
 
 > **Updated 26 December 2026.** The app file is 25 MB instead of 46 MB with the same functions, and Strata now needs Android 11 or later.
 >
+> **Updated 26 December 2026.** Settings in nine short pages with a search; clouds and servers as cards of their own on Home; Android 11 and newer only. See `2026-12-26-settings-and-home.md` and `2026-12-26-smaller-build.md`.
+>
 > **Updated 24 December 2026.** Added: music keeps playing when Strata is put away, with Android's own controls (notification, lock screen, headset buttons); a list in Settings to switch off viewers and tools that are not used; the Skins screen reworked, with looks of one idea folded into one tile (19 tiles), the skin in use shown large, and the icon sets listed with samples of their pictures; a full video player; unused apps, app caches and uninstalling several apps; LocalSend; drawing on photos; named tags; keyboard shortcuts; a PIN of its own for the app lock; weekly settings copies; a note about new files; write-speed test; saved app lists; text from the web page; four more swipe actions; running saved tasks from Tasker and similar apps; files locked for one person (the open age format); films, songs and photos played on a TV over Wi-Fi (DLNA, not Chromecast); eight app icons to choose from; encrypted folders (Cryptomator and gocryptfs opened and changed, EncFS opened and copied from, new Cryptomator ones made). Tried on the emulator only.
 >
 > **Updated 23 December 2026, evening.** Added: Strata updates itself from inside the app; pinch to resize in steps with tiles that grow and slide to their place (as Poweramp does), going on between list and grid; Home in four views by pinching (Lines, Tiles, Cards, Large) with a size for each card (S, M, L). The build on the phone is now a release one. The pinch was timed on the owner's phone; the Home views were checked on an emulator only.
@@ -207,6 +209,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | Vault backup export / import | Yes (one locked file) | — | Yes |
 | App lock | Yes (phone's lock, or its own PIN; no pattern) | Yes | Yes (own PIN, pattern, password) |
 | Hide from recent apps | Yes | Yes | Yes |
+| Search in the settings | Yes (nine short pages; finds a setting by other words too) | Not looked at | Yes |
 | Settings backup | Yes (by hand, or a copy each week; with your own skins, covers and icon packs) | Yes | Yes (also scheduled) |
 
 ## 10. Look and customising
@@ -216,7 +219,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | Skins / themes | Yes | Yes | Yes |
 | Icon packs | Yes | Yes | Part |
 | Arrange menus, bars, side panel | Yes | Yes | Yes |
-| Arrange Home | Yes (hold a card; four views by pinching; a size for each card) | — (no Home page) | Yes |
+| Arrange Home | Yes (hold a card; four views by pinching; a size for each card, seen at once; each cloud and server is a card of its own) | — (no Home page) | Yes |
 | Simple and Power modes | Yes | No | Yes |
 | Swipe actions on rows | Part | No | Yes |
 | In-app language | No | Yes | Yes |

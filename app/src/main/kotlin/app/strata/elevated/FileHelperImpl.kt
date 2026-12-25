@@ -19,6 +19,12 @@ import kotlin.system.exitProcess
  */
 @Keep
 class FileHelperImpl @Keep constructor() : IFileHelper.Stub() {
+    init {
+        // Started by some root managers and by adb, a process makes files that every app may change. The usual rule
+        // instead: others may read what is made, only its owner may change it.
+        runCatching { Os.umask(0b000_010_010) }
+    }
+
     private class Transfer(val worker: Thread) {
         @Volatile var error: String? = null
     }

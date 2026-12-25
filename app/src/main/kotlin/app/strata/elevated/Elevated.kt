@@ -141,7 +141,8 @@ object Elevated {
             _state.update { it.copy(rootAvailable = null, note = null) }
             refreshShizuku()
             WirelessAdb.refresh()
-            if (_state.value.enabled) connect() else checkRoot()
+            // While connected there is nothing to connect, but the page still wants to know about root.
+            if (_state.value.enabled && !_state.value.connected) connect() else checkRoot()
         }
     }
 
