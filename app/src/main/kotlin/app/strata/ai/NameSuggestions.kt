@@ -1,7 +1,6 @@
 package app.strata.ai
 
 import android.content.Intent
-import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -116,7 +115,7 @@ private fun startOfText(file: File, limit: Int = 1500): String = runCatching {
             file.bufferedReader().use { r -> CharArray(limit).let { buf -> String(buf, 0, r.read(buf).coerceAtLeast(0)) } }
         ext == "pdf" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM ->
             ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-                PdfRenderer(fd).use { pdf ->
+                app.strata.tools.Pdfs.open(file, fd).use { pdf ->
                     buildString {
                         for (i in 0 until minOf(pdf.pageCount, 2)) {
                             if (length >= limit) break

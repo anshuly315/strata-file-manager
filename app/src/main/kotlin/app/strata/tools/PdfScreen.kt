@@ -139,12 +139,7 @@ fun PdfScreen(
                 val local = localFile(context, path)
                 val fd = ParcelFileDescriptor.open(local.file, ParcelFileDescriptor.MODE_READ_ONLY)
                 try {
-                    val given = password
-                    val renderer = if (given != null && android.os.Build.VERSION.SDK_INT >= 35) {
-                        PdfRenderer(fd, android.graphics.pdf.LoadParams.Builder().setPassword(given).build())
-                    } else {
-                        PdfRenderer(fd)
-                    }
+                    val renderer = Pdfs.open(local.file, fd, password)
                     needsPassword = false
                     opened = local.file
                     OpenPdf(fd, renderer)

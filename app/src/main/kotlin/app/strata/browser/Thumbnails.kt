@@ -194,7 +194,7 @@ object Thumbnails {
     /** The first page of a PDF, on white like paper, as wide as the tile. Locked PDFs keep the plain icon. */
     private fun pdfPage(path: String, px: Int): Bitmap? {
         ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-            PdfRenderer(fd).use { renderer ->
+            app.strata.tools.Pdfs.open(File(path), fd).use { renderer ->
                 if (renderer.pageCount < 1) return null
                 renderer.openPage(0).use { page ->
                     val width = px
