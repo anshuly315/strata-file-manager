@@ -1387,6 +1387,8 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
     fun compressSelection(name: String, password: String? = null, format: Archives.PackFormat = Archives.PackFormat.ZIP, partBytes: Long = 0) {
         val s = _state.value
         val sources = s.active.selection.toList()
+        // Another app or a widget can open a different folder while the window is up, which ends the selection.
+        if (sources.isEmpty()) return showMessage("Nothing is selected any more. Select the files again.")
         val packName = withEnding(name, format)
         val folder = s.active.path
         clearSelection()
@@ -1413,6 +1415,8 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
     fun compressEach(password: String? = null, format: Archives.PackFormat = Archives.PackFormat.ZIP, partBytes: Long = 0) {
         val s = _state.value
         val sources = s.active.selection.toList()
+        // Another app or a widget can open a different folder while the window is up, which ends the selection.
+        if (sources.isEmpty()) return showMessage("Nothing is selected any more. Select the files again.")
         val folder = s.active.path
         clearSelection()
         Operations.enqueue(getApplication(), "Compressing ${count(sources.size)}, one archive each") {
