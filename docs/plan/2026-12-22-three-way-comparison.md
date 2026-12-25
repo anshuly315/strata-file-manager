@@ -92,7 +92,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | Two panes | Yes | Yes | Yes |
 | Operation queue, pause and resume | Yes | Yes | Yes |
 | Tasks on a schedule (copy, move, archive) | Yes | Yes | Part (backup and sync pairs) |
-| Recycle bin | Yes | Yes | Yes |
+| Recycle bin | Yes (also one on each memory card and USB drive) | Yes | Yes |
 | Bin size / item limits, search the bin | Yes (days kept, size, search) | No | Yes |
 | Undo recent operations | Yes ("Recent changes", and Undo right after) | Part | Yes ("Recent changes") |
 | Clipboard history | Yes (earlier sets wait on the paste bar) | Part (several clips) | Yes |
@@ -205,7 +205,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 | Vault backup export / import | Yes (one locked file) | — | Yes |
 | App lock | Yes (phone's lock, or its own PIN; no pattern) | Yes | Yes (own PIN, pattern, password) |
 | Hide from recent apps | Yes | Yes | Yes |
-| Settings backup | Yes (by hand, or a copy each week) | Yes | Yes (also scheduled) |
+| Settings backup | Yes (by hand, or a copy each week; with your own skins, covers and icon packs) | Yes | Yes (also scheduled) |
 
 ## 10. Look and customising
 
