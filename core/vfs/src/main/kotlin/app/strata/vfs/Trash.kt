@@ -25,32 +25,57 @@ data class TrashItem(
  * A recycle bin kept in a hidden folder at the top of a storage volume, so that
  * binning a file is a rename on the same volume and takes no extra space.
  *
+ * A file can't be renamed from one volume to another, so a memory card or USB drive needs a bin of its own: [others]
+ * gives the folders for those that are there now, each at the top of its volume. All of them are shown and emptied as one.
+ *
  * Layout: `<root>/files/<id>` holds the item, `<root>/info/<id>` holds its record.
  */
-class Trash(rootDir: String, private val now: () -> Long = System::currentTimeMillis) {
-    private val files = File(rootDir, "files")
-    private val info = File(rootDir, "info")
+class Trash(rootDir: String, private val others: () -> List<String> = { emptyList() }, private val now: () -> Long = System::currentTimeMillis) {
+    private class Bin(val root: File) {
+        val files = File(root, "files")
+        val info = File(root, "info")
+        val place: java.nio.file.Path = root.absoluteFile.toPath().normalize()
+        val volume: java.nio.file.Path? = place.parent
+    }
+
+    private val own = Bin(File(rootDir))
+
+    private fun bins(): List<Bin> = listOf(own) + runCatching(others).getOrDefault(emptyList()).map { Bin(File(it)) }.filter { it.place != own.place }
+
+    private fun File.settled() = absoluteFile.toPath().normalize()
+
+    /** The bin [item] lies in. */
+    private fun binOf(item: TrashItem): Bin = if (item.storedPath.isEmpty()) own else Bin(File(item.storedPath).parentFile.parentFile)
 
     /** True if [path] is on the bin's side of things and must not be binned again. */
-    fun contains(path: String): Boolean =
-        File(path).absoluteFile.toPath().normalize().startsWith(files.parentFile.absoluteFile.toPath().normalize())
+    fun contains(path: String): Boolean = File(path).settled().let { p -> bins().any { p.startsWith(it.place) } }
 
-    /** Moves [path] into the bin. Returns false if it could not be moved (e.g. another volume). */
+    /** Moves [path] into the bin. Returns false if it could not be moved. */
     suspend fun put(path: String): Boolean = bin(path) != null
 
     /** Like [put], but gives the item's number in the bin, to take just this one out again; null if it could not be moved. */
     suspend fun bin(path: String): String? = withContext(Dispatchers.IO) {
         val source = File(path)
         if (!source.exists()) return@withContext null
+        val here = source.settled()
+        // The bin on the file's own volume; the phone's own one when no card or drive holds it.
+        val bin = bins().drop(1).filter { it.volume != null && here.startsWith(it.volume) }.maxByOrNull { it.place.nameCount } ?: own
+        val files = bin.files
+        val info = bin.info
         files.mkdirs()
         info.mkdirs()
-        File(files.parentFile, ".nomedia").createNewFile()
+        // Neither may stop the delete being tried: a card can refuse to write at all.
+        runCatching { File(bin.root, ".nomedia").createNewFile() }
+        if (!info.isDirectory) return@withContext null
         val id = UUID.randomUUID().toString()
         val isDir = source.isDirectory
         val size = if (isDir) source.walkBottomUp().filter { it.isFile }.sumOf { it.length() } else source.length()
         val record = listOf(source.absolutePath, isDir.toString(), size.toString(), now().toString()).joinToString("\n")
         val infoFile = File(info, id)
-        infoFile.writeText(record)
+        if (runCatching { infoFile.writeText(record) }.isFailure) {
+            infoFile.delete()
+            return@withContext null
+        }
         if (source.renameTo(File(files, id))) {
             id
         } else {
@@ -60,7 +85,7 @@ class Trash(rootDir: String, private val now: () -> Long = System::currentTimeMi
     }
 
     suspend fun list(): List<TrashItem> = withContext(Dispatchers.IO) {
-        info.listFiles().orEmpty().mapNotNull { read(it) }.sortedByDescending { it.deletedAt }
+        bins().flatMap { bin -> bin.info.listFiles().orEmpty().mapNotNull { read(bin, it) } }.sortedByDescending { it.deletedAt }
     }
 
     /**
@@ -68,9 +93,10 @@ class Trash(rootDir: String, private val now: () -> Long = System::currentTimeMi
      * item gets a numbered name. Returns the path it was restored to.
      */
     suspend fun restore(item: TrashItem): String = withContext(Dispatchers.IO) {
-        val stored = File(files, item.id)
+        val bin = binOf(item)
+        val stored = File(bin.files, item.id)
         if (!stored.exists()) {
-            File(info, item.id).delete()
+            File(bin.info, item.id).delete()
             throw FileSystemException("${item.name} is no longer in the recycle bin")
         }
         val original = File(item.originalPath)
@@ -82,19 +108,22 @@ class Trash(rootDir: String, private val now: () -> Long = System::currentTimeMi
             target = File(parent, Paths.numbered(item.name, n++, item.isDirectory))
         }
         if (!stored.renameTo(target)) throw FileSystemException("Couldn't restore ${item.name}")
-        File(info, item.id).delete()
+        File(bin.info, item.id).delete()
         target.absolutePath
     }
 
     suspend fun delete(item: TrashItem) = withContext(Dispatchers.IO) {
-        File(files, item.id).deleteRecursively()
-        File(info, item.id).delete()
+        val bin = binOf(item)
+        File(bin.files, item.id).deleteRecursively()
+        File(bin.info, item.id).delete()
         Unit
     }
 
     suspend fun empty() = withContext(Dispatchers.IO) {
-        files.listFiles().orEmpty().forEach { it.deleteRecursively() }
-        info.listFiles().orEmpty().forEach { it.delete() }
+        for (bin in bins()) {
+            bin.files.listFiles().orEmpty().forEach { it.deleteRecursively() }
+            bin.info.listFiles().orEmpty().forEach { it.delete() }
+        }
     }
 
     /** Removes items binned more than [days] days ago. Returns how many were removed. */
@@ -106,30 +135,32 @@ class Trash(rootDir: String, private val now: () -> Long = System::currentTimeMi
     }
 
     /**
-     * Removes the items binned longest ago until what is left takes at most [maxBytes]. Items from the last day always
+     * Removes the items binned longest ago until what is left takes at most [maxBytes] on each volume. Items from the last day always
      * stay, so a delete can be taken back even when it is larger than the whole bin. Returns how many were removed.
      */
     suspend fun trimTo(maxBytes: Long): Int {
-        val items = list()
-        var total = items.sumOf { it.size }
         var removed = 0
-        for (item in items.asReversed()) {
-            if (total <= maxBytes || item.deletedAt > now() - 24L * 60 * 60 * 1000) break
-            delete(item)
-            total -= item.size
-            removed++
+        // Emptying the card's bin frees nothing on the phone, so each is counted by itself.
+        for (items in list().groupBy { binOf(it).place }.values) {
+            var total = items.sumOf { it.size }
+            for (item in items.asReversed()) {
+                if (total <= maxBytes || item.deletedAt > now() - 24L * 60 * 60 * 1000) break
+                delete(item)
+                total -= item.size
+                removed++
+            }
         }
         return removed
     }
 
-    private fun read(infoFile: File): TrashItem? {
+    private fun read(bin: Bin, infoFile: File): TrashItem? {
         val lines = try {
             infoFile.readLines()
         } catch (_: Exception) {
             return null
         }
         if (lines.size < 4) return null
-        val stored = File(files, infoFile.name)
+        val stored = File(bin.files, infoFile.name)
         if (!stored.exists()) {
             infoFile.delete()
             return null

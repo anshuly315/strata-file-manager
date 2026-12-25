@@ -527,7 +527,7 @@ class StrataActivity : ComponentActivity() {
                                     onBack = { back() },
                                     onOpenElsewhere = { path -> vm.openPathElsewhere(path) },
                                     onDelete = { path -> vm.deletePaths(listOf(path)) },
-                                    binOn = vm.state.collectAsStateWithLifecycle().value.useTrash,
+                                    binOn = vm.state.collectAsStateWithLifecycle().value.useTrash && !app.strata.elevated.RoutingFileSystem.skipsTrash(toolPath),
                                 )
                             }
                             Screen.EPUB -> {
@@ -549,7 +549,7 @@ class StrataActivity : ComponentActivity() {
                                     onBack = { back() },
                                     onOpenElsewhere = { path -> vm.openPathElsewhere(path) },
                                     onDelete = { path -> vm.deletePaths(listOf(path)) },
-                                    binOn = vm.state.collectAsStateWithLifecycle().value.useTrash,
+                                    binOn = vm.state.collectAsStateWithLifecycle().value.useTrash && !app.strata.elevated.RoutingFileSystem.skipsTrash(toolPath),
                                 )
                             }
                             Screen.VIDEO -> {

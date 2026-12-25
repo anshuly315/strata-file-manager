@@ -73,4 +73,36 @@ class TrashTest {
         assertTrue(trash.contains("/vol/.bin/files/x"))
         assertFalse(trash.contains("/vol/Download"))
     }
+
+    /** A memory card has a bin of its own, since nothing can be renamed from it to the phone; both show as one. */
+    @Test
+    fun aCardHasItsOwnBin() = runTest {
+        val phone = java.nio.file.Files.createTempDirectory("phone").toFile()
+        val card = java.nio.file.Files.createTempDirectory("card").toFile()
+        try {
+            var cards = listOf(File(card, ".bin").path)
+            val trash = Trash(File(phone, ".bin").path, others = { cards })
+            val mine = File(phone, "a.txt").apply { writeText("A") }
+            val theirs = File(card, "DCIM/b.jpg").apply { parentFile.mkdirs(); writeText("BB") }
+            assertTrue(trash.put(mine.path)); assertTrue(trash.put(theirs.path))
+            assertEquals(1, File(card, ".bin/files").list()!!.size)
+            assertEquals(1, File(phone, ".bin/files").list()!!.size)
+            assertEquals(setOf("a.txt", "b.jpg"), trash.list().map { it.name }.toSet())
+            assertTrue(trash.contains(File(card, ".bin/files/x").path))
+
+            // Pulled out: its files aren't shown, and nothing about them is forgotten.
+            cards = emptyList()
+            assertEquals(listOf("a.txt"), trash.list().map { it.name })
+            cards = listOf(File(card, ".bin").path)
+            trash.restore(trash.list().first { it.name == "b.jpg" })
+            assertEquals("BB", theirs.readText())
+
+            trash.put(theirs.path)
+            trash.empty()
+            assertEquals(0, trash.list().size)
+            assertEquals(0, File(card, ".bin/files").list()!!.size)
+        } finally {
+            phone.deleteRecursively(); card.deleteRecursively()
+        }
+    }
 }

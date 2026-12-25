@@ -6,14 +6,13 @@ import android.os.StatFs
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.strata.Prefs
-import app.strata.browser.BrowserViewModel
+import app.strata.browser.Bins
 import app.strata.ops.Operations
 import app.strata.vfs.FileEntry
 import app.strata.vfs.Paths
 import app.strata.vfs.Progress
 import app.strata.vfs.StorageScan
 import app.strata.vfs.StorageScanner
-import app.strata.vfs.Trash
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -60,7 +59,7 @@ data class HomeState(
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = Prefs(app)
     private val root: File = Environment.getExternalStorageDirectory()
-    private val trash = Trash(Paths.join(root.absolutePath, BrowserViewModel.TRASH_DIR))
+    private val trash = Bins.trash(getApplication())
 
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
@@ -168,24 +167,31 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (files.isEmpty()) return
         val toBin = prefs.useTrash
         val count = if (files.size == 1) "1 item" else "${files.size} items"
-        val touches = files.map { it.path } + (if (toBin) listOf(Paths.join(root.absolutePath, BrowserViewModel.TRASH_DIR)) else emptyList())
+        val touches = files.map { it.path } + (if (toBin) Bins.folders(getApplication()) else emptyList())
         Operations.enqueue(getApplication(), "${if (toBin) "Moving to recycle bin" else "Deleting"} $count", touches = touches) {
             var done = 0
             var failed = 0
+            var why = ""
             val binned = ArrayList<app.strata.vfs.ChangeStep>()
             files.forEachIndexed { i, file ->
                 currentCoroutineContext().ensureActive()
                 report(Progress(i, files.size, i.toLong(), files.size.toLong(), file.name))
                 try {
-                    val number = if (toBin && !trash.contains(file.path)) trash.bin(file.path) else null
-                    if (number == null) Operations.fs.delete(file.path) else binned += app.strata.vfs.ChangeStep(file.path, number)
+                    if (toBin && !trash.contains(file.path) && !app.strata.elevated.RoutingFileSystem.skipsTrash(file.path)) {
+                        binned += app.strata.vfs.ChangeStep(file.path, trash.bin(file.path) ?: throw app.strata.vfs.FileSystemException(Bins.REFUSED))
+                    } else {
+                        Operations.fs.delete(file.path)
+                    }
                     done++
-                } catch (_: Exception) {
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
                     failed++
+                    why = e.message.orEmpty()
                 }
             }
             val verb = if (toBin) "Moved to recycle bin:" else "Deleted"
-            val said = "$verb ${if (done == 1) "1 item" else "$done items"}" + if (failed > 0) ", $failed failed" else ""
+            val said = "$verb ${if (done == 1) "1 item" else "$done items"}" + if (failed > 0) ", $failed failed" + (if (why.isEmpty()) "" else ": $why") else ""
             app.strata.ops.ChangeLog.add(app.strata.vfs.ChangeKind.BINNED, binned, said, lost = done - binned.size)
         }
     }
@@ -206,7 +212,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             if (v.isPrimary) return@forEach
             val state = v.state
             if (state != Environment.MEDIA_MOUNTED && state != Environment.MEDIA_MOUNTED_READ_ONLY) return@forEach
-            val dir = volumeDir(v)
+            val dir = Bins.placeOf(v)
             val label = runCatching { v.getDescription(app) }.getOrNull()?.takeIf { it.isNotBlank() } ?: if (volumes.size == 1) "SD card" else "Storage ${volumes.size}"
             val readable = dir != null && dir.canRead() && dir.list() != null
             if (dir != null && !seen.add(dir.absolutePath)) return@forEach
@@ -221,13 +227,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         return volumes
-    }
-
-    /** Where a volume is mounted, or null when Android doesn't say. */
-    private fun volumeDir(v: android.os.storage.StorageVolume): File? {
-        if (android.os.Build.VERSION.SDK_INT >= 30) return v.directory
-        return runCatching { v.javaClass.getMethod("getPathFile").invoke(v) as? File }.getOrNull()
-            ?: v.uuid?.let { File("/storage/$it") }?.takeIf { it.exists() }
     }
 
     /** The chooser that opens straight at a drive Strata can't read by path, or null if the drive has gone. */

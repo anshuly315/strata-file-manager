@@ -55,12 +55,11 @@ object ChangeLog {
     /** Takes [change] back, as a job of its own. */
     fun undo(context: Context, change: Change) {
         val now = _changes.value.firstOrNull { it.id == change.id && !it.undone } ?: return
-        val bin = Paths.join(Environment.getExternalStorageDirectory().absolutePath, BrowserViewModel.TRASH_DIR)
-        val touches = now.steps.flatMap { listOf(it.from, it.to) }.filter { it.startsWith("/") } + bin
+        val touches = now.steps.flatMap { listOf(it.from, it.to) }.filter { it.startsWith("/") } + app.strata.browser.Bins.folders(context)
         Operations.enqueue(context, "Putting back ${items(now.steps.size)}", touches = touches) {
             // Two taps in a row must not do it twice.
             if (_changes.value.none { it.id == now.id && !it.undone }) return@enqueue "That was put back already"
-            val result = ChangeUndo(Operations.fs, Trash(bin)) { !RoutingFileSystem.skipsTrash(it) }.undo(now, report)
+            val result = ChangeUndo(Operations.fs, app.strata.browser.Bins.trash(context)) { !RoutingFileSystem.skipsTrash(it) }.undo(now, report)
             val missing = result.failed.map { it.first }.toSet()
             _changes.update { list -> list.map { c -> if (c.id != now.id) c else if (missing.isEmpty()) c.copy(undone = true) else c.copy(steps = c.steps.filter { it.from.ifEmpty { it.to } in missing }) } }
             save()

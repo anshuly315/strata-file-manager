@@ -360,8 +360,7 @@ fun FilesScreen(
             text = {
                 Text(
                     if (toBin) {
-                        app.strata.settings.AppSettings.binWords("They move to the recycle bin and stay there") + ". " +
-                            "Files on an SD card or USB drive can't go to the bin and are deleted for good."
+                        app.strata.settings.AppSettings.binWords("They move to the recycle bin and stay there") + "."
                     } else {
                         "The recycle bin is switched off, so they are deleted for good."
                     },

@@ -221,7 +221,7 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
     private val prefs = Prefs(app)
     private val fs = Operations.fs
     private val root: String = Environment.getExternalStorageDirectory().absolutePath
-    val trash = Trash(Paths.join(root, TRASH_DIR))
+    val trash = Bins.trash(getApplication())
 
     private val raw = mutableMapOf<Long, List<FileEntry>>()
 
@@ -1972,12 +1972,15 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
         }
     }
 
-    /** Moves [paths] to the recycle bin when it is on and can take them, else deletes them; queued. */
+    /**
+     * Moves [paths] to the recycle bin when it is on; queued. Something the bin can't take stays where it is and is
+     * reported. Only with the bin off, with [permanently], or in places without a bin are they deleted for good.
+     */
     fun deletePaths(paths: List<String>, permanently: Boolean = false) {
         // The recycle bin lives on shared storage, so files behind the helper or on the network are deleted outright.
         val toBin = !permanently && _state.value.useTrash && paths.none { RoutingFileSystem.skipsTrash(it) }
         // Deletes run beside copies of other files; two that use the recycle bin take turns.
-        val touches = if (toBin) paths + Paths.join(root, TRASH_DIR) else paths
+        val touches = if (toBin) paths + Bins.folders(getApplication()) else paths
         Operations.enqueue(getApplication(), "${if (toBin) "Moving to recycle bin" else "Deleting"} ${count(paths.size)}", touches = touches) {
             var done = 0
             val failed = mutableListOf<Pair<String, String>>()
@@ -1986,8 +1989,11 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
                 currentCoroutineContext().ensureActive()
                 report(Progress(i, paths.size, i.toLong(), paths.size.toLong(), Paths.name(path)))
                 try {
-                    val number = if (toBin && !trash.contains(path)) trash.bin(path) else null
-                    if (number == null) fs.delete(path) else binned += app.strata.vfs.ChangeStep(path, number)
+                    if (toBin && !trash.contains(path)) {
+                        binned += app.strata.vfs.ChangeStep(path, trash.bin(path) ?: throw FileSystemException(if (fs.stat(path) == null) "It is no longer there" else Bins.REFUSED))
+                    } else {
+                        fs.delete(path)
+                    }
                     done++
                 } catch (e: Exception) {
                     failed += path to (e.message ?: "Delete failed")
@@ -2172,7 +2178,7 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
     companion object {
         /** Folders kept per tab for Back and Forward. */
         const val HISTORY = 50
-        const val TRASH_DIR = ".strata-recycle-bin"
+        const val TRASH_DIR = Bins.FOLDER
         private const val KEPT_TABS = "tabs"
         private const val KEPT_ACTIVE = "active"
         const val MAX_PINNED = 500

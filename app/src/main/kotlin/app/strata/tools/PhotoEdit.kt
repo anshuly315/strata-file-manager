@@ -152,21 +152,19 @@ private fun beside(file: File, type: String): File {
     while (true) File(file.parentFile, "$base (edited${if (n > 1) " $n" else ""}).$type").let { if (!it.exists()) return it else n++ }
 }
 
-/** Puts [made] in the place of [file], whose old form goes to the recycle bin when that is on. */
-private suspend fun swap(file: File, made: File, binOn: Boolean) {
-    val root = android.os.Environment.getExternalStorageDirectory().absolutePath
-    if (binOn) runCatching { Trash(Paths.join(root, BrowserViewModel.TRASH_DIR)).put(file.path) }
-    if (!made.renameTo(file)) {
-        made.inputStream().use { i -> file.outputStream().use { i.copyTo(it) } }
-        made.delete()
+/** Puts [made] in the place of [file], whose old form goes to [bin] first when that is on. Changes nothing if either can't be done. */
+private suspend fun swap(file: File, made: File, bin: Trash?) {
+    if (bin != null && !bin.put(file.path)) {
+        throw java.io.IOException("The old photo couldn't go to the recycle bin, so nothing was changed. Save it as a new photo instead")
     }
+    app.strata.vfs.putInPlace(made, file)
 }
 
 /**
  * Writes the photo at [path] with [look]: beside it, or in its place. A JPEG that was only turned is not made again;
  * only its note on which way up it is changes, so nothing of the picture is lost. Returns the file and what to say.
  */
-private suspend fun save(path: String, look: PhotoLook, replace: Boolean, binOn: Boolean): Pair<File, String> = withContext(Dispatchers.IO) {
+private suspend fun save(path: String, look: PhotoLook, replace: Boolean, bin: Trash?): Pair<File, String> = withContext(Dispatchers.IO) {
     val file = File(path)
     val jpeg = isJpeg(file)
     val temp = File(file.parentFile, ".strata-photo-${System.nanoTime().toString(36)}")
@@ -178,7 +176,7 @@ private suspend fun save(path: String, look: PhotoLook, replace: Boolean, binOn:
             val now = (turnOf(path) + look.turns) % 4
             exif.setAttribute(ExifInterface.TAG_ORIENTATION, listOf(1, 6, 3, 8)[now].toString())
             exif.saveAttributes()
-            if (replace) swap(file, temp, binOn) else if (!temp.renameTo(target)) throw java.io.IOException("Couldn't write beside the photo")
+            if (replace) swap(file, temp, bin) else if (!temp.renameTo(target)) throw java.io.IOException("Couldn't write beside the photo")
             return@withContext target to if (replace) "Turned" else "Saved as ${target.name}"
         }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -218,7 +216,7 @@ private suspend fun save(path: String, look: PhotoLook, replace: Boolean, binOn:
             to.saveAttributes()
         }
         val target = if (inPlace) file else beside(file, ending)
-        if (inPlace) swap(file, temp, binOn) else if (!temp.renameTo(target)) throw java.io.IOException("Couldn't write beside the photo")
+        if (inPlace) swap(file, temp, bin) else if (!temp.renameTo(target)) throw java.io.IOException("Couldn't write beside the photo")
         target to (if (inPlace) "Saved" else "Saved as ${target.name}") + if (sample > 1) " at ${w}×$h: the full size is too large for this phone's memory" else ""
     } finally {
         temp.delete()
@@ -260,7 +258,7 @@ fun PhotoEditScreen(path: String, binOn: Boolean, onClose: () -> Unit, onSaved: 
         problem = null
         scope.launch {
             try {
-                val (file, note) = save(path, look, replace, binOn)
+                val (file, note) = save(path, look, replace, if (binOn) app.strata.browser.Bins.trash(context) else null)
                 rescan(context, listOf(file.path))
                 onSaved(file.path, note)
             } catch (e: OutOfMemoryError) {
