@@ -6,6 +6,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -105,6 +106,40 @@ class InterruptedTest {
     }
 
     /** A place without hidden parts, where the whole file is swapped in: nothing but the new one is left. */
+    /** Zip and PDF writers close their stream on the way out of a failure, which tells a cloud drive the file is done. */
+    @Test fun aWriterThatClosesAsItGivesUpSendsNothing() = runBlocking {
+        val root = temp.newFolder()
+        val fs = OneGo()
+        val to = File(root, "pack.zip")
+        val stop = runCatching {
+            fs.putFile(to.p()) { out, _ ->
+                java.util.zip.ZipOutputStream(out).use { zip ->
+                    zip.putNextEntry(java.util.zip.ZipEntry("a.txt"))
+                    zip.write(1)
+                    throw java.io.IOException("card pulled out")
+                }
+            }
+        }
+        assertTrue(stop.isFailure)
+        assertFalse("half an archive was sent", to.exists())
+        // And one that is finished arrives whole, closed by the writer or not.
+        fs.putFile(to.p()) { out, _ -> java.util.zip.ZipOutputStream(out).use { zip -> zip.putNextEntry(java.util.zip.ZipEntry("a.txt")); zip.write(1) } }
+        assertEquals("a.txt", java.util.zip.ZipFile(to).use { it.entries().nextElement().name })
+    }
+
+    /** A hidden old copy left by a crash can be the only good one, so nothing may be written over it. */
+    @Test fun putInPlaceLeavesAnEarlierOldCopyAlone() {
+        val root = temp.newFolder()
+        val target = File(root, "a.txt").apply { writeText("old") }
+        val left = File(root, ".a.txt.strata-old").apply { writeText("from a crash") }
+        // A folder can't be renamed over a file, so this takes the way round that some storage needs.
+        val made = File(root, "made").apply { mkdir() }
+        putInPlace(made, target)
+        assertTrue(target.isDirectory)
+        assertEquals("from a crash", left.readText())
+        assertEquals(setOf("a.txt", ".a.txt.strata-old"), root.list()!!.toSet())
+    }
+
     @Test fun aFinishedReplaceLeavesNoOldCopyBehind() = runBlocking {
         val d = temp.newFolder("c"); File(d, "x.txt").writeText("OLD"); val fs = Cloud()
         fs.putFile(File(d, "x.txt").p()) { out, _ -> out.write("NEW".toByteArray()) }

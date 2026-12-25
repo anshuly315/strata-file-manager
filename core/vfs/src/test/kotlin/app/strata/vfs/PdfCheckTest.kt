@@ -9,7 +9,8 @@ import org.junit.rules.TemporaryFolder
 class PdfCheckTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    private fun check(text: String) = PdfCheck.of(tmp.newFile().apply { writeText(text, Charsets.ISO_8859_1) }).let { it.whole to it.encrypted }
+    private var complete = false
+    private fun check(text: String) = PdfCheck.of(tmp.newFile().apply { writeText(text, Charsets.ISO_8859_1) }).also { complete = it.complete }.let { it.whole to it.encrypted }
 
     private fun pdf(before: String = "", trailer: String = "", shift: Int = 0): String {
         val body = "%PDF-1.4\n" + "1 0 obj\n<<>>\nendobj\n".repeat(500)
@@ -33,9 +34,14 @@ class PdfCheckTest {
         assertEquals(false to false, check(""))
         assertEquals(false to false, check("not a pdf at all"))
         assertEquals(false to false, check(pdf().dropLast(60)))
+        assertEquals(false, complete)
         assertEquals(false to false, check(pdf().take(300)))
+        assertEquals(false, complete)
+        // All there, only the place of its table is wrong: worth a closer look, since readers can mend that.
         assertEquals(false to false, check(pdf(shift = 7)))
+        assertEquals(true, complete)
         assertEquals(false to false, check(pdf(shift = 90_000)))
+        assertEquals(true, complete)
         assertEquals(false to false, check(pdf().replace("%PDF-", "%XXX-")))
         assertEquals(false, PdfCheck.of(java.io.File(tmp.root, "gone.pdf")).whole)
     }

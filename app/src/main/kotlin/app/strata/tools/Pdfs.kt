@@ -27,8 +27,9 @@ object Pdfs {
         if (fragile) {
             if (spoilt) throw FileSystemException("Android's PDF reader has stopped. Close Strata and open it again, or open the file in another app")
             val look = PdfCheck.of(file)
-            if (!look.whole) throw damaged(null)
-            if (look.encrypted && asksForPassword(file)) throw SecurityException("password")
+            if (!look.complete) throw damaged(null)
+            // pdfbox mends what can be mended and says so when a file can't be read at all, without spoiling anything.
+            if ((look.encrypted || !look.whole) && asksForPassword(file)) throw SecurityException("password")
         }
         try {
             return if (password != null && Build.VERSION.SDK_INT >= 35) PdfRenderer(fd, LoadParams.Builder().setPassword(password).build()) else PdfRenderer(fd)

@@ -152,12 +152,23 @@ suspend fun FileSystem.putFile(
 
 private suspend fun pour(out: OutputStream, from: Long, write: suspend (OutputStream, Long) -> Unit) {
     try {
-        write(out, from)
+        write(KeptOpen(out), from)
     } catch (e: Throwable) {
         runCatching { if (out is Abandonable) out.abandon() else out.close() }
         throw e
     }
     out.close()
+}
+
+/**
+ * What a writer gets. Zip and PDF writers close their stream as they give up, and closing tells a cloud drive that the
+ * file is finished: half an archive would then count as whole. Only [pour] knows whether it is, so only it closes.
+ */
+private class KeptOpen(private val to: OutputStream) : OutputStream() {
+    override fun write(b: Int) = to.write(b)
+    override fun write(b: ByteArray, off: Int, len: Int) = to.write(b, off, len)
+    override fun flush() = to.flush()
+    override fun close() = to.flush()
 }
 
 /**
@@ -175,12 +186,15 @@ suspend fun FileSystem.writeWhole(path: String, bytes: ByteArray) = withContext(
  */
 fun putInPlace(made: File, target: File) {
     if (made.renameTo(target)) return
-    // Some storage won't rename over a file that is there.
-    val aside = File(target.parentFile, hiddenName(target.name, OLD_SUFFIX))
-    if (!target.renameTo(aside)) throw FileSystemException("${target.name} couldn't be replaced, so it was left as it was")
+    // Some storage won't rename over a file that is there. One already set aside may be the only good copy of
+    // something, so it is never written over.
+    val asWas = "${target.name} couldn't be replaced, so it was left as it was"
+    val aside = (1..9).map { File(target.parentFile, hiddenName(target.name, if (it == 1) OLD_SUFFIX else "$OLD_SUFFIX-$it")) }.firstOrNull { !it.exists() }
+        ?: throw FileSystemException(asWas)
+    if (!target.renameTo(aside)) throw FileSystemException(asWas)
     if (made.renameTo(target)) { aside.delete(); return }
-    aside.renameTo(target)
-    throw FileSystemException("${target.name} couldn't be replaced, so it was left as it was")
+    if (!aside.renameTo(target)) throw FileSystemException("${target.name} couldn't be replaced. It is still there, under the hidden name ${aside.name}")
+    throw FileSystemException(asWas)
 }
 
 /** Files the system makes up as they are read: the size it gives for them means nothing. */
