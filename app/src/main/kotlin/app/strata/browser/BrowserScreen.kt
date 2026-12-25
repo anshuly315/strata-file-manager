@@ -322,6 +322,7 @@ fun BrowserScreen(
     // Password, split and shred questions for what is selected.
     var askLock by remember { mutableStateOf(false) }
     var askOpenLocked by remember { mutableStateOf(false) }
+    var tappedLocked by remember { mutableStateOf<FileEntry?>(null) }
     val castContext = androidx.compose.ui.platform.LocalContext.current
     var askLockFor by remember { mutableStateOf(false) }
     var askSplit by remember { mutableStateOf<FileEntry?>(null) }
@@ -434,6 +435,8 @@ fun BrowserScreen(
             }
             t.selecting && t.id == state.activeId -> vm.toggle(entry)
             entry.isDirectory -> { searching = false; vm.open(entry.path, t.id) }
+            // A locked file is no use to other apps, so a tap offers to unlock it.
+            AesCrypt.isLocked(entry.name) || app.strata.net.Age.isLocked(entry.name) -> tappedLocked = entry
             else -> if (!onOpenBuiltIn(entry)) vm.openFile(entry)
         }
     }
@@ -1373,6 +1376,29 @@ fun BrowserScreen(
         ) { password, _ ->
             askOpenLocked = false
             vm.openLockedSelection(password)
+        }
+    }
+    tappedLocked?.let { file ->
+        if (AesCrypt.isLocked(file.name)) {
+            PasswordDialog(
+                title = "Unlock ${file.name}",
+                confirm = "Open",
+                locking = false,
+                note = "The unlocked file is written beside the locked one.",
+                onDismiss = { tappedLocked = null },
+            ) { password, _ ->
+                tappedLocked = null
+                vm.openLocked(listOf(file), password)
+            }
+        } else {
+            app.strata.tools.OpenForMeDialog(
+                file.name,
+                onDismiss = { tappedLocked = null },
+                onOther = { tappedLocked = null; vm.openFile(file, choose = true) },
+            ) {
+                tappedLocked = null
+                vm.openForMe(listOf(file))
+            }
         }
     }
     if (askSync) {

@@ -103,6 +103,21 @@ fun LockForDialog(count: Int, onDismiss: () -> Unit, onLock: (keys: List<String>
     )
 }
 
+/** A tap on a file locked for a person: [onOpen] unlocks it with this phone's key, [onOther] hands it to another app. */
+@Composable
+fun OpenForMeDialog(name: String, onDismiss: () -> Unit, onOther: () -> Unit, onOpen: () -> Unit) = MovingDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Unlock with my key") },
+    text = { Text("$name was locked for chosen people. If you are one of them, the unlocked file is written beside it.") },
+    confirmButton = { TextButton(onClick = onOpen) { Text("Unlock") } },
+    dismissButton = {
+        Row {
+            TextButton(onClick = onOther) { Text("Other app") }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    },
+)
+
 /** My own key to hand out, a copy of the secret one, and the people files can be locked for. */
 @Composable
 fun PeopleKeysDialog(onDismiss: () -> Unit) {

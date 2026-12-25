@@ -1571,8 +1571,9 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
     }
 
     /** Opens each selected ".aes" file with [password], writing what it holds beside it. */
-    fun openLockedSelection(password: String) {
-        val files = selectedFiles().filter { AesCrypt.isLocked(it.name) }
+    fun openLockedSelection(password: String) = openLocked(selectedFiles().filter { AesCrypt.isLocked(it.name) }, password)
+
+    fun openLocked(files: List<FileEntry>, password: String) {
         if (files.isEmpty()) return
         clearSelection()
         Operations.enqueue(getApplication(), if (files.size == 1) "Opening ${files[0].name}" else "Opening ${files.size} locked files") {
@@ -1616,16 +1617,15 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
     }
 
     /** Opens each selected ".age" file with this phone's own key. */
-    fun openForMe() = eachBeside("Unlocking", app.strata.net.Age::openedName, { n -> if (n == 1) "Unlocked 1 file" else "Unlocked $n files" }) { input, output, stopped, onBytes ->
+    fun openForMe(files: List<FileEntry> = selectedFiles()) = eachBeside("Unlocking", app.strata.net.Age::openedName, { n -> if (n == 1) "Unlocked 1 file" else "Unlocked $n files" }, files) { input, output, stopped, onBytes ->
         app.strata.net.Age.decrypt(input, output, app.strata.net.PeopleKeys.secret(getApplication()), stopped, onBytes)
     }
 
     /** Makes a changed copy of each selected file beside it. What is half made when something goes wrong is removed. */
     private fun eachBeside(
-        doing: String, named: (String) -> String, said: (Int) -> String,
+        doing: String, named: (String) -> String, said: (Int) -> String, files: List<FileEntry> = selectedFiles(),
         work: (java.io.InputStream, java.io.OutputStream, () -> Boolean, (Long) -> Unit) -> Unit,
     ) {
-        val files = selectedFiles()
         if (files.isEmpty()) return
         clearSelection()
         Operations.enqueue(getApplication(), "$doing ${if (files.size == 1) files[0].name else "${files.size} files"}") {
