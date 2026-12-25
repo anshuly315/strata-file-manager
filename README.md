@@ -136,7 +136,7 @@ glass looks (`glass`: blur, frost, tint, colour strength, grain, shine, rim and 
 
 Strata is free software under the [GNU GPL 3.0](LICENSE).
 
-The app's **Settings › About › Open-source licences** lists every library, icon set and font it uses, with its licence.
+The app's **Settings › Updates and about › Open-source licences** lists every library, icon set and font it uses, with its licence.
 The icon packs' sources and licences are in [`app/src/main/assets/iconpacks/CREDITS.md`](app/src/main/assets/iconpacks/CREDITS.md),
 and the fonts' licence is in `app/src/main/assets/licenses/fonts-OFL.txt` (SIL Open Font License 1.1).
 

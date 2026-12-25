@@ -81,7 +81,7 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { SOURCE, KEYS, CUSTOMISE, SETTINGS, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT, HTML, AUDIO, EPUB, COMIC, TERMINAL, SSH, LOGCAT, LICENCES }
+private enum class Screen { SOURCE, KEYS, CUSTOMISE, SETTINGS, SETTINGS_PAGE, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT, HTML, AUDIO, EPUB, COMIC, TERMINAL, SSH, LOGCAT, LICENCES }
 
 class StrataActivity : ComponentActivity() {
     /** The folder a home-screen shortcut asked for, until the screen has opened it. */
@@ -220,6 +220,11 @@ class StrataActivity : ComponentActivity() {
                 // What the browser picked to send to a nearby device; empty when nearby sharing was opened to receive.
                 // Files picked in the browser to move into the vault.
                 var vaultPaths by rememberSaveable { mutableStateOf(listOf<String>()) }
+                // The part of Settings open as a page, and the row on it that the settings search was asked for.
+                var settingsPage by rememberSaveable { mutableStateOf(app.strata.settings.SettingsGroup.LOOK) }
+                var settingsSpot by rememberSaveable { mutableStateOf("") }
+                // Keeps what is typed and scrolled in Settings while a screen opened from there is on top.
+                val settingsKept = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 var forward by remember { mutableStateOf(true) }
                 fun go(screen: Screen) {
                     forward = true
@@ -228,6 +233,16 @@ class StrataActivity : ComponentActivity() {
                 fun back() {
                     forward = false
                     if (stack.size > 1) stack = stack.dropLast(1)
+                }
+                // Left by Back, Settings starts at the top the next time.
+                fun leaveSettings() {
+                    back()
+                    settingsKept.removeState("first")
+                }
+                val settingsDoors = remember {
+                    app.strata.settings.SettingsDoors(
+                        gestures = { go(Screen.FEEL) }, skins = { go(Screen.SKINS) }, customise = { go(Screen.CUSTOMISE) }, keys = { go(Screen.KEYS) },
+                    )
                 }
                 fun openTool(tool: BuiltIn, path: String) {
                     when (tool) {
@@ -605,14 +620,21 @@ class StrataActivity : ComponentActivity() {
                                 app.strata.settings.CustomiseScreen(onBack = { back() })
                             }
                             Screen.SETTINGS -> {
+                                BackSwipe { leaveSettings() }
+                                settingsKept.SaveableStateProvider("first") {
+                                    app.strata.settings.SettingsScreen(onBack = ::leaveSettings) { group, spot ->
+                                        settingsKept.removeState("page")
+                                        settingsPage = group
+                                        settingsSpot = spot
+                                        go(Screen.SETTINGS_PAGE)
+                                    }
+                                }
+                            }
+                            Screen.SETTINGS_PAGE -> {
                                 BackSwipe { back() }
-                                app.strata.settings.SettingsScreen(
-                                    onBack = { back() },
-                                    onOpenGestures = { go(Screen.FEEL) },
-                                    onOpenCustomise = { go(Screen.CUSTOMISE) },
-                                    onOpenKeys = { go(Screen.KEYS) },
-                                    onOpenSkins = { go(Screen.SKINS) },
-                                )
+                                settingsKept.SaveableStateProvider("page") {
+                                    app.strata.settings.SettingsPage(settingsPage, settingsSpot, settingsDoors, onBack = { back() })
+                                }
                             }
                             Screen.FEEL -> {
                                 BackSwipe { back() }

@@ -78,7 +78,7 @@ class AutomationActivity : ComponentActivity() {
                     text = {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
                             val tasks = SyncSchedules.all
-                            if (tasks.isEmpty()) Text("There are no tasks yet. Make one in Strata under Settings, Scheduled tasks.")
+                            if (tasks.isEmpty()) Text("There are no tasks yet. Make one in Strata under Settings, Transfers and tasks.")
                             for (task in tasks) Column(Modifier.fillMaxWidth().clickable { choose(task) }.padding(vertical = 10.dp)) {
                                 Text(task.title, style = MaterialTheme.typography.bodyLarge)
                                 Text(task.what, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary)

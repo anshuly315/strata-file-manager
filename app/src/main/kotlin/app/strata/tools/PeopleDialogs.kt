@@ -54,7 +54,7 @@ private fun AddPerson(onDone: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it; wrong = null }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(key, { key = it; wrong = null }, label = { Text("Their key") }, placeholder = { Text("age1…") }, maxLines = 3, isError = wrong != null, modifier = Modifier.fillMaxWidth())
-                Text(wrong ?: "They find it in Strata under Settings, Keys for sharing files, or in any other age program.", style = MaterialTheme.typography.bodySmall, color = if (wrong != null) LocalSkin.current.colors.error else LocalSkin.current.colors.textSecondary)
+                Text(wrong ?: "They find it in Strata under Settings, Security, Keys for sharing files, or in any other age program.", style = MaterialTheme.typography.bodySmall, color = if (wrong != null) LocalSkin.current.colors.error else LocalSkin.current.colors.textSecondary)
             }
         },
         confirmButton = { TextButton(onClick = { wrong = PeopleKeys.add(context, name, key); if (wrong == null) onDone() }) { Text("Add") } },

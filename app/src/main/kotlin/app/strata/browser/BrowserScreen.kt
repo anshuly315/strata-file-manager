@@ -1390,7 +1390,7 @@ fun BrowserScreen(
                     vm.runSync(plan)
                     if (everyHours > 0) {
                         app.strata.ops.SyncSchedules.put(context, pair.first, pair.second, mode, everyHours, wifiOnly, chargingOnly)
-                        vm.showMessage("Syncing now, then ${app.strata.ops.SYNC_REPEATS.first { it.second == everyHours }.first.lowercase()}. Settings › Scheduled tasks lists it.")
+                        vm.showMessage("Syncing now, then ${app.strata.ops.SYNC_REPEATS.first { it.second == everyHours }.first.lowercase()}. Settings › Transfers and tasks lists it.")
                     }
                 },
                 onDismiss = { askSync = false },
