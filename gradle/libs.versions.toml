@@ -30,6 +30,8 @@ unrar5j = "v2.0.4"
 okhttp = "4.12.0"
 ftpserver = "1.2.1"
 sshd = "2.20.1"
+mina = "2.2.8"
+guava = "33.7.2-jre"
 slf4j = "2.0.17"
 bouncyCastle = "1.85.2"
 bouncyCastleExtras = "1.85"
@@ -37,6 +39,8 @@ pdfbox = "2.0.27.0"
 apksig = "8.13.2"
 
 [libraries]
+mina-core = { module = "org.apache.mina:mina-core", version.ref = "mina" }
+guava = { module = "com.google.guava:guava", version.ref = "guava" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }

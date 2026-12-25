@@ -34,6 +34,12 @@ dependencies {
     implementation(libs.ftpserver.core)
     // The SFTP server Strata runs on the phone (Apache 2.0).
     implementation(libs.sshd.sftp)
+    // Neither is used directly: the FTP server and the Windows sharing library bring older ones with known holes.
+    // Strata doesn't reach the affected parts, but there is no reason to carry them.
+    constraints {
+        implementation(libs.mina.core)
+        implementation(libs.guava)
+    }
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     // An https server with a self-made certificate, for WebDAV certificate memory.
