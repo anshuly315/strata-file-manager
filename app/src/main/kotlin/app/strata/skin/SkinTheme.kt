@@ -84,6 +84,14 @@ data class SkinColors(
     /** What stands out on the title bar: the open tab's marker, buttons made of text, progress. */
     val barAccent: Color get() = parts[Part.TAB_MARKER] ?: accent
     val tabSelected: Color get() = parts[Part.TAB_SELECTED] ?: barText
+
+    /**
+     * What stands out on the bar itself and what is quieter there: Home's tabs, buttons made of text. Where the tab strip has
+     * a colour of its own, the tab colours are made for that strip and may vanish on the bar (Windows Fluent: blue on blue),
+     * so the bar's own are used.
+     */
+    val barMark: Color get() = if (Part.TAB_BAR in parts) barIcons else barAccent
+    val barQuiet: Color get() = if (Part.TAB_BAR in parts) barText.copy(alpha = 0.8f) else barMuted
     val searchText: Color get() = parts[Part.SEARCH_TEXT] ?: barText
     val pathText: Color get() = parts[Part.PATH_TEXT] ?: textSecondary
     val pathCurrent: Color get() = parts[Part.PATH_CURRENT] ?: accent
@@ -118,14 +126,21 @@ data class ActiveSkin(val skin: Skin, val colors: SkinColors) {
     /** Every colour the bare page shows: its background, or each colour of its gradient. */
     internal val pages: List<Int> get() = grounds.page
 
-    /** The name and the details of a picked row whose fill is a wash of colour: readable on that wash. */
-    val pickedText: Pair<Color, Color> by lazy(LazyThreadSafetyMode.NONE) {
-        val own = colors.parts[Part.SELECTED_ROW]
-        val tint = (own ?: colors.accent).toArgbInt()
-        fun on(c: Color) = Color(Readability.onPicked(c.toArgbInt(), grounds.page + grounds.card, tint, own?.alpha ?: Readability.TINT))
-        on(colors.fileName) to on(colors.fileDetails)
+    /** The name and the details of a picked row filled with the skin's colour for it, as strong as the skin gives it. */
+    val pickedText: Pair<Color, Color> by lazy(LazyThreadSafetyMode.NONE) { picked(colors.parts[Part.SELECTED_ROW]?.alpha ?: Readability.TINT) }
+
+    /** The same where only a light wash of that colour is drawn, however solid the skin's own is. */
+    val pickedPale: Pair<Color, Color> by lazy(LazyThreadSafetyMode.NONE) { picked(PALE) }
+
+    private fun picked(strength: Float): Pair<Color, Color> {
+        val tint = (colors.parts[Part.SELECTED_ROW] ?: colors.accent).toArgbInt()
+        fun on(c: Color) = Color(Readability.onPicked(c.toArgbInt(), grounds.page + grounds.card, tint, strength))
+        return on(colors.fileName) to on(colors.fileDetails)
     }
 }
+
+/** The strongest of the light washes a picked row or cell is drawn with (see squareSelection). */
+internal const val PALE = 0.26f
 
 val LocalSkin = staticCompositionLocalOf<ActiveSkin> { error("No skin provided") }
 
@@ -314,6 +329,28 @@ private fun SkinColors.withAccent(hex: String): SkinColors {
     )
 }
 
+/** The skin's colours for one side, with the wallpaper's, an accent and true black laid over them where asked for. */
+private fun Skin.ownColors(context: android.content.Context, systemDark: Boolean, accent: String?, trueBlack: Boolean): SkinColors {
+    val isDark = isDark(systemDark)
+    val resolved = palette(systemDark).resolve(isDark, surface.tonalTint)
+    val base = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        resolved.withDynamic(if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context))
+    } else {
+        resolved
+    }
+    val accented = if (accent != null) base.withAccent(accent) else base
+    return if (trueBlack && isDark) accented.inTrueBlack() else accented
+}
+
+/** The skin with the colours [SkinTheme] would end up with, standing still: for small pictures of it. */
+internal fun Skin.still(context: android.content.Context, systemDark: Boolean, accent: String? = null, trueBlack: Boolean = false): ActiveSkin =
+    ActiveSkin(
+        this,
+        ownColors(context, systemDark, accent, trueBlack)
+            .withParts(palette(systemDark).parts, bars, glass = style == SkinStyle.GLASS)
+            .readableIn(this),
+    )
+
 /**
  * Applies [skin] to everything inside [content]. [motionChoice] can overrule how the skin moves and
  * [accent] ("#RRGGBB") its accent colour.
@@ -335,14 +372,7 @@ fun SkinTheme(
         if (systemOff) SkinMotion(MotionStyle.NONE, 1f) else motionChoice.resolve(skin.motion)
     }
     val target = remember(skin, isDark, accent, trueBlack) {
-        val resolved = skin.palette(systemDark).resolve(isDark, skin.surface.tonalTint)
-        val base = if (skin.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            resolved.withDynamic(if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context))
-        } else {
-            resolved
-        }
-        val accented = if (accent != null) base.withAccent(accent) else base
-        if (trueBlack && isDark) accented.inTrueBlack() else accented
+        skin.ownColors(context, systemDark, accent, trueBlack)
     }
     val morphed = target.morphing(motion)
     val given = skin.palette(systemDark).parts
@@ -473,4 +503,4 @@ fun barTitle(text: String): String = if (LocalSkin.current.skin.bars.upperCase) 
 
 /** Colours for a button made of text that sits on the title bar. */
 @Composable
-fun barTextButtonColors(): ButtonColors = ButtonDefaults.textButtonColors(contentColor = LocalSkin.current.colors.barAccent)
+fun barTextButtonColors(): ButtonColors = ButtonDefaults.textButtonColors(contentColor = LocalSkin.current.colors.barMark)

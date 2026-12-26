@@ -359,8 +359,8 @@ fun HomeScreen(
                         },
                         actions = {
                             if (arrangeMode) {
-                                TextButton(onClick = { HomeArrange.reset(context); for (c in clouds) if (!c.showOnHome) app.strata.net.Net.store.save(c.copy(showOnHome = true)) }) { Text("Reset") }
-                                TextButton(onClick = { arrangeMode = false }) { Text("Done", fontWeight = FontWeight.SemiBold) }
+                                TextButton(colors = app.strata.skin.barTextButtonColors(), onClick = { HomeArrange.reset(context); for (c in clouds) if (!c.showOnHome) app.strata.net.Net.store.save(c.copy(showOnHome = true)) }) { Text("Reset") }
+                                TextButton(colors = app.strata.skin.barTextButtonColors(), onClick = { arrangeMode = false }) { Text("Done", fontWeight = FontWeight.SemiBold) }
                             } else {
                             if (app.strata.settings.Features.on(app.strata.settings.Feature.NETWORK)) {
                                 IconButton(onClick = onOpenNetwork) { Icon(Icons.Filled.Router, contentDescription = "Network") }
@@ -1499,14 +1499,14 @@ private fun HomeTabs(tab: Int, onPick: (Int) -> Unit) {
     ) {
         for ((index, page) in listOf("Home" to Icons.Rounded.Home, "Tools" to Icons.Rounded.Handyman).withIndex()) {
             val on = tab == index
-            val tint = if (on) colors.barAccent else colors.barMuted
+            val tint = if (on) colors.barMark else colors.barQuiet
             Column(
                 Modifier.weight(1f).fillMaxHeight().selectable(selected = on, role = androidx.compose.ui.semantics.Role.Tab, onClick = { onPick(index) }),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
                 Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(if (on) colors.barAccent.copy(alpha = 0.18f) else Color.Transparent).padding(horizontal = 20.dp, vertical = 4.dp),
+                    Modifier.clip(RoundedCornerShape(50)).background(if (on) tint.copy(alpha = 0.18f) else Color.Transparent).padding(horizontal = 20.dp, vertical = 4.dp),
                 ) {
                     Icon(page.second, contentDescription = null, tint = tint)
                 }

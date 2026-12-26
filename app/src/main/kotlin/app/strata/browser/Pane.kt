@@ -1671,7 +1671,7 @@ private fun Modifier.squareSelection(selected: Boolean, bleed: Dp): Modifier {
     // A skin whose accent is as dark as its page (Ayu) would show no fill at all: the text colour carries it then.
     val page = active.colors.background
     val hidden = kotlin.math.abs(tint.luminance() - page.luminance()) < 0.06f
-    val wash = if (hidden) active.colors.text.copy(alpha = 0.16f) else tint.copy(alpha = 0.26f)
+    val wash = if (hidden) active.colors.text.copy(alpha = 0.16f) else tint.copy(alpha = app.strata.skin.PALE)
     val fill = if (active.skin.layout.selected == SelectedRow.SOLID) tint else (own?.takeIf { it.alpha < 0.5f } ?: wash)
     return drawBehind {
         val b = bleed.toPx()
@@ -1740,8 +1740,17 @@ private fun Modifier.cardSelection(
 internal fun rowTextColors(selected: Boolean): Pair<Color, Color> {
     val active = LocalSkin.current
     val colors = active.colors
-    if (!selected || active.skin.layout.selected == SelectedRow.OUTLINE) return colors.fileName to colors.fileDetails
-    if (active.skin.layout.selected == SelectedRow.WASH) return active.pickedText
+    if (!selected) return colors.fileName to colors.fileDetails
+    // What selectedLook and squareSelection really draw: with the corner tick, a wash is light even in a skin whose own colour
+    // is solid, unless that colour is see-through already.
+    val ownIsLight = (colors.parts[Part.SELECTED_ROW]?.alpha ?: 1f) < 0.5f
+    when (active.skin.layout.selected) {
+        SelectedRow.WASH -> return if (ViewTuning.cornerTick && !ownIsLight) active.pickedPale else active.pickedText
+        SelectedRow.OUTLINE -> return if (ViewTuning.cornerTick) active.pickedPale else colors.fileName to colors.fileDetails
+        // A bar down the side over a faint wash, never a filled row.
+        SelectedRow.BAR -> return active.pickedPale
+        SelectedRow.SOLID -> Unit
+    }
     val on = colors.parts[Part.SELECTED_ROW]?.let { Color(Colors.onColor(it.toArgb())) } ?: colors.onAccent
     return on to on.copy(alpha = 0.9f)
 }

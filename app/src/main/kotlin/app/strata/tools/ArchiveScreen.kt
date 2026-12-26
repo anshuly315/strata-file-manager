@@ -310,7 +310,7 @@ fun ArchiveScreen(
                         },
                         actions = {
                             if (listing != null && selection.isEmpty() && canAdd && copied.isNotEmpty()) {
-                                TextButton(onClick = { paste() }, modifier = Modifier.semantics { contentDescription = "Paste ${copied.size} into the archive" }) { Text("Paste") }
+                                TextButton(colors = app.strata.skin.barTextButtonColors(), onClick = { paste() }, modifier = Modifier.semantics { contentDescription = "Paste ${copied.size} into the archive" }) { Text("Paste") }
                             }
                             if (listing != null && selection.isEmpty()) {
                                 // The page's main action, so it says its name rather than leaving a symbol to be guessed.

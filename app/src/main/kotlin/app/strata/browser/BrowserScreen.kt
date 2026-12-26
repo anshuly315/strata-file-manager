@@ -1581,8 +1581,8 @@ private fun MainBar(
                             OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = c.searchText,
                                 unfocusedTextColor = c.searchText,
-                                cursorColor = c.barAccent,
-                                focusedBorderColor = c.barAccent,
+                                cursorColor = c.barMark,
+                                focusedBorderColor = c.barMark,
                                 unfocusedBorderColor = c.barMuted.copy(alpha = 0.6f),
                                 focusedPlaceholderColor = c.barMuted,
                                 unfocusedPlaceholderColor = c.barMuted,
@@ -2444,7 +2444,7 @@ private fun OperationStrip(ops: List<RunningOperation>, waiting: Int) {
     } else if (p == null || p.bytesTotal <= 0) null else p.fraction
     val skinColors = LocalSkin.current.colors
     // The strip sits on the title bar, so its bar takes the bar's standout colour unless the skin names one.
-    val barProgress = skinColors.parts[Part.PROGRESS] ?: skinColors.barAccent
+    val barProgress = skinColors.parts[Part.PROGRESS] ?: skinColors.barMark
     val barTrack = skinColors.parts[Part.PROGRESS_TRACK] ?: skinColors.barMuted.copy(alpha = 0.25f)
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {

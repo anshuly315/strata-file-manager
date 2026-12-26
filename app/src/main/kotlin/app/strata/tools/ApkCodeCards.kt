@@ -195,7 +195,7 @@ internal fun ApkCodeBrowser(code: ApkCode, ownPackage: String, onDismiss: () -> 
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     Dialog(onDismissRequest = { if (opened != null) opened = null else onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(
-            containerColor = colors.background,
+            containerColor = colors.background.copy(alpha = 1f),
             contentColor = colors.text,
             topBar = {
                 TopAppBar(
