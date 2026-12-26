@@ -1,148 +1,148 @@
-# Strata
-
-A file manager for Android that is pleasant to look at and deep when you need it: MiXplorer-level file
-handling, a skin engine with glass and motion, archives, network and cloud storage, and real root,
-Shizuku and wireless-debugging access.
-
-**Download:** the newest published build is at
-[releases/latest](https://github.com/anshuly315/strata-file-manager/releases/download/latest/strata.apk)
-(Android 11 and later; it installs over the previous build). It is updated only when a build is published
-by hand, so it can be older than `main`; for the newest app, build it yourself (below).
-
 <p align="center">
-  <img src="docs/screenshots/home.png" width="24%" alt="Home">
-  <img src="docs/screenshots/folder-grid.png" width="24%" alt="A folder as a grid">
-  <img src="docs/screenshots/side-panel.png" width="24%" alt="Side panel">
-  <img src="docs/screenshots/skins.png" width="24%" alt="Skins">
-</p>
-<p align="center">
-  <img src="docs/screenshots/folder-list.png" width="24%" alt="A folder as a list">
-  <img src="docs/screenshots/analyser.png" width="24%" alt="Storage analyser">
-  <img src="docs/screenshots/pdf.png" width="24%" alt="PDF reader with selected text">
-  <img src="docs/screenshots/terminal.png" width="24%" alt="Terminal">
+  <img src="docs/images/hero.webp" alt="Strata on a tablet with two folders side by side, and on a phone in a glass skin">
 </p>
 
-## Features
+<p align="center">
+  <a href="https://github.com/anshuly315/strata-file-manager/tree/builds"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fanshuly315%2Fstrata-file-manager%2Fbuilds%2Fversion.json&query=%24.name&label=version&color=f0744f&labelColor=1a2340" alt="Newest version"></a>
+  <img src="https://img.shields.io/badge/Android-11%2B-2fb5a8?labelColor=1a2340" alt="Android 11 or newer">
+  <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7a5cd6?labelColor=1a2340" alt="Kotlin and Jetpack Compose">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-2459c5?labelColor=1a2340" alt="Licence: GPL-3.0"></a>
+</p>
 
-### Browsing
-- Tabs, two panes on wide screens, breadcrumbs, Back and Forward through visited folders, and a folder tree.
-- Five views (list, compact, details, grid and gallery) plus Group by. Changing view morphs each icon to its new place.
-  Pinch to resize the grid or scale the details table.
-- Folders show what they hold: the newest photos, videos or PDFs peek out, as in Windows. Folders can have a colour,
-  a symbol or a cover photo, and settings that travel with them (MiXplorer's `.foldericon` and `.nopreview` are read).
-- Sort, group by, filter, hidden files, file extensions on or off, and view options for text size, spacing and name lines.
-- Bookmarks in named groups, recent folders, and home-screen shortcuts to any folder.
+<p align="center">
+  <a href="https://github.com/anshuly315/strata-file-manager/tree/builds"><b>Download the APK</b></a> ·
+  <a href="docs/FEATURES.md">All features</a> ·
+  <a href="docs/BUILDING.md">Build it</a> ·
+  <a href="docs/ARCHITECTURE.md">How it works</a> ·
+  <a href="ROADMAP.md">Roadmap</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-### Files
-- Copy, move, rename, delete and new file or folder, with a conflict prompt, cancel, pause and resume, and a transfer history.
-  Transfers run in a foreground service.
-- A copy shelf: several copied sets wait to be pasted, and copies can be pasted as links where the storage allows.
-- Recycle bin (30 days), batch rename with MiXplorer's tools, presets and undo, rename suggestions, split and join,
-  AES file locking and shredding.
-- Drag and drop between folders, tabs and panes.
+Strata is an Android file manager for people who want full control of their files and care how the app looks. Local
+folders, archives, APKs, servers, cloud drives and root-only folders all open in the same browser, with the same
+gestures and the same copy engine.
 
-### Home and storage
-- Home: storage at a glance, categories (images, video, audio, documents, APKs, downloads, recycle bin) with the kinds
-  inside each, recent files as a strip of pictures, app folders, bookmarks, and saved clouds with how full they are.
-  Sections, categories and shortcuts can be moved and hidden.
-- Storage analyser as a ring and as a treemap, with zoom into any folder.
-- Clean-up: largest files, old downloads, duplicates (by size, then by content), empty and leftover files, and installed APKs.
-- Scheduled folder syncs.
+## Why Strata
 
-### Search
-- Name search across folders, content search, search inside archives, regular expressions and plain language
-  ("big videos from last week in Download"). `.nosearch` folders are skipped. Recent searches are kept.
+Android file managers tend to make you choose. The simple ones hide everything past copy and paste. The powerful ones can
+do almost anything, but look and feel their age. Strata tries to be both, and holds to three ideas:
+
+- **One browser for every place.** A folder on a server or inside `Android/data` lists, sorts, searches and copies like a
+  folder on the phone.
+- **Your files come first.** Wherever the storage allows it, a copy is written beside its target and takes the real name
+  only once all of it has arrived. Stopping halfway or losing the connection then leaves the old file as it was.
+- **You decide what is on screen.** Menus, bars, Home and the side panel can be rearranged. Tools you don't use can be
+  switched off, and Simple mode keeps the menus short.
+
+## A look around
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/images/screens/home.webp" alt="Home: storage, recent files and categories"></td>
+    <td width="25%"><img src="docs/images/screens/folder.webp" alt="A folder shown as a list, with PDF previews"></td>
+    <td width="25%"><img src="docs/images/screens/selection-menu.webp" alt="Three items selected, with the menu of actions open"></td>
+    <td width="25%"><img src="docs/images/screens/archive.webp" alt="Inside a ZIP file, browsed like a folder"></td>
+  </tr>
+  <tr>
+    <td align="center">Home</td><td align="center">A folder</td><td align="center">Actions on a selection</td><td align="center">Inside a ZIP</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/screens/apk.webp" alt="An APK's version, warnings and signature"></td>
+    <td><img src="docs/images/screens/analyser.webp" alt="Storage analyser as a ring chart"></td>
+    <td><img src="docs/images/screens/skins.webp" alt="The Skins page with previews"></td>
+    <td><img src="docs/images/screens/home-dark.webp" alt="Home in dark mode"></td>
+  </tr>
+  <tr>
+    <td align="center">What is in an APK</td><td align="center">Storage analyser</td><td align="center">Skins</td><td align="center">Dark mode</td>
+  </tr>
+</table>
+
+Real screenshots of version 0.2.324 with demo files.
+
+## What it does
+
+The highlights are below. [docs/FEATURES.md](docs/FEATURES.md) has the full list, and says which parts have not been tried
+on real hardware or accounts yet.
+
+### Managing files
+
+- Copy, move, rename and delete in a queue. Up to four jobs run at once when they don't touch the same files. Copies and
+  moves can be paused and resumed, and are kept in a history.
+- When a name is taken, Strata asks whether to replace, skip or keep both, for one file or all of them.
+- Recycle bin, including one on each memory card, and undo from a list of recent changes.
+- Rename many files at once with steps, presets and a preview.
+- Tabs, saved sets of tabs, and two panes on wide screens with drag and drop between them.
+- Seven views, from a dense table to a photo gallery. Pinch to resize.
+- Bookmarks, tags, pinned items, smart folders and home-screen shortcuts.
+- Search by name, content, size, date or regular expression, with an optional index.
 
 ### Archives
-- Opens ZIP, 7z, RAR (4 and 5, with passwords), TAR (gz, bz2, xz, zst), GZ, BZ2, XZ, Zstandard, LZ4, ISO 9660,
-  Debian packages, cpio, split `.001` parts and WinZip sets, browsed like folders with partial extract.
-- Creates ZIP (with password, on all cores), 7z, TAR.GZ, TAR.XZ and TAR.ZST, in one piece or in parts.
-- Test an archive for damage, compare two archives, and convert between formats.
 
-### Viewers and editors
-- Text editor with syntax colours, find and replace, encodings and line ends; a reader for text of any size.
-- PDF reader: password-protected files, find, contents, links, select text on the page (hold a word, drag to extend)
-  and copy, share or search it; join PDFs into one.
-- Photo viewer, video player with subtitles, hex editor, SQLite browser with queries, CSV/TSV table, JSON/XML tree,
-  Markdown page, font viewer, and compare two files.
-- Properties with checksums, permissions (changeable with elevated access) and the SELinux label.
-
-### Network and cloud
-- FTP/FTPS, SFTP, SMB 2/3 with computer discovery, WebDAV (with presets), Google Drive, Dropbox, OneDrive and
-  S3-compatible storage (AWS, Backblaze B2, Cloudflare R2, Wasabi, DigitalOcean, MinIO).
-- Previews of remote files, files kept on the phone to open offline, and links to share from clouds.
-- An FTP server, and a web/WebDAV share with a QR code. Saved connections are encrypted with a Keystore key.
-
-### Root, Shizuku and wireless debugging
-- Strata's helper runs as root (libsu), through Shizuku, or through its own wireless-debugging connection, so
-  Android/data, Android/obb and system folders open without a computer.
-- Terminal: run commands as root or shell (or with the app's own rights), with history and quick commands.
-  Opens a folder in Termux when it is installed.
-- Logcat: the whole phone's log, coloured by level, filtered by level and words, paused, cleared or saved.
+- Opens ZIP, 7z, RAR, TAR, ISO, DEB and more like folders, and takes out single files without unpacking the rest.
+- Creates ZIP, 7z, TAR.GZ, TAR.XZ and TAR.ZST, whole or split into parts. ZIPs can be locked with AES-256.
+- Tests, compares and converts archives.
 
 ### APKs
-- What is inside an APK: what would stop an install, signature and whether it matches the installed app, permissions,
-  trackers, code packages, native libraries, the manifest and the resources.
-- Installs split bundles (.apks, .xapk, .apkm) with only the parts this phone needs; signs APKs and bundles (v1/v2/v3)
-  with keys you make or bring in.
+
+- Shows the version, permissions, signature, trackers, native libraries, manifest and resources before you install.
+- Warns when something would stop an install or an update.
+- Installs split bundles (`.apks`, `.xapk`, `.apkm`), backs up installed apps, and signs APKs with your own keys.
+
+### Servers, clouds and sharing
+
+- SMB, FTP, FTPS, SFTP, WebDAV, NFS and S3-compatible storage.
+- Google Drive, Dropbox, OneDrive and MEGA.
+- Shares the phone's own files over the web, WebDAV, FTP, SFTP or Windows sharing.
+- Encrypted folders made by Cryptomator, gocryptfs and EncFS (EncFS is read-only).
+
+### Root, Shizuku and wireless debugging
+
+- Reaches `Android/data`, `Android/obb` and system folders through root, Shizuku or Android's own wireless debugging.
+- Terminal and logcat. All of this is off until you switch it on.
 
 ### Look and feel
-- Skins: built-in skins (glass, solid, soft raised and more), MiXplorer colour themes, each in light and dark,
-  a skin editor with live preview, skins made from one colour or the wallpaper, and a readability guard
-  that keeps every skin's text legible.
-- Glass with blur, frost, tint, grain, shine, rim and refraction (Android 13 and later), with a strength slider,
-  and solid bars in battery saver.
-- Motion that follows Android's animation setting, press feel, predictive back and haptics.
-- 12 fonts, icon sets (Material, Papirus, Yaru, Big Sur, Eleven and more) and your own icon packs, corner roundness,
-  true black and wallpaper colours.
-- Bars and menus you arrange: bottom-bar buttons, selection-bar actions, menu items, tabs at the bottom, and a
-  double-tap action for empty space.
-- Simple and Power modes: Simple keeps the menus short; Power shows every tool.
 
-## Build
+- 19 groups of skins in light and dark, from plain and solid to frosted glass, plus an editor for your own.
+- A readability check adjusts each skin's colours so the text stays legible.
+- 12 fonts, several icon sets, and motion that follows Android's animation setting.
 
-Needs JDK 17 or later and the Android SDK.
+<p align="center"><img src="docs/images/screens/two-panes.webp" width="92%" alt="Two folders side by side on a tablet, with tabs above and the side panel open"></p>
 
-```
-./gradlew :app:assembleDebug     # debug APK in app/build/outputs/apk/debug
-./gradlew test                   # unit tests
-./gradlew -PjvmOnly=true test    # core module tests only, no Android SDK needed
-```
+## Install
 
-GitHub Actions builds only when asked: Actions › Build › Run workflow, with "Publish the APK" ticked to replace
-the `latest` release. Pushes do not start a build.
+Strata needs **Android 11 or newer**. It isn't on Google Play or F-Droid.
 
-Two icon packs are not in this repository because they are not ours to share: the Windows 11 icons and the MiXplorer
-theme authors' icons. `tools/iconpacks/windows11.py` and `tools/iconpacks/mixthemes.py` build them into git-ignored
-folders for a local build; such a build must not be published.
+1. Open the [`builds` branch](https://github.com/anshuly315/strata-file-manager/tree/builds) and download the
+   `strata-….apk` file. The newest build is always the only one there.
+2. Open the file on your phone and allow the install when Android asks.
+3. When Strata starts, allow **All files access**. Without it the app can't show your folders.
 
-## Modules
+From then on Strata looks for updates once a day, and asks before installing one. You can switch that off in Settings.
+[docs/BUILDING.md](docs/BUILDING.md) covers checking the download and building the app yourself.
 
-| Module | What it holds |
-| --- | --- |
-| `core/vfs` | File system interface, local provider, copy/move/delete engine, storage scan, search. Pure Kotlin. |
-| `core/skin` | Skin model and JSON format, colour and contrast maths, readability guard, built-in skins. Pure Kotlin. |
-| `core/net` | FTP, SFTP, SMB, WebDAV, cloud and S3 providers. |
-| `core/apk` | Our own readers for binary XML, resource tables, DEX class lists and split bundles. Pure Kotlin. |
-| `app` | The Android app (Jetpack Compose, Material 3). |
+## Privacy
 
-## Skins
+Strata has no ads, no analytics and no server of its own. It goes online to look for updates, to reach the servers and
+clouds you add, and for an optional AI naming tool that is off until you give it a key.
+[PRIVACY.md](PRIVACY.md) lists every permission and every connection.
 
-A skin is one JSON file. Export any skin from the Skins screen to see every key, edit it, and import it back.
-Each skin also says how it moves (`motion`: still, smooth or springy, and a speed) and, for glass skins, how its
-glass looks (`glass`: blur, frost, tint, colour strength, grain, shine, rim and refraction).
+## Contributing
 
-## Credits and licence
+Bug reports, ideas and code are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), or pick something from the
+[roadmap](ROADMAP.md). For help, see [SUPPORT.md](SUPPORT.md). Please report security problems
+[privately](SECURITY.md).
 
-Strata is free software under the [GNU GPL 3.0](LICENSE).
+## Licence and credits
 
-The app's **Settings › Updates and about › Open-source licences** lists every library, icon set and font it uses, with its licence.
-The icon packs' sources and licences are in [`app/src/main/assets/iconpacks/CREDITS.md`](app/src/main/assets/iconpacks/CREDITS.md),
-and the fonts' licence is in `app/src/main/assets/licenses/fonts-OFL.txt` (SIL Open Font License 1.1).
+Strata is free software under the [GNU General Public License 3.0](LICENSE).
 
-The glass surface, the sliding tab pill, the press feel and the screen transitions (`app/.../glass`,
-`app/.../motion`) come from [Lede](https://github.com/anshuly315/Lede) (GPL 3.0), which grew out of
-[Brief You](https://github.com/Humorist2601/BriefYou) and [Read You](https://github.com/ReadYouApp/ReadYou).
-Lede's glass was ported from [SimpMusic](https://github.com/maxrave-dev/SimpMusic) (GPL 3.0) and is drawn with
-Kyant's [backdrop](https://github.com/Kyant0/AndroidLiquidGlass) library (Apache 2.0). Each of those files says
-where it came from and what changed. The Pastel and Arctic skins use the Catppuccin and Nord palettes (both MIT).
+It stands on other people's work. The app lists every library, icon set and font under **Settings › Updates and about ›
+Open-source licences**. The icon sets' sources are in [CREDITS.md](app/src/main/assets/iconpacks/CREDITS.md), and the fonts
+are under the [SIL Open Font License](app/src/main/assets/licenses/fonts-OFL.txt).
+
+The glass surface, the sliding tab pill, the press feel and the screen transitions come from
+[Lede](https://github.com/anshuly315/Lede) (GPL-3.0), which grew out of
+[Brief You](https://github.com/Humorist2601/BriefYou) and [Read You](https://github.com/ReadYouApp/ReadYou). Lede's glass
+was ported from [SimpMusic](https://github.com/maxrave-dev/SimpMusic) (GPL-3.0) and is drawn with Kyant's
+[backdrop](https://github.com/Kyant0/AndroidLiquidGlass) library (Apache-2.0). Each of those files says where it came from
+and what changed. The Pastel and Arctic skins use the Catppuccin and Nord palettes (both MIT).
