@@ -49,3 +49,9 @@ Found while checking, and fixed:
 - **A tap on a locked file** (.age, .aes) offered Calendar and Contacts. It now offers to unlock it.
 - **Folders made as root could be changed by every app** when the root manager starts programs without the usual limits.
 - The Root card said "Not checked yet" while root was in use. "1 tables and views" is now "1 table".
+- With text at double size, the arrow beside a long card title on Home was squeezed to a dot. The title gives way now.
+
+## Seen on screen
+
+Emulators only, on the release build: all nine pages, search, the row lighting up, Back; saving the settings to a file and
+restoring them; text at double size; the skins Slate (day and night) and Seasons · Blossom.

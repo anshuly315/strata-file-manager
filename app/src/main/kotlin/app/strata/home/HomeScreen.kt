@@ -2195,7 +2195,8 @@ private fun FoldTitle(title: String, folded: Boolean, modifier: Modifier = Modif
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        // The title gives way, not the chevron, when large text leaves too little room.
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
         Icon(
             Icons.Rounded.ExpandMore,
             contentDescription = null,

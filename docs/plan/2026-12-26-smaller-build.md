@@ -43,16 +43,18 @@ more, but the updater offers one file for every phone.
   Android's own adb shell is refused there too.
 - Vault in and out, locked zip, 7z and tar.xz made and unpacked, all identical.
 
-**Not checked on the shrunk build:** Lock for a person, Shizuku, root, changing a database, scheduled tasks, the bins of
-memory cards, receiving a file with LocalSend, signing in to a real cloud account, and Android 12 to 16. None was seen to
-fail; they were not tried.
+**Tried later the same day, on the shrunk build**
 
-## Found on the way, not caused by the shrinking
+| | Where | Result |
+|---|---|---|
+| Lock for a person (.age) | Android 17 | Opened by a separate program (`pyrage`), identical; a file locked by it opened in Strata |
+| Changing a database | Android 17 | Cell changed, row deleted, `integrity_check` ok, the copy from before kept |
+| Scheduled tasks | Android 17 | Ran at once, and with Strata closed. Came back after a force-stop once Strata was opened (it didn't before, see `2026-12-26-settings-and-home.md`) |
+| Bin of a memory card | Android 17 | Deleted to the card's own bin and restored |
+| Receiving with LocalSend | Android 17 | Two files, checksums the same |
+| Shizuku 13.6.0 | Android 17 | Connected; Android/data listed; a folder made in another app's folder |
+| Root | Android 16 | Connected; /data/data listed; a folder made there. **With a stand-in for the root manager**, as the emulator's own `su` refuses apps; not tried with Magisk or KernelSU |
+| Sign-in pages of Google, Dropbox, Microsoft, MEGA | Android 17 | All open. Nobody signed in |
+| Android 12, 13, 14, 15, 16 | One emulator each | The same 17 screens and 11 sample files on each; no crash |
 
-- **Elevated access never started on Android 17** over wireless debugging: adb cleared the helper away before it had cut
-  itself loose. The start line now waits, and an older helper is found by the name it was started with. Test, and seen
-  working on Android 17.
-- **Compress could make an empty archive** in the wrong folder, when another app opened a folder behind its window. It now
-  says that nothing is selected.
-- **A settings file saved with Strata's first look** did not bring that look back. Test.
-- Never supported, before or now: 7z archives packed with PPMd or Zstandard. Strata says so.
+**Still not checked:** a real cloud account signed in, a real root manager, TalkBack from screen to screen.
