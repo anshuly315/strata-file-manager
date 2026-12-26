@@ -309,8 +309,11 @@ fun HomeScreen(
     val clouds = remember(netData) {
         netData.connections.filter { it.kind != app.strata.net.NetKind.DOCUMENTS || it.host.contains("cloud", true) || it.host.contains("drive", true) }
     }
-    remember(clouds) { HomeArrange.noticeClouds(context, clouds.map { it.id }) }
-    val homeParts = remember(clouds) { HomeArrange.parts(clouds.map { it.id to it.name }) }
+    val homeParts = remember(clouds) {
+        // New clouds get their place first, so they are never drawn at the end for a moment.
+        HomeArrange.noticeClouds(context, clouds.map { it.id })
+        HomeArrange.parts(clouds.map { it.id to it.name })
+    }
     // Hidden by its eye in Arrange Home, or by "Show on Home" in the connection's own settings.
     fun hiddenOnHome(id: String) = id in HomeArrange.sections.hidden || clouds.any { HomeArrange.cloudId(it.id) == id && !it.showOnHome }
     fun showOnHome(id: String, show: Boolean) {
