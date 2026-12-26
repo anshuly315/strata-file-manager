@@ -1,5 +1,8 @@
 package app.strata.tools
 
+import app.strata.feel.ChoiceChip
+import androidx.compose.ui.semantics.Role
+import app.strata.feel.turns
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
@@ -17,7 +20,6 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
@@ -192,7 +194,7 @@ fun BatchRenameDialog(entries: List<FileEntry>, siblings: Collection<String>, on
                     Text("Count in the order of", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (order in RenameOrder.entries) {
-                            FilterChip(selected = rule.order == order, onClick = { rule = rule.copy(order = order) }, label = { Text(order.label) })
+                            ChoiceChip(selected = rule.order == order, onClick = { rule = rule.copy(order = order) }, label = { Text(order.label) })
                         }
                     }
                 }
@@ -224,14 +226,14 @@ fun BatchRenameDialog(entries: List<FileEntry>, siblings: Collection<String>, on
                 Fold("Letters and extension", "case" in open, { section("case") }) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (option in LetterCase.entries) {
-                            FilterChip(selected = rule.case == option, onClick = { rule = rule.copy(case = option) }, label = { Text(option.label) })
+                            ChoiceChip(selected = rule.case == option, onClick = { rule = rule.copy(case = option) }, label = { Text(option.label) })
                         }
                     }
                     Tick("Tidy spaces", rule.tidySpaces) { rule = rule.copy(tidySpaces = it) }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = rule.newExtension == null, onClick = { rule = rule.copy(newExtension = null) }, label = { Text("Keep extension") })
-                        FilterChip(selected = rule.newExtension == "", onClick = { rule = rule.copy(newExtension = "") }, label = { Text("Remove it") })
-                        FilterChip(selected = !rule.newExtension.isNullOrEmpty(), onClick = { rule = rule.copy(newExtension = rule.newExtension?.ifEmpty { null } ?: "txt") }, label = { Text("Change it") })
+                        ChoiceChip(selected = rule.newExtension == null, onClick = { rule = rule.copy(newExtension = null) }, label = { Text("Keep extension") })
+                        ChoiceChip(selected = rule.newExtension == "", onClick = { rule = rule.copy(newExtension = "") }, label = { Text("Remove it") })
+                        ChoiceChip(selected = !rule.newExtension.isNullOrEmpty(), onClick = { rule = rule.copy(newExtension = rule.newExtension?.ifEmpty { null } ?: "txt") }, label = { Text("Change it") })
                     }
                     if (!rule.newExtension.isNullOrEmpty()) {
                         OutlinedTextField(
@@ -300,8 +302,8 @@ private fun Fold(title: String, open: Boolean, onToggle: () -> Unit, content: @C
 
 @Composable
 private fun Tick(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = checked, onCheckedChange = onChange)
+    Row(Modifier.fillMaxWidth().turns(checked, role = Role.Checkbox, onChange = onChange), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(12.dp))
         Text(label)
     }
 }

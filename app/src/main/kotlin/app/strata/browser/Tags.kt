@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import androidx.compose.ui.semantics.Role
+import app.strata.feel.turns
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.foundation.background
@@ -140,14 +142,14 @@ fun TagDialog(count: Int, ticked: (Int) -> Boolean, onToggle: (colour: Int, on: 
                 TAG_COLOURS.forEachIndexed { i, (_, colour) ->
                     val on = ticked(i)
                     Row(
-                        Modifier.fillMaxWidth().clickable { onToggle(i, !on) }.padding(vertical = 4.dp),
+                        Modifier.fillMaxWidth().turns(on, role = Role.Checkbox) { onToggle(i, it) }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.size(20.dp).background(colour, CircleShape).border(1.dp, Color.Black.copy(alpha = 0.15f), CircleShape))
                         Spacer(Modifier.width(16.dp))
                         Text(TagNames.of(i), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         IconButton(onClick = { naming = i }) { Icon(Icons.Outlined.Edit, contentDescription = "Name the ${TAG_COLOURS[i].first.lowercase()} tag", modifier = Modifier.size(20.dp)) }
-                        Checkbox(checked = on, onCheckedChange = { onToggle(i, it) })
+                        Checkbox(checked = on, onCheckedChange = null, modifier = Modifier.padding(12.dp))
                     }
                 }
             }

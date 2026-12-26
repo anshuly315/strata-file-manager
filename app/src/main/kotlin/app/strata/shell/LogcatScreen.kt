@@ -1,5 +1,6 @@
 package app.strata.shell
 
+import app.strata.feel.ChoiceChip
 import android.os.Environment
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +20,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -189,7 +189,7 @@ fun LogcatScreen(onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 for ((level, name) in listOf('V' to "All", 'D' to "Debug", 'I' to "Info", 'W' to "Warnings", 'E' to "Errors")) {
-                    FilterChip(selected = least == level, onClick = { least = level }, label = { Text(name) })
+                    ChoiceChip(selected = least == level, onClick = { least = level }, label = { Text(name) })
                 }
                 Text(
                     if (paused) "Paused · ${held.size} waiting" else "${shown.size} lines",

@@ -1,5 +1,6 @@
 package app.strata.home
 
+import app.strata.feel.ChoiceChip
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import app.strata.skin.barTitle
@@ -33,7 +34,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -232,7 +232,7 @@ fun FilesScreen(
                                 selectedContainerColor = colors.accent.copy(alpha = 0.22f),
                                 selectedLabelColor = colors.text,
                             )
-                            FilterChip(
+                            ChoiceChip(
                                 selected = shownType == null,
                                 onClick = { type = null },
                                 label = { Text("All  ${types.sumOf { it.count }}") },
@@ -240,7 +240,7 @@ fun FilesScreen(
                                 colors = chipColors,
                             )
                             for (group in types) {
-                                FilterChip(
+                                ChoiceChip(
                                     selected = shownType == group.label,
                                     onClick = { type = if (shownType == group.label) null else group.label },
                                     label = { Text("${group.label}  ${group.count}") },
@@ -308,7 +308,7 @@ fun FilesScreen(
                                 onLongClick = { toggle(file) },
                                 trailing = {
                                     IconButton(onClick = { onShowInFolder(Paths.parent(file.path) ?: "/") }) {
-                                        Icon(Icons.Filled.FolderOpen, contentDescription = "Show in folder", tint = colors.textSecondary)
+                                        Icon(Icons.Filled.FolderOpen, contentDescription = "Show ${file.name} in its folder", tint = colors.textSecondary)
                                     }
                                 },
                                 onClick = {

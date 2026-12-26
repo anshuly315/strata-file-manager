@@ -1,5 +1,11 @@
 package app.strata.browser
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.role
+import app.strata.feel.ChoiceChip
 import androidx.compose.material.icons.outlined.Reorder
 import androidx.compose.material.icons.automirrored.outlined.WrapText
 import androidx.compose.material.icons.outlined.UnfoldMore
@@ -1654,7 +1660,7 @@ private fun MainBar(
                         MenuChoice(viewIcon(mode), mode.label, view == mode) { onViewMode(mode); sortMenu = false }
                     }
                     // Icon size, text size, spacing, thumbnails and more, as in Finder's View Options.
-                    MenuChoice(Icons.Outlined.Tune, "View options", false) { sortMenu = false; viewOptions = true }
+                    MenuChoice(Icons.Outlined.Tune, "View options", false, answer = false) { sortMenu = false; viewOptions = true }
                 }
                 MenuLabel("Sort")
                 Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
@@ -1668,7 +1674,7 @@ private fun MainBar(
                 }
                 // Shuffle puts the list in a chance order; another tap deals a new one.
                 Row(Modifier.padding(horizontal = 8.dp).padding(top = 2.dp)) {
-                    SortChip("Shuffle", options.sortKey == SortKey.SHUFFLE, false) {
+                    SortChip("Shuffle", options.sortKey == SortKey.SHUFFLE, false, shuffle = true) {
                         onOptions(options.copy(sortKey = SortKey.SHUFFLE, descending = false, shuffleSeed = System.nanoTime()))
                     }
                 }
@@ -1682,7 +1688,7 @@ private fun MainBar(
                 CheckItem("Hidden files", options.showHidden) {
                     onOptions(options.copy(showHidden = !options.showHidden)); sortMenu = false
                 }
-                CheckItem(if (options.hide.isEmpty()) "Hide by name…" else "Hide by name (${options.hide.size})…", false) { sortMenu = false; onHideNames() }
+                CheckItem(if (options.hide.isEmpty()) "Hide by name…" else "Hide by name (${options.hide.size})…", null) { sortMenu = false; onHideNames() }
                 // Folders that show what is inside them. Single folders can differ: Folder look, or a .strata file.
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 val previews = remember(app.strata.skin.FolderLooks.version) { PreviewChoice.everywhere(ctx) }
@@ -1785,14 +1791,15 @@ private fun MenuItem(label: String, icon: ImageVector, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CheckItem(label: String, checked: Boolean, onClick: () -> Unit) {
+private fun CheckItem(label: String, checked: Boolean?, onClick: () -> Unit) {
     // Slim, like the other menus.
     DropdownMenuItem(
         text = { Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1) },
         onClick = onClick,
-        trailingIcon = { if (checked) Icon(Icons.Filled.Check, contentDescription = "On", modifier = Modifier.size(18.dp)) },
+        trailingIcon = { if (checked == true) Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) },
         contentPadding = PaddingValues(horizontal = 14.dp),
-        modifier = Modifier.height(40.dp).widthIn(min = 200.dp, max = 250.dp),
+        modifier = Modifier.height(40.dp).widthIn(min = 200.dp, max = 250.dp)
+            .semantics { if (checked != null) { role = Role.Checkbox; toggleableState = ToggleableState(checked) } },
     )
 }
 
@@ -1808,14 +1815,14 @@ private fun MenuLabel(text: String) {
 /** One of a row of icon buttons in a menu, lit when chosen. A long press says what it is. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun MenuChoice(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
+private fun MenuChoice(icon: ImageVector, label: String, on: Boolean, answer: Boolean = true, onClick: () -> Unit) {
     val accent = LocalSkin.current.colors.accent
     val context = androidx.compose.ui.platform.LocalContext.current
     Box(
         Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
             .background(if (on) accent.copy(alpha = 0.18f) else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = { android.widget.Toast.makeText(context, label, android.widget.Toast.LENGTH_SHORT).show() })
-            .semantics { contentDescription = label },
+            .semantics { contentDescription = label; if (answer) { role = Role.RadioButton; selected = on } else role = Role.Button },
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = if (on) accent else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
@@ -1824,16 +1831,19 @@ private fun MenuChoice(icon: ImageVector, label: String, on: Boolean, onClick: (
 
 /** A sort key in the menu's row: lit when chosen, with an arrow for the order. */
 @Composable
-private fun SortChip(label: String, on: Boolean, descending: Boolean, onClick: () -> Unit) {
+private fun SortChip(label: String, on: Boolean, descending: Boolean, shuffle: Boolean = false, onClick: () -> Unit) {
     val accent = LocalSkin.current.colors.accent
     Row(
         Modifier.height(32.dp).clip(RoundedCornerShape(10.dp))
             .background(if (on) accent.copy(alpha = 0.18f) else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 8.dp),
+            .clickable(onClick = onClick)
+            // In words, as the arrow would be read out as "upwards arrow".
+            .semantics { contentDescription = if (on && !shuffle) "$label, ${if (descending) "descending" else "ascending"}" else label; role = Role.RadioButton; selected = on }
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) accent else MaterialTheme.colorScheme.onSurface)
-        if (on) Text(if (descending) " ↓" else " ↑", style = MaterialTheme.typography.labelLarge, color = accent)
+        Text(label, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge, color = if (on) accent else MaterialTheme.colorScheme.onSurface)
+        if (on && !shuffle) Text(if (descending) " ↓" else " ↑", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge, color = accent)
     }
 }
 
@@ -1879,7 +1889,7 @@ private fun SelectionDock(actions: SelectionActions) {
             @Composable
             fun button(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
                 Column(
-                    modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = label, onClick = onClick).padding(vertical = 6.dp),
+                    modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = label, role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(icon, contentDescription = null, tint = colors.barText)
@@ -2604,7 +2614,7 @@ private fun FolderToolbar(buttons: List<BarButton>) {
             for (b in buttons) {
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .combinedClickable(enabled = b.enabled, onClickLabel = b.action.label, onLongClick = b.onLong, onClick = b.onClick)
+                        .combinedClickable(enabled = b.enabled, role = Role.Button, onClickLabel = b.action.label, onLongClick = b.onLong, onClick = b.onClick)
                         .padding(vertical = if (names) 6.dp else 11.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -2648,7 +2658,7 @@ private fun FloatingBar(buttons: List<BarButton>) {
                 // New: the accent only in a pale wash behind its symbol. Holding it makes a file instead.
                 Box(
                     Modifier.padding(horizontal = 2.dp).size(40.dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.14f))
-                        .combinedClickable(onClickLabel = b.action.label, onLongClickLabel = "New file", onLongClick = b.onLong, onClick = b.onClick),
+                        .combinedClickable(role = Role.Button, onClickLabel = b.action.label, onLongClickLabel = "New file", onLongClick = b.onLong, onClick = b.onClick),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(b.icon, contentDescription = b.action.label, tint = colors.accent, modifier = Modifier.size(22.dp))
@@ -2708,9 +2718,9 @@ private fun BookmarkGroupDialog(name: String, current: String?, groups: List<Str
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.FilterChip(selected = current == null, onClick = { onPick(null) }, label = { Text("No group") })
+                    ChoiceChip(selected = current == null, onClick = { onPick(null) }, label = { Text("No group") })
                     for (g in groups.sorted()) {
-                        androidx.compose.material3.FilterChip(selected = current == g, onClick = { onPick(g) }, label = { Text(g) })
+                        ChoiceChip(selected = current == g, onClick = { onPick(g) }, label = { Text(g) })
                     }
                 }
                 androidx.compose.material3.OutlinedTextField(

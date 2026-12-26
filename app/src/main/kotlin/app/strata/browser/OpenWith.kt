@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import androidx.compose.ui.semantics.Role
+import app.strata.feel.turns
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -106,6 +108,7 @@ object OpenWith {
 class OpenWithActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        app.strata.ScreenReaderPlace.watch(this)
         @Suppress("DEPRECATION")
         val target = intent.getParcelableExtra<Intent>(TARGET) ?: return finish()
         val ending = intent.getStringExtra(ENDING).orEmpty().lowercase()
@@ -188,8 +191,8 @@ private fun OpenWithDialog(
                     }
                 }
                 if (ending.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth().clickable { always = !always }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = always, onCheckedChange = { always = it })
+                    Row(Modifier.fillMaxWidth().turns(always, role = Role.Checkbox) { always = it }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = always, onCheckedChange = null, modifier = Modifier.padding(12.dp))
                         Text("Always use it for .$ending files")
                     }
                 }

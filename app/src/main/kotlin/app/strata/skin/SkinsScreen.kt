@@ -1,5 +1,10 @@
 package app.strata.skin
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import app.strata.feel.ChoiceChip
+import app.strata.feel.turns
 import app.strata.tools.readUpTo
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.outlined.Image
@@ -76,7 +81,6 @@ import androidx.compose.material.icons.twotone.Folder
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -516,7 +520,7 @@ fun SkinsScreen(store: SkinStore, onBack: () -> Unit) {
                         }
                         items(kindsHere.size, key = { kindsHere[it].name }) { i ->
                             val k = kindsHere[i]
-                            androidx.compose.material3.FilterChip(
+                            ChoiceChip(
                                 selected = kind == k,
                                 onClick = { kindShown = k },
                                 leadingIcon = if (k == SkinKind.FAVOURITES) ({ Icon(Icons.Filled.Favorite, contentDescription = null, modifier = Modifier.size(16.dp)) }) else null,
@@ -703,7 +707,7 @@ private fun CurrentSkinCard(
 private fun Pill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, onClick: () -> Unit) {
     val colors = LocalSkin.current.colors
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(colors.accent.copy(alpha = 0.16f)).clickable(onClick = onClick)
+        Modifier.clip(RoundedCornerShape(50)).background(colors.accent.copy(alpha = 0.16f)).clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 40.dp).widthIn(max = 150.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -866,7 +870,7 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit, s
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FilterChip(
+                        ChoiceChip(
                             selected = tweaks.accent == null,
                             onClick = { onChange(tweaks.copy(accent = null)) },
                             label = { Text("From the skin") },
@@ -909,7 +913,7 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit, s
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Corners", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        FilterChip(
+                        ChoiceChip(
                             selected = tweaks.corners == null,
                             onClick = { onChange(tweaks.copy(corners = null)) },
                             label = { Text("From the skin") },
@@ -943,7 +947,7 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit, s
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Glass", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            FilterChip(
+                            ChoiceChip(
                                 selected = tweaks.glass == null,
                                 onClick = { onChange(tweaks.copy(glass = null)) },
                                 label = { Text("From the skin") },
@@ -1026,7 +1030,7 @@ fun ColourDots(choices: List<Pair<String, String>>, chosen: String?, none: Strin
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilterChip(selected = chosen == null, onClick = { onPick(null) }, label = { Text(none) })
+        ChoiceChip(selected = chosen == null, onClick = { onPick(null) }, label = { Text(none) })
         for ((name, hex) in choices) {
             val picked = chosen.equals(hex, ignoreCase = true)
             Box(
@@ -1071,7 +1075,7 @@ private fun <T> ChoiceRow(
             for (option in options) {
                 val sampleIcon = icon(option)
                 val sampleShape = shape(option)
-                FilterChip(
+                ChoiceChip(
                     selected = option == selected,
                     onClick = { onPick(option) },
                     label = { Text(label(option), fontFamily = font(option)) },
@@ -1133,7 +1137,21 @@ private fun SkinTile(
             .combinedClickable(
                 interactionSource = press.interaction, indication = LocalIndication.current,
                 onLongClickLabel = "More for ${skin.name}", onLongClick = { menu = true }, onClick = onClick,
-            ),
+            )
+            // Said in one go: the name, whether it is the one in use, what it is about, and how many choices it has.
+            .semantics {
+                role = Role.RadioButton
+                this.selected = selected
+                contentDescription = listOfNotNull(
+                    when {
+                        compact -> skin.variant ?: skin.name
+                        choices.size > 1 -> skin.family ?: skin.name
+                        else -> skin.name
+                    },
+                    skin.description.trimEnd('.').ifBlank { null },
+                    if (!compact && choices.size > 1) "${choices.size} choices" else null,
+                ).joinToString(". ")
+            },
     ) {
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             if (onFavourite != null) DropdownMenuItem(text = { Text(if (favourite) "Remove from Favourites" else "Add to Favourites") }, onClick = { menu = false; onFavourite() })
@@ -1150,13 +1168,13 @@ private fun SkinTile(
             if (onDelete != null) DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
         }
         // Strata's Home in the skin's colours, fonts, icons and shapes: the side the moon button picks (a skin with only
-        // one side shows that one). What the skin is about is said aloud, as there is no room for it in writing.
-        Box(Modifier.fillMaxWidth().semantics { if (skin.description.isNotBlank()) contentDescription = skin.description }) {
+        // one side shows that one).
+        Box(Modifier.fillMaxWidth()) {
             SkinMiniature(rememberStill(skin, previewDark), Modifier.fillMaxWidth().border(edge.coerceAtLeast(0.5.dp), border, outer), corner = press.corner, search = !selected)
             if (selected) {
                 Icon(
                     Icons.Filled.CheckCircle,
-                    contentDescription = "In use",
+                    contentDescription = null,
                     tint = accent,
                     modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp)
                         .background(LocalSkin.current.colors.onAccent, CircleShape),
@@ -1164,7 +1182,7 @@ private fun SkinTile(
             }
         }
         Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f).padding(top = 7.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f).padding(top = 7.dp, bottom = 6.dp).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     when {
                         compact -> skin.variant ?: skin.name
@@ -1187,7 +1205,6 @@ private fun SkinTile(
                             .maxBy { it.third }.let { it.first to it.second }
                     }
                     Row(
-                        Modifier.clearAndSetSemantics { contentDescription = "${choices.size} choices" },
                         horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically,
                     ) {
                         for (choice in choices.take(3)) {
@@ -1208,7 +1225,7 @@ private fun SkinTile(
             ) {
                 Icon(
                     if (favourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = if (favourite) "Favourite" else "Not a favourite",
+                    contentDescription = if (favourite) "${skin.name} is a favourite" else "${skin.name} is not a favourite",
                     tint = if (favourite) Color(0xFFE5484D) else LocalSkin.current.colors.textSecondary,
                     modifier = Modifier.size(18.dp),
                 )
@@ -1222,13 +1239,13 @@ private fun SkinTile(
 private fun LookSwitch(title: String, note: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val colors = LocalSkin.current.colors
     Row(
-        Modifier.fillMaxWidth().clickable { onChange(!checked) },
+        Modifier.fillMaxWidth().turns(checked, onChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             Text(note, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
         }
-        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
+        app.strata.feel.FeelSwitch(checked = checked, onCheckedChange = null)
     }
 }

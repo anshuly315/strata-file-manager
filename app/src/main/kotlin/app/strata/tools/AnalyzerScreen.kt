@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import androidx.compose.ui.semantics.semantics
+import app.strata.feel.ChoiceChip
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Folder
@@ -288,7 +290,7 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                             // Ring or map: the map shows every item at once, each folder with what is inside it.
                             Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
                                 for ((label, map) in listOf("Ring" to false, "Map" to true)) {
-                                    androidx.compose.material3.FilterChip(
+                                    ChoiceChip(
                                         selected = asMap == map,
                                         onClick = { asMap = map; mapPrefs(context).edit().putBoolean("map", map).apply() },
                                         label = { Text(label) },
@@ -368,9 +370,9 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    PhonePart(filesTone, "Your files", app.strata.settings.Sizes.short(context, shown.bytes), Modifier.weight(1f))
-                                    PhonePart(systemTone, "Apps, system", app.strata.settings.Sizes.short(context, hidden), Modifier.weight(1f))
-                                    PhonePart(colors.progressTrack, "Free", app.strata.settings.Sizes.short(context, free), Modifier.weight(1f))
+                                    PhonePart(filesTone, "Your files", app.strata.settings.Sizes.short(context, shown.bytes), Modifier.weight(1f).semantics(mergeDescendants = true) {})
+                                    PhonePart(systemTone, "Apps, system", app.strata.settings.Sizes.short(context, hidden), Modifier.weight(1f).semantics(mergeDescendants = true) {})
+                                    PhonePart(colors.progressTrack, "Free", app.strata.settings.Sizes.short(context, free), Modifier.weight(1f).semantics(mergeDescendants = true) {})
                                 }
                                 UsedOverTime(filesTone)
                             }

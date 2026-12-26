@@ -1,5 +1,8 @@
 package app.strata.tools
 
+import app.strata.feel.ChoiceChip
+import app.strata.feel.FeelSwitch
+import app.strata.feel.turns
 import android.content.Context
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
@@ -12,10 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -94,12 +95,12 @@ fun EqualiserDialog(eq: Equaliser, onDismiss: () -> Unit) {
         text = {
             if (!eq.works) { Text("This phone has no equaliser that apps can use."); return@MovingDialog }
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("On", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Switch(checked = eq.on, onCheckedChange = eq::turn)
+                Row(Modifier.fillMaxWidth().turns(eq.on, onChange = eq::turn), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Use the equaliser", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    FeelSwitch(checked = eq.on, onCheckedChange = null)
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    eq.presets.forEachIndexed { i, name -> FilterChip(selected = eq.preset == i, onClick = { eq.use(i) }, label = { Text(name) }) }
+                    eq.presets.forEachIndexed { i, name -> ChoiceChip(selected = eq.preset == i, onClick = { eq.use(i) }, label = { Text(name) }) }
                 }
                 eq.bands.forEachIndexed { i, hertz ->
                     val label = if (hertz >= 1000) "${if (hertz % 1000 < 50) "${hertz / 1000}" else "%.1f".format(hertz / 1000f)} kHz" else "$hertz Hz"

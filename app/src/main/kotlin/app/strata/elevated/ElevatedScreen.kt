@@ -1,5 +1,6 @@
 package app.strata.elevated
 
+import app.strata.feel.turns
 import app.strata.ui.readingWidth
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
@@ -102,7 +103,7 @@ fun ElevatedScreen(onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(Modifier.fillMaxWidth().skinCard().padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.turns(state.enabled, onChange = Elevated::setEnabled), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Use elevated access", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Text(
@@ -113,8 +114,7 @@ fun ElevatedScreen(onBack: () -> Unit) {
                         }
                         FeelSwitch(
                             checked = state.enabled,
-                            onCheckedChange = Elevated::setEnabled,
-                            label = "Use elevated access",
+                            onCheckedChange = null,
                             modifier = Modifier.padding(start = 12.dp),
                         )
                     }

@@ -1,5 +1,6 @@
 package app.strata.tools
 
+import app.strata.feel.ChoiceChip
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ColorFilter
@@ -27,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -286,7 +286,7 @@ internal fun DrawLayer(marks: List<Mark>, crop: Rect, blurs: BlurStore, recolour
 internal fun DrawControls(pencil: Pencil, onPencil: (Pencil) -> Unit, canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRedo: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (kind in MarkKind.entries) FilterChip(
+            for (kind in MarkKind.entries) ChoiceChip(
                 selected = pencil.kind == kind, onClick = { onPencil(pencil.copy(kind = kind)) }, label = { Text(kind.label) },
                 colors = FilterChipDefaults.filterChipColors(labelColor = Color.White),
             )

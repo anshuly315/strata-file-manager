@@ -1,5 +1,10 @@
 package app.strata.settings
 
+import app.strata.feel.ChoiceChip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import app.strata.feel.picks
+import app.strata.feel.turns
 import app.strata.ui.readingWidth
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -109,12 +114,12 @@ fun CustomiseScreen(onBack: () -> Unit) {
 
                 Block("Layout", "A quick start; everything below can still be changed one by one.") {
                     FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
+                        ChoiceChip(
                             selected = !Customise.titleAtBottom && !AppSettings.bottomToolbar && !AppSettings.floatingBar,
                             onClick = { Customise.useUsualLayout(context) },
                             label = { Text("Usual") },
                         )
-                        FilterChip(
+                        ChoiceChip(
                             selected = Customise.isMixplorer,
                             onClick = { Customise.useMixplorerLayout(context) },
                             label = { Text("MiXplorer") },
@@ -129,26 +134,26 @@ fun CustomiseScreen(onBack: () -> Unit) {
                 }
 
                 Block("Top of a folder", "") {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().turns(Customise.topBarHides) { Customise.setTopBarHides(context, it) }.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Hide the top bar while scrolling", style = MaterialTheme.typography.bodyLarge)
                             Text("It slides away as you scroll down and returns when you scroll up", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                         }
-                        FeelSwitch(checked = Customise.topBarHides, label = "Hide the top bar while scrolling", onCheckedChange = { Customise.setTopBarHides(context, it) }, modifier = Modifier.padding(start = 12.dp))
+                        FeelSwitch(checked = Customise.topBarHides, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
                     }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().turns(Customise.tabsAtBottom) { Customise.setTabsAtBottom(context, it) }.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Tabs at the bottom", style = MaterialTheme.typography.bodyLarge)
                             Text("Above the bottom bar, in reach of your thumb, instead of under the title", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                         }
-                        FeelSwitch(checked = Customise.tabsAtBottom, label = "Tabs at the bottom", onCheckedChange = { Customise.setTabsAtBottom(context, it) }, modifier = Modifier.padding(start = 12.dp))
+                        FeelSwitch(checked = Customise.tabsAtBottom, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
                     }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().turns(Customise.titleAtBottom) { Customise.setTitleAtBottom(context, it) }.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Title bar at the bottom", style = MaterialTheme.typography.bodyLarge)
                             Text("The folder's name, menu and search along the bottom, in reach of one thumb", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                         }
-                        FeelSwitch(checked = Customise.titleAtBottom, label = "Title bar at the bottom", onCheckedChange = { Customise.setTitleAtBottom(context, it) }, modifier = Modifier.padding(start = 12.dp))
+                        FeelSwitch(checked = Customise.titleAtBottom, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
                     }
                 }
 
@@ -164,19 +169,19 @@ fun CustomiseScreen(onBack: () -> Unit) {
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !AppSettings.bottomToolbar && !AppSettings.floatingBar, onClick = {
+                        ChoiceChip(selected = !AppSettings.bottomToolbar && !AppSettings.floatingBar, onClick = {
                             AppSettings.setBottomToolbar(context, false); AppSettings.setFloatingBar(context, false)
                         }, label = { Text("None") })
-                        FilterChip(selected = AppSettings.bottomToolbar, onClick = { AppSettings.setBottomToolbar(context, true) }, label = { Text("Docked") })
-                        FilterChip(selected = AppSettings.floatingBar, onClick = { AppSettings.setFloatingBar(context, true) }, label = { Text("Floating") })
+                        ChoiceChip(selected = AppSettings.bottomToolbar, onClick = { AppSettings.setBottomToolbar(context, true) }, label = { Text("Docked") })
+                        ChoiceChip(selected = AppSettings.floatingBar, onClick = { AppSettings.setFloatingBar(context, true) }, label = { Text("Floating") })
                     }
                     if (AppSettings.bottomToolbar) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().turns(Customise.dockNames) { Customise.setDockNames(context, it) }.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Names under the buttons", style = MaterialTheme.typography.bodyLarge)
-                                Text("Off: symbols only, in a slimmer bar", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                                Text("Without them, symbols only in a slimmer bar", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                             }
-                            FeelSwitch(checked = Customise.dockNames, label = "Names under the buttons", onCheckedChange = { Customise.setDockNames(context, it) }, modifier = Modifier.padding(start = 12.dp))
+                            FeelSwitch(checked = Customise.dockNames, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
                         }
                     }
                     if (AppSettings.bottomToolbar || AppSettings.floatingBar) {
@@ -216,16 +221,16 @@ fun CustomiseScreen(onBack: () -> Unit) {
                         color = colors.textSecondary,
                         modifier = Modifier.padding(start = 16.dp, top = 10.dp),
                     )
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().turns(Customise.fabLabel) { Customise.setFabLabel(context, it) }.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Show its name", style = MaterialTheme.typography.bodyLarge)
                             Text("A wider button with words, instead of a small round one", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                         }
-                        FeelSwitch(checked = Customise.fabLabel, label = "Show its name", onCheckedChange = { Customise.setFabLabel(context, it) }, modifier = Modifier.padding(start = 12.dp))
+                        FeelSwitch(checked = Customise.fabLabel, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
                     }
                     for (choice in FabChoice.entries) {
                         Row(
-                            Modifier.fillMaxWidth().clickable { Customise.setFab(context, choice) }.padding(horizontal = 4.dp),
+                            Modifier.fillMaxWidth().picks(Customise.fab == choice) { Customise.setFab(context, choice) }.padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(selected = Customise.fab == choice, onClick = null, modifier = Modifier.padding(12.dp))
@@ -280,7 +285,7 @@ fun CustomiseScreen(onBack: () -> Unit) {
 private fun Block(title: String, detail: String, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().skinCard().padding(vertical = 12.dp)) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
             if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = LocalSkin.current.colors.textSecondary)
         }
         content()

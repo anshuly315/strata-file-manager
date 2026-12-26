@@ -1,5 +1,6 @@
 package app.strata.skin
 
+import app.strata.feel.ChoiceChip
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -278,7 +278,7 @@ fun CustomIconPackRow(set: IconSet, onUseCustom: () -> Unit) {
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((id, name) in packs) {
-                FilterChip(
+                ChoiceChip(
                     selected = set == IconSet.CUSTOM && id == active,
                     onClick = { CustomIconPacks.setActive(context, id); onUseCustom() },
                     label = { Text(name) },

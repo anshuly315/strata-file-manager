@@ -1,5 +1,9 @@
 package app.strata.net
 
+import app.strata.feel.ChoiceChip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import app.strata.feel.turns
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Cable
@@ -768,7 +772,7 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
     ) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (kind in NetKind.entries.filter { it.typed }) {
-                FilterChip(
+                ChoiceChip(
                     selected = draft.kind == kind,
                     onClick = {
                         draft = if (kind == NetKind.S3 && draft.kind != NetKind.S3) draft.copy(kind = kind, secure = true) else draft.copy(kind = kind)
@@ -1122,14 +1126,14 @@ internal fun Field(
 
 @Composable
 private fun Toggle(title: String, detail: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.turns(checked, enabled, onChange = onChange), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (detail.isNotEmpty()) {
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary)
             }
         }
-        FeelSwitch(checked = checked, onCheckedChange = onChange, label = title, enabled = enabled, modifier = Modifier.padding(start = 12.dp))
+        FeelSwitch(checked = checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.padding(start = 12.dp))
     }
 }
 
@@ -1140,7 +1144,7 @@ private fun SectionTitle(text: String) {
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
         color = LocalSkin.current.colors.textSecondary,
-        modifier = Modifier.padding(top = 10.dp),
+        modifier = Modifier.padding(top = 10.dp).semantics { heading() },
     )
 }
 

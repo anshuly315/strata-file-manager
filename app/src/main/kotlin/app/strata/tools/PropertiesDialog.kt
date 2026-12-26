@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.outlined.ContentPaste
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -331,7 +333,7 @@ private fun PermissionEditor(start: String, onCancel: () -> Unit, onApply: (Int)
                 for (what in 0 until 3) {
                     val bit = 1 shl (8 - (who * 3 + what))
                     Box(Modifier.weight(1f)) {
-                        Checkbox(checked = mode and bit != 0, onCheckedChange = { on -> mode = if (on) mode or bit else mode and bit.inv() })
+                        Checkbox(checked = mode and bit != 0, onCheckedChange = { on -> mode = if (on) mode or bit else mode and bit.inv() }, modifier = Modifier.semantics { contentDescription = "$label: ${listOf("read", "write", "run")[what]}" })
                     }
                 }
             }

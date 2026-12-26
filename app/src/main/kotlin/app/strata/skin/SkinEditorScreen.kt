@@ -1,5 +1,7 @@
 package app.strata.skin
 
+import app.strata.feel.ChoiceChip
+import app.strata.feel.turns
 import app.strata.browser.rowTextColors
 import app.strata.browser.selectedLook
 import androidx.compose.ui.graphics.RectangleShape
@@ -39,7 +41,6 @@ import androidx.compose.material.icons.filled.Search
 import app.strata.motion.MovingDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -144,8 +145,8 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            FilterChip(selected = !editDark, enabled = draft.light != null, onClick = { editDark = false }, label = { Text("Light colours") })
-                            FilterChip(selected = editDark, enabled = draft.dark != null, onClick = { editDark = true }, label = { Text("Dark colours") })
+                            ChoiceChip(selected = !editDark, enabled = draft.light != null, onClick = { editDark = false }, label = { Text("Light colours") })
+                            ChoiceChip(selected = editDark, enabled = draft.dark != null, onClick = { editDark = true }, label = { Text("Dark colours") })
                         }
                         val missingDark = draft.dark == null
                         if (missingDark || draft.light == null) {
@@ -607,7 +608,7 @@ private fun <T> Chips(
         Text(title, style = MaterialTheme.typography.labelLarge)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (option in options) {
-                FilterChip(selected = option == selected, onClick = { onPick(option) }, label = { Text(label(option), fontFamily = font(option)) })
+                ChoiceChip(selected = option == selected, onClick = { onPick(option) }, label = { Text(label(option), fontFamily = font(option)) })
             }
         }
     }
@@ -626,12 +627,12 @@ private fun Slide(title: String, value: Float, range: ClosedFloatingPointRange<F
 
 @Composable
 private fun Switch2(title: String, note: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.turns(checked, onChange = onChange), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary)
         }
-        FeelSwitch(checked = checked, onCheckedChange = onChange, label = title, modifier = Modifier.padding(start = 12.dp))
+        FeelSwitch(checked = checked, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
     }
 }
 

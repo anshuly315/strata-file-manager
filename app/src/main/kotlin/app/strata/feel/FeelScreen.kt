@@ -1,5 +1,7 @@
 package app.strata.feel
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import app.strata.ui.readingWidth
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
@@ -82,7 +84,7 @@ fun FeelScreen(onBack: () -> Unit) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clickable {
+                                .picks(feel.haptics == level) {
                                     FeelStore.update { it.copy(haptics = level) }
                                     // A sample of the level just chosen.
                                     Haptics(view, level).confirm()
@@ -140,7 +142,7 @@ fun FeelScreen(onBack: () -> Unit) {
 @Composable
 private fun Heading(title: String, detail: String) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
         if (detail.isNotEmpty()) {
             Text(detail, style = MaterialTheme.typography.bodyMedium, color = LocalSkin.current.colors.textSecondary)
         }
@@ -220,11 +222,11 @@ private fun TryRow(feel: Feel) {
 
 @Composable
 private fun Toggle(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().turns(checked, onChange = onChange).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary)
         }
-        FeelSwitch(checked = checked, onCheckedChange = onChange, label = title, modifier = Modifier.padding(start = 12.dp))
+        FeelSwitch(checked = checked, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
     }
 }

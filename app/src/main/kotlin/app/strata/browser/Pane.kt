@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.translate
@@ -1167,6 +1169,15 @@ internal fun Modifier.iconTap(entry: FileEntry, onLongClick: () -> Unit): Modifi
     return clip(RoundedCornerShape(10.dp)).combinedClickable(onClickLabel = "Select", onClick = { haptics.tick(); tap(entry) }, onLongClick = onLongClick)
 }
 
+/** Tells TalkBack that a file is among the picked ones; the tint and tick that show it are only for the eye. */
+@Composable
+internal fun Modifier.saysPicked(picked: Boolean): Modifier {
+    // Only a file that was picked and let go again is "not selected": said of every file, it would be noise.
+    var touched by remember { mutableStateOf(picked) }
+    if (picked) touched = true
+    return semantics { if (touched) selected = picked }
+}
+
 /** A name's colour: the accent's for a folder already opened, when Settings marks those. */
 @Composable
 internal fun nameTint(entry: FileEntry, plain: Color, selected: Boolean): Color =
@@ -1474,6 +1485,7 @@ private fun FileRow(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
+            .saysPicked(selected)
             .heightIn(min = layout.rowHeight.dp * scale * ViewTuning.rowHeightScale)
             .padding(horizontal = if (layout.rowCards || join != null) 16.dp else 12.dp, vertical = ViewTuning.rowPad),
         verticalAlignment = Alignment.CenterVertically,
@@ -1530,6 +1542,7 @@ private fun CompactRow(
             .then(if (join != null) Modifier.joinedRow(join) else Modifier.clip(shape))
             .selectedLook(selected, shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .saysPicked(selected)
             .height(if (minimal) 32.dp else 40.dp)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1594,6 +1607,7 @@ private fun GridCell(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
+            .saysPicked(selected)
             .padding(horizontal = if (tile < 76) 3.dp else 6.dp, vertical = ViewTuning.gridPad),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

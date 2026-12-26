@@ -1,5 +1,6 @@
 package app.strata.skin
 
+import app.strata.feel.ChoiceChip
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -69,7 +69,7 @@ fun SeedSkinDialog(onDismiss: () -> Unit, onMake: (Skin) -> Unit) {
                 Text("Colour", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (wallpaperHex != null) {
-                        FilterChip(
+                        ChoiceChip(
                             selected = seed.equals(wallpaperHex, ignoreCase = true),
                             onClick = { seed = wallpaperHex; typed = wallpaperHex },
                             label = { Text("Wallpaper") },
@@ -97,16 +97,16 @@ fun SeedSkinDialog(onDismiss: () -> Unit, onMake: (Skin) -> Unit) {
                 )
                 Text("Style", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (s in SeedStyle.entries) FilterChip(selected = style == s, onClick = { style = s }, label = { Text(s.label) })
+                    for (s in SeedStyle.entries) ChoiceChip(selected = style == s, onClick = { style = s }, label = { Text(s.label) })
                 }
                 Text(style.note, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                 Text("Contrast", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (c in SeedContrast.entries) FilterChip(selected = contrast == c, onClick = { contrast = c }, label = { Text(c.label) })
+                    for (c in SeedContrast.entries) ChoiceChip(selected = contrast == c, onClick = { contrast = c }, label = { Text(c.label) })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !dark, onClick = { dark = false }, label = { Text("Light") })
-                    FilterChip(selected = dark, onClick = { dark = true }, label = { Text("Dark") })
+                    ChoiceChip(selected = !dark, onClick = { dark = false }, label = { Text("Light") })
+                    ChoiceChip(selected = dark, onClick = { dark = true }, label = { Text("Dark") })
                 }
                 if (skin != null) SkinListPreview(skin, dark, height = 220.dp)
                 Text(

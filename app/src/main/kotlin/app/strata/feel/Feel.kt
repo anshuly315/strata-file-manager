@@ -1,5 +1,15 @@
 package app.strata.feel
 
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.material3.SelectableChipColors
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.semantics.contentDescription
 
 import androidx.compose.ui.semantics.semantics
@@ -181,11 +191,42 @@ fun ProvideFeel(content: @Composable () -> Unit) {
     )
 }
 
+/**
+ * Makes a whole row the switch or tick box that is drawn in it. A tap anywhere turns it, and TalkBack reads the row in
+ * one go with its state: "On, Show file extensions, switch". Give the switch or box inside a null `onCheckedChange`:
+ * on its own that says nothing to TalkBack, so a plain `clickable` row around it would leave the state unsaid.
+ */
+@Composable
+fun Modifier.turns(on: Boolean, enabled: Boolean = true, role: Role = Role.Switch, onChange: (Boolean) -> Unit): Modifier {
+    val haptics = LocalHaptics.current
+    return toggleable(value = on, enabled = enabled, role = role) {
+        if (role == Role.Switch) haptics.toggle(it)
+        onChange(it)
+    }
+}
+
+/** Makes a whole row one answer of several, read out as chosen or not. The round button inside gets a null `onClick`. */
+fun Modifier.picks(chosen: Boolean, onClick: () -> Unit): Modifier = selectable(selected = chosen, role = Role.RadioButton, onClick = onClick)
+
+/** One answer of several. [FilterChip] alone is read out as a tick box, as if more than one could be chosen. */
+@Composable
+fun ChoiceChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    shape: Shape = FilterChipDefaults.shape,
+    colors: SelectableChipColors = FilterChipDefaults.filterChipColors(),
+) = FilterChip(selected, onClick, label, modifier.semantics { role = Role.RadioButton }, enabled, leadingIcon, shape = shape, colors = colors)
+
 /** A switch that ticks under the finger. */
 @Composable
 fun FeelSwitch(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    /** Null when the row it sits in does the switching, see [turns]. */
+    onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     /** What it turns on or off, read out by TalkBack: the words beside it aren't tied to it otherwise. */
@@ -194,11 +235,12 @@ fun FeelSwitch(
     val haptics = LocalHaptics.current
     Switch(
         checked = checked,
-        onCheckedChange = { on ->
+        onCheckedChange = if (onCheckedChange == null) null else { on ->
             haptics.toggle(on)
             onCheckedChange(on)
         },
-        modifier = if (label == null) modifier else modifier.semantics { contentDescription = label },
+        // As tall as a switch that can be tapped, which Material gives room around.
+        modifier = if (onCheckedChange == null) modifier.padding(vertical = 8.dp) else if (label == null) modifier else modifier.semantics { contentDescription = label },
         enabled = enabled,
     )
 }

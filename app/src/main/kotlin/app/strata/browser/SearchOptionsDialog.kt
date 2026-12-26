@@ -1,5 +1,8 @@
 package app.strata.browser
 
+import app.strata.feel.ChoiceChip
+import androidx.compose.ui.semantics.Role
+import app.strata.feel.turns
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -55,13 +58,13 @@ fun SearchOptionsDialog(start: SearchOptions, onDismiss: () -> Unit, onApply: (S
 
                 Text("Where", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !o.everywhere, onClick = { o = o.copy(everywhere = false) }, label = { Text("This folder") })
-                    FilterChip(selected = o.everywhere, onClick = { o = o.copy(everywhere = true) }, label = { Text("All storage") })
+                    ChoiceChip(selected = !o.everywhere, onClick = { o = o.copy(everywhere = false) }, label = { Text("This folder") })
+                    ChoiceChip(selected = o.everywhere, onClick = { o = o.copy(everywhere = true) }, label = { Text("All storage") })
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = o.hidden == null, onClick = { o = o.copy(hidden = null) }, label = { Text("Hidden files as set") })
-                    FilterChip(selected = o.hidden == true, onClick = { o = o.copy(hidden = true) }, label = { Text("Include") })
-                    FilterChip(selected = o.hidden == false, onClick = { o = o.copy(hidden = false) }, label = { Text("Leave out") })
+                    ChoiceChip(selected = o.hidden == null, onClick = { o = o.copy(hidden = null) }, label = { Text("Hidden files as set") })
+                    ChoiceChip(selected = o.hidden == true, onClick = { o = o.copy(hidden = true) }, label = { Text("Include") })
+                    ChoiceChip(selected = o.hidden == false, onClick = { o = o.copy(hidden = false) }, label = { Text("Leave out") })
                 }
                 Tick("Skip folders with a .nosearch file", o.skipNoSearch) { o = o.copy(skipNoSearch = it) }
                 Tick("Look inside archives (zip, 7z, rar, tar)", o.insideArchives) { o = o.copy(insideArchives = it) }
@@ -95,8 +98,8 @@ fun SearchOptionsDialog(start: SearchOptions, onDismiss: () -> Unit, onApply: (S
 
 @Composable
 private fun Tick(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = checked, onCheckedChange = onChange)
+    Row(Modifier.fillMaxWidth().turns(checked, role = Role.Checkbox, onChange = onChange), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(12.dp))
         Text(label)
     }
 }

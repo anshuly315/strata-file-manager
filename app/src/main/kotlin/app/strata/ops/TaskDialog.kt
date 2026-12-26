@@ -1,5 +1,9 @@
 package app.strata.ops
 
+import app.strata.feel.ChoiceChip
+import androidx.compose.ui.semantics.Role
+import app.strata.feel.picks
+import app.strata.feel.turns
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,7 +23,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,8 +81,8 @@ fun TaskDialog(from: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     }
 
     @Composable
-    fun tick(label: String, on: Boolean, set: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().clickable { set(!on) }, verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = on, onCheckedChange = set)
+    fun tick(label: String, on: Boolean, set: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().turns(on, role = Role.Checkbox, onChange = set), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = on, onCheckedChange = null, modifier = Modifier.padding(12.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 
@@ -88,8 +91,8 @@ fun TaskDialog(from: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
         title = { Text("New scheduled task") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (k in TaskKind.entries) Row(Modifier.fillMaxWidth().clickable { kind = k }, verticalAlignment = Alignment.Top) {
-                    RadioButton(selected = kind == k, onClick = { kind = k })
+                for (k in TaskKind.entries) Row(Modifier.fillMaxWidth().picks(kind == k) { kind = k }, verticalAlignment = Alignment.Top) {
+                    RadioButton(selected = kind == k, onClick = null, modifier = Modifier.padding(12.dp))
                     Column(Modifier.padding(top = 10.dp)) {
                         Text(k.label, style = MaterialTheme.typography.bodyLarge)
                         Text(k.detail, style = MaterialTheme.typography.bodySmall)
@@ -105,7 +108,7 @@ fun TaskDialog(from: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
                     if ((keep.toIntOrNull() ?: 0) > 0) Text("When there are more, the oldest archive this task made is deleted for good.", style = MaterialTheme.typography.bodySmall)
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for ((label, hours) in SYNC_REPEATS) if (hours > 0) FilterChip(selected = every == hours, onClick = { every = hours }, label = { Text(label) })
+                    for ((label, hours) in SYNC_REPEATS) if (hours > 0) ChoiceChip(selected = every == hours, onClick = { every = hours }, label = { Text(label) })
                 }
                 tick("Only on Wi-Fi", wifi) { wifi = it }
                 tick("Only while charging", charging) { charging = it }

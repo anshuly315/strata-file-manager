@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import androidx.compose.ui.semantics.Role
+import app.strata.feel.turns
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import androidx.activity.compose.BackHandler
@@ -297,8 +299,8 @@ fun SqliteScreen(path: String, onBack: () -> Unit) {
                     Column {
                         if (why != null) Text(why) else {
                             Text("Each change goes into the file as you make it and can't be undone from here. If an app is using this database, changing it can upset that app.")
-                            Row(Modifier.fillMaxWidth().clickable { keepCopy = !keepCopy }.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = keepCopy, onCheckedChange = { keepCopy = it })
+                            Row(Modifier.fillMaxWidth().turns(keepCopy, role = Role.Checkbox) { keepCopy = it }.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = keepCopy, onCheckedChange = null, modifier = Modifier.padding(12.dp))
                                 Text("Keep a copy of the file first")
                             }
                         }

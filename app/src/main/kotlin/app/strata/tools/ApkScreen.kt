@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import androidx.compose.ui.semantics.Role
+import app.strata.feel.turns
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import android.content.ActivityNotFoundException
@@ -647,7 +649,7 @@ private fun SplitPartsCard(parts: List<SplitPart>, choice: SplitChoice?, chosen:
                 if (part in folded) continue
                 val on = part.fileName in chosen
                 Row(
-                    Modifier.fillMaxWidth().clickable { onToggle(part.fileName, !on) }.padding(start = 4.dp, end = 16.dp),
+                    Modifier.fillMaxWidth().turns(on, role = Role.Checkbox) { onToggle(part.fileName, it) }.padding(start = 4.dp, end = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     androidx.compose.material3.Checkbox(checked = on, onCheckedChange = null, modifier = Modifier.padding(12.dp))

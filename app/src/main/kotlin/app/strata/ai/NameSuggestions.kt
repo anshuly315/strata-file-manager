@@ -1,5 +1,8 @@
 package app.strata.ai
 
+import app.strata.feel.ChoiceChip
+import app.strata.feel.FeelSwitch
+import app.strata.feel.turns
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -22,12 +25,10 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -258,14 +259,14 @@ fun AiNamingDialog(onDismiss: () -> Unit) {
                         " are sent to that service. The key stays encrypted on this phone.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.turns(config.enabled) { NamingAi.setEnabled(it) }, verticalAlignment = Alignment.CenterVertically) {
                     Text("Use AI for names", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    Switch(checked = config.enabled, onCheckedChange = { NamingAi.setEnabled(it) })
+                    FeelSwitch(checked = config.enabled, onCheckedChange = null)
                 }
                 Text("Service", style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (p in AiProvider.entries) {
-                        FilterChip(selected = config.provider == p, onClick = { save(); NamingAi.setProvider(p) }, label = { Text(p.label) })
+                        ChoiceChip(selected = config.provider == p, onClick = { save(); NamingAi.setProvider(p) }, label = { Text(p.label) })
                     }
                 }
                 OutlinedTextField(
@@ -286,12 +287,12 @@ fun AiNamingDialog(onDismiss: () -> Unit) {
                 if (config.provider == AiProvider.Compatible) {
                     OutlinedTextField(value = base, onValueChange = { base = it }, label = { Text("Address, such as http://192.168.1.5:11434/v1") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.turns(config.readContent) { NamingAi.setReadContent(it) }, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Read the start of files", style = MaterialTheme.typography.bodyLarge)
                         Text("Better names for documents. Off sends only the name.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(checked = config.readContent, onCheckedChange = { NamingAi.setReadContent(it) })
+                    FeelSwitch(checked = config.readContent, onCheckedChange = null)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(enabled = !testing, onClick = {

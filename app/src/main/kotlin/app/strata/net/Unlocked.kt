@@ -1,5 +1,7 @@
 package app.strata.net
 
+import androidx.compose.ui.semantics.Role
+import app.strata.feel.turns
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -132,8 +134,8 @@ private fun PasswordField(value: String, label: String, show: Boolean, enabled: 
 )
 
 @Composable
-private fun Tick(text: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().clickable { onChange(!on) }, verticalAlignment = Alignment.CenterVertically) {
-    Checkbox(on, onChange)
+private fun Tick(text: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().turns(on, role = Role.Checkbox, onChange = onChange), verticalAlignment = Alignment.CenterVertically) {
+    Checkbox(on, null, Modifier.padding(12.dp))
     Text(text)
 }
 

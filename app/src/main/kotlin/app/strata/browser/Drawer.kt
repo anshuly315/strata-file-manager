@@ -1,5 +1,9 @@
 package app.strata.browser
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import app.strata.feel.turns
 import androidx.compose.material.icons.filled.SavedSearch
 import androidx.compose.material.icons.filled.SdCard
 import androidx.compose.material.icons.filled.Usb
@@ -292,7 +296,7 @@ fun BrowserDrawer(
             }
             Section("Settings") {
             Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp),
+                Modifier.fillMaxWidth().turns(state.useTrash, onChange = onUseTrash).padding(start = 16.dp, end = 12.dp, top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -303,7 +307,7 @@ fun BrowserDrawer(
                         color = colors.textSecondary,
                     )
                 }
-                FeelSwitch(checked = state.useTrash, onCheckedChange = onUseTrash, label = "Use the recycle bin")
+                FeelSwitch(checked = state.useTrash, onCheckedChange = null)
             }
             // A tap steps through Automatic, Always and Never.
             Row(
@@ -506,6 +510,7 @@ private fun Section(title: String, first: Boolean = false, content: @Composable 
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClickLabel = if (shut) "Open $title" else "Fold $title") { Folded.toggle(context, title) }
+            .semantics { heading(); stateDescription = if (shut) "Folded" else "Open" }
             .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -1,12 +1,12 @@
 package app.strata.browser
 
+import app.strata.feel.ChoiceChip
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -145,14 +145,14 @@ fun ViewOptionsDialog(view: app.strata.ViewMode, onResize: (step: Int, vertical:
                 val grid = view == app.strata.ViewMode.GRID || view == app.strata.ViewMode.GALLERY
                 Label(if (grid) "Columns" else "Row size")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = false, onClick = { onResize(-1, false) }, label = { Text(if (grid) "More, smaller" else "Smaller") })
-                    FilterChip(selected = false, onClick = { onResize(1, false) }, label = { Text(if (grid) "Fewer, bigger" else "Bigger") })
+                    androidx.compose.material3.AssistChip(onClick = { onResize(-1, false) }, label = { Text(if (grid) "More, smaller" else "Smaller") })
+                    androidx.compose.material3.AssistChip(onClick = { onResize(1, false) }, label = { Text(if (grid) "Fewer, bigger" else "Bigger") })
                 }
                 if (view == app.strata.ViewMode.GRID) {
                     Label("Icon size in each tile")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = false, onClick = { onResize(-1, true) }, label = { Text("Smaller") })
-                        FilterChip(selected = false, onClick = { onResize(1, true) }, label = { Text("Bigger") })
+                        androidx.compose.material3.AssistChip(onClick = { onResize(-1, true) }, label = { Text("Smaller") })
+                        androidx.compose.material3.AssistChip(onClick = { onResize(1, true) }, label = { Text("Bigger") })
                     }
                 }
                 Text(
@@ -171,49 +171,49 @@ fun ViewOptionsDialog(view: app.strata.ViewMode, onResize: (step: Int, vertical:
                 Label("Text size")
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for ((label, scale) in ViewTuning.TEXT_SCALES) {
-                        FilterChip(selected = ViewTuning.textScale == scale, onClick = { ViewTuning.set(context, text = scale) }, label = { Text(label, maxLines = 1) })
+                        ChoiceChip(selected = ViewTuning.textScale == scale, onClick = { ViewTuning.set(context, text = scale) }, label = { Text(label, maxLines = 1) })
                     }
                 }
                 Label("Spacing")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ViewTuning.SPACINGS.forEachIndexed { i, label ->
-                        FilterChip(selected = ViewTuning.spacing == i, onClick = { ViewTuning.set(context, space = i) }, label = { Text(label) })
+                        ChoiceChip(selected = ViewTuning.spacing == i, onClick = { ViewTuning.set(context, space = i) }, label = { Text(label) })
                     }
                 }
                 Label("Lines for a name in the grid")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (n in 1..3) {
-                        FilterChip(selected = ViewTuning.nameLines == n, onClick = { ViewTuning.set(context, lines = n) }, label = { Text("$n") })
+                        ChoiceChip(selected = ViewTuning.nameLines == n, onClick = { ViewTuning.set(context, lines = n) }, label = { Text("$n") })
                     }
                 }
                 Label("Thumbnails")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = ViewTuning.thumbnails, onClick = { ViewTuning.setThumbnails(context, show = true) }, label = { Text("Show") })
-                    FilterChip(selected = !ViewTuning.thumbnails, onClick = { ViewTuning.setThumbnails(context, show = false) }, label = { Text("Icons only") })
+                    ChoiceChip(selected = ViewTuning.thumbnails, onClick = { ViewTuning.setThumbnails(context, show = true) }, label = { Text("Show") })
+                    ChoiceChip(selected = !ViewTuning.thumbnails, onClick = { ViewTuning.setThumbnails(context, show = false) }, label = { Text("Icons only") })
                 }
                 if (ViewTuning.thumbnails) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = ViewTuning.cropThumbnails, onClick = { ViewTuning.setThumbnails(context, crop = true) }, label = { Text("Fill the square") })
-                    FilterChip(selected = !ViewTuning.cropThumbnails, onClick = { ViewTuning.setThumbnails(context, crop = false) }, label = { Text("Whole picture") })
+                    ChoiceChip(selected = ViewTuning.cropThumbnails, onClick = { ViewTuning.setThumbnails(context, crop = true) }, label = { Text("Fill the square") })
+                    ChoiceChip(selected = !ViewTuning.cropThumbnails, onClick = { ViewTuning.setThumbnails(context, crop = false) }, label = { Text("Whole picture") })
                 }
                 Label("Picked files")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = ViewTuning.cornerTick, onClick = { ViewTuning.setCornerTick(context, true) }, label = { Text("Small tick") })
-                    FilterChip(selected = !ViewTuning.cornerTick, onClick = { ViewTuning.setCornerTick(context, false) }, label = { Text("Big tick") })
+                    ChoiceChip(selected = ViewTuning.cornerTick, onClick = { ViewTuning.setCornerTick(context, true) }, label = { Text("Small tick") })
+                    ChoiceChip(selected = !ViewTuning.cornerTick, onClick = { ViewTuning.setCornerTick(context, false) }, label = { Text("Big tick") })
                 }
                 Label("Folder colours")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = ViewTuning.folderTypes, onClick = { ViewTuning.setFolderTypes(context, true) }, label = { Text("By type") })
-                    FilterChip(selected = !ViewTuning.folderTypes, onClick = { ViewTuning.setFolderTypes(context, false) }, label = { Text("One colour") })
+                    ChoiceChip(selected = ViewTuning.folderTypes, onClick = { ViewTuning.setFolderTypes(context, true) }, label = { Text("By type") })
+                    ChoiceChip(selected = !ViewTuning.folderTypes, onClick = { ViewTuning.setFolderTypes(context, false) }, label = { Text("One colour") })
                 }
                 Label("Marks on folders")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = ViewTuning.folderBadges, onClick = { ViewTuning.setFolderBadges(context, true) }, label = { Text("App and content") })
-                    FilterChip(selected = !ViewTuning.folderBadges, onClick = { ViewTuning.setFolderBadges(context, false) }, label = { Text("None") })
+                    ChoiceChip(selected = ViewTuning.folderBadges, onClick = { ViewTuning.setFolderBadges(context, true) }, label = { Text("App and content") })
+                    ChoiceChip(selected = !ViewTuning.folderBadges, onClick = { ViewTuning.setFolderBadges(context, false) }, label = { Text("None") })
                 }
                 Label("Folder icons")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = !ViewTuning.folderIconFiles, onClick = { ViewTuning.setFolderIconFiles(context, false) }, label = { Text("All alike") })
-                    FilterChip(selected = ViewTuning.folderIconFiles, onClick = { ViewTuning.setFolderIconFiles(context, true) }, label = { Text("Pictures in folders") })
+                    ChoiceChip(selected = !ViewTuning.folderIconFiles, onClick = { ViewTuning.setFolderIconFiles(context, false) }, label = { Text("All alike") })
+                    ChoiceChip(selected = ViewTuning.folderIconFiles, onClick = { ViewTuning.setFolderIconFiles(context, true) }, label = { Text("Pictures in folders") })
                 }
                 Text(
                     "Pictures in folders: some apps leave an icon picture in a folder (MiXplorer's .foldericon, icon.png). Those show instead of the icon pack.",

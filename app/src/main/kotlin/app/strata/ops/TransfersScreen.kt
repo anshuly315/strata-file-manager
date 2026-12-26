@@ -1,5 +1,6 @@
 package app.strata.ops
 
+import app.strata.feel.ChoiceChip
 import androidx.compose.material.icons.outlined.SwapVert
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
@@ -70,8 +71,8 @@ fun TransfersScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
     val changes by ChangeLog.changes.collectAsStateWithLifecycle()
     val header: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.FilterChip(selected = !showChanges, onClick = { showChanges = false }, label = { Text("Transfers") })
-            androidx.compose.material3.FilterChip(selected = showChanges, onClick = { showChanges = true }, label = { Text("Recent changes") })
+            ChoiceChip(selected = !showChanges, onClick = { showChanges = false }, label = { Text("Transfers") })
+            ChoiceChip(selected = showChanges, onClick = { showChanges = true }, label = { Text("Recent changes") })
         }
     }
 

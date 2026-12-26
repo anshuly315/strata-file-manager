@@ -1,5 +1,8 @@
 package app.strata.signing
 
+import androidx.compose.ui.semantics.Role
+import app.strata.feel.picks
+import app.strata.feel.turns
 import android.content.Context
 import android.os.Environment
 import androidx.compose.foundation.clickable
@@ -109,7 +112,7 @@ fun SignApkDialog(source: File, files: List<File>, minSdk: Int, onDismiss: () ->
                 } else {
                     Text("Key", style = MaterialTheme.typography.labelLarge)
                     for (key in SigningKeys.keys) {
-                        Row(Modifier.fillMaxWidth().clickable { keyId = key.id }, verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().picks(keyId == key.id) { keyId = key.id }, verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = keyId == key.id, onClick = null, modifier = Modifier.padding(8.dp))
                             Column {
                                 Text(key.name, style = MaterialTheme.typography.bodyLarge)
@@ -155,7 +158,7 @@ fun SignApkDialog(source: File, files: List<File>, minSdk: Int, onDismiss: () ->
 
 @Composable
 private fun Scheme(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!on) }, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().turns(on, role = Role.Checkbox, onChange = onChange), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = on, onCheckedChange = null, modifier = Modifier.padding(8.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium)
     }

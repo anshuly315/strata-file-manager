@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import android.content.Context
 import android.text.format.DateUtils
 import android.text.format.Formatter
@@ -107,7 +109,7 @@ internal fun GroupHeading(label: String, count: Int, columns: (@Composable () ->
         Modifier.fillMaxWidth().background(colors.background).padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = colors.accent)
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = colors.accent, modifier = Modifier.semantics { heading() })
         Spacer(Modifier.width(8.dp))
         Text("$count", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
     }
@@ -177,6 +179,7 @@ internal fun DetailRow(
             .then(if (join != null) Modifier.joinedRow(join) else Modifier.clip(shape))
             .selectedLook(selected, shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .saysPicked(selected)
             .height(42.dp * scale)
             .padding(start = 12.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -214,7 +217,8 @@ internal fun GalleryCell(entry: FileEntry, selected: Boolean, tile: Int, onClick
     Box(
         modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(4.dp))
             .background(colors.text.copy(alpha = 0.06f))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .saysPicked(selected),
         contentAlignment = Alignment.Center,
     ) {
         if (picture != null) {
@@ -242,7 +246,7 @@ internal fun GalleryCell(entry: FileEntry, selected: Boolean, tile: Int, onClick
         if (selected) {
             Box(Modifier.fillMaxSize().background(colors.accent.copy(alpha = 0.32f)))
             Icon(
-                Icons.Filled.Check, contentDescription = "Selected", tint = colors.onAccent,
+                Icons.Filled.Check, contentDescription = null, tint = colors.onAccent,
                 modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(22.dp).background(colors.accent, CircleShape).padding(3.dp),
             )
         }

@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import app.strata.browser.saysPicked
+import app.strata.feel.ChoiceChip
 import app.strata.settings.Sizes
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
@@ -47,7 +49,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -449,7 +450,7 @@ fun AppsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 for (choice in AppFilter.entries) {
-                                    FilterChip(
+                                    ChoiceChip(
                                         selected = filter == choice,
                                         onClick = { haptics.tick(); filter = choice; selection = emptySet() },
                                         label = { Text(choice.label) },
@@ -513,6 +514,7 @@ fun AppsScreen(
                                         selection = if (selected) selection - app.packageName else selection + app.packageName
                                     },
                                 )
+                                .saysPicked(selected)
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

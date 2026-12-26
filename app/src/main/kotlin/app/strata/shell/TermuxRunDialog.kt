@@ -1,5 +1,6 @@
 package app.strata.shell
 
+import app.strata.feel.ChoiceChip
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -11,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -83,8 +83,8 @@ fun TermuxRunDialog(file: FileEntry, onDismiss: () -> Unit) {
                     singleLine = true,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = here, onClick = { here = true }, label = { Text("Show here") })
-                    FilterChip(selected = !here, onClick = { here = false }, label = { Text("Open Termux") })
+                    ChoiceChip(selected = here, onClick = { here = true }, label = { Text("Show here") })
+                    ChoiceChip(selected = !here, onClick = { here = false }, label = { Text("Open Termux") })
                 }
                 if (running) Text("Running in Termux…", style = MaterialTheme.typography.bodySmall)
                 problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }

@@ -1,5 +1,6 @@
 package app.strata.tools
 
+import app.strata.feel.ChoiceChip
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -35,7 +36,6 @@ import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -326,7 +326,7 @@ fun PhotoEditScreen(path: String, binOn: Boolean, onClose: () -> Unit, onSaved: 
                     Icon(Icons.Filled.Flip, contentDescription = "Flip", tint = Color.White)
                 }
                 SHAPES.forEachIndexed { i, (label, ratio) ->
-                    FilterChip(
+                    ChoiceChip(
                         selected = shape == i,
                         onClick = { shape = i; look = look.copy(crop = ratio?.let { r -> shown?.let { p -> centred(r * p.height / p.width) } } ?: PhotoLook.WHOLE) },
                         label = { Text(label) },

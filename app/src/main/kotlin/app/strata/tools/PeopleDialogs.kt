@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import androidx.compose.ui.semantics.Role
+import app.strata.feel.turns
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -74,8 +76,8 @@ fun LockForDialog(count: Int, onDismiss: () -> Unit, onLock: (keys: List<String>
     LaunchedEffect(Unit) { PeopleKeys.load(context) }
     if (adding) return AddPerson { adding = false }
     @Composable
-    fun row(text: String, on: Boolean, flip: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = flip), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(on, { flip() })
+    fun row(text: String, on: Boolean, flip: () -> Unit) = Row(Modifier.fillMaxWidth().turns(on, role = Role.Checkbox) { flip() }, verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(on, null, Modifier.padding(12.dp))
         Text(text, style = MaterialTheme.typography.bodyLarge)
     }
     MovingDialog(

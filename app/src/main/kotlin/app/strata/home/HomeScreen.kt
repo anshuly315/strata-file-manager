@@ -1,5 +1,8 @@
 package app.strata.home
 
+import app.strata.browser.saysPicked
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.graphicsLayer
 import app.strata.feel.pinchSteps
 import java.text.NumberFormat
@@ -1877,6 +1880,7 @@ internal fun HomeFileRow(
             .then(if (join != null) Modifier.joinedRow(join) else Modifier.skinCard(press.corner))
             .selectedLook(selected, join ?: RoundedCornerShape(press.corner))
             .pressable(press.interaction, onClick, onLongClick)
+            .saysPicked(selected)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2195,6 +2199,7 @@ private fun FoldTitle(title: String, folded: Boolean, modifier: Modifier = Modif
         modifier
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClickLabel = if (folded) "Show $title" else "Hide $title", onClick = onToggle)
+            .semantics { heading(); stateDescription = if (folded) "Folded" else "Open" }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

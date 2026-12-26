@@ -1,5 +1,9 @@
 package app.strata.browser
 
+import app.strata.feel.ChoiceChip
+import androidx.compose.ui.semantics.Role
+import app.strata.feel.picks
+import app.strata.feel.turns
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
@@ -185,10 +189,10 @@ fun ConflictDialog(existing: FileEntry, onAnswer: (ConflictChoice, Boolean) -> U
                 Text("Choose what to do with the ${if (existing.isDirectory) "folder" else "file"} that is already here.")
                 Spacer(Modifier.height(8.dp))
                 Row(
-                    Modifier.fillMaxWidth().clickable { forAll = !forAll },
+                    Modifier.fillMaxWidth().turns(forAll, role = Role.Checkbox) { forAll = it },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(checked = forAll, onCheckedChange = { forAll = it })
+                    Checkbox(checked = forAll, onCheckedChange = null, modifier = Modifier.padding(12.dp))
                     Text("Do this for all conflicts")
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -253,13 +257,13 @@ fun PasswordDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     )
                 }
-                Row(Modifier.fillMaxWidth().clickable { show = !show }, verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = show, onCheckedChange = { show = it })
+                Row(Modifier.fillMaxWidth().turns(show, role = Role.Checkbox) { show = it }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = show, onCheckedChange = null, modifier = Modifier.padding(12.dp))
                     Text("Show the password")
                 }
                 if (locking) {
-                    Row(Modifier.fillMaxWidth().clickable { remove = !remove }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = remove, onCheckedChange = { remove = it })
+                    Row(Modifier.fillMaxWidth().turns(remove, role = Role.Checkbox) { remove = it }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = remove, onCheckedChange = null, modifier = Modifier.padding(12.dp))
                         Text("Delete the unlocked originals afterwards (not to the recycle bin)")
                     }
                 }
@@ -427,7 +431,7 @@ fun CompressDialog(
                 // zip opens everywhere; 7z and tar.xz are smaller; tar.zst is quick on every core; tar.gz suits Linux and servers.
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (kind in app.strata.vfs.Archives.PackFormat.entries) {
-                        androidx.compose.material3.FilterChip(
+                        ChoiceChip(
                             selected = format == kind,
                             onClick = { format = kind },
                             label = { Text(kind.ending) },
@@ -436,8 +440,8 @@ fun CompressDialog(
                 }
                 if (several > 1 && onEach != null) {
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        androidx.compose.material3.FilterChip(selected = !each, onClick = { each = false }, label = { Text("One archive") })
-                        androidx.compose.material3.FilterChip(selected = each, onClick = { each = true }, label = { Text("One for each ($several)") })
+                        ChoiceChip(selected = !each, onClick = { each = false }, label = { Text("One archive") })
+                        ChoiceChip(selected = each, onClick = { each = true }, label = { Text("One for each ($several)") })
                     }
                 }
                 if (each) Text(
@@ -472,15 +476,15 @@ fun CompressDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 )
                 if ((format.takesPassword && password.isNotEmpty()) || sourcePassword.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth().clickable { show = !show }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = show, onCheckedChange = { show = it })
+                    Row(Modifier.fillMaxWidth().turns(show, role = Role.Checkbox) { show = it }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = show, onCheckedChange = null, modifier = Modifier.padding(12.dp))
                         Text("Show the passwords")
                     }
                 }
                 Text("Split into parts", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for ((label, bytes) in PART_SIZES) {
-                        androidx.compose.material3.FilterChip(selected = partBytes == bytes, onClick = { partBytes = bytes }, label = { Text(label) })
+                        ChoiceChip(selected = partBytes == bytes, onClick = { partBytes = bytes }, label = { Text(label) })
                     }
                 }
                 if (partBytes > 0) Text(
@@ -599,10 +603,10 @@ fun SyncDialog(
                 Text("From ${app.strata.vfs.Paths.name(here).ifEmpty { here }} to ${app.strata.vfs.Paths.name(there).ifEmpty { there }}", style = MaterialTheme.typography.bodyMedium)
                 for (m in app.strata.vfs.SyncMode.entries) {
                     Row(
-                        Modifier.fillMaxWidth().clickable { mode = m }.padding(vertical = 4.dp),
+                        Modifier.fillMaxWidth().picks(mode == m) { mode = m }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        androidx.compose.material3.RadioButton(selected = mode == m, onClick = { mode = m })
+                        androidx.compose.material3.RadioButton(selected = mode == m, onClick = null, modifier = Modifier.padding(12.dp))
                         Column(Modifier.padding(top = 10.dp)) {
                             Text(m.label, style = MaterialTheme.typography.bodyLarge)
                             Text(m.detail, style = MaterialTheme.typography.bodySmall)
@@ -635,16 +639,16 @@ fun SyncDialog(
                 Text("Repeat", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for ((label, hours) in app.strata.ops.SYNC_REPEATS) {
-                        androidx.compose.material3.FilterChip(selected = everyHours == hours, onClick = { everyHours = hours }, label = { Text(label) })
+                        ChoiceChip(selected = everyHours == hours, onClick = { everyHours = hours }, label = { Text(label) })
                     }
                 }
                 if (everyHours > 0) {
-                    Row(Modifier.fillMaxWidth().clickable { wifiOnly = !wifiOnly }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = wifiOnly, onCheckedChange = { wifiOnly = it })
+                    Row(Modifier.fillMaxWidth().turns(wifiOnly, role = Role.Checkbox) { wifiOnly = it }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = wifiOnly, onCheckedChange = null, modifier = Modifier.padding(12.dp))
                         Text("Only on Wi-Fi", style = MaterialTheme.typography.bodyMedium)
                     }
-                    Row(Modifier.fillMaxWidth().clickable { chargingOnly = !chargingOnly }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = chargingOnly, onCheckedChange = { chargingOnly = it })
+                    Row(Modifier.fillMaxWidth().turns(chargingOnly, role = Role.Checkbox) { chargingOnly = it }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = chargingOnly, onCheckedChange = null, modifier = Modifier.padding(12.dp))
                         Text("Only while charging", style = MaterialTheme.typography.bodyMedium)
                     }
                     if (mode == app.strata.vfs.SyncMode.MIRROR) {
@@ -709,7 +713,7 @@ private fun NewFileKinds(name: String, onPick: (name: String, baseEnd: Int) -> U
         ) {
             for (k in kinds) {
                 val on = if (k.dotName != null) name.trim() == k.dotName else name.trim().endsWith(k.ext!!, ignoreCase = true) && !name.trim().startsWith(".")
-                androidx.compose.material3.FilterChip(
+                ChoiceChip(
                     selected = on,
                     onClick = {
                         if (k.dotName != null) {

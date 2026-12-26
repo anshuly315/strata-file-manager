@@ -1,5 +1,6 @@
 package app.strata.signing
 
+import app.strata.feel.ChoiceChip
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,7 +27,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -282,12 +282,12 @@ private fun MakeKeyDialog(onDismiss: () -> Unit, onMake: (String, String, String
                 OutlinedTextField(org, { org = it }, singleLine = true, label = { Text("Organisation (optional)") })
                 Text("Valid for", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (y in listOf(25, 30, 50)) FilterChip(selected = years == y, onClick = { years = y }, label = { Text("$y years") })
+                    for (y in listOf(25, 30, 50)) ChoiceChip(selected = years == y, onClick = { years = y }, label = { Text("$y years") })
                 }
                 Text("Strength", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = bits == 2048, onClick = { bits = 2048 }, label = { Text("RSA 2048") })
-                    FilterChip(selected = bits == 4096, onClick = { bits = 4096 }, label = { Text("RSA 4096") })
+                    ChoiceChip(selected = bits == 2048, onClick = { bits = 2048 }, label = { Text("RSA 2048") })
+                    ChoiceChip(selected = bits == 4096, onClick = { bits = 4096 }, label = { Text("RSA 4096") })
                 }
                 Text("The Play Store asks for at least 25 years.", style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary)
             }

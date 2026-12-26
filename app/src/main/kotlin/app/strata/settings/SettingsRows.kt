@@ -1,5 +1,8 @@
 package app.strata.settings
 
+import app.strata.feel.ChoiceChip
+import app.strata.feel.picks
+import app.strata.feel.turns
 import android.app.Activity
 import android.content.Context
 import android.text.format.DateUtils
@@ -150,7 +153,7 @@ private fun LookRows(doors: SettingsDoors) {
 private fun ListRows() {
     val context = LocalContext.current
     Block("Names") {
-        Toggle(Setting.EXTENSIONS, "Off: report.pdf shows as report. Its icon still says what it is.", AppSettings.showExtensions) { AppSettings.setShowExtensions(context, it) }
+        Toggle(Setting.EXTENSIONS, "When off, report.pdf shows as report. Its icon still says what it is.", AppSettings.showExtensions) { AppSettings.setShowExtensions(context, it) }
         Choices(Setting.LINES, (1..3).toList(), { if (it == 1) "1 line" else "$it lines" }, ViewTuning.nameLines) { ViewTuning.set(context, lines = it) }
     }
     Block("Dates and sizes") {
@@ -177,7 +180,7 @@ private fun ListRows() {
         Toggle(Setting.THIS_YEAR, "Dates from this year show without the year.", AppSettings.hideThisYear) { AppSettings.setHideThisYear(context, it) }
         Toggle(
             Setting.SIZES,
-            "As Windows counts: 1 MB is 1,048,576 bytes. Off: as Android counts, 1 MB is 1,000,000. A 64 GB card shows as ${Sizes.binary(64_000_000_000)} with this on.",
+            "As Windows counts: 1 MB is 1,048,576 bytes. When off, as Android counts, 1 MB is 1,000,000. A 64 GB card shows as ${Sizes.binary(64_000_000_000)} with this on.",
             AppSettings.binarySizes,
         ) { AppSettings.setBinarySizes(context, it) }
     }
@@ -193,7 +196,7 @@ private fun AroundRows(doors: SettingsDoors) {
     val context = LocalContext.current
     Block("Opening and leaving") {
         Toggle(Setting.START, "Strata starts in the folders you left open instead of Home. Back still goes to Home.", AppSettings.startInFolders) { AppSettings.setStartInFolders(context, it) }
-        Toggle(Setting.BACK, "Back returns to the folder you were in before. Off: Back goes up to the folder above.", AppSettings.backByHistory) { AppSettings.setBackByHistory(context, it) }
+        Toggle(Setting.BACK, "Back returns to the folder you were in before. When off, Back goes up to the folder above.", AppSettings.backByHistory) { AppSettings.setBackByHistory(context, it) }
         Toggle(Setting.EXIT, "On Home, the first press only says so.", AppSettings.exitTwice) { AppSettings.setExitTwice(context, it) }
         Toggle(Setting.RECENTS, "Strata isn't shown among recent apps after you leave it.", AppSettings.hideFromRecents) { AppSettings.setHideFromRecents(context, it) }
     }
@@ -213,7 +216,7 @@ private fun SearchAndBinRows() {
         Toggle(
             Setting.INDEX,
             when {
-                !SearchIndex.on -> "Keeps a list of every file so searches answer at once. Off: each search walks the storage."
+                !SearchIndex.on -> "Keeps a list of every file so searches answer at once. When off, each search walks the storage."
                 SearchIndex.building >= 0 -> "Listing your files… %,d so far.".format(SearchIndex.building)
                 SearchIndex.items >= 0 -> "%,d items listed, %s. Made again when Strata is opened after 12 hours; a search still checks the storage itself.".format(
                     SearchIndex.items, DateUtils.getRelativeTimeSpanString(SearchIndex.builtAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString().lowercase(),
@@ -318,11 +321,11 @@ private fun SecurityRows(doors: SettingsDoors, snackbar: SnackbarHostState) {
         if (AppLock.enabled && activity != null) {
             Label("Unlock with")
             Chips {
-                FilterChip(
+                ChoiceChip(
                     selected = !AppLock.ownPin, enabled = !AppLock.ownPin || AppLock.canLock(context), label = { Text("The phone's lock") },
                     onClick = { if (AppLock.ownPin) afterPin = "Use the phone's lock" to { AppLock.dropPin(activity, stayLocked = true); say("Strata opens with the phone's lock") } },
                 )
-                FilterChip(
+                ChoiceChip(
                     selected = AppLock.ownPin, label = { Text(if (AppLock.ownPin) "Change Strata's PIN" else "Its own PIN") },
                     onClick = { if (AppLock.ownPin) afterPin = "Change the PIN" to { newPin = true } else AppLock.prove(activity, "Confirm to set a PIN") { newPin = true } },
                 )
@@ -351,7 +354,7 @@ private fun FeatureRows() {
     val context = LocalContext.current
     Block(Setting.EXPERIENCE.title, "How much of Strata shows. Switch at any time; nothing is lost.", Setting.EXPERIENCE) {
         for (mode in UserMode.entries) Row(
-            Modifier.fillMaxWidth().clickable { AppSettings.setMode(context, mode) }.padding(horizontal = 4.dp, vertical = 2.dp),
+            Modifier.fillMaxWidth().picks(AppSettings.mode == mode) { AppSettings.setMode(context, mode) }.padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RadioButton(selected = AppSettings.mode == mode, onClick = null, modifier = Modifier.padding(12.dp))
@@ -478,7 +481,7 @@ private fun Label(text: String) = Text(
     text,
     style = MaterialTheme.typography.labelLarge,
     color = LocalSkin.current.colors.textSecondary,
-    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
+    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp).semantics { heading() },
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -490,8 +493,8 @@ private fun Chips(content: @Composable () -> Unit) =
 @Composable
 private fun <T> Choices(setting: Setting, answers: List<T>, label: (T) -> String, chosen: T, enabled: Boolean = true, onChoose: (T) -> Unit) {
     Column(Modifier.spot(setting.name).fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(setting.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp))
-        Chips { for (answer in answers) FilterChip(selected = chosen == answer, enabled = enabled, onClick = { onChoose(answer) }, label = { Text(label(answer)) }) }
+        Text(setting.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp).semantics { heading() })
+        Chips { for (answer in answers) ChoiceChip(selected = chosen == answer, enabled = enabled, onClick = { onChoose(answer) }, label = { Text(label(answer)) }) }
     }
 }
 
@@ -511,14 +514,14 @@ private fun Toggle(setting: Setting, detail: String, checked: Boolean, onChange:
 private fun ToggleRow(title: String, detail: String, checked: Boolean, modifier: Modifier, onChange: (Boolean) -> Unit) {
     // The whole row turns it, not only the small switch at its end.
     Row(
-        modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 6.dp),
+        modifier.fillMaxWidth().turns(checked, onChange = onChange).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary)
         }
-        FeelSwitch(checked = checked, onCheckedChange = onChange, label = title, modifier = Modifier.padding(start = 12.dp))
+        FeelSwitch(checked = checked, onCheckedChange = null, modifier = Modifier.padding(start = 12.dp))
     }
 }
 

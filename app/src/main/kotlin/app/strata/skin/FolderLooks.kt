@@ -1,5 +1,6 @@
 package app.strata.skin
 
+import app.strata.feel.ChoiceChip
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -164,7 +164,7 @@ fun FolderLookPicker(paths: List<String>, onDone: () -> Unit) {
         Text("Symbol", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for ((label, role, vector) in FolderLooks.symbols) {
-                FilterChip(
+                ChoiceChip(
                     selected = current == role,
                     onClick = { FolderLooks.setRole(context, paths, role); onDone() },
                     label = { Text(label) },
@@ -179,7 +179,7 @@ fun FolderLookPicker(paths: List<String>, onDone: () -> Unit) {
         val preview = remember(version, paths) { paths.map { app.strata.browser.PreviewChoice.of(context, it) }.distinct().singleOrNull() }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for ((label, value) in listOf("As usual" to null, "Show" to true, "Hide" to false)) {
-                FilterChip(
+                ChoiceChip(
                     selected = preview == value,
                     onClick = { app.strata.browser.PreviewChoice.set(context, paths, value); onDone() },
                     label = { Text(label) },

@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import app.strata.feel.picks
 import android.graphics.BitmapFactory
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
@@ -110,10 +111,10 @@ fun OrganiseDialog(selected: Int, onDismiss: () -> Unit, onPick: (OrganiseBy) ->
                 )
                 for (choice in OrganiseBy.entries) {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { by = choice }.padding(vertical = 4.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).picks(by == choice) { by = choice }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = by == choice, onClick = { by = choice })
+                        RadioButton(selected = by == choice, onClick = null, modifier = Modifier.padding(12.dp))
                         Column {
                             Text(choice.label, style = MaterialTheme.typography.bodyLarge)
                             Text(choice.about, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary)

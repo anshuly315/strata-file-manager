@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -97,7 +99,7 @@ fun installedSigner(context: Context, packageName: String): String? = runCatchin
 private val INSIDE = listOf(Color(0xFF4F8DFF), Color(0xFF9B7BF2), Color(0xFF2CC5B5), Color(0xFFFFB83D), Color(0xFFFF6FA5), Color(0xFF9AA3AD))
 
 @Composable
-private fun CardTitle(text: String) = Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+private fun CardTitle(text: String) = Text(text, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
 
 /** What will stop the install, and what to be aware of, each in a sentence. */
 @Composable

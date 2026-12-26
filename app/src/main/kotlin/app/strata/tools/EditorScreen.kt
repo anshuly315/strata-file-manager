@@ -1,5 +1,6 @@
 package app.strata.tools
 
+import app.strata.feel.picks
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import android.text.format.Formatter
@@ -505,7 +506,7 @@ fun EditorScreen(
                     for ((label, charset, bom) in TextFiles.encodings) {
                         val chosen = doc.charset == charset && doc.bom == bom
                         Row(
-                            Modifier.fillMaxWidth().clickable {
+                            Modifier.fillMaxWidth().picks(chosen) {
                                 document = doc.copy(charset = charset, bom = bom)
                                 formatChanged = true
                             },
@@ -518,7 +519,7 @@ fun EditorScreen(
                     Text("Line ends", style = MaterialTheme.typography.labelLarge, color = colors.accent, modifier = Modifier.padding(top = 12.dp))
                     for ((label, end) in listOf("Unix and Android (LF)" to "\n", "Windows (CR LF)" to "\r\n")) {
                         Row(
-                            Modifier.fillMaxWidth().clickable { document = doc.copy(lineEnd = end); formatChanged = true },
+                            Modifier.fillMaxWidth().picks(doc.lineEnd == end) { document = doc.copy(lineEnd = end); formatChanged = true },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(selected = doc.lineEnd == end, onClick = null, modifier = Modifier.padding(12.dp))
