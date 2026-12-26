@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -1120,21 +1122,44 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.emptyDou
 
 /** The two views on either side of a change between list and grid, so each file's icon can travel between them. */
 @OptIn(ExperimentalSharedTransitionApi::class)
-internal class Morph(val shared: SharedTransitionScope, val side: AnimatedVisibilityScope)
+internal class Morph(val shared: SharedTransitionScope, val side: AnimatedVisibilityScope, tied: androidx.compose.runtime.State<Boolean>) {
+    /** Whether icons are tied to their other selves right now: only while the view changes. */
+    val tied by tied
+}
 
 internal val LocalMorph = androidx.compose.runtime.staticCompositionLocalOf<Morph?> { null }
 
 /**
  * Changing the view (list, compact, details, grid, gallery) morphs rather than jumps: the names and
  * details cross-fade while every icon in sight moves and resizes from its old place to its new one.
+ *
+ * Tying an icon to its other self is costly, and a fast scroll through a grid builds two dozen cells for one frame: with
+ * every cell tied all the time, twice as many frames came late (measured on the owner's phone, six photos across). So the
+ * icons in sight are tied when a new view is asked for, the change starts a frame later, and they are let go after it.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun ViewMorph(mode: ViewMode, content: @Composable (ViewMode) -> Unit) {
     val motion = LocalMotion.current
+    val tied = remember { mutableStateOf(false) }
+    var ready by remember { mutableStateOf(mode) }
+    val change = updateTransition(if (motion.enabled) ready else mode, label = "view")
+    LaunchedEffect(mode) {
+        if (mode == ready) return@LaunchedEffect
+        if (motion.enabled) {
+            tied.value = true
+            // One frame puts the ties on, the next one starts from where they found the icons.
+            withFrameNanos { }
+            withFrameNanos { }
+        }
+        ready = mode
+    }
+    val settled = mode == ready && change.currentState == mode && !change.isRunning
+    LaunchedEffect(settled) { if (settled) tied.value = false }
     SharedTransitionLayout(Modifier.fillMaxSize()) {
-        AnimatedContent(targetState = mode, transitionSpec = { fadeSwitch(motion) }, label = "view") { shown ->
-            androidx.compose.runtime.CompositionLocalProvider(LocalMorph provides Morph(this@SharedTransitionLayout, this)) {
+        change.AnimatedContent(transitionSpec = { fadeSwitch(motion) }) { shown ->
+            val morph = remember(this@SharedTransitionLayout, this) { Morph(this@SharedTransitionLayout, this, tied) }
+            androidx.compose.runtime.CompositionLocalProvider(LocalMorph provides morph) {
                 content(shown)
             }
         }
@@ -1146,6 +1171,7 @@ private fun ViewMorph(mode: ViewMode, content: @Composable (ViewMode) -> Unit) {
 @Composable
 private fun Modifier.morphing(path: String): Modifier {
     val morph = LocalMorph.current ?: return this
+    if (!morph.tied) return this
     val motion = LocalMotion.current
     if (!motion.enabled) return this
     return with(morph.shared) {
