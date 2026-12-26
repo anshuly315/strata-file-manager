@@ -139,6 +139,7 @@ class StrataActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        app.strata.ScreenReaderPlace.watch(this)
         // Transfers that were running when Strata last stopped show as interrupted from now on.
         app.strata.ops.TransferLog.open(applicationContext)
         app.strata.ops.ChangeLog.open(applicationContext)

@@ -64,6 +64,7 @@ class AutomationActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        app.strata.ScreenReaderPlace.watch(this)
         SyncSchedules.load(this)
         AppLock.load(this)
         val store = SkinStore(applicationContext)
