@@ -1,0 +1,12 @@
+{
+ "code": 324,
+ "name": "0.2.324",
+ "file": "strata-324.apk",
+ "size": 23152206,
+ "sha256": "32c01f984d4fa03ea7f7e5f353c90b9589a2ac9ae9a522f07df82e10a797d26d",
+ "notes": [
+  "Large grids of photos scroll more smoothly",
+  "TalkBack says which files are picked, which option is chosen and what is on or off",
+  "TalkBack with a keyboard reads a list to its end"
+ ]
+}
