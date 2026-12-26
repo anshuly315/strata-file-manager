@@ -1,0 +1,38 @@
+name: Design or usability
+description: Something looks wrong, is hard to read, or is hard to find or use
+labels: [design]
+body:
+  - type: input
+    id: screen
+    attributes:
+      label: Which screen?
+      placeholder: Home, a folder, Settings …
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: better
+    attributes:
+      label: What would be better?
+      description: Words, a sketch, or an app that does it well.
+  - type: input
+    id: look
+    attributes:
+      label: Skin, light or dark, and text size
+      placeholder: Slate, dark, largest text
+  - type: checkboxes
+    id: access
+    attributes:
+      label: Accessibility
+      options:
+        - label: This is about TalkBack, contrast, text size or touch targets
+  - type: textarea
+    id: shot
+    attributes:
+      label: Screenshot
+      description: Check it for private file names first.

@@ -1,0 +1,73 @@
+# Changelog
+
+What changed for people who use Strata, newest first. The version is the number of commits, so many numbers were never
+published. The headings are days of work, with the version each day ended on.
+
+## 0.2.324 · 26 December 2026
+
+**Added**
+- Settings in nine short pages, with search
+- A new Skins page with previews
+- Each cloud and server is a card of its own on Home
+
+**Changed**
+- Strata needs Android 11 or newer
+- The download is half the size (23 MB), with the same functions
+
+**Fixed**
+- Large grids of photos scroll with fewer late frames
+- TalkBack says what is picked, chosen, on or off, and reads lists to the end with a keyboard
+- Scheduled tasks come back after Android has dropped them
+
+## 0.2.307 · 25 December 2026
+
+**Fixed**
+- Copies, moves and syncs never lose the old file when stopped or cut off
+- Stopping a job leaves nothing half made
+- The settings backup restores whole or not at all, and brings your own skins, covers and icon packs
+- Text is easier to read in every skin
+
+## 0.2.284 · 24 December 2026
+
+**Added**
+- Eight app icons
+- Saved tasks can be started from Tasker and similar apps
+- Encrypted folders: Cryptomator, gocryptfs and EncFS (read-only)
+
+**Changed**
+- Builds are signed with a private key. Before this day the key was public
+
+## 0.2.265 · 23 December 2026
+
+**Added**
+- Strata updates itself
+- Windows sharing, several shared folders, and a command line on SSH servers
+- Rename in several steps, pinned tabs, and scheduled copy, move and archive tasks
+- Undo, with a list of recent changes
+
+## 0.2.251 · 22 December 2026
+
+**Added**
+- Sharing over SFTP and FTPS
+- Search index, smart folders, new views and organise
+- Connections by cable (MTP), Bluetooth and Strata's own USB driver. MEGA
+
+## 0.2.235 · 21 December 2026
+
+**Added**
+- OneDrive
+- Import of ReFile skins
+- APK permissions in plain words
+
+## 19 and 20 December 2026
+
+**Added**
+- Transfers with pause, resume and a history
+- Storage map, scheduled syncs and more kinds of archive
+- Privacy check and code browser for APKs
+- A readability check for every skin
+
+## 8 to 14 December 2026
+
+The first version: browsing, archives, network connections, skins, the vault, LocalSend, and access through root, Shizuku and
+wireless debugging.

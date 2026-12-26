@@ -1,0 +1,55 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you. Please check screenshots and logs for private file names, addresses and passwords first.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      placeholder: |
+        1. Open …
+        2. Hold …
+        3. Tap …
+    validations:
+      required: true
+  - type: dropdown
+    id: loss
+    attributes:
+      label: Was a file lost or damaged?
+      options: ["No", "Yes", "Not sure"]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Strata version
+      description: Settings › Updates and about
+      placeholder: 0.2.324
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: Pixel 9, Android 16
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where are the files?
+      options: [Phone storage, SD card or USB drive, Server or cloud, Inside an archive, "Root, Shizuku or wireless debugging", Doesn't matter]
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshots, a recording, or the skin in use if it is about looks.

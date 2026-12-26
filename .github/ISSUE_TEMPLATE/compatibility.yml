@@ -1,0 +1,42 @@
+name: Compatibility report
+description: How Strata does on your phone, server, cloud, TV or drive, good or bad
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: Reports that something works are welcome too.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What did you try it with?
+      options: [A phone or tablet, A server or NAS, A cloud drive, A USB drive or SD card, A camera or phone on a cable, A TV, "Root, Shizuku or wireless debugging", Something else]
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Maker, model and version
+      description: Leave out addresses and account names.
+      placeholder: Synology DS220+, DSM 7.2, over SMB
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options: [Works, Works with limits, Doesn't work]
+    validations:
+      required: true
+  - type: textarea
+    id: detail
+    attributes:
+      label: What you did, and what happened
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Strata version, phone and Android version
+      placeholder: 0.2.324, Pixel 9, Android 16
+    validations:
+      required: true

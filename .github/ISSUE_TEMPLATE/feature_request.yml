@@ -1,0 +1,29 @@
+name: Feature request
+description: Something Strata should be able to do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: The task matters more than the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could Strata help?
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it now?
+      description: Another app, a computer, or not at all. Links and pictures help.
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Before sending
+      options:
+        - label: It isn't in the [feature list](https://github.com/anshuly315/strata-file-manager/blob/main/docs/FEATURES.md) or under "Not planned" in the [roadmap](https://github.com/anshuly315/strata-file-manager/blob/main/ROADMAP.md).
+          required: true
