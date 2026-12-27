@@ -3,6 +3,12 @@
 What changed for people who use Strata, newest first. The version is the number of commits, so many numbers were never
 published. The headings are days of work, with the version each day ended on.
 
+## 0.2.335 · 27 December 2026
+
+**Removed**
+- The Pitch Black skin, in all its colours. If you used it, Strata now shows Midnight, which is just as black. Any other dark
+  skin turns black too with "True black in dark mode"
+
 ## 0.2.334 · 27 December 2026
 
 **Changed**

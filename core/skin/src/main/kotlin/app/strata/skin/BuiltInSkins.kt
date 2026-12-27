@@ -571,6 +571,9 @@ object BuiltInSkins {
 
     fun byId(id: String): Skin? = all.firstOrNull { it.id == id }
 
+    /** What someone gets whose skin is no longer in the app; null when there is nothing like it. Pitch Black, in all its colours, was pure black, as Midnight is. */
+    fun insteadOf(id: String): Skin? = if (id == "theme-mit-pitch-black" || id.startsWith("theme-mit-pitch-black-")) byId("midnight") else null
+
     /** The skin a new install starts with. */
     val default: Skin get() = slate
 }

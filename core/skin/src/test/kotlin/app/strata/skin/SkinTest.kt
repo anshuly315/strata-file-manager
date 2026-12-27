@@ -179,15 +179,21 @@ class SkinTest {
         val themes = MixThemes.all
         // The 16 colour exports, plus the theme files (some as several colour choices of one theme).
         assertEquals(16, themes.count { !it.id.startsWith("theme-mit-") })
-        assertEquals(7, themes.filter { it.id.startsWith("theme-mit-") }.distinctBy { it.family ?: it.id }.size)
+        assertEquals(6, themes.filter { it.id.startsWith("theme-mit-") }.distinctBy { it.family ?: it.id }.size)
         // A light-only theme gets a dark side made for it; a dark-only one stays dark (a made light side looked wrong).
         assertTrue(themes.all { it.dark != null })
         assertTrue(themes.filter { it.light == null }.all { it.description.endsWith("Dark only, as it was made") })
-        // The icon themes have a light side drawn for them and their new names; Pitch Black stays dark.
+        // The icon themes have a light side drawn for them and their new names.
         assertTrue(themes.single { it.name == "Ayu" }.light != null)
         assertEquals("theme-mit-ayu-dark", themes.single { it.name == "Ayu" }.id)
         assertTrue(themes.filter { it.family == "Tiles" || it.family == "Dracula" }.all { it.light != null })
-        assertTrue(themes.filter { it.family == "Pitch Black" }.all { it.light == null })
+        // Pitch Black was taken out: whoever used it gets Midnight, which is as black. Other ids are left alone.
+        assertTrue(themes.none { "pitch" in it.id || "Pitch" in it.name })
+        for (id in listOf("theme-mit-pitch-black", "theme-mit-pitch-black-blue", "theme-mit-pitch-black-code-red")) {
+            assertNull(BuiltInSkins.byId(id))
+            assertEquals("#000000", BuiltInSkins.insteadOf(id)!!.dark!!.background)
+        }
+        assertNull(BuiltInSkins.insteadOf("theme-mit-dracula-pink"))
         for (name in listOf("Cinnamon", "Ocean", "Orchid", "Purple", "Space", "Windows Fluent", "Mix White & Black")) {
             val skin = themes.single { it.name == name }
             assertTrue("$name has both modes", skin.light != null && skin.dark != null)

@@ -81,7 +81,5 @@ internal object IconThemes {
                 page(background = "#FFFFFF", card = "#F3F5F8", bar = "#FFFFFF", text = "#15171A", secondary = "#5B6270", line = "#E4E7EC", accent = a)
             },
         ),
-        // True black is the point of it: it stays dark, made for OLED screens.
-        "Pitched Black" to Design("Pitch Black", "True black for OLED screens, with bold icons in the colour you pick", badges = IconStyle.PLAIN),
     )
 }

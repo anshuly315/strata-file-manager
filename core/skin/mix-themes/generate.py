@@ -57,6 +57,8 @@ lines += ["    )", ""]
 # The owner's .mit theme files, written to mit/ by tools/iconpacks/mixthemes.py. Each keeps its file
 # name, folder picture and icon pack as extra entries (__stem, __folder, __pack); the app groups them.
 MIT = os.path.join(HERE, "mit")
+# Themes the owner took out of the app. Their files may still lie in mit/, or come back with mixthemes.py.
+REMOVED = ("MiX-DJs-Glass", "MiX-DJs-Pitch")
 HEAD = re.compile(r"<!-- strata: stem=(.*?) folder=(\S*) pack=(\S*) -->")
 COMMENT = re.compile(r"<!--.*?-->", re.S)
 lines += [
@@ -64,6 +66,8 @@ lines += [
     "    val files: List<String> = listOf(",
 ]
 for name in sorted(os.listdir(MIT)) if os.path.isdir(MIT) else []:
+    if name.startswith(REMOVED):
+        continue
     text = io.open(os.path.join(MIT, name), encoding="utf-8").read()
     head = HEAD.match(text)
     entries = [(k.strip(), v.strip()) for k, v in ENTRY.findall(COMMENT.sub("", text))]

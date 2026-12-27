@@ -102,7 +102,7 @@ on real hardware or accounts yet.
 
 ### Look and feel
 
-- 19 groups of skins in light and dark, from plain and solid to frosted glass, plus an editor for your own.
+- 18 groups of skins in light and dark, from plain and solid to frosted glass, plus an editor for your own.
 - A readability check adjusts each skin's colours so the text stays legible.
 - 12 fonts, several icon sets, and motion that follows Android's animation setting.
 

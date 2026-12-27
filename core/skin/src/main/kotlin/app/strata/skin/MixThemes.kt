@@ -34,13 +34,6 @@ object MixThemes {
         "AyuDark" to ("Ayu Dark" to "The Ayu editor colours: soft charcoal with sky-blue folders and its own icons"),
         "Dracula" to ("Dracula" to "The Dracula palette, deep blue-grey with bright green marks; pink or purple icons"),
         "MZi" to ("MZi" to "Near black with one bold colour for folders, marks and icons"),
-        "Pitched Black" to ("Pitch Black" to "True black for OLED screens, with glossy icons in the colour you pick"),
-    )
-
-    /** Colour names as people write them. */
-    private val colourNames = mapOf(
-        "Blue Berry" to "Blueberry", "Lemon Berry" to "Lemonberry", "Holo Blue" to "Holo blue",
-        "Code Red" to "Code red", "Orange Crush" to "Orange crush", "Pink Lemonade" to "Pink lemonade",
     )
 
     val all: List<Skin> by lazy {
@@ -140,7 +133,7 @@ object MixThemes {
             val familyName = design?.name ?: savedName
             val about = design?.about ?: oldAbout
             family.variants.map { variant ->
-                val colour = colourNames[variant.label] ?: variant.label
+                val colour = variant.label
                 val light = variant.light?.let { byStem[it.stem] }
                 val dark = variant.dark?.let { byStem[it.stem] }
                 val first = (light ?: dark)!!.second

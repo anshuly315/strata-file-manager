@@ -196,7 +196,7 @@ class SkinStore(context: Context) {
 
     fun isBuiltIn(skin: Skin): Boolean = BuiltInSkins.byId(skin.id) != null
 
-    private fun find(id: String?): Skin? = id?.let { wanted -> all.firstOrNull { it.id == wanted } }
+    private fun find(id: String?): Skin? = id?.let { wanted -> all.firstOrNull { it.id == wanted } ?: BuiltInSkins.insteadOf(wanted) }
 
     private fun loadUserSkins(): List<Skin> =
         dir.listFiles { f -> f.extension == "json" }.orEmpty().sortedBy { it.name }.mapNotNull {
