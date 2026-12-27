@@ -12,7 +12,7 @@ phone only when you send, share or copy them somewhere.
 | Once a day while you use the app, unless switched off in Settings | `raw.githubusercontent.com` | A plain request for the newest version number. GitHub sees your IP address, as with any web page |
 | You install an update | The same | A download request |
 | You add a server or cloud | That server or cloud, directly | Your sign-in there, and whatever you copy, open or search |
-| You use Google Drive | Google, through Google Play services on the phone | Permission to the whole Drive, as a file manager needs. Google's own terms apply to its library |
+| You use Google Drive | Google, directly | The key you made yourself, your permission to the whole Drive, and whatever you copy, open or search |
 | You use *Download from a link* | The address you give | A download request |
 | You switch on **AI names** and enter a key of your own | The company you choose (Google, OpenAI, Anthropic, or an address you type) | The file's name, type, size and date. Unless you switch it off, also the first lines of its text |
 | You search the Wi-Fi for computers, TVs or LocalSend devices | Your local network | The usual "who is there" messages |

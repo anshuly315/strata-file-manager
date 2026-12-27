@@ -13,7 +13,10 @@ enum class NetKind(val label: String, val defaultPort: Int, val securePort: Int)
      * own folder chooser. [NetConfig.host] holds the folder's content address; there is no server or port.
      */
     DOCUMENTS("From another app", 0, 0),
-    /** Google Drive through Google's own sign-in on the phone. [NetConfig.user] holds the account's address. */
+    /**
+     * Google Drive, signed in on Google's own page with the person's own [GoogleKey] (its id in [NetConfig.domain], its
+     * secret in privateKey). [NetConfig.password] holds the sign-in's refresh token, user the account's address.
+     */
     GDRIVE("Google Drive", 443, 443),
     /** Dropbox, signed in on Dropbox's own page. [NetConfig.password] holds the sign-in's refresh token. */
     DROPBOX("Dropbox", 443, 443),

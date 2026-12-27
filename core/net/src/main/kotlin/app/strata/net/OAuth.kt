@@ -42,6 +42,10 @@ class OAuthApp(
     val extra: Map<String, String> = emptyMap(),
     /** Sent with a refresh too (Microsoft wants the scope again). */
     val scopeOnRefresh: Boolean = false,
+    /** Only for services that give even a phone app a "secret" to send along (Google's desktop apps). */
+    val clientSecret: String? = null,
+    /** What to tell the person when the service no longer accepts the saved sign-in. */
+    val expired: String? = null,
 ) {
     class Tokens(val access: String, val refresh: String?, val expiresInSeconds: Long)
 
@@ -76,6 +80,7 @@ class OAuthApp(
             .add("redirect_uri", attempt.redirect)
             .add("code_verifier", attempt.verifier)
             .apply { scope?.let { add("scope", it) } }
+            .apply { clientSecret?.let { add("client_secret", it) } }
             .build(),
     )
 
@@ -86,6 +91,7 @@ class OAuthApp(
             .add("refresh_token", refreshToken)
             .add("client_id", clientId)
             .apply { if (scopeOnRefresh) scope?.let { add("scope", it) } }
+            .apply { clientSecret?.let { add("client_secret", it) } }
             .build(),
     )
 
@@ -98,7 +104,9 @@ class OAuthApp(
                 val error = o?.str("error")
                 val detail = o?.str("error_description")?.lineSequence()?.firstOrNull()
                 throw if (error == "invalid_grant") {
-                    FileSystemException("$service needs you to sign in again: open Network, remove it and add it again")
+                    FileSystemException(expired ?: "$service needs you to sign in again: open Network, remove it and add it again")
+                } else if (error == "invalid_client") {
+                    FileSystemException("$service doesn't know this key. Check that the ID and the secret were copied whole, and belong together")
                 } else {
                     FileSystemException("$service didn't sign Strata in: ${detail ?: error ?: "it answered ${response.code}"}")
                 }

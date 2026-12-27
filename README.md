@@ -91,7 +91,7 @@ on real hardware or accounts yet.
 ### Servers, clouds and sharing
 
 - SMB, FTP, FTPS, SFTP, WebDAV, NFS and S3-compatible storage.
-- Google Drive, Dropbox, OneDrive and MEGA.
+- Google Drive, Dropbox, OneDrive and MEGA. Google Drive needs [a free key of your own](docs/GOOGLE_DRIVE.md).
 - Shares the phone's own files over the web, WebDAV, FTP, SFTP or Windows sharing.
 - Encrypted folders made by Cryptomator, gocryptfs and EncFS (EncFS is read-only).
 

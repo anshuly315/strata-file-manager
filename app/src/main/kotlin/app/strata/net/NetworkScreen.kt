@@ -16,12 +16,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Storage
-import androidx.activity.result.IntentSenderRequest
 import androidx.compose.material.icons.filled.AddToDrive
 import androidx.compose.material.icons.filled.CloudCircle
 import androidx.compose.material.icons.filled.CloudQueue
 import kotlinx.coroutines.Job
-import com.google.android.gms.auth.api.identity.Identity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.filled.FolderShared
@@ -87,6 +85,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -144,61 +143,14 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
     var megaSignIn by remember { mutableStateOf(false) }
     var onBluetooth by remember { mutableStateOf(false) }
     val driveScope = rememberCoroutineScope()
-    var signingIn by remember { mutableStateOf(false) }
+    // The steps to a Google key of one's own. Kept while the person is away in the browser.
+    var googleKey by rememberSaveable { mutableStateOf(false) }
+    // The key last tried, so a sign-in that failed doesn't have to be typed again.
+    var triedKey by remember { mutableStateOf<GoogleKey?>(null) }
     var oneDriveSteps by remember { mutableStateOf(false) }
     // What has to be set in Dropbox's App Console before its sign-in page lets Strata in.
     var dropboxSetup by remember { mutableStateOf(false) }
     var findingComputers by remember { mutableStateOf(false) }
-    // Signed in: learn the account's address from Drive itself, then save the connection and open it.
-    fun driveReady(token: String?) {
-        if (token == null) {
-            signingIn = false
-            pickProblem = "Google didn't give Strata access to Drive"
-            return
-        }
-        GoogleDrive.remember(token)
-        driveScope.launch {
-            try {
-                val probe = NetConfig(id = "probe", name = "Google Drive", kind = NetKind.GDRIVE, host = "")
-                val email = DriveFileSystem(probe, token = { token }).let { fs -> try { fs.account() } finally { fs.close() } }
-                val taken = data.connections.map { it.name }.toSet()
-                var name = "Google Drive"
-                var n = 2
-                while (name in taken) name = "Google Drive (${n++})"
-                val config = NetConfig(id = UUID.randomUUID().toString(), name = name, kind = NetKind.GDRIVE, host = "", user = email)
-                store.save(config)
-                onOpenFolder(Net.folderOf(config))
-            } catch (e: Exception) {
-                pickProblem = e.message ?: "Couldn't reach Google Drive"
-            } finally {
-                signingIn = false
-            }
-        }
-    }
-    val driveConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { outcome ->
-        try {
-            driveReady(Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(outcome.data).accessToken)
-        } catch (e: Exception) {
-            signingIn = false
-            pickProblem = GoogleDrive.explain(context, e)
-        }
-    }
-    fun addDrive() {
-        signingIn = true
-        Identity.getAuthorizationClient(context).authorize(GoogleDrive.request())
-            .addOnSuccessListener { result ->
-                val ask = result.pendingIntent
-                if (result.hasResolution() && ask != null) {
-                    driveConsent.launch(IntentSenderRequest.Builder(ask.intentSender).build())
-                } else {
-                    driveReady(result.accessToken)
-                }
-            }
-            .addOnFailureListener { e ->
-                signingIn = false
-                pickProblem = GoogleDrive.explain(context, e)
-            }
-    }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null) {
             try {
@@ -213,13 +165,24 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
     var removing by remember { mutableStateOf<NetConfig?>(null) }
     // Dropbox and OneDrive: their own sign-in page opens in the browser, which comes back to Strata when done.
     var cloudSignIn by remember { mutableStateOf<Pair<NetKind, Job>?>(null) }
-    fun addCloud(kind: NetKind) {
+    fun addCloud(kind: NetKind, google: GoogleKey? = null) {
         cloudSignIn?.second?.cancel()
         val job = driveScope.launch {
             try {
-                val config = Clouds.signIn(context, kind, data.connections.map { it.name }.toSet())
-                store.save(config)
-                onOpenFolder(Net.folderOf(config))
+                val signed = Clouds.signIn(context, kind, data.connections.map { it.name }.toSet(), google)
+                val again = signed.renews(store.connections)
+                if (google == null || again.isEmpty()) {
+                    store.save(signed)
+                    onOpenFolder(Net.folderOf(signed))
+                } else {
+                    // The same Google account signed in anew: its places keep their names, bookmarks and shared drives.
+                    for (config in again) {
+                        store.save(config)
+                        Net.mounts.forget(config.id)
+                        Clouds.forget(config.id)
+                    }
+                    onOpenFolder(Net.folderOf(again.first()))
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -238,7 +201,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
         Net.pendingSignIn.value = null
         when {
             data.connections.any { it.kind == kind } -> Unit
-            kind == NetKind.GDRIVE -> addDrive()
+            kind == NetKind.GDRIVE -> googleKey = true
             kind == NetKind.MEGA -> megaSignIn = true
             Clouds.ready(kind) -> addCloud(kind)
             kind == NetKind.ONEDRIVE -> oneDriveSteps = true
@@ -311,10 +274,9 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                                 )
                             }
                         }
-                        if (clouds.none { it.kind == NetKind.GDRIVE }) {
-                            add { m ->
-                                CloudTile(iconFor(NetKind.GDRIVE), "Google Drive", if (signingIn) "Signing in…" else "Add", m, adding = true, enabled = !signingIn, onClick = { addDrive() })
-                            }
+                        val waitingGoogle = cloudSignIn?.first == NetKind.GDRIVE
+                        add { m ->
+                            CloudTile(iconFor(NetKind.GDRIVE), "Google Drive", if (waitingGoogle) "Waiting…" else "Add", m, adding = true, enabled = !waitingGoogle, onClick = { googleKey = true })
                         }
                         if (Clouds.ready(NetKind.DROPBOX)) {
                             val waiting = cloudSignIn?.first == NetKind.DROPBOX
@@ -540,6 +502,14 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                     editing = config
                 }
             },
+        )
+    }
+
+    if (googleKey) {
+        GoogleKeyCard(
+            saved = triedKey ?: data.connections.firstNotNullOfOrNull { GoogleKey.of(it) },
+            onDismiss = { googleKey = false },
+            onSignIn = { key -> triedKey = key; googleKey = false; addCloud(NetKind.GDRIVE, key) },
         )
     }
 
@@ -1200,21 +1170,16 @@ private fun CloudTile(
 /** The shared (team) drives of a Google account, and what others shared with it; each opens as a place of its own. */
 @Composable
 private fun SharedDrivesDialog(account: NetConfig, onDismiss: () -> Unit, onPick: (id: String, title: String) -> Unit) {
-    val context = LocalContext.current
     val colors = LocalSkin.current.colors
     var found by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(account.id) {
-        val app = context.applicationContext
-        val fs = DriveFileSystem(account, token = { GoogleDrive.token(app) }, onRejected = { GoogleDrive.rejected(app, it) })
         try {
-            found = fs.sharedDrives()
+            found = Clouds.sharedDrives(account)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             problem = e.message ?: "Couldn't reach Google Drive"
-        } finally {
-            fs.close()
         }
     }
     MovingDialog(

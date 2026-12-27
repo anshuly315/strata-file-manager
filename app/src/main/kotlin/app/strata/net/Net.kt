@@ -37,9 +37,7 @@ object Net {
                 MtpFileSystem(context, config)
             } else if (config.kind == NetKind.USBDRIVE && context != null) {
                 UsbDriveFileSystem(context, config)
-            } else if (config.kind == NetKind.GDRIVE && context != null) {
-                DriveFileSystem(config, token = { GoogleDrive.token(context) }, onRejected = { GoogleDrive.rejected(context, it) })
-            } else if (config.kind == NetKind.DROPBOX || config.kind == NetKind.ONEDRIVE) {
+            } else if (config.kind == NetKind.GDRIVE || config.kind == NetKind.DROPBOX || config.kind == NetKind.ONEDRIVE) {
                 Clouds.open(config) { saved }
             } else {
                 Remotes.open(config) { c, key -> saved?.setHostKey(c.id, key) }

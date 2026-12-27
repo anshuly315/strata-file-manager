@@ -147,8 +147,8 @@ bars in battery saver.
 ## Connections
 
 `core/net` holds one file system for each protocol, the servers that share this phone, and the encrypted-folder formats.
-Dropbox and OneDrive sign in on the service's own page with PKCE, so the app holds no client secret. Google Drive uses Google
-Play services. `NetStore` encrypts saved connections with a key from the Android Keystore.
+Google Drive, Dropbox and OneDrive sign in on the service's own page with PKCE, so the app ships no client secret. For Google
+Drive each person brings [a key of their own](GOOGLE_DRIVE.md). `NetStore` encrypts saved connections with a key from the Android Keystore.
 
 ## Decisions and history
 

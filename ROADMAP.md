@@ -40,7 +40,6 @@ Open for discussion. A 👍 on an issue helps decide.
 - More swipe and gesture choices
 - Notes on what changed in storage over time
 - Other languages than English
-- A build without Google Play services, which F-Droid would need
 
 ## Not planned
 

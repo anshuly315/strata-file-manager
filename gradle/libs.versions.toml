@@ -16,7 +16,6 @@ sunSecurity = "1.1"
 conscrypt = "2.5.3"
 kyantBackdrop = "2.0.1"
 zxing = "3.5.4"
-playServicesAuth = "22.0.0"
 zip4j = "2.11.6"
 commonsCompress = "1.28.0"
 zstdJni = "1.6.0-2"
@@ -66,7 +65,6 @@ sun-security = { module = "com.github.MuntashirAkon:sun-security-android", versi
 conscrypt = { module = "org.conscrypt:conscrypt-android", version.ref = "conscrypt" }
 kyant-backdrop = { module = "io.github.kyant0:backdrop", version.ref = "kyantBackdrop" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
-play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 zip4j = { module = "net.lingala.zip4j:zip4j", version.ref = "zip4j" }
 commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
 zstd-jni = { module = "com.github.luben:zstd-jni", version.ref = "zstdJni" }

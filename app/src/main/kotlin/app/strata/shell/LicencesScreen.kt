@@ -57,7 +57,6 @@ private val LIBRARIES = listOf(
     Credit("PdfBox-Android", "Tom Roush: joining PDFs and their text", "Apache-2.0", "https://github.com/TomRoush/PdfBox-Android"),
     Credit("apksig", "Google: checking and signing APKs", "Apache-2.0", "https://android.googlesource.com/platform/tools/apksig"),
     Credit("SLF4J", "Logging stub", "MIT", "https://www.slf4j.org"),
-    Credit("Google Play services sign-in", "Google: Google Drive sign-in", "Android SDK licence", "https://developer.android.com/studio/terms"),
 )
 
 // From assets/iconpacks/CREDITS.md, where the licence texts sit beside the pictures.

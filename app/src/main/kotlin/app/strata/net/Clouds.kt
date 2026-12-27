@@ -14,9 +14,10 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * Dropbox and OneDrive: signing in on the service's own page in the browser, and keeping each saved sign-in's
+ * Google Drive, Dropbox and OneDrive: signing in on the service's own page in the browser, and keeping each saved sign-in's
  * tokens fresh. Each service only lets Strata in once its owner has registered it there; the ids below are those
- * registrations. They are not secrets: apps without a server sign in with PKCE instead.
+ * registrations. They are not secrets: apps without a server sign in with PKCE instead. For Google Drive each person
+ * brings a [GoogleKey] of their own, kept with the connection.
  */
 object Clouds {
     /** The app key of "Strata File Manager" in Dropbox's App Console (redirect http://localhost:53682/, files and account scopes). */
@@ -31,7 +32,13 @@ object Clouds {
         else -> false
     }
 
-    fun app(kind: NetKind): OAuthApp = when (kind) {
+    private fun app(config: NetConfig): OAuthApp =
+        if (config.kind == NetKind.GDRIVE) googleApp(GoogleKey.of(config) ?: throw FileSystemException(NEEDS_KEY)) else app(config.kind)
+
+    /** A Drive saved by a version that signed in through Google's own library, before 27 December 2026. */
+    const val NEEDS_KEY = "Google Drive now needs a key of your own. Open Network and tap Add Google Drive: the steps are there"
+
+    private fun app(kind: NetKind): OAuthApp = when (kind) {
         NetKind.DROPBOX -> dropboxApp(DROPBOX_KEY)
         NetKind.ONEDRIVE -> oneDriveApp(ONEDRIVE_CLIENT)
         else -> error("$kind isn't signed in through the browser")
@@ -42,7 +49,7 @@ object Clouds {
     /** The token keeper for a saved connection; a refresh token the service replaces is saved straight away. */
     fun keeper(config: NetConfig, store: () -> NetStore?): TokenKeeper = synchronized(keepers) {
         keepers.getOrPut(config.id) {
-            TokenKeeper(app(config.kind), config.password, onNewRefresh = { store()?.setSecret(config.id, it) })
+            TokenKeeper(app(config), config.password, onNewRefresh = { store()?.setSecret(config.id, it) })
         }
     }
 
@@ -53,19 +60,26 @@ object Clouds {
     fun open(config: NetConfig, store: () -> NetStore?): RemoteFileSystem {
         val keeper = keeper(config, store)
         return when (config.kind) {
+            NetKind.GDRIVE -> DriveFileSystem(config, token = keeper::get, onRejected = keeper::rejected)
             NetKind.DROPBOX -> DropboxFileSystem(config, token = keeper::get, onRejected = keeper::rejected)
             NetKind.ONEDRIVE -> OneDriveFileSystem(config, token = keeper::get, onRejected = keeper::rejected)
             else -> error("${config.kind} isn't a browser sign-in")
         }
     }
 
+    /** The shared drives of a saved Google account: id and name. */
+    suspend fun sharedDrives(account: NetConfig): List<Pair<String, String>> {
+        val fs = open(account) { Net.store } as DriveFileSystem
+        return try { fs.sharedDrives() } finally { fs.close() }
+    }
+
     /**
      * Signs in to [kind] in the browser and returns the new connection, not yet saved. Waits up to ten minutes
-     * for the browser to come back; cancelling the coroutine stops the wait.
+     * for the browser to come back; cancelling the coroutine stops the wait. Google Drive needs the person's [google] key.
      */
-    suspend fun signIn(context: Context, kind: NetKind, taken: Set<String>): NetConfig {
-        if (!ready(kind)) throw FileSystemException("${kind.label} isn't set up in this build of Strata yet")
-        val app = app(kind)
+    suspend fun signIn(context: Context, kind: NetKind, taken: Set<String>, google: GoogleKey? = null): NetConfig {
+        if (google == null && !ready(kind)) throw FileSystemException("${kind.label} isn't set up in this build of Strata yet")
+        val app = if (google != null) googleApp(google) else app(kind)
         val receiver = withContext(Dispatchers.IO) { LoopbackReceiver() }
         try {
             val attempt = app.begin(receiver.redirect)
@@ -93,13 +107,15 @@ object Clouds {
             return withContext(Dispatchers.IO) {
                 val tokens = app.exchange(attempt, code)
                 val refresh = tokens.refresh ?: throw FileSystemException("${kind.label} didn't let Strata stay signed in")
-                val probe = NetConfig(id = UUID.randomUUID().toString(), name = kind.label, kind = kind, host = "", password = refresh)
+                val probe = NetConfig(id = UUID.randomUUID().toString(), name = kind.label, kind = kind, host = "", password = refresh, domain = google?.id.orEmpty(), privateKey = google?.secret.orEmpty())
                 val fs = when (kind) {
+                    NetKind.GDRIVE -> DriveFileSystem(probe, token = { tokens.access })
                     NetKind.DROPBOX -> DropboxFileSystem(probe, token = { tokens.access })
                     else -> OneDriveFileSystem(probe, token = { tokens.access })
                 }
                 val account = try {
                     when (fs) {
+                        is DriveFileSystem -> fs.account()
                         is DropboxFileSystem -> fs.account()
                         is OneDriveFileSystem -> fs.account()
                         else -> ""
