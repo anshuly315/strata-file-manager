@@ -1,5 +1,11 @@
 package app.strata.tools
 
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import app.strata.feel.unspoken
+import app.strata.feel.slides
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -144,6 +150,9 @@ private fun ComicPages(path: String, comic: Comic, start: Int, onBack: () -> Uni
                     comic = comic,
                     index = page,
                     active = pager.settledPage == page,
+                    barsShown = bars,
+                    onBars = { bars = !bars },
+                    onTurn = ::turn,
                     onTap = { x, width ->
                         // The left and right thirds turn the page; the middle shows or hides the bars.
                         val forward = if (rightToLeft) -1 else 1
@@ -182,7 +191,7 @@ private fun ComicPages(path: String, comic: Comic, start: Int, onBack: () -> Uni
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val shown = sliding ?: pager.currentPage.toFloat()
-                    Text("${shown.toInt() + 1}", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    Text("${shown.toInt() + 1}", color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.unspoken())
                     CompositionLocalProvider(LocalLayoutDirection provides if (rightToLeft) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                         Slider(
                             value = shown,
@@ -193,10 +202,10 @@ private fun ComicPages(path: String, comic: Comic, start: Int, onBack: () -> Uni
                             },
                             valueRange = 0f..(count - 1).toFloat(),
                             colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)),
-                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp).slides("Page", "${shown.toInt() + 1} of $count"),
                         )
                     }
-                    Text("$count", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelLarge)
+                    Text("$count", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelLarge, modifier = Modifier.unspoken())
                 }
             }
         }
@@ -204,7 +213,7 @@ private fun ComicPages(path: String, comic: Comic, start: Int, onBack: () -> Uni
 }
 
 @Composable
-private fun ComicPage(comic: Comic, index: Int, active: Boolean, onTap: (x: Float, width: Float) -> Unit) {
+private fun ComicPage(comic: Comic, index: Int, active: Boolean, barsShown: Boolean, onBars: () -> Unit, onTurn: (Int) -> Unit, onTap: (x: Float, width: Float) -> Unit) {
     var tried by remember(index) { mutableStateOf(false) }
     val picture by produceState<ImageBitmap?>(null, index) {
         value = withContext(Dispatchers.IO) { comic.page(index)?.let(::decodePage) }
@@ -218,6 +227,14 @@ private fun ComicPage(comic: Comic, index: Int, active: Boolean, onTap: (x: Floa
     Box(
         Modifier
             .fillMaxSize()
+            // What the taps on the thirds of a page do, for those who can't aim at them.
+            .semantics(mergeDescendants = true) {
+                onClick(if (barsShown) "hide the bars" else "show the bars") { onBars(); true }
+                customActions = listOf(
+                    CustomAccessibilityAction("Next page") { onTurn(1); true },
+                    CustomAccessibilityAction("Previous page") { onTurn(-1); true },
+                )
+            }
             .pointerInput(index) {
                 detectTapGestures(
                     onTap = { onTap(it.x, size.width.toFloat()) },

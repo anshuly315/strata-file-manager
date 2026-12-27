@@ -1,5 +1,8 @@
 package app.strata.tools
 
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import app.strata.feel.announced
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Edit
@@ -220,6 +223,7 @@ private fun PhotoPager(
                 photos[page],
                 version = changed[photos[page]] ?: 0,
                 active = pager.settledPage == page,
+                barsShown = bars,
                 onTap = { if (playing) { playing = false; bars = true } else bars = !bars },
                 onClose = onBack,
             )
@@ -246,6 +250,7 @@ private fun PhotoPager(
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.announced(said != null),
                         )
                     }
                 }
@@ -332,7 +337,7 @@ private fun PhotoPager(
 @Composable
 private fun PhotoAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Column(
-        Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
+        Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, contentDescription = null, tint = Color.White)
@@ -341,7 +346,7 @@ private fun PhotoAction(label: String, icon: androidx.compose.ui.graphics.vector
 }
 
 @Composable
-private fun PhotoPage(path: String, version: Int, active: Boolean, onTap: () -> Unit, onClose: () -> Unit) {
+private fun PhotoPage(path: String, version: Int, active: Boolean, barsShown: Boolean, onTap: () -> Unit, onClose: () -> Unit) {
     // False until the first try has finished, so the spinner and "can't show" don't swap places.
     var tried by remember(path) { mutableStateOf(false) }
     val photo by produceState<ImageBitmap?>(null, path, version) {
@@ -382,6 +387,7 @@ private fun PhotoPage(path: String, version: Int, active: Boolean, onTap: () -> 
                     }
                 },
             )
+            .semantics(mergeDescendants = true) { onClick(if (barsShown) "hide the buttons" else "show the buttons") { onTap(); true } }
             .pointerInput(path) {
                 detectTapGestures(
                     onTap = { onTap() },

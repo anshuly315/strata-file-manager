@@ -1,5 +1,6 @@
 package app.strata.tools
 
+import app.strata.feel.unspoken
 import app.strata.feel.picks
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
@@ -425,7 +426,8 @@ fun EditorScreen(
                                         .fillMaxHeight()
                                         .background(colors.card.copy(alpha = 0.6f))
                                         .verticalScroll(vertical, enabled = false)
-                                        .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                                        .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+                                        .unspoken(),
                                 )
                                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                                     val room = maxWidth

@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import app.strata.feel.unspoken
+import app.strata.feel.slides
 import app.strata.feel.ChoiceChip
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -313,8 +315,8 @@ internal fun DrawControls(pencil: Pencil, onPencil: (Pencil) -> Unit, canUndo: B
         // Stays in its place for every tool, or the photo would jump as the tool changes.
         val sized = pencil.kind != MarkKind.BLUR && pencil.kind != MarkKind.COVER
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Size", color = Color.White.copy(alpha = if (sized) 1f else 0.35f), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(80.dp))
-            Slider(pencil.dial, { onPencil(pencil.copy(dial = it)) }, enabled = sized, modifier = Modifier.weight(1f))
+            Text("Size", color = Color.White.copy(alpha = if (sized) 1f else 0.35f), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(80.dp).unspoken())
+            Slider(pencil.dial, { onPencil(pencil.copy(dial = it)) }, enabled = sized, modifier = Modifier.weight(1f).slides("Size"))
         }
         Text(
             when (pencil.kind) {

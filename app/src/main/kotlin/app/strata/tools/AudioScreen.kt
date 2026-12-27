@@ -1,5 +1,9 @@
 package app.strata.tools
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import app.strata.feel.unspoken
+import app.strata.feel.slidesAlong
 import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.MediaMetadataRetriever
@@ -230,6 +234,7 @@ fun AudioScreen(
     val castContext = androidx.compose.ui.platform.LocalContext.current
     ViewerScaffold(
         title = if (isList) Paths.name(path).substringBeforeLast('.') else Paths.name(now),
+        news = note != null,
         subtitle = note ?: if (songs.size > 1 && at >= 0) "${at + 1} of ${songs.size}" else null,
         onBack = onBack,
         actions = {
@@ -290,7 +295,7 @@ fun AudioScreen(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = (if (listProblem == null && problem == null && by.isEmpty()) Modifier.unspoken() else Modifier).padding(top = 4.dp),
             )
             Slider(
                 value = dragging ?: if (lengthMs > 0) positionMs.toFloat() / lengthMs else 0f,
@@ -303,9 +308,13 @@ fun AudioScreen(
                 },
                 enabled = lengthMs > 0,
                 colors = SliderDefaults.colors(thumbColor = colors.accent, activeTrackColor = colors.accent),
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                    .slidesAlong(
+                        "Place in the song", if (lengthMs > 0) positionMs.toFloat() / lengthMs else 0f, "${clockOf(positionMs)} of ${clockOf(lengthMs)}",
+                        words = { clockOf((it * lengthMs).toInt()) },
+                    ) { Music.seekTo((it * lengthMs).toInt()) },
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().unspoken(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(clockOf(dragging?.let { (it * lengthMs).toInt() } ?: positionMs), style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
                 Text(clockOf(lengthMs), style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
             }
@@ -373,7 +382,7 @@ private fun SongQueue(songs: List<String>, now: String, onPlay: (String) -> Unit
         items(songs.size) { i ->
             val song = songs[i]
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPlay(song) }.padding(start = 8.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPlay(song) }.semantics { selected = song == now }.padding(start = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(

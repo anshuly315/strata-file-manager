@@ -1,5 +1,6 @@
 package app.strata.tools
 
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import app.strata.feel.ChoiceChip
 import androidx.compose.foundation.border
@@ -578,6 +579,8 @@ private fun SizeMap(
         modifier
             .onSizeChanged { canvas = it }
             .clipToBounds()
+            // Its boxes are only drawn; the same folders and files stand in the list under it, where each can be opened.
+            .semantics { contentDescription = "Map of sizes. Everything on it is in the list below." }
             .pointerInput(items, boxes) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)

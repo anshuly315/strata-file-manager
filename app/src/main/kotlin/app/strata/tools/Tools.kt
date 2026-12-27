@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import androidx.compose.ui.Modifier
+import app.strata.feel.announced
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import android.content.Context
@@ -123,6 +125,8 @@ fun ToolScaffold(
     onBack: () -> Unit,
     subtitle: String? = null,
     snackbar: SnackbarHostState? = null,
+    /** Whether [subtitle] is news just now ("Page 3 copied"), which TalkBack then says by itself. */
+    news: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
@@ -142,7 +146,7 @@ fun ToolScaffold(
                         Column {
                             Text(barTitle(title), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (subtitle != null) {
-                                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.barMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.barMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.announced(news))
                             }
                         }
                     },

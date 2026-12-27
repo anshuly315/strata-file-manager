@@ -1,5 +1,14 @@
 package app.strata.tools
 
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import app.strata.feel.unspoken
+import app.strata.feel.slidesAlong
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import android.content.pm.ActivityInfo
@@ -288,9 +297,10 @@ private fun OneVideo(
             delay(if (cues.isEmpty()) 250 else 100)
         }
     }
-    // The controls step aside a few seconds after playback starts.
-    LaunchedEffect(playing, controls, more, speedMenu, subtitleMenu, dragging) {
-        if (playing && controls && dragging == null && !more && !speedMenu && !subtitleMenu) {
+    // The controls step aside a few seconds after playback starts, but not from under a screen reader stepping through them.
+    val reading = app.strata.ScreenReaderPlace.reading
+    LaunchedEffect(playing, controls, more, speedMenu, subtitleMenu, dragging, reading) {
+        if (!reading && playing && controls && dragging == null && !more && !speedMenu && !subtitleMenu) {
             delay(3500)
             controls = false
         }
@@ -313,6 +323,10 @@ private fun OneVideo(
             .fillMaxSize()
             .background(Color.Black)
             .clipToBounds()
+            .semantics {
+                contentDescription = "Video"
+                onClick(if (controls) "hide the controls" else "show the controls") { controls = !controls; true }
+            }
             .pointerInput(locked) {
                 detectTapGestures(
                     onTap = { controls = !controls },
@@ -392,6 +406,8 @@ private fun OneVideo(
                 modifier = shape,
                 factory = { context ->
                     VideoView(context).apply {
+                        // The box around it speaks for the video; the view itself would be a stop that says nothing.
+                        importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
                         setOnPreparedListener { made ->
                             media = made
                             speedNow = 1f
@@ -502,7 +518,7 @@ private fun OneVideo(
                             DropdownMenuItem(text = { Text("No subtitles") }, onClick = { subtitleMenu = false; scope.launch { loadSubtitles(null) } })
                             for (name in subtitleFiles) {
                                 DropdownMenuItem(
-                                    text = { Text((if (name == subtitleName) "✓ " else "") + name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    text = { TickText(name == subtitleName, name) },
                                     onClick = { subtitleMenu = false; scope.launch { loadSubtitles(name) } },
                                 )
                             }
@@ -525,9 +541,8 @@ private fun OneVideo(
                 if (!failed) Box {
                     IconButton(onClick = { more = true }) { PackIcon(IconRole.MORE, Icons.Filled.MoreVert, contentDescription = "More", tint = Color.White) }
                     DropdownMenu(expanded = more, onDismissRequest = { more = false }, modifier = Modifier.widthIn(max = 320.dp)) {
-                        fun tick(on: Boolean) = if (on) "\u2713 " else ""
-                        DropdownMenuItem(text = { Text(tick(fill.value) + "Fill the screen") }, onClick = { more = false; fill.value = !fill.value })
-                        DropdownMenuItem(text = { Text(tick(repeat.value) + "Repeat") }, onClick = { more = false; repeat.value = !repeat.value })
+                        DropdownMenuItem(text = { TickText(fill.value, "Fill the screen") }, onClick = { more = false; fill.value = !fill.value })
+                        DropdownMenuItem(text = { TickText(repeat.value, "Repeat") }, onClick = { more = false; repeat.value = !repeat.value })
                         if (activity != null) DropdownMenuItem(text = { Text("Turn the screen") }, onClick = {
                             more = false
                             val wide = activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -541,7 +556,7 @@ private fun OneVideo(
                             DropdownMenuItem(text = { Text("Subtitles sooner$shown") }, onClick = { shiftMs -= 500 })
                         }
                         for ((track, name) in sounds) {
-                            DropdownMenuItem(text = { Text(tick(track == sound) + name) }, onClick = {
+                            DropdownMenuItem(text = { TickText(track == sound, name) }, onClick = {
                                 more = false
                                 if (runCatching { media?.selectTrack(track) }.isSuccess) sound = track else said = "Couldn't change the sound"
                             })
@@ -564,7 +579,7 @@ private fun OneVideo(
         AnimatedVisibility(controls && !failed && !floating && !locked, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
             Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(clock(dragging?.toInt() ?: positionMs), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                Text(clock(dragging?.toInt() ?: positionMs), color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.unspoken())
                 Slider(
                     value = dragging ?: positionMs.toFloat(),
                     onValueChange = { dragging = it },
@@ -575,17 +590,21 @@ private fun OneVideo(
                     valueRange = 0f..lengthMs.coerceAtLeast(1).toFloat(),
                     enabled = lengthMs > 0,
                     colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)),
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                        .slidesAlong(
+                            "Place in the video", if (lengthMs > 0) positionMs.toFloat() / lengthMs else 0f, "${clock(positionMs)} of ${clock(lengthMs)}",
+                            words = { clock((it * lengthMs).toInt()) },
+                        ) { goTo((it * lengthMs).toInt()) },
                 )
-                Text(clock(lengthMs), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                Text(clock(lengthMs), color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.unspoken())
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    TextButton(onClick = { speedMenu = true }) { Text("${speed.value.toString().removeSuffix(".0")}\u00d7", color = Color.White) }
+                    TextButton(onClick = { speedMenu = true }, modifier = Modifier.semantics { contentDescription = "Speed" }) { Text("${speed.value.toString().removeSuffix(".0")}\u00d7", color = Color.White) }
                     DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
                         for (choice in VideoTouch.speeds) {
                             DropdownMenuItem(
-                                text = { Text((if (choice == speed.value) "\u2713 " else "") + choice.toString().removeSuffix(".0") + "\u00d7") },
+                                text = { TickText(choice == speed.value, choice.toString().removeSuffix(".0") + "\u00d7") },
                                 onClick = { speedMenu = false; speed.value = choice; if (playing) applySpeed() },
                             )
                         }
@@ -634,3 +653,10 @@ private fun pipParams(size: Rational?, autoEnter: Boolean): PictureInPicturePara
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setAutoEnterEnabled(autoEnter).setSeamlessResizeEnabled(true)
     return builder.build()
 }
+
+/** A menu's line with a tick before it while it is on; TalkBack hears "Ticked" or "Not ticked" instead of the mark. */
+@Composable
+private fun TickText(on: Boolean, words: String) = Text(
+    (if (on) "\u2713 " else "") + words, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    modifier = Modifier.clearAndSetSemantics { text = AnnotatedString(words); stateDescription = if (on) "Ticked" else "Not ticked" },
+)

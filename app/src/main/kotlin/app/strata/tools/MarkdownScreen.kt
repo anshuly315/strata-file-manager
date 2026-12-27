@@ -1,5 +1,6 @@
 package app.strata.tools
 
+import androidx.compose.ui.semantics.semantics
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -195,7 +196,7 @@ fun MarkdownScreen(path: String, onBack: () -> Unit, onEditAsText: (String) -> U
                                 repeat(block.depth) { Box(Modifier.padding(end = 10.dp).width(3.dp).fillMaxSize().background(colors.accent.copy(alpha = 0.6f))) }
                                 Text(text(block.text), style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary, modifier = Modifier.padding(vertical = 4.dp))
                             }
-                            is MdBlock.Item -> Row(Modifier.padding(start = (block.depth * 20).dp, top = 3.dp, bottom = 3.dp)) {
+                            is MdBlock.Item -> Row(Modifier.semantics(mergeDescendants = true) { }.padding(start = (block.depth * 20).dp, top = 3.dp, bottom = 3.dp)) {
                                 Text(block.marker, style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary, modifier = Modifier.width(30.dp))
                                 Text(text(block.text), style = MaterialTheme.typography.bodyLarge)
                             }

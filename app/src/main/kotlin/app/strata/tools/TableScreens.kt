@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -64,7 +66,7 @@ fun DataTable(
     var whole by remember { mutableStateOf<Pair<String, String>?>(null) }
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(colors.card).horizontalScroll(sideways)) {
-            Text("#", Modifier.width(72.dp).padding(8.dp), style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+            Text("#", Modifier.width(72.dp).padding(8.dp).semantics { contentDescription = "Row number" }, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
             for (c in 0 until columns) {
                 Text(
                     header.getOrNull(c).orEmpty(), Modifier.width(widths[c]).padding(8.dp),

@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -66,11 +67,13 @@ internal fun GoogleKeyCard(saved: GoogleKey?, onDismiss: () -> Unit, onSignIn: (
                 Text("Google lets Strata into your Drive only with a key you make yourself. It is free, takes about five minutes, and is done once.")
                 STEPS.forEachIndexed { i, step ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }) {
                             Text("${i + 1}. ${step.title}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
                             Text(step.words, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
                         }
-                        if (step.page != null) TextButton(onClick = { if (!browse(context, step.page)) problem = "There's no browser on this phone" }) { Text("Open") }
+                        if (step.page != null) TextButton(
+                            onClick = { if (!browse(context, step.page)) problem = "There's no browser on this phone" },
+                        ) { Text("Open", Modifier.semantics { contentDescription = "Open the page for step ${i + 1}" }) }
                     }
                 }
                 OutlinedTextField(

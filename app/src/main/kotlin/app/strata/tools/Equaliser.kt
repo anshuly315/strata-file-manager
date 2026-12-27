@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import app.strata.feel.unspoken
+import app.strata.feel.slides
 import app.strata.feel.ChoiceChip
 import app.strata.feel.FeelSwitch
 import app.strata.feel.turns
@@ -119,8 +121,8 @@ fun EqualiserDialog(eq: Equaliser, onDismiss: () -> Unit) {
 private fun Band(label: String, value: String, at: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
     val colors = LocalSkin.current.colors
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(66.dp))
-        Slider(at, onChange, valueRange = range, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary, modifier = Modifier.width(46.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(66.dp).unspoken())
+        Slider(at, onChange, valueRange = range, modifier = Modifier.weight(1f).slides(label, value))
+        Text(value, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary, modifier = Modifier.width(46.dp).unspoken())
     }
 }

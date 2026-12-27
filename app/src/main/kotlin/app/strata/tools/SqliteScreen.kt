@@ -228,6 +228,7 @@ fun SqliteScreen(path: String, onBack: () -> Unit) {
     val r = result
     ViewerScaffold(
         title = when { r != null -> "Result"; t != null -> t.name; else -> Paths.name(path) },
+        news = note != null,
         subtitle = note ?: when {
             r != null -> "${r.rows.size}${if (r.more) "+" else ""} rows"
             t != null -> (if (t.rows >= 0) "${t.rows} rows" else t.kind) + (page?.let { p -> if (p.rows.isNotEmpty()) "  ·  showing ${first + 1} to ${first + p.rows.size}" else "" } ?: "")

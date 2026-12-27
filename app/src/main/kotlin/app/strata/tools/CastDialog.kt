@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import app.strata.feel.slidesAlong
+import app.strata.feel.slides
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -126,6 +128,10 @@ private fun Remote() {
                     Slider(
                         value = dragging ?: status!!.positionMs.toFloat().coerceIn(0f, length.toFloat()), onValueChange = { dragging = it }, valueRange = 0f..length.toFloat(),
                         onValueChangeFinished = { dragging?.let { Casting.seek(it.toLong()) }; dragging = null },
+                        modifier = Modifier.slidesAlong(
+                            "Place", status!!.positionMs.toFloat() / length, "${clock(status!!.positionMs)} of ${clock(length)}",
+                            words = { clock((it * length).toLong()) },
+                        ) { Casting.seek((it * length).toLong()) },
                     )
                     Row {
                         Text(clock(dragging?.toLong() ?: status!!.positionMs), style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
@@ -143,9 +149,9 @@ private fun Remote() {
                 }
                 Casting.volume?.let { level ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Volume", tint = colors.textSecondary)
+                        Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = colors.textSecondary)
                         Spacer(Modifier.width(10.dp))
-                        Slider(value = loudness ?: level.toFloat(), onValueChange = { loudness = it }, valueRange = 0f..100f, onValueChangeFinished = { loudness?.let { Casting.setVolume(it.toInt()) }; loudness = null })
+                        Slider(value = loudness ?: level.toFloat(), onValueChange = { loudness = it }, valueRange = 0f..100f, onValueChangeFinished = { loudness?.let { Casting.setVolume(it.toInt()) }; loudness = null }, modifier = Modifier.slides("Volume"))
                     }
                 }
             }

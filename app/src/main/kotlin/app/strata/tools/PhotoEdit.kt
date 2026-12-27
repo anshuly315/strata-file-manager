@@ -1,5 +1,12 @@
 package app.strata.tools
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import app.strata.feel.unspoken
+import app.strata.feel.slides
 import app.strata.feel.ChoiceChip
 import android.content.Context
 import android.graphics.Bitmap
@@ -305,7 +312,7 @@ fun PhotoEditScreen(path: String, binOn: Boolean, onClose: () -> Unit, onSaved: 
         val slide = rememberScrollState()
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).verticalScroll(rememberScrollState(), enabled = false)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((label, page) in listOf("Adjust" to false, "Draw" to true)) TextButton(onClick = { drawing = page }) {
+                for ((label, page) in listOf("Adjust" to false, "Draw" to true)) TextButton(onClick = { drawing = page }, modifier = Modifier.semantics { role = Role.Tab; selected = drawing == page }) {
                     Text(label, color = Color.White.copy(alpha = if (drawing == page) 1f else 0.55f), fontWeight = if (drawing == page) FontWeight.Bold else FontWeight.Normal)
                 }
             }
@@ -336,8 +343,8 @@ fun PhotoEditScreen(path: String, binOn: Boolean, onClose: () -> Unit, onSaved: 
             }
             @Composable
             fun dial(label: String, value: Float, set: (Float) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(80.dp))
-                Slider(value, { set(if (kotlin.math.abs(it) < 0.04f) 0f else it) }, valueRange = -1f..1f, modifier = Modifier.weight(1f))
+                Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(80.dp).unspoken())
+                Slider(value, { set(if (kotlin.math.abs(it) < 0.04f) 0f else it) }, valueRange = -1f..1f, modifier = Modifier.weight(1f).slides(label, dialWords(value)))
             }
             dial("Light", look.light) { look = look.copy(light = it) }
             dial("Contrast", look.contrast) { look = look.copy(contrast = it) }
@@ -362,6 +369,9 @@ private fun centred(ratio: Float): Rect {
     val h = minOf(1f, 1f / ratio)
     return Rect((1 - w) / 2, (1 - h) / 2, (1 + w) / 2, (1 + h) / 2)
 }
+
+/** A dial from -1 to 1 in words. */
+internal fun dialWords(value: Float): String = (value * 100).roundToInt().let { if (it == 0) "unchanged" else if (it > 0) "plus $it" else "minus ${-it}" }
 
 /** The frame round what is kept: drag a corner or an edge to size it, the middle to move it. [ratio] holds its shape. */
 @Composable

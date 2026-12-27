@@ -37,11 +37,12 @@ fun ViewerScaffold(
     title: String,
     subtitle: String?,
     onBack: () -> Unit,
+    news: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
-    ToolScaffold(title = title, onBack = onBack, subtitle = subtitle, actions = actions, bottomBar = bottomBar) { padding ->
+    ToolScaffold(title = title, onBack = onBack, subtitle = subtitle, news = news, actions = actions, bottomBar = bottomBar) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) { content() }
     }
 }

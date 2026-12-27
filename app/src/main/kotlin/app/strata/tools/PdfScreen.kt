@@ -1,5 +1,9 @@
 package app.strata.tools
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
@@ -210,6 +214,12 @@ fun PdfScreen(
         kotlinx.coroutines.delay(600)
         spots.edit().putInt(path, current - 1).apply()
     }
+    // Stepped to the next PDF: the eye sees the new name in the bar, TalkBack is told it.
+    var steppedFrom by remember { mutableStateOf(path) }
+    LaunchedEffect(path) {
+        if (path != steppedFrom && note == null && app.strata.ScreenReaderPlace.reading) note = "Opened ${Paths.name(path)}"
+        steppedFrom = path
+    }
     // A note in the title bar stays a few seconds, then the page number returns.
     LaunchedEffect(note) {
         if (note != null) {
@@ -276,6 +286,7 @@ fun PdfScreen(
 
     ViewerScaffold(
         title = Paths.name(path),
+        news = note != null,
         subtitle = note ?: pdf?.let { "Page $current of ${it.pages}" + (place?.let { p -> " · PDF $p" } ?: "") },
         onBack = { if (selection != null) selection = null else if (searching) { searching = false; searchJob?.cancel(); hits = null } else onBack() },
         actions = {
@@ -415,7 +426,12 @@ fun PdfScreen(
                             Modifier.fillMaxWidth().aspectRatio(doc.ratios[index]).background(Color.White)
                                 .then(if (extras != null) Modifier.holdToSelect(onHold = { x, y -> hold(index, x, y) }, onDrag = { x, y -> stretch(index, x, y) }) else Modifier),
                         ) {
-                            page?.let { Image(it.asImageBitmap(), contentDescription = "Page ${index + 1}", contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()) }
+                            // A page is only a picture to TalkBack, so it is given the page's words where Android lets them be read.
+                            val words by produceState("", extras, index, app.strata.ScreenReaderPlace.reading) {
+                                val e = extras
+                                value = if (e == null || !app.strata.ScreenReaderPlace.reading) "" else withContext(Dispatchers.IO) { runCatching { e.pageText(index) }.getOrDefault("") }
+                            }
+                            page?.let { Image(it.asImageBitmap(), contentDescription = spokenPage(index + 1, words), contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()) }
                             // Where the words being looked for are on this page; the one being shown is stronger.
                             val here = hits?.withIndex()?.filter { it.value.page == index }.orEmpty()
                             if (here.isNotEmpty()) {
@@ -448,6 +464,7 @@ fun PdfScreen(
                                 Box(
                                     Modifier
                                         .placeAt(link.box)
+                                        .semantics { role = Role.Button; contentDescription = link.uri?.let { "Link to $it" } ?: "Link to page ${link.page + 1}" }
                                         .clickable {
                                             val uri = link.uri
                                             if (uri != null) {
@@ -689,4 +706,10 @@ fun PdfFolderScreen(
             place = if (files.size > 1 && at >= 0) "${at + 1} of ${files.size}" else null,
         )
     }
+}
+
+/** What TalkBack says of a page: its number and its words, up to a length that Android passes on whole. */
+internal fun spokenPage(number: Int, words: String): String {
+    val text = words.replace(Regex("\\s+"), " ").trim()
+    return if (text.isEmpty()) "Page $number" else "Page $number. " + if (text.length <= 8000) text else text.take(8000).substringBeforeLast(' ') + "…"
 }

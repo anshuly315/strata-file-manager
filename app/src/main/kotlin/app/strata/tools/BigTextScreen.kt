@@ -86,6 +86,7 @@ fun BigTextScreen(path: String, onBack: () -> Unit) {
 
     ViewerScaffold(
         title = Paths.name(path),
+        news = note != null,
         subtitle = note ?: p?.let { "Line $current of ${it.lineCount}" },
         onBack = onBack,
         actions = {
