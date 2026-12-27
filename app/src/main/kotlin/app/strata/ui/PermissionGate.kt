@@ -66,7 +66,7 @@ fun PermissionGate(content: @Composable () -> Unit) {
             Text("Allow access to your files", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             Spacer(Modifier.height(12.dp))
             Text(
-                "Strata needs All files access to show and manage what's on this device. Nothing leaves your phone.",
+                "Strata needs All files access to show and manage what's on this device. Your files stay on it unless you send or copy them somewhere.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = LocalSkin.current.colors.textSecondary,
                 textAlign = TextAlign.Center,
