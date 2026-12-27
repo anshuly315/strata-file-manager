@@ -1,5 +1,15 @@
 package app.strata.browser
 
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.ui.semantics.semantics
@@ -760,7 +770,16 @@ private fun FileList(
     val cards = active.skin.layout.rowCards && !compact
     val spotKey = if (tab.search != null) "search:${tab.path}" else tab.path
     val saved = remember { spots[spotKey] }
-    val listState = rememberLazyListState(saved?.index ?: 0, saved?.offset ?: 0)
+    // Compose's list state doesn't survive leaving a shared layout: having been in one, it no longer scrolls outside. So the
+    // list gets a new one, at the same place, whenever ViewMorph puts it in one or takes it out.
+    val inMorph = LocalMorph.current != null
+    val lastState = remember { arrayOfNulls<LazyListState>(1) }
+    val listState = rememberSaveable(inMorph, saver = LazyListState.Saver) {
+        Snapshot.withoutReadObservation {
+            lastState[0]?.let { LazyListState(it.firstVisibleItemIndex, it.firstVisibleItemScrollOffset) } ?: LazyListState(saved?.index ?: 0, saved?.offset ?: 0)
+        }
+    }
+    SideEffect { lastState[0] = listState }
     DisposableEffect(listState) {
         onDispose { spots[spotKey] = ScrollSpot(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
     }
@@ -891,7 +910,15 @@ private fun FileGrid(
     val direction = LocalLayoutDirection.current
     val spotKey = if (tab.search != null) "grid:search:${tab.path}" else "grid:${tab.path}"
     val saved = remember { spots[spotKey] }
-    val gridState = rememberLazyGridState(saved?.index ?: 0, saved?.offset ?: 0)
+    // A new state at the same place on the way in and out of a shared layout: see FileList.
+    val inMorph = LocalMorph.current != null
+    val lastState = remember { arrayOfNulls<LazyGridState>(1) }
+    val gridState = rememberSaveable(inMorph, saver = LazyGridState.Saver) {
+        Snapshot.withoutReadObservation {
+            lastState[0]?.let { LazyGridState(it.firstVisibleItemIndex, it.firstVisibleItemScrollOffset) } ?: LazyGridState(saved?.index ?: 0, saved?.offset ?: 0)
+        }
+    }
+    SideEffect { lastState[0] = gridState }
     DisposableEffect(gridState) {
         onDispose { spots[spotKey] = ScrollSpot(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) }
     }
@@ -924,6 +951,12 @@ private fun FileGrid(
     // slides to its new place, on the same curve. The cells are laid out at the new size at once and only
     // drawn smaller or bigger, so the morph costs no layout.
     val pitch = ((maxWidth - sideRoom + gap) / columns).value
+    // The same sum the grid does, in pixels, so names are cut to their cell without asking each one for its width. What
+    // doesn't divide evenly goes to the first columns, a pixel each.
+    val cellsWidth = with(LocalDensity.current) {
+        val sides = (edge + contentPadding.calculateStartPadding(direction)).roundToPx() + (edge + contentPadding.calculateEndPadding(direction)).roundToPx()
+        constraints.maxWidth - sides - gap.roundToPx() * (columns - 1)
+    }
     val morphFrom = remember { mutableFloatStateOf(1f) }
     val morphAt = remember { mutableFloatStateOf(1f) }
     // The pitch the cells were last laid out at, and how big they are drawn just now: a step that comes while
@@ -1010,6 +1043,7 @@ private fun FileGrid(
                 },
                 { onLongClick(entry) },
                 tile,
+                cellsWidth / columns + if (local % columns < cellsWidth % columns) 1 else 0,
                 fill,
                 moving(motion).then(morphing).entrance(entrance, index).carryLook(carry, entry, RoundedCornerShape(16.dp)),
             )
@@ -1122,10 +1156,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.emptyDou
 
 /** The two views on either side of a change between list and grid, so each file's icon can travel between them. */
 @OptIn(ExperimentalSharedTransitionApi::class)
-internal class Morph(val shared: SharedTransitionScope, val side: AnimatedVisibilityScope, tied: androidx.compose.runtime.State<Boolean>) {
-    /** Whether icons are tied to their other selves right now: only while the view changes. */
-    val tied by tied
-}
+internal class Morph(val shared: SharedTransitionScope, val side: AnimatedVisibilityScope)
 
 internal val LocalMorph = androidx.compose.runtime.staticCompositionLocalOf<Morph?> { null }
 
@@ -1133,9 +1164,9 @@ internal val LocalMorph = androidx.compose.runtime.staticCompositionLocalOf<Morp
  * Changing the view (list, compact, details, grid, gallery) morphs rather than jumps: the names and
  * details cross-fade while every icon in sight moves and resizes from its old place to its new one.
  *
- * Tying an icon to its other self is costly, and a fast scroll through a grid builds two dozen cells for one frame: with
- * every cell tied all the time, twice as many frames came late (measured on the owner's phone, six photos across). So the
- * icons in sight are tied when a new view is asked for, the change starts a frame later, and they are let go after it.
+ * Tying an icon to its other self is costly, and so is the shared layout around them, which measures every cell twice: with
+ * both there all the time, twice as many frames came late in a fast scroll (measured on the owner's phone, six photos
+ * across). So they are there only from the moment a new view is asked for until it has settled.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -1156,14 +1187,18 @@ private fun ViewMorph(mode: ViewMode, content: @Composable (ViewMode) -> Unit) {
     }
     val settled = mode == ready && change.currentState == mode && !change.isRunning
     LaunchedEffect(settled) { if (settled) tied.value = false }
-    SharedTransitionLayout(Modifier.fillMaxSize()) {
-        change.AnimatedContent(transitionSpec = { fadeSwitch(motion) }) { shown ->
-            val morph = remember(this@SharedTransitionLayout, this) { Morph(this@SharedTransitionLayout, this, tied) }
-            androidx.compose.runtime.CompositionLocalProvider(LocalMorph provides morph) {
-                content(shown)
+    val body by rememberUpdatedState(content)
+    val speed by rememberUpdatedState(motion)
+    // The files themselves, able to move in and out of the shared layout without being built again or losing their place.
+    val files = remember(change) {
+        androidx.compose.runtime.movableContentOf<SharedTransitionScope?> { shared ->
+            change.AnimatedContent(transitionSpec = { fadeSwitch(speed) }) { shown ->
+                val morph = shared?.let { remember(it, this) { Morph(it, this) } }
+                androidx.compose.runtime.CompositionLocalProvider(LocalMorph provides morph) { body(shown) }
             }
         }
     }
+    if (tied.value) SharedTransitionLayout(Modifier.fillMaxSize()) { files(this) } else Box(Modifier.fillMaxSize()) { files(null) }
 }
 
 /** Ties a file's icon to the same file's icon in the other view while the view changes. */
@@ -1171,7 +1206,6 @@ private fun ViewMorph(mode: ViewMode, content: @Composable (ViewMode) -> Unit) {
 @Composable
 private fun Modifier.morphing(path: String): Modifier {
     val morph = LocalMorph.current ?: return this
-    if (!morph.tied) return this
     val motion = LocalMotion.current
     if (!motion.enabled) return this
     return with(morph.shared) {
@@ -1195,13 +1229,55 @@ internal fun Modifier.iconTap(entry: FileEntry, onLongClick: () -> Unit): Modifi
     return clip(RoundedCornerShape(10.dp)).combinedClickable(onClickLabel = "Select", onClick = { haptics.tick(); tap(entry) }, onLongClick = onLongClick)
 }
 
-/** Tells TalkBack that a file is among the picked ones; the tint and tick that show it are only for the eye. */
+/** Tells TalkBack that something is among the picked ones; the tint and tick that show it are only for the eye. */
 @Composable
 internal fun Modifier.saysPicked(picked: Boolean): Modifier {
-    // Only a file that was picked and let go again is "not selected": said of every file, it would be noise.
+    // Only what was picked and let go again is "not selected": said of everything, it would be noise.
     var touched by remember { mutableStateOf(picked) }
     if (picked) touched = true
     return semantics { if (touched) selected = picked }
+}
+
+/**
+ * Everything a screen reader needs to know of a file's row or cell, in one piece: its whole name (even where the screen cuts
+ * it), its marks and tags, [details], and whether it is picked, which the tint and tick only tell the eye.
+ *
+ * One piece also keeps scrolling smooth. While any accessibility service is on, not only a screen reader, Compose reads every
+ * item on the screen ten times a second; with the icon, its layers and the texts each an item of their own, six photos across,
+ * each reading held up scrolling for about 25 ms on the owner's phone.
+ *
+ * Goes after the row's own click, which stays, and hides what is inside the row.
+ */
+@Composable
+internal fun Modifier.saysFile(entry: FileEntry, picked: Boolean, details: String? = null): Modifier {
+    // Only a file that was picked and let go again is "not selected": said of every file, it would be noise.
+    var touched by remember { mutableStateOf(picked) }
+    if (picked) touched = true
+    val tags = LocalTags.current[entry.path]
+    val pinned = entry.path in LocalPinned.current
+    val iconTap = LocalIconTap.current
+    return clearAndSetSemantics {
+        text = AnnotatedString(spokenFile(entry, details, tags, pinned, app.strata.net.OfflineFiles.kept.containsKey(entry.path)))
+        if (touched) selected = picked
+        // Where a tap on the icon picks the file (Settings), a reader offers the same among the row's actions.
+        if (iconTap != null) customActions = listOf(CustomAccessibilityAction("Select") { iconTap(entry); true })
+    }
+}
+
+/** The words for [saysFile]. A type hidden from the name is said after it, and a folder without details is called one. */
+internal fun spokenFile(
+    entry: FileEntry, details: String?, tags: Int?, pinned: Boolean, kept: Boolean,
+    name: String = app.strata.settings.AppSettings.shownName(entry.name, entry.isDirectory),
+): String {
+    return listOfNotNull(
+        name,
+        if (name != entry.name) entry.typeLabel() else null,
+        if (entry.isDirectory && details.isNullOrBlank()) "folder" else null,
+        if (pinned) "Pinned to the top" else null,
+        if (kept) "Kept on this phone" else null,
+        tags?.let { bits -> TAG_COLOURS.indices.filter { bits and (1 shl it) != 0 }.takeIf { it.isNotEmpty() }?.joinToString(prefix = "tag ") { TagNames.of(it) } },
+        details?.takeIf { it.isNotBlank() },
+    ).joinToString()
 }
 
 /** A name's colour: the accent's for a folder already opened, when Settings marks those. */
@@ -1511,7 +1587,7 @@ private fun FileRow(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .saysPicked(selected)
+            .saysFile(entry, selected, details)
             .heightIn(min = layout.rowHeight.dp * scale * ViewTuning.rowHeightScale)
             .padding(horizontal = if (layout.rowCards || join != null) 16.dp else 12.dp, vertical = ViewTuning.rowPad),
         verticalAlignment = Alignment.CenterVertically,
@@ -1568,7 +1644,7 @@ private fun CompactRow(
             .then(if (join != null) Modifier.joinedRow(join) else Modifier.clip(shape))
             .selectedLook(selected, shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .saysPicked(selected)
+            .saysFile(entry, selected, if (entry.isDirectory || minimal) null else app.strata.settings.Sizes.short(context, entry.size))
             .height(if (minimal) 32.dp else 40.dp)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1610,6 +1686,8 @@ private fun GridCell(
     onLongClick: () -> Unit,
     /** The cell's width in dp, and the share of it the icon fills. Both are set by pinching. */
     tile: Int,
+    /** The cell's width in pixels. */
+    cellWidth: Int,
     fill: Float,
     modifier: Modifier = Modifier,
 ) {
@@ -1619,6 +1697,7 @@ private fun GridCell(
     val corner = active.skin.shape.card.coerceAtMost(if (tile >= 132) 28 else 20).dp
     val press = rememberPressFeel(rest = corner, held = corner * 0.6f)
     val (nameColor, detailColor) = rowTextColors(selected)
+    val room = if (tile < 76) 3.dp else 6.dp
     Column(
         modifier
             .fillMaxWidth()
@@ -1633,8 +1712,8 @@ private fun GridCell(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .saysPicked(selected)
-            .padding(horizontal = if (tile < 76) 3.dp else 6.dp, vertical = ViewTuning.gridPad),
+            .saysFile(entry, selected)
+            .padding(horizontal = room, vertical = ViewTuning.gridPad),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // The icon fills its share of the cell, and never spills over when the skin enlarges icons.
@@ -1664,6 +1743,7 @@ private fun GridCell(
             fontWeight = if (active.skin.layout.boldNames) FontWeight.SemiBold else null,
             maxLines = ViewTuning.nameLines,
             textAlign = TextAlign.Center,
+            width = with(LocalDensity.current) { (cellWidth - room.roundToPx() * 2).coerceAtLeast(1) },
             modifier = Modifier.fillMaxWidth(),
         )
     }

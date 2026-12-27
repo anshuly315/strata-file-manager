@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import app.strata.feel.turns
 import androidx.compose.material.icons.filled.PushPin
@@ -104,7 +106,7 @@ fun TagDots(path: String, size: Dp = 8.dp) {
             )
         }
         if (bits != null) TAG_COLOURS.forEachIndexed { i, (_, colour) ->
-            if (bits and (1 shl i) != 0) Box(Modifier.size(size).background(colour, CircleShape))
+            if (bits and (1 shl i) != 0) Box(Modifier.size(size).background(colour, CircleShape).semantics { contentDescription = "Tag ${TagNames.of(i)}" })
         }
     }
 }

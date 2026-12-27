@@ -1,5 +1,7 @@
 package app.strata.skin
 
+import app.strata.feel.unspoken
+import app.strata.feel.slides
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
@@ -920,27 +922,30 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit, s
                         )
                     }
                     var corners by remember(tweaks.corners) { mutableStateOf(tweaks.corners ?: 1f) }
+                    val words = when ((corners * 4).roundToInt()) {
+                        0 -> "Square corners everywhere"
+                        1 -> "Much tighter than ${skin.name}"
+                        2 -> "Tighter than ${skin.name}"
+                        3 -> "A little tighter than ${skin.name}"
+                        4 -> "As round as ${skin.name} draws them"
+                        5 -> "A little rounder than ${skin.name}"
+                        6 -> "Rounder than ${skin.name}"
+                        7 -> "Much rounder than ${skin.name}"
+                        else -> "As round as they go"
+                    }
                     androidx.compose.material3.Slider(
                         value = corners,
                         onValueChange = { corners = (it * 4).roundToInt() / 4f },
                         onValueChangeFinished = { onChange(tweaks.copy(corners = corners)) },
                         valueRange = 0f..2f,
                         steps = 7,
+                        modifier = Modifier.slides("Corners", words),
                     )
                     Text(
-                        when ((corners * 4).roundToInt()) {
-                            0 -> "Square corners everywhere"
-                            1 -> "Much tighter than ${skin.name}"
-                            2 -> "Tighter than ${skin.name}"
-                            3 -> "A little tighter than ${skin.name}"
-                            4 -> "As round as ${skin.name} draws them"
-                            5 -> "A little rounder than ${skin.name}"
-                            6 -> "Rounder than ${skin.name}"
-                            7 -> "Much rounder than ${skin.name}"
-                            else -> "As round as they go"
-                        },
+                        words,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
+                        modifier = Modifier.unspoken(),
                     )
                 }
                 if (skin.style == SkinStyle.GLASS) {
@@ -954,23 +959,26 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit, s
                             )
                         }
                         var frost by remember(tweaks.glass) { mutableStateOf(tweaks.glass ?: 1f) }
+                        val words = when ((frost * 2).roundToInt()) {
+                            0 -> "Clearest: the files show through the bars"
+                            1 -> "Clearer than ${skin.name}"
+                            2 -> "As ${skin.name} makes it"
+                            3 -> "More frosted than ${skin.name}"
+                            else -> "Most frosted: soft and milky, easiest to read over"
+                        } + ". Bars turn solid while the phone saves power."
                         androidx.compose.material3.Slider(
                             value = frost,
                             onValueChange = { frost = (it * 2).roundToInt() / 2f },
                             onValueChangeFinished = { onChange(tweaks.copy(glass = frost)) },
                             valueRange = 0f..2f,
                             steps = 3,
+                            modifier = Modifier.slides("Glass", words),
                         )
                         Text(
-                            when ((frost * 2).roundToInt()) {
-                                0 -> "Clearest: the files show through the bars"
-                                1 -> "Clearer than ${skin.name}"
-                                2 -> "As ${skin.name} makes it"
-                                3 -> "More frosted than ${skin.name}"
-                                else -> "Most frosted: soft and milky, easiest to read over"
-                            } + ". Bars turn solid while the phone saves power.",
+                            words,
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary,
+                            modifier = Modifier.unspoken(),
                         )
                     }
                 }

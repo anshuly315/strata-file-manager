@@ -179,7 +179,13 @@ internal fun DetailRow(
             .then(if (join != null) Modifier.joinedRow(join) else Modifier.clip(shape))
             .selectedLook(selected, shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .saysPicked(selected)
+            .saysFile(
+                entry, selected,
+                listOfNotNull(
+                    if (entry.isDirectory) "folder" else null, date.ifEmpty { null },
+                    if (entry.isDirectory) null else app.strata.settings.Sizes.short(context, entry.size),
+                ).joinToString(),
+            )
             .height(42.dp * scale)
             .padding(start = 12.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -218,7 +224,7 @@ internal fun GalleryCell(entry: FileEntry, selected: Boolean, tile: Int, onClick
         modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(4.dp))
             .background(colors.text.copy(alpha = 0.06f))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .saysPicked(selected),
+            .saysFile(entry, selected),
         contentAlignment = Alignment.Center,
     ) {
         if (picture != null) {

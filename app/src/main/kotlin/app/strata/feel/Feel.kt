@@ -1,5 +1,18 @@
 package app.strata.feel
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.FilterChipDefaults
@@ -207,6 +220,49 @@ fun Modifier.turns(on: Boolean, enabled: Boolean = true, role: Role = Role.Switc
 
 /** Makes a whole row one answer of several, read out as chosen or not. The round button inside gets a null `onClick`. */
 fun Modifier.picks(chosen: Boolean, onClick: () -> Unit): Modifier = selectable(selected = chosen, role = Role.RadioButton, onClick = onClick)
+
+/**
+ * Says what a slider is for; on its own TalkBack knows only "40 percent, slider". [value] is how it stands in words, where a
+ * percentage means little: a page, "tighter than usual". Each change of it is spoken.
+ *
+ * The name is the slider's text: as a content description it would become an item of its own beside the slider.
+ */
+fun Modifier.slides(name: String, value: String? = null): Modifier = semantics {
+    text = AnnotatedString(name)
+    if (value != null) stateDescription = value
+}
+
+/**
+ * For the slider of something playing, which moves by itself. TalkBack speaks every change of a slider, so it would talk over
+ * the whole song: "0:01 of 3:20, 0:02 of 3:20…". It is given a place that changes only when the listener moves it, and hears
+ * where it stands ([now]) on coming to it. [at] and what [onMove] gets run from 0 to 1; [words] tells such a place.
+ */
+@Composable
+fun Modifier.slidesAlong(name: String, at: Float, now: String, words: (Float) -> String, onMove: (Float) -> Unit): Modifier {
+    val place by rememberUpdatedState(at)
+    var told by remember { mutableFloatStateOf(at) }
+    var moved by remember { mutableStateOf<String?>(null) }
+    return clearAndSetSemantics {
+        // Without a state TalkBack would read out the bare place, "0.0"; so until it is moved the name stands there.
+        text = AnnotatedString(if (moved == null) now else "$name, $now")
+        stateDescription = moved ?: name
+        progressBarRangeInfo = ProgressBarRangeInfo(told, 0f..1f)
+        setProgress { to ->
+            // TalkBack asks for a step from the place it was told; the step is made from where it really is by now.
+            val next = (place + to - told).coerceIn(0f, 1f)
+            told = next
+            moved = words(next)
+            onMove(next)
+            true
+        }
+    }
+}
+
+/** Leaves out for TalkBack what the control beside it already says. */
+fun Modifier.unspoken(): Modifier = clearAndSetSemantics { }
+
+/** Has TalkBack say these words when they change while [on]: news such as "Moved to the recycle bin", not a running count. */
+fun Modifier.announced(on: Boolean = true): Modifier = if (on) semantics { liveRegion = LiveRegionMode.Polite } else this
 
 /** One answer of several. [FilterChip] alone is read out as a tick box, as if more than one could be chosen. */
 @Composable

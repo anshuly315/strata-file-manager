@@ -1,5 +1,7 @@
 package app.strata.skin
 
+import app.strata.feel.unspoken
+import app.strata.feel.slides
 import app.strata.feel.ChoiceChip
 import app.strata.feel.turns
 import app.strata.browser.rowTextColors
@@ -617,11 +619,11 @@ private fun <T> Chips(
 @Composable
 private fun Slide(title: String, value: Float, range: ClosedFloatingPointRange<Float>, show: (Float) -> String, onChange: (Float) -> Unit) {
     Column {
-        Row {
+        Row(Modifier.unspoken()) {
             Text(title, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
             Text(show(value), style = MaterialTheme.typography.labelLarge, color = LocalSkin.current.colors.textSecondary)
         }
-        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range)
+        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onChange, valueRange = range, modifier = Modifier.slides(title, show(value)))
     }
 }
 
@@ -710,12 +712,12 @@ private fun ColourDialog(title: String, initial: String, suggestions: List<Strin
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(argb)).border(1.dp, colors.line, RoundedCornerShape(12.dp)))
-                Text("Hue", style = MaterialTheme.typography.labelMedium)
-                Slider(value = hue, onValueChange = { hue = it; typed = hexOf(it, strength, brightness) }, valueRange = 0f..360f)
-                Text("Strength", style = MaterialTheme.typography.labelMedium)
-                Slider(value = strength, onValueChange = { strength = it; typed = hexOf(hue, it, brightness) })
-                Text("Brightness", style = MaterialTheme.typography.labelMedium)
-                Slider(value = brightness, onValueChange = { brightness = it; typed = hexOf(hue, strength, it) })
+                Text("Hue", style = MaterialTheme.typography.labelMedium, modifier = Modifier.unspoken())
+                Slider(value = hue, onValueChange = { hue = it; typed = hexOf(it, strength, brightness) }, valueRange = 0f..360f, modifier = Modifier.slides("Hue"))
+                Text("Strength", style = MaterialTheme.typography.labelMedium, modifier = Modifier.unspoken())
+                Slider(value = strength, onValueChange = { strength = it; typed = hexOf(hue, it, brightness) }, modifier = Modifier.slides("Strength"))
+                Text("Brightness", style = MaterialTheme.typography.labelMedium, modifier = Modifier.unspoken())
+                Slider(value = brightness, onValueChange = { brightness = it; typed = hexOf(hue, strength, it) }, modifier = Modifier.slides("Brightness"))
                 OutlinedTextField(
                     value = typed,
                     onValueChange = { text ->
