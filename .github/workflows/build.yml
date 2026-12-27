@@ -1,16 +1,12 @@
 name: Build
 
 # Builds run only when asked (Actions › Build › Run workflow): the app is built on the laptop day to day.
+# It only checks: builds for people are signed and published from the laptop with tools/publish.sh.
 on:
   workflow_dispatch:
-    inputs:
-      publish:
-        description: Publish the APK as the latest release
-        type: boolean
-        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: build-${{ github.ref }}
@@ -38,17 +34,3 @@ jobs:
           name: strata-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-      # One fixed download link for the newest build:
-      # https://github.com/anshuly315/strata-file-manager/releases/download/latest/strata.apk
-      - name: Publish the APK as the "latest" release
-        # Only when the run was asked to publish, so a test build doesn't replace the download.
-        if: inputs.publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cp app/build/outputs/apk/debug/app-debug.apk strata.apk
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest strata.apk \
-            --title "Strata, newest build" \
-            --notes "Built from ${GITHUB_SHA} (${GITHUB_REF_NAME}). Installs over the previous build." \
-            --target "${GITHUB_SHA}"
