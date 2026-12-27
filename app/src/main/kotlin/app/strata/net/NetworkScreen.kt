@@ -180,7 +180,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
             driveReady(Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(outcome.data).accessToken)
         } catch (e: Exception) {
             signingIn = false
-            pickProblem = GoogleDrive.explain(e)
+            pickProblem = GoogleDrive.explain(context, e)
         }
     }
     fun addDrive() {
@@ -196,7 +196,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
             }
             .addOnFailureListener { e ->
                 signingIn = false
-                pickProblem = GoogleDrive.explain(e)
+                pickProblem = GoogleDrive.explain(context, e)
             }
     }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->

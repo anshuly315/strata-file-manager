@@ -97,3 +97,14 @@ keyPassword=…
 
 `tools/publish.sh "What is new"` builds the pushed state of `main`, checks it, signs it with the private key and replaces the
 `builds` branch. It refuses to publish without that key, or if the APK holds icons that may not be shared.
+
+**Google Drive** only accepts apps it knows. In [Google Cloud](https://console.cloud.google.com/apis/credentials), the project
+needs the Drive API switched on and an OAuth client of the type *Android* for `dev.anshul.strata`, once for each signing key.
+Published builds carry two, because the old public key handed over to the private one:
+
+| Key | SHA-1 |
+|---|---|
+| In use since 24 December 2026 | `49:F1:39:17:E7:4D:1E:6B:3F:F7:1E:DD:16:EF:38:68:A4:5A:17:4B` |
+| Before that | `3E:38:AD:25:97:C3:A6:35:2F:59:F6:3C:34:FC:83:93:F5:5F:C9:A4` |
+
+When Google turns a copy of Strata away, the message in the app names the keys of that very copy.
