@@ -1,5 +1,7 @@
 # Strata, MiXplorer and ReFile side by side (22 December 2026)
 
+> **Updated 27 December 2026.** Google Drive signs in with a key each person makes for themselves, with the steps on a card (`docs/GOOGLE_DRIVE.md`); not yet tried with a real account. TalkBack walked through the viewers, editors, dialogs and all settings pages.
+>
 > **Updated 26 December 2026.** The app file is 25 MB instead of 46 MB with the same functions, and Strata now needs Android 11 or later.
 >
 > **Updated 26 December 2026.** Settings in nine short pages with a search; clouds and servers as cards of their own on Home; Android 11 and newer only. See `2026-12-26-settings-and-home.md` and `2026-12-26-smaller-build.md`.
@@ -55,7 +57,7 @@ Dropped by the owner and so not gaps for Strata: on-device AI, the APK toolkit, 
 |---|---|---|---|
 | SMB, FTP/FTPS, SFTP, WebDAV | Yes | Yes | Yes |
 | S3-compatible storage | Yes | Part (Backblaze) | Yes |
-| Google Drive, Dropbox, OneDrive | Yes | Yes | Yes |
+| Google Drive, Dropbox, OneDrive | Yes (Google Drive with a key of your own; OneDrive through its app) | Yes | Yes |
 | Box, pCloud, Yandex and other clouds with own sign-in | No (28 WebDAV presets with sign-in hints) | Yes (about 15) | No (WebDAV presets) |
 | MEGA | Yes (own files; not yet tried with a real account) | Yes | Yes (Labs) |
 | Google Shared drives | Yes (untried with a real work account) | Yes | ? |

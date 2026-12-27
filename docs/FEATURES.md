@@ -118,6 +118,7 @@ the real thing.
 | Feature | Limit |
 |---|---|
 | MEGA | Your own files only. Not tried with a real account |
+| Google Drive | Needs [a free key of your own](GOOGLE_DRIVE.md). Signing in that way is new and not yet tried with a real account |
 | Google shared drives | Not tried with a real work account |
 | Root | Tested on a rooted emulator, not on a phone with a root manager |
 | Reading USB drives without Android's help | FAT32 only. Not tried with a real drive |
@@ -135,8 +136,8 @@ real help, also when everything works.
 
 ## 3. Being worked on
 
-- TalkBack in the viewers, editors and dialogs. The file list, Home and Settings are done.
-- Smoother scrolling in folders with hundreds of files.
+- TalkBack has been checked through the app on an emulator; a real phone is next.
+- Smoother scrolling in folders with hundreds of files. The newest changes are not measured on a phone yet.
 
 ## 4. Planned
 

@@ -3,6 +3,19 @@
 What changed for people who use Strata, newest first. The version is the number of commits, so many numbers were never
 published. The headings are days of work, with the version each day ended on.
 
+## 0.2.334 · 27 December 2026
+
+**Changed**
+- Google Drive signs in with a free key you make yourself. A card in Network shows the steps. If your Drive was already in
+  Strata, tap Add Google Drive once and sign in again; its name and place stay
+- Google's closed sign-in library is gone from the app
+- Less work for each file while scrolling through big folders and photo grids
+
+**Fixed**
+- TalkBack: files are read as one item with their whole name, and the players, viewers, editors and sliders say what they are
+  and where they stand
+- The first screen no longer says that nothing ever leaves the phone. Files leave it when you send or copy them
+
 ## 0.2.324 · 26 December 2026
 
 **Added**

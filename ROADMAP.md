@@ -18,8 +18,8 @@ The app is in daily use. [docs/FEATURES.md](docs/FEATURES.md) lists what works t
 
 ## In progress
 
-- **Accessibility:** TalkBack in the viewers, editors and dialogs.
-- **Scrolling:** fewer late frames in large folders.
+- **Accessibility:** the same TalkBack check on a real phone.
+- **Scrolling:** measuring on a phone what the newest changes brought in large folders.
 
 ## Next
 
