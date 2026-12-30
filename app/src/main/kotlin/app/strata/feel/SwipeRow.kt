@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -83,7 +84,7 @@ fun SwipeChoice.toAct(run: () -> Unit): SwipeAct? {
     if (this == SwipeChoice.NONE) return null
     val colors = LocalSkin.current.colors
     return if (this == SwipeChoice.DELETE) {
-        SwipeAct(icon, label, colors.error, Color.White, run)
+        SwipeAct(icon, label, colors.error, MaterialTheme.colorScheme.onError, run)
     } else {
         SwipeAct(icon, label, colors.accent, colors.onAccent, run)
     }
