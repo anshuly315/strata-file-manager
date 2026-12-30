@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -286,10 +285,10 @@ fun CustomIconPackRow(set: IconSet, onUseCustom: () -> Unit) {
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(enabled = !busy, onClick = { importer.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")) }) {
+            SkinOutlinedButton(enabled = !busy, onClick = { importer.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")) }) {
                 Text(if (busy) "Adding…" else "Import pack")
             }
-            OutlinedButton(onClick = { exporter.launch("${exportName.replace(' ', '-')}-icons.zip") }) {
+            SkinOutlinedButton(onClick = { exporter.launch("${exportName.replace(' ', '-')}-icons.zip") }) {
                 Text("Save ${if (set.drawn) exportName else "Material colour"} as template")
             }
             if (set == IconSet.CUSTOM && active != null) {

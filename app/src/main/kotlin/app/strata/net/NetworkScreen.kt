@@ -62,17 +62,14 @@ import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import app.strata.motion.MovingDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import app.strata.feel.FeelSwitch
@@ -110,6 +107,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import app.strata.skin.SkinOutlinedButton
+import app.strata.skin.SkinTonalButton
+import app.strata.skin.SkinButton
 
 /** Saved network connections, and the switches that share this phone's files with other devices. */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -347,14 +347,14 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                     }
                     // Large text puts the second button on a line of its own.
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(
+                        SkinTonalButton(
                             onClick = { editing = NetConfig(id = UUID.randomUUID().toString(), name = "", kind = NetKind.SMB, host = "") },
                         ) {
                             Icon(Icons.Filled.Add, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
                             Text("Add server")
                         }
-                        OutlinedButton(onClick = { findingComputers = true }) {
+                        SkinOutlinedButton(onClick = { findingComputers = true }) {
                             Icon(Icons.Filled.Computer, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
                             Text("Find on this Wi-Fi")
@@ -1026,12 +1026,12 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
         ) { Text("Check each step") }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalButton(
+            SkinTonalButton(
                 enabled = !testing,
                 onClick = {
                     val config = candidate()
                     problem = config.copy(name = config.name.ifEmpty { "Test" }).problem()
-                    if (problem != null) return@FilledTonalButton
+                    if (problem != null) return@SkinTonalButton
                     testing = true
                     result = null
                     steps = null
@@ -1053,7 +1053,7 @@ private fun ConnectionForm(initial: NetConfig, modifier: Modifier, onCancel: () 
             ) { Text("Test") }
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onCancel) { Text("Cancel") }
-            Button(
+            SkinButton(
                 onClick = {
                     val config = candidate()
                     problem = config.problem()

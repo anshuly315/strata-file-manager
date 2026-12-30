@@ -55,7 +55,6 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -105,6 +104,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import app.strata.skin.SkinTonalButton
 
 private fun clock(millis: Int): String {
     val seconds = (millis / 1000).coerceAtLeast(0)
@@ -400,7 +400,7 @@ private fun OneVideo(
         if (failed) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Android's own player can't play this video.", color = Color.White, textAlign = TextAlign.Center)
-                FilledTonalButton(onClick = onOpenElsewhere) { Text("Open with…") }
+                SkinTonalButton(onClick = onOpenElsewhere) { Text("Open with…") }
             }
         } else {
             AndroidView(
@@ -485,7 +485,7 @@ private fun OneVideo(
         }
 
         if (locked && controls && !floating) {
-            FilledTonalButton(onClick = { locked = false }, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp)) {
+            SkinTonalButton(onClick = { locked = false }, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp)) {
                 Icon(Icons.Filled.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                 Text("Unlock the screen", modifier = Modifier.padding(start = 8.dp))
             }

@@ -20,7 +20,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import app.strata.motion.MovingDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,6 +52,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.NumberFormat
+import app.strata.skin.SkinTonalButton
 
 /** Everything Strata knows about the selected files: where, how big, when, who may do what, and checksums. */
 @Composable
@@ -199,7 +199,7 @@ fun PropertiesDialog(entries: List<FileEntry>, onDismiss: () -> Unit) {
                                 trackColor = colors.progressTrack,
                             )
                         }
-                        else -> FilledTonalButton(
+                        else -> SkinTonalButton(
                             onClick = {
                                 summing = true
                                 problem = null

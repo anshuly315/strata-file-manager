@@ -32,7 +32,6 @@ import app.strata.motion.MovingDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,6 +76,7 @@ import app.strata.vfs.FileEntry
 import app.strata.vfs.Paths
 import app.strata.vfs.TypeGroups
 import kotlinx.coroutines.launch
+import app.strata.skin.SkinTonalButton
 
 private enum class FileSort(val label: String) {
     NEWEST("Newest first"), OLDEST("Oldest first"), LARGEST("Largest first"), SMALLEST("Smallest first"), NAME("Name"), TYPE("Type")
@@ -263,7 +263,7 @@ fun FilesScreen(
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.weight(1f),
                         )
-                        FilledTonalButton(onClick = { confirm = true }) { Text("Delete ${chosen.size}") }
+                        SkinTonalButton(onClick = { confirm = true }) { Text("Delete ${chosen.size}") }
                     }
                 }
             },
@@ -330,7 +330,7 @@ fun FilesScreen(
                                     "Apps not opened for ${app.strata.tools.AppUses.UNUSED_DAYS} days, and what every app keeps in its cache.",
                                     style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary, modifier = Modifier.padding(top = 4.dp),
                                 )
-                                FilledTonalButton(onClick = onOpenUnusedApps, modifier = Modifier.padding(top = 12.dp)) { Text("Look at apps") }
+                                SkinTonalButton(onClick = onOpenUnusedApps, modifier = Modifier.padding(top = 12.dp)) { Text("Look at apps") }
                             }
                         }
                     }
@@ -407,7 +407,7 @@ private fun DuplicatesCard(state: HomeState, onFind: () -> Unit, onCancel: () ->
             TextButton(onClick = onCancel, modifier = Modifier.padding(top = 4.dp)) { Text("Stop") }
         } else {
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalButton(onClick = onFind) { Text(if (found == null) "Find duplicates" else "Look again") }
+                SkinTonalButton(onClick = onFind) { Text(if (found == null) "Find duplicates" else "Look again") }
                 if (!found.isNullOrEmpty()) {
                     TextButton(onClick = onSelectExtras, modifier = Modifier.padding(start = 8.dp)) { Text("Select the extras") }
                 }

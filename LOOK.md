@@ -28,8 +28,10 @@ Paths are under `app/src/main/kotlin/app/strata/`.
 | Top bars | `skinTopBarColors()`, `barTextButtonColors()` | colours of your own |
 | Movement | `LocalMotion.current`: `spatial()` for place and size, `effect()` for fades and colour, `press()` for touch, `millis()` for the rest (`motion/SkinMotion.kt`) | `tween(300)`, `spring()` |
 | Changing screens or bars | `motion/Transitions.kt` | a new enter and exit |
-| The back swipe | `BackSwipe` (`motion/BackSwipe.kt`) | `BackHandler`, unless Back asks a question |
+| The back swipe | `BackSwipe` for a step inside a screen, `LeaveSwipe` for the last step out of it (`motion/`) | `BackHandler`, unless Back asks a question |
+| Pages that lie behind a back swipe | `rememberPages`, `asCard`, `cardSwitch` with a `BackPeek` (`motion/BackPeek.kt`) | an `AnimatedContent` of your own |
 | Something pressed | `rememberPressFeel` and `squeeze` (`motion/PressFeel.kt`) | a scale of your own |
+| A filled or outlined button | `SkinButton`, `SkinTonalButton`, `SkinOutlinedButton` (`skin/SkinButtons.kt`) | Material's own, a pill in every skin |
 | Dialogs | `MovingDialog` (`motion/Effects.kt`) | `AlertDialog` |
 | One answer of several | `ChoiceChip`, `Modifier.picks` (`feel/Feel.kt`) | `FilterChip`, which TalkBack reads as a tick box |
 | Several answers at once | `FilterChip` | |

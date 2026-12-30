@@ -3,6 +3,17 @@
 What changed for people who use Strata, newest first. The version is the number of commits, so many numbers were never
 published. The headings are days of work, with the version each day ended on.
 
+## Not published yet
+
+**Added**
+- A back swipe shows where it leads: the folder or screen before this one lies behind, and this one comes away as a card.
+  Folders from memory only; where the last one isn't known any more, the screen shrinks as before
+
+**Changed**
+- Square skins are square everywhere: panels, highlights, rows in lists and the round button follow the skin's corners
+- Every pop-up, fold and player bar moves the way the skin and the Motion setting say, and stands still when Motion is off
+- Swipe to delete writes in black or white, whichever reads better on the skin's red
+
 ## 0.2.335 · 27 December 2026
 
 **Removed**

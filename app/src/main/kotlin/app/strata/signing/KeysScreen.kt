@@ -21,11 +21,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -67,6 +65,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
+import app.strata.skin.SkinTonalButton
+import app.strata.skin.SkinButton
 
 /** Strata's signing keys: make one, bring one in, keep a copy safe, rename or remove it. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -132,8 +132,8 @@ fun KeysScreen(onBack: () -> Unit) {
                         color = colors.textSecondary,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { making = true }) { Text("Make a key") }
-                        FilledTonalButton(onClick = { pick.launch(arrayOf("*/*")) }) { Text("Bring one in") }
+                        SkinButton(onClick = { making = true }) { Text("Make a key") }
+                        SkinTonalButton(onClick = { pick.launch(arrayOf("*/*")) }) { Text("Bring one in") }
                     }
                     Text(
                         "Bring in a .p12, .pfx or .bks keystore, or pick a .pk8 key and its .pem certificate together.",

@@ -46,7 +46,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import app.strata.motion.MovingDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -195,7 +194,7 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.error,
                             )
-                            FilledTonalButton(onClick = { setPalette(ContrastCheck.fix(palette)) }) { Text("Fix contrast") }
+                            SkinTonalButton(onClick = { setPalette(ContrastCheck.fix(palette)) }) { Text("Fix contrast") }
                         }
                         Switch2("Take the accent from the wallpaper", "Android 12 and newer. The accent colours above are then ignored.", draft.dynamicColor) {
                             draft = draft.copy(dynamicColor = it)
@@ -337,7 +336,7 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
                             }
                             BackdropKind.PHOTO -> {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilledTonalButton(onClick = { photoPicker.launch("image/*") }) { Text("Change photo") }
+                                    SkinTonalButton(onClick = { photoPicker.launch("image/*") }) { Text("Change photo") }
                                     TextButton(onClick = {
                                         scope.launch {
                                             val pixels = withContext(Dispatchers.IO) { BackdropPhotos.pixels(draft.backdrop.image) }
@@ -439,7 +438,7 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary,
                         )
-                        FilledTonalButton(onClick = { json = true }) { Text("Edit as JSON") }
+                        SkinTonalButton(onClick = { json = true }) { Text("Edit as JSON") }
                     }
                     Spacer(Modifier.height(24.dp))
                 }

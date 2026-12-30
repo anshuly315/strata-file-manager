@@ -29,7 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -75,6 +74,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import app.strata.skin.SkinTonalButton
 
 /**
  * An archive opened like a folder: look through it, then unpack all of it or only what is picked.
@@ -336,7 +336,7 @@ fun ArchiveScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("Goes into a new folder next to the archive", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        FilledTonalButton(onClick = { unpack(selection) }) { Text("Extract ${selection.size}") }
+                        SkinTonalButton(onClick = { unpack(selection) }) { Text("Extract ${selection.size}") }
                     }
                 }
             },
@@ -345,7 +345,7 @@ fun ArchiveScreen(
             when {
                 problem != null -> Column(Modifier.fillMaxSize().padding(padding).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(problem.orEmpty(), style = MaterialTheme.typography.bodyLarge)
-                    FilledTonalButton(onClick = { onShowFolder(archive.parent ?: "/") }) { Text("Show in folder") }
+                    SkinTonalButton(onClick = { onShowFolder(archive.parent ?: "/") }) { Text("Show in folder") }
                 }
                 found == null -> LoadingRows(Modifier.fillMaxSize().padding(padding))
                 else -> LazyColumn(

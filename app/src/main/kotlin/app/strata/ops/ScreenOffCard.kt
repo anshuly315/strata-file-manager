@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.strata.skin.LocalSkin
+import app.strata.skin.SkinButton
 import app.strata.skin.skinCard
 
 /** Whether Android lets Strata run in the background without its battery limits. */
@@ -63,7 +63,7 @@ fun ScreenOffCard(modifier: Modifier = Modifier) {
                 modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                SkinButton(
                     onClick = {
                         runCatching {
                             context.startActivity(

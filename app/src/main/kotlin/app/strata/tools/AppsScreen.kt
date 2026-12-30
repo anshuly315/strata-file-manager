@@ -18,7 +18,6 @@ import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.FilledTonalButton
 import app.strata.skin.pillShape
 import app.strata.skin.skinCard
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -105,6 +104,7 @@ import java.io.OutputStream
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import app.strata.skin.SkinTonalButton
 
 /** One installed app, as the list shows it. */
 private class AppRow(
@@ -604,8 +604,8 @@ private fun UseCard(
                 color = colors.textSecondary,
             )
         }
-        if (!access) FilledTonalButton(onClick = onAllow) { Text("Allow") }
-        else if (onClear != null) FilledTonalButton(onClick = onClear) { Text(if (whole) "Clear all" else "Clear") }
+        if (!access) SkinTonalButton(onClick = onAllow) { Text("Allow") }
+        else if (onClear != null) SkinTonalButton(onClick = onClear) { Text(if (whole) "Clear all" else "Clear") }
     }
 }
 

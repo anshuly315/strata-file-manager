@@ -1,5 +1,7 @@
 package app.strata.skin
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,5 +32,12 @@ class CornersTest {
         assertTrue(sharp.containsAll(listOf("terminal", "classic", "drafting", "paper")))
         assertFalse("midnight" in sharp)
         assertFalse("high-contrast" in sharp)
+    }
+
+    @Test
+    fun `joined rows are square in a square skin and never rounder than its cards`() {
+        assertEquals(RoundedCornerShape(0.dp), Joined.shape(0, 1, card = 0))
+        assertEquals(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 6.dp, bottomEnd = 6.dp), Joined.shape(0, 3, card = 6))
+        assertEquals(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 6.dp, bottomEnd = 6.dp), Joined.shape(0, 3, card = 22))
     }
 }

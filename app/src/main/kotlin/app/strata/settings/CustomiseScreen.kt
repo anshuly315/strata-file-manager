@@ -27,12 +27,10 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -64,6 +62,8 @@ import app.strata.skin.barTitle
 import app.strata.skin.skinCard
 import app.strata.skin.skinTopBarColors
 import kotlinx.coroutines.launch
+import app.strata.skin.SkinOutlinedButton
+import app.strata.skin.SkinTonalButton
 
 /**
  * Where the bars and panels are arranged, as Refile's Customize screen: the title bar's shortcuts, the
@@ -270,7 +270,7 @@ fun CustomiseScreen(onBack: () -> Unit) {
 
                 Block("A folder's ⋮ menu", "Open the menu in any folder and choose Edit menu at the bottom to hide items or change their order.") {}
 
-                OutlinedButton(
+                SkinOutlinedButton(
                     onClick = { Customise.reset(context); say("Back to the usual layout") },
                     enabled = !Customise.isDefault,
                     modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -297,7 +297,7 @@ private fun SwipePick(title: String, chosen: SwipeChoice, onPick: (SwipeChoice) 
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        FilledTonalButton(onClick = { menu = true }) {
+        SkinTonalButton(onClick = { menu = true }) {
             Text(chosen.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 for (choice in SwipeChoice.entries) {

@@ -108,7 +108,6 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -208,6 +207,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import app.strata.skin.SkinTonalButton
 
 /**
  * The top of a pane: which pane has focus, the path (or the search), and the note that the helper is serving it.
@@ -725,7 +725,7 @@ private fun LockedFolder(elevated: ElevatedState, onSetUp: () -> Unit, modifier:
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(16.dp))
-        FilledTonalButton(onClick = onSetUp) { Text("Set up elevated access") }
+        SkinTonalButton(onClick = onSetUp) { Text("Set up elevated access") }
     }
 }
 

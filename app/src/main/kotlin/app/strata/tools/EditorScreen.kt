@@ -48,7 +48,6 @@ import app.strata.motion.MovingDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -102,6 +101,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.strata.skin.SkinTonalButton
 
 /** Above this the text field gets too slow to type in. */
 private const val MAX_BYTES = 512 * 1024
@@ -575,7 +575,7 @@ fun EditorScreen(
 private fun Notice(text: String, action: String?, onAction: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(text, style = MaterialTheme.typography.bodyLarge)
-        if (action != null) FilledTonalButton(onClick = onAction) { Text(action) }
+        if (action != null) SkinTonalButton(onClick = onAction) { Text(action) }
     }
 }
 

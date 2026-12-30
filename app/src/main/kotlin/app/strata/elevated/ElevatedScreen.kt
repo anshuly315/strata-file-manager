@@ -29,7 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -65,6 +64,7 @@ import app.strata.skin.LocalSkin
 import app.strata.skin.SkinBackdrop
 import app.strata.skin.skinBarColor
 import app.strata.skin.skinCard
+import app.strata.skin.SkinTonalButton
 
 /** Where the person turns elevated access on and sees which method is in use. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -279,7 +279,7 @@ private fun WirelessCard(elevated: ElevatedState, wireless: WirelessState) {
                     }
                 }
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalButton(
+                    SkinTonalButton(
                         onClick = { WirelessAdb.submitCode(code, port.toIntOrNull().takeIf { waitingForScreen }) },
                         enabled = code.length == 6 && wireless.stage != AdbStage.PAIRING &&
                             (!waitingForScreen || port.isNotEmpty()),
@@ -300,14 +300,14 @@ private fun WirelessCard(elevated: ElevatedState, wireless: WirelessState) {
                     )
                 }
                 Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalButton(onClick = {
+                    SkinTonalButton(onClick = {
                         port.toIntOrNull()?.let { WirelessAdb.rememberPort(it) }
                         Elevated.setEnabled(true)
                     }) { Text("Start") }
                     TextButton(onClick = pair, modifier = Modifier.padding(start = 8.dp)) { Text("Pair again") }
                 }
             }
-            else -> FilledTonalButton(onClick = pair, modifier = Modifier.padding(top = 12.dp)) {
+            else -> SkinTonalButton(onClick = pair, modifier = Modifier.padding(top = 12.dp)) {
                 Text("Pair with this phone")
             }
         }
@@ -356,7 +356,7 @@ private fun Method(
         )
         Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary, modifier = Modifier.padding(top = 6.dp))
         if (actionLabel != null) {
-            FilledTonalButton(onClick = onAction, modifier = Modifier.padding(top = 12.dp)) { Text(actionLabel) }
+            SkinTonalButton(onClick = onAction, modifier = Modifier.padding(top = 12.dp)) { Text(actionLabel) }
         }
     }
 }

@@ -28,9 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -83,6 +81,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
 import java.util.zip.ZipFile
+import app.strata.skin.SkinTonalButton
+import app.strata.skin.SkinButton
 
 /** What an APK file says about the app inside it. */
 private class ApkInfo(
@@ -391,7 +391,7 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
                         val working = install is InstallState.Working
                         val older = now != null && now.versionCode > apk.versionCode
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Button(
+                            SkinButton(
                                 enabled = !working && hasBase,
                                 onClick = {
                                     if (!context.packageManager.canRequestPackageInstalls()) {
@@ -418,7 +418,7 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
                                 )
                             }
                             if (now != null) {
-                                FilledTonalButton(onClick = {
+                                SkinTonalButton(onClick = {
                                     context.packageManager.getLaunchIntentForPackage(apk.packageName)?.let {
                                         runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                                     }
@@ -498,7 +498,7 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
                     Column(Modifier.fillMaxWidth().skinCard().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Check and sign", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(enabled = !checking, onClick = {
+                            SkinTonalButton(enabled = !checking, onClick = {
                                 checking = true
                                 scope.launch {
                                     checked = withContext(Dispatchers.IO) {
@@ -509,7 +509,7 @@ fun ApkScreen(path: String, onBack: () -> Unit, onExplore: (() -> Unit)? = null,
                                     checking = false
                                 }
                             }) { Text("Check signature") }
-                            Button(enabled = toInstall.isNotEmpty() && localFile != null, onClick = { signing = true }) { Text("Sign with my key…") }
+                            SkinButton(enabled = toInstall.isNotEmpty() && localFile != null, onClick = { signing = true }) { Text("Sign with my key…") }
                         }
                         if (checking) LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.progress, trackColor = colors.progressTrack)
                         checked?.let { app.strata.signing.SignatureCheckResult(it) }

@@ -24,12 +24,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -121,8 +119,8 @@ fun SkinShowcase(
                 ShowcaseTab.ICONS -> ShowcaseIcons(skin, dark)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = onUse, enabled = !inUse, modifier = Modifier.weight(1f)) { Text(if (inUse) "In use" else "Use this skin") }
-                OutlinedButton(onClick = onCustomise, modifier = Modifier.weight(1f)) { Text("Customise a copy") }
+                SkinButton(onClick = onUse, enabled = !inUse, modifier = Modifier.weight(1f)) { Text(if (inUse) "In use" else "Use this skin") }
+                SkinOutlinedButton(onClick = onCustomise, modifier = Modifier.weight(1f)) { Text("Customise a copy") }
             }
         }
     }

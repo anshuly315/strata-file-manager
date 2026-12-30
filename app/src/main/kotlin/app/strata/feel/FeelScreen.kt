@@ -26,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +51,7 @@ import app.strata.skin.SkinBackdrop
 import app.strata.skin.barTitle
 import app.strata.skin.skinCard
 import app.strata.skin.skinTopBarColors
+import app.strata.skin.SkinTonalButton
 
 /** Where the person sets how Strata answers the hand: vibration, swipes, dragging and pinching. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -154,7 +154,7 @@ private fun Pick(title: String, chosen: SwipeChoice, onPick: (SwipeChoice) -> Un
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        FilledTonalButton(onClick = { menu = true }) {
+        SkinTonalButton(onClick = { menu = true }) {
             Text(chosen.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 for (choice in SwipeChoice.entries) {
@@ -182,7 +182,7 @@ internal fun DoubleTapPick(chosen: app.strata.settings.BarAction?) {
             Text("Double-tap an empty spot", style = MaterialTheme.typography.bodyLarge)
             Text("Between or below the files in a folder", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
         }
-        FilledTonalButton(onClick = { menu = true }) {
+        SkinTonalButton(onClick = { menu = true }) {
             Text(chosen?.label ?: "Nothing", maxLines = 1, overflow = TextOverflow.Ellipsis)
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Nothing") }, onClick = { menu = false; FeelStore.update { it.copy(doubleTap = null) } })

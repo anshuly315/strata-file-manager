@@ -24,8 +24,9 @@ object Joined {
 
     /** The shape of row [index] of [count]. [card] is the skin's card corner; [small] is for short rows. */
     fun shape(index: Int, count: Int, card: Int, small: Boolean = false): RoundedCornerShape {
-        val outer = (if (small) card.coerceIn(8, 16) else card.coerceIn(12, 28)).dp
-        val inner = if (small) 4.dp else 6.dp
+        val outer = (if (small) card.coerceAtMost(16) else card.coerceAtMost(28)).coerceAtLeast(0).dp
+        // A square skin's rows are square all round.
+        val inner = minOf(if (small) 4.dp else 6.dp, outer)
         val top = if (index == 0) outer else inner
         val bottom = if (index == count - 1) outer else inner
         return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)

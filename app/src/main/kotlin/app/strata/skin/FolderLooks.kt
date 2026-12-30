@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -188,7 +187,7 @@ fun FolderLookPicker(paths: List<String>, onDone: () -> Unit) {
         }
         Text("Cover photo", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { picker.launch("image/*") }) { Text(if (hasCover) "Change photo" else "Choose photo") }
+            SkinOutlinedButton(onClick = { picker.launch("image/*") }) { Text(if (hasCover) "Change photo" else "Choose photo") }
             if (hasCover) TextButton(onClick = { FolderLooks.clearCover(context, paths); onDone() }) { Text("Remove photo") }
         }
     }

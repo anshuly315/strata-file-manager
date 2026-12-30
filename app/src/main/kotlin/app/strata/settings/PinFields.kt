@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,6 +25,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.strata.motion.MovingDialog
+import app.strata.skin.SkinButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -62,7 +62,7 @@ fun PinQuestion(button: String, onRight: () -> Unit) {
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PinField(pin, "PIN", wait == 0L, if (wait > 0) "Too many wrong tries. Wait ${(wait + 999) / 1000} seconds." else problem, Modifier.focusRequester(focus), ::check) { pin = it; problem = null }
-        Button(enabled = !busy && pin.length >= 4 && wait == 0L, onClick = ::check) { Text(button) }
+        SkinButton(enabled = !busy && pin.length >= 4 && wait == 0L, onClick = ::check) { Text(button) }
     }
 }
 

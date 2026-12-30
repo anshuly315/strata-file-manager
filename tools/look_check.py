@@ -23,6 +23,8 @@ KINDS = {
              "LocalMotion.current: spatial(), press(), effect() or millis()", ("motion/SkinMotion.kt",)),
     "dialog": (re.compile(r"(?<!\w)AlertDialog\("), "MovingDialog (motion/Effects.kt)", ("motion/Effects.kt",)),
     "switch": (re.compile(r"(?<![\w.])Switch\("), "FeelSwitch in a row with Modifier.turns (feel/Feel.kt)", ("feel/Feel.kt",)),
+    "button": (re.compile(r"(?<![\w.])(?:Button|FilledTonalButton|OutlinedButton)\("),
+               "SkinButton, SkinTonalButton or SkinOutlinedButton (skin/SkinButtons.kt)", ("skin/SkinButtons.kt",)),
 }
 SHAPE = re.compile(r"\b(?:\w*CornerShape|CornerRadius|rememberPressFeel|skinCard)\(")
 FIXED_DP = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)f?\.dp\b")

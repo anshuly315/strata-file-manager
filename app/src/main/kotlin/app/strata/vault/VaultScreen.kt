@@ -32,11 +32,9 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Unarchive
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -82,6 +80,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import app.strata.skin.SkinTonalButton
+import app.strata.skin.SkinButton
 
 /** Where the vault lives: a hidden folder at the top of the phone's storage, so it outlasts reinstalling Strata. */
 val vaultFolder: File get() = File(Environment.getExternalStorageDirectory(), ".StrataVault")
@@ -514,7 +514,7 @@ private fun CreateVault(onBackup: () -> Unit, onCreate: (String) -> Unit) {
         var second by remember { mutableStateOf("") }
         Secret("Password", first) { first = it }
         Secret("Same password again", second) { second = it }
-        Button(onClick = { onCreate(first) }, enabled = first.length >= 4 && first == second) { Text("Make the vault") }
+        SkinButton(onClick = { onCreate(first) }, enabled = first.length >= 4 && first == second) { Text("Make the vault") }
         TextButton(onClick = onBackup) { Text("Bring back a backup instead") }
         if (first.isNotEmpty() && first.length < 4) Text("Use at least 4 characters.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
     }
@@ -529,14 +529,14 @@ private fun Unlock(fingerprint: (() -> Unit)?, pending: Int, onPassword: (String
         Text("The vault is locked", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         if (pending > 0) Text("Open it to move ${if (pending == 1) "the file" else "the $pending items"} in.", color = colors.textSecondary)
         if (fingerprint != null) {
-            FilledTonalButton(onClick = fingerprint) {
+            SkinTonalButton(onClick = fingerprint) {
                 Icon(Icons.Filled.Fingerprint, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text("Open with fingerprint")
             }
         }
         Secret("Password", typed) { typed = it }
-        Button(onClick = { onPassword(typed) }, enabled = typed.isNotEmpty()) { Text("Open") }
+        SkinButton(onClick = { onPassword(typed) }, enabled = typed.isNotEmpty()) { Text("Open") }
     }
 }
 

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.strata.skin.LocalSkin
+import app.strata.skin.SkinButton
 
 /** How long Strata may stay in the background before it asks to be unlocked again. */
 enum class LockDelay(val label: String, val millis: Long) {
@@ -189,7 +189,7 @@ fun AppLockCover(activity: Activity) {
             Text("Strata is locked", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = colors.text)
             Text(if (AppLock.ownPin) "Type Strata's PIN" else "Use your fingerprint, face or screen lock", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
             Spacer(Modifier.height(24.dp))
-            if (AppLock.ownPin) PinQuestion("Unlock") { AppLock.openedByPin() } else Button(onClick = { AppLock.unlock(activity) }) { Text("Unlock") }
+            if (AppLock.ownPin) PinQuestion("Unlock") { AppLock.openedByPin() } else SkinButton(onClick = { AppLock.unlock(activity) }) { Text("Unlock") }
         }
     }
 }
