@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -45,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.strata.motion.MovingDialog
+import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
 import app.strata.vfs.Paths
 import app.strata.vfs.SongTagFiles
@@ -133,7 +133,7 @@ fun SongTagDialog(paths: List<String>, onDismiss: () -> Unit, onDone: (String) -
                     val now = cover ?: covers.first().takeIf { first -> covers.all { it.contentEquals(first) } }
                     val shown = remember(now) { now?.takeIf { it.isNotEmpty() }?.let { BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inSampleSize = if (it.size > 400_000) 4 else 1 }) }?.asImageBitmap() }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(84.dp).clip(RoundedCornerShape(12.dp)).background(colors.card), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(84.dp).clip(Corner.ROW.shape).background(colors.card), contentAlignment = Alignment.Center) {
                             if (shown != null) Image(shown, contentDescription = "Cover picture", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                             else Icon(Icons.Filled.MusicNote, contentDescription = "No cover picture", tint = colors.kindAudio)
                         }

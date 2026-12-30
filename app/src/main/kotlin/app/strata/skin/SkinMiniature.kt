@@ -147,7 +147,7 @@ private fun SmallHome(search: Boolean) {
             for ((icon, on) in listOf(Icons.Rounded.Home to true, Icons.Rounded.Handyman to false)) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     val tint = if (on) c.barMark else c.barQuiet
-                    Box(Modifier.clip(CircleShape).background(if (on) tint.copy(alpha = 0.18f) else Color.Transparent).padding(horizontal = 14.dp, vertical = 4.dp)) {
+                    Box(Modifier.clip(pillShape).background(if (on) tint.copy(alpha = 0.18f) else Color.Transparent).padding(horizontal = 14.dp, vertical = 4.dp)) {
                         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
                     }
                 }

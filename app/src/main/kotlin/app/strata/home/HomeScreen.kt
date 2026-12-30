@@ -5,6 +5,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.graphicsLayer
 import app.strata.feel.pinchSteps
+import app.strata.skin.Corner
+import app.strata.skin.pillShape
 import java.text.NumberFormat
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -76,7 +78,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SyncAlt
@@ -699,7 +700,7 @@ fun HomeScreen(
                             ) {
                                 items(recent.size, key = { recent[it].path }) { i ->
                                     val file = recent[i]
-                                    val press = rememberPressFeel(rest = 16.dp, held = 10.dp, squeezeTo = 0.93f)
+                                    val press = rememberPressFeel(rest = Corner.TILE.size, held = Corner.TILE.size * 0.6f, squeezeTo = 0.93f)
                                     Column(
                                         Modifier
                                             .width(88.dp)
@@ -863,7 +864,7 @@ fun HomeScreen(
                                         onClick = { onOpenFolder(path) },
                                         label = { Text(Paths.name(path).ifEmpty { "Device" }, maxLines = 1) },
                                         leadingIcon = { Icon(Icons.Filled.Bookmark, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                        shape = RoundedCornerShape(50),
+                                        shape = pillShape,
                                         colors = AssistChipDefaults.assistChipColors(labelColor = colors.text, leadingIconContentColor = colors.accent),
                                     )
                                 }
@@ -1146,7 +1147,7 @@ private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier =
     val look = app.strata.skin.rememberPackLook()
     // In a skin with its own pictures the app takes the pack's colour nearest its own (WhatsApp stays green).
     val appColour = remember(icon) { icon?.first?.let(::mainColourOf) }
-    val press = rememberPressFeel(rest = 16.dp, held = 10.dp, squeezeTo = 0.93f)
+    val press = rememberPressFeel(rest = Corner.TILE.size, held = Corner.TILE.size * 0.6f, squeezeTo = 0.93f)
     val size = homeBadge() - 2.dp
     Column(
         modifier
@@ -1218,7 +1219,7 @@ private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier =
 /** The last tile of the card: add a folder of your own. */
 @Composable
 private fun AddSourceItem(tint: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val press = rememberPressFeel(rest = 16.dp, held = 10.dp, squeezeTo = 0.93f)
+    val press = rememberPressFeel(rest = Corner.TILE.size, held = Corner.TILE.size * 0.6f, squeezeTo = 0.93f)
     val size = 52.dp
     Column(
         modifier
@@ -1509,7 +1510,7 @@ private fun HomeTabs(tab: Int, onPick: (Int) -> Unit) {
                 verticalArrangement = Arrangement.Center,
             ) {
                 Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(if (on) tint.copy(alpha = 0.18f) else Color.Transparent).padding(horizontal = 20.dp, vertical = 4.dp),
+                    Modifier.clip(pillShape).background(if (on) tint.copy(alpha = 0.18f) else Color.Transparent).padding(horizontal = 20.dp, vertical = 4.dp),
                 ) {
                     Icon(page.second, contentDescription = null, tint = tint)
                 }
@@ -1676,7 +1677,7 @@ private fun TileCard(tile: Tile, modifier: Modifier = Modifier) {
 @Composable
 private fun TileBadge(tile: Tile, modifier: Modifier = Modifier) {
     val colors = LocalSkin.current.colors
-    val press = rememberPressFeel(rest = 22.dp, held = 14.dp, squeezeTo = 0.93f)
+    val press = rememberPressFeel(rest = Corner.PANEL.size, held = Corner.PANEL.size * 0.6f, squeezeTo = 0.93f)
     Column(
         modifier
             .squeeze(press)
@@ -2197,7 +2198,7 @@ private fun FoldTitle(title: String, folded: Boolean, modifier: Modifier = Modif
     val turn by animateFloatAsState(if (folded) -90f else 0f, LocalMotion.current.effect<Float>(200), label = "fold")
     Row(
         modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(Corner.ROW.shape)
             .clickable(onClickLabel = if (folded) "Show $title" else "Hide $title", onClick = onToggle)
             .semantics { heading(); stateDescription = if (folded) "Folded" else "Open" }
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -2263,7 +2264,7 @@ private fun RecentCard(recent: List<FileEntry>, size: CardSize, modifier: Modifi
     val small = size == CardSize.S
     val across = if (small) 2 else 3
     Column(modifier.fillMaxWidth().skinCard().padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 12.dp)) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onAll).padding(horizontal = 6.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clip(Corner.ROW.shape).clickable(onClick = onAll).padding(horizontal = 6.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (small) "Recent" else "Recent files", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Text(if (small) "All" else "Show all", style = MaterialTheme.typography.labelLarge, color = colors.accent)
         }
@@ -2271,7 +2272,7 @@ private fun RecentCard(recent: List<FileEntry>, size: CardSize, modifier: Modifi
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (file in row) {
                     Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onOpen(file) }.padding(vertical = 6.dp),
+                        Modifier.weight(1f).clip(Corner.ROW.shape).clickable { onOpen(file) }.padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         app.strata.browser.KindIcon(file, selected = false, base = if (small) 48.dp else 72.dp)

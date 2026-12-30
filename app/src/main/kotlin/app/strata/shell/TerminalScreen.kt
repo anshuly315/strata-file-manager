@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -58,6 +57,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
 import app.strata.tools.ToolScaffold
 import kotlinx.coroutines.Dispatchers
@@ -171,7 +171,7 @@ fun TerminalScreen(startDir: String, onBack: () -> Unit) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
             val screen = if (colors.isDark) Color(0xFF0D0F12) else Color(0xFF15181D)
-            SelectionContainer(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp).background(screen, RoundedCornerShape(14.dp))) {
+            SelectionContainer(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp).background(screen, Corner.ROW.shape)) {
                 if (lines.isEmpty()) {
                     Text(
                         if (Shell.elevated) "Type a command below. It runs as ${Shell.who}, so take care: nothing asks before it changes things."

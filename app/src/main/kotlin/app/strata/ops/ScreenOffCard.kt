@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -23,12 +22,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.strata.skin.LocalSkin
+import app.strata.skin.skinCard
 
 /** Whether Android lets Strata run in the background without its battery limits. */
 fun runsFreely(context: Context): Boolean =
@@ -48,10 +49,9 @@ fun ScreenOffCard(modifier: Modifier = Modifier) {
     if (free) return
     val colors = LocalSkin.current.colors
     Surface(
-        color = colors.card,
+        color = Color.Transparent,
         contentColor = colors.text,
-        shape = RoundedCornerShape(LocalSkin.current.skin.shape.card.coerceIn(0, 28).dp),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().skinCard(),
     ) {
         Column(Modifier.padding(16.dp)) {
             Text("Keep copying with the screen off", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

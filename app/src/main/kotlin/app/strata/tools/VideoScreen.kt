@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import app.strata.feel.unspoken
 import app.strata.feel.slidesAlong
+import app.strata.skin.Corner
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import android.content.pm.ActivityInfo
@@ -22,7 +23,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SkipNext
@@ -479,7 +479,7 @@ private fun OneVideo(
         said?.takeIf { !floating }?.let { word ->
             Text(
                 word, color = Color.White, style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(16.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
+                modifier = Modifier.background(Color.Black.copy(alpha = 0.55f), Corner.TILE.shape).padding(horizontal = 18.dp, vertical = 10.dp),
             )
         }
 

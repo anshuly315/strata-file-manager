@@ -507,7 +507,7 @@ internal fun SkinListPreview(skin: Skin, dark: Boolean, modifier: Modifier = Mod
     SkinTheme(shown) {
         val active = LocalSkin.current
         val colors = active.colors
-        SkinBackdrop(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(16.dp)).border(1.dp, colors.line, RoundedCornerShape(16.dp))) {
+        SkinBackdrop(modifier.fillMaxWidth().height(height).clip(Corner.TILE.shape).border(1.dp, colors.line, Corner.TILE.shape)) {
             Column {
                 Row(
                     Modifier.fillMaxWidth().background(skinBarColor()).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -644,7 +644,7 @@ private fun ColourRow(label: String, hex: String, suggestions: List<String>, onC
     val colors = LocalSkin.current.colors
     var picking by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { picking = true }.padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().clip(Corner.SMALL.shape).clickable { picking = true }.padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(28.dp).clip(CircleShape).background(hex.toColor()).border(1.dp, colors.line, CircleShape))
@@ -666,7 +666,7 @@ private fun PartRow(label: String, hex: String?, suggestions: List<String>, onCh
     val colors = LocalSkin.current.colors
     var picking by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { picking = true }.padding(vertical = 2.dp),
+        Modifier.fillMaxWidth().clip(Corner.SMALL.shape).clickable { picking = true }.padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -711,7 +711,7 @@ private fun ColourDialog(title: String, initial: String, suggestions: List<Strin
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(argb)).border(1.dp, colors.line, RoundedCornerShape(12.dp)))
+                Box(Modifier.fillMaxWidth().height(44.dp).clip(Corner.ROW.shape).background(Color(argb)).border(1.dp, colors.line, Corner.ROW.shape))
                 Text("Hue", style = MaterialTheme.typography.labelMedium, modifier = Modifier.unspoken())
                 Slider(value = hue, onValueChange = { hue = it; typed = hexOf(it, strength, brightness) }, valueRange = 0f..360f, modifier = Modifier.slides("Hue"))
                 Text("Strength", style = MaterialTheme.typography.labelMedium, modifier = Modifier.unspoken())

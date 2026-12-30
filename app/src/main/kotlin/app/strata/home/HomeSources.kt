@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Folder
@@ -37,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.strata.motion.MovingDialog
+import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
 import app.strata.vfs.AppSource
 import app.strata.vfs.AppSources
@@ -152,7 +152,7 @@ fun AddSourceDialog(storage: String, found: List<AppSource>, onDismiss: () -> Un
                     }
                     items(folders, key = { it }) { folder ->
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { at = Paths.join(at, folder) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                            Modifier.fillMaxWidth().clip(Corner.ROW.shape).clickable { at = Paths.join(at, folder) }.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(Icons.Filled.Folder, contentDescription = null, tint = colors.folder, modifier = Modifier.size(22.dp))

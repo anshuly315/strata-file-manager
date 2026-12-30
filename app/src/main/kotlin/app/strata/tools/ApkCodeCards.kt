@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
@@ -50,6 +49,7 @@ import app.strata.apk.ApkCode
 import app.strata.apk.DexClass
 import app.strata.apk.Permissions
 import app.strata.apk.Tracker
+import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
 import app.strata.skin.skinCard
 import java.io.File
@@ -132,7 +132,7 @@ internal fun ApkPrivacyCard(code: ApkCode?, codeFailed: Boolean, permissions: Li
             Text(
                 if (showAll) "Hide the ${ordinary.size} ordinary ones" else "Show the ${ordinary.size} ordinary ones",
                 style = MaterialTheme.typography.labelLarge, color = colors.accent,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { showAll = !showAll }.padding(vertical = 4.dp),
+                modifier = Modifier.clip(Corner.SMALL.shape).clickable { showAll = !showAll }.padding(vertical = 4.dp),
             )
             if (showAll) {
                 for (p in ordinary.map { Permissions.plain(it, ownPackage) }.distinct().sorted()) Text(p, style = MaterialTheme.typography.bodySmall)

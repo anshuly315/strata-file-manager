@@ -4,6 +4,7 @@ import app.strata.feel.ChoiceChip
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import app.strata.skin.barTitle
+import app.strata.skin.pillShape
 import app.strata.skin.skinTopBarColors
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
@@ -13,7 +14,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -236,7 +236,7 @@ fun FilesScreen(
                                 selected = shownType == null,
                                 onClick = { type = null },
                                 label = { Text("All  ${types.sumOf { it.count }}") },
-                                shape = RoundedCornerShape(50),
+                                shape = pillShape,
                                 colors = chipColors,
                             )
                             for (group in types) {
@@ -244,7 +244,7 @@ fun FilesScreen(
                                     selected = shownType == group.label,
                                     onClick = { type = if (shownType == group.label) null else group.label },
                                     label = { Text("${group.label}  ${group.count}") },
-                                    shape = RoundedCornerShape(50),
+                                    shape = pillShape,
                                     colors = chipColors,
                                 )
                             }

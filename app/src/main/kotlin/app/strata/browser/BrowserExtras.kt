@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -48,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.strata.motion.MovingDialog
 import app.strata.ops.Operations
+import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
 import app.strata.vfs.FileEntry
 import app.strata.vfs.FileTypes
@@ -111,7 +111,7 @@ fun OrganiseDialog(selected: Int, onDismiss: () -> Unit, onPick: (OrganiseBy) ->
                 )
                 for (choice in OrganiseBy.entries) {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).picks(by == choice) { by = choice }.padding(vertical = 4.dp),
+                        Modifier.fillMaxWidth().clip(Corner.ROW.shape).picks(by == choice) { by = choice }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(selected = by == choice, onClick = null, modifier = Modifier.padding(12.dp))
@@ -247,7 +247,7 @@ fun QuickLookDialog(entry: FileEntry, onDismiss: () -> Unit, onOpen: () -> Unit,
         text = {
             Column {
                 Box(
-                    Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 360.dp).clip(RoundedCornerShape(16.dp)).background(colors.card),
+                    Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 360.dp).clip(Corner.TILE.shape).background(colors.card),
                     contentAlignment = Alignment.Center,
                 ) {
                     when (val g = glance) {

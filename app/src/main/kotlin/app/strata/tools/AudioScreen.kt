@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
@@ -78,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.strata.ops.Operations
+import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
 import app.strata.vfs.FileTypes
 import app.strata.vfs.NaturalOrder
@@ -269,7 +269,7 @@ fun AudioScreen(
                 )
                 else if (showWords && said != null) SongWords(said.first, said.second, positionMs) { at -> Music.seekTo(at.toInt()) }
                 else Box(
-                    Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp)).background(colors.card),
+                    Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(1f).clip(Corner.PANEL.shape).background(colors.card),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (art != null) {
@@ -382,7 +382,7 @@ private fun SongQueue(songs: List<String>, now: String, onPlay: (String) -> Unit
         items(songs.size) { i ->
             val song = songs[i]
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPlay(song) }.semantics { selected = song == now }.padding(start = 8.dp),
+                Modifier.fillMaxWidth().clip(Corner.ROW.shape).clickable { onPlay(song) }.semantics { selected = song == now }.padding(start = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -411,7 +411,7 @@ private fun SongWords(lines: List<Pair<Long, String>>, plain: String, positionMs
                 style = MaterialTheme.typography.titleMedium,
                 color = if (i == at) colors.accent else colors.textSecondary,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onSeek(lines[i].first) }.padding(vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().clip(Corner.SMALL.shape).clickable { onSeek(lines[i].first) }.padding(vertical = 8.dp),
             )
         }
     }

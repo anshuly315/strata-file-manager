@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -46,7 +45,9 @@ import app.strata.feel.CarryState
 import app.strata.feel.DropSpot
 import app.strata.feel.dropZone
 import app.strata.motion.LocalMotion
+import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
+import app.strata.skin.pillShape
 import kotlin.math.roundToInt
 
 /**
@@ -70,7 +71,7 @@ fun CarryLayer(carry: CarryState, besideOtherApp: Boolean) {
             null -> "Let go to put back"
         }
         val lift = with(density) { 72.dp.toPx() }
-        val shape = RoundedCornerShape(18.dp)
+        val shape = Corner.TILE.shape
         Row(
             Modifier
                 .offset {
@@ -118,7 +119,7 @@ private fun DropTarget(carry: CarryState, spot: DropSpot, label: String, icon: I
     val motion = LocalMotion.current
     val aimed = carry.spot == spot
     val grow by animateFloatAsState(if (aimed) 1.12f else 1f, motion.press(), label = "drop target")
-    val shape = RoundedCornerShape(50)
+    val shape = pillShape
     Row(
         Modifier
             .graphicsLayer {

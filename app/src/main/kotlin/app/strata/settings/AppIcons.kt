@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import app.strata.R
 import app.strata.StrataActivity
 import app.strata.motion.MovingDialog
+import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
 
 /**
@@ -107,11 +108,11 @@ internal fun AppIconDialog(onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (four in AppIcon.entries.chunked(4)) Row(Modifier.fillMaxWidth()) {
                     for (icon in four) Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { chosen = icon }.semantics { selected = icon == chosen }.padding(vertical = 6.dp),
+                        Modifier.weight(1f).clip(Corner.ROW.shape).clickable { chosen = icon }.semantics { selected = icon == chosen }.padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        val shape = RoundedCornerShape(15.dp)
-                        Box(Modifier.border(2.dp, if (icon == chosen) colors.accent else Color.Transparent, RoundedCornerShape(18.dp)).padding(4.dp).size(52.dp).clip(shape)) {
+                        val shape = RoundedCornerShape(15.dp) // look: the shape launchers give an icon
+                        Box(Modifier.border(2.dp, if (icon == chosen) colors.accent else Color.Transparent, RoundedCornerShape(18.dp)).padding(4.dp).size(52.dp).clip(shape)) { // look: runs around that icon
                             // Launchers show the middle two thirds of the drawing.
                             Image(painterResource(icon.back), contentDescription = null, modifier = Modifier.fillMaxSize().scale(1.5f))
                             Image(painterResource(icon.front), contentDescription = null, modifier = Modifier.fillMaxSize().scale(1.5f))

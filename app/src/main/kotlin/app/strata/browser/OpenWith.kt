@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +45,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.strata.skin.Corner
 import app.strata.skin.SkinStore
 import app.strata.skin.SkinTheme
 
@@ -178,7 +178,7 @@ private fun OpenWithDialog(
                         val icon = remember(app) { app.loadIcon(pm).toImage() }
                         val isKept = keptNow?.let { it.packageName == app.activityInfo.packageName && it.className == app.activityInfo.name } == true
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(app, always) }.padding(horizontal = 8.dp, vertical = 10.dp),
+                            Modifier.fillMaxWidth().clip(Corner.ROW.shape).clickable { onPick(app, always) }.padding(horizontal = 8.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(36.dp)) }

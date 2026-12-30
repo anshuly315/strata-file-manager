@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -51,6 +50,7 @@ import app.strata.skin.LocalSkin
 import app.strata.skin.PackIcon
 import app.strata.skin.SkinBackdrop
 import app.strata.skin.barTitle
+import app.strata.skin.skinCard
 import app.strata.skin.skinTopBarColors
 import app.strata.vfs.Paths
 
@@ -122,10 +122,9 @@ fun TransfersScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                         item(key = "screen-off") { ScreenOffCard() }
                         items(records, key = { it.id }) { r ->
                             Surface(
-                                color = colors.card,
+                                color = Color.Transparent,
                                 contentColor = colors.text,
-                                shape = RoundedCornerShape(LocalSkin.current.skin.shape.card.coerceIn(0, 28).dp),
-                                modifier = Modifier.fillMaxWidth().animateItem(),
+                                modifier = Modifier.fillMaxWidth().animateItem().skinCard(),
                             ) {
                                 Column(Modifier.clickable { open = if (open == r.id) null else r.id }.padding(16.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {

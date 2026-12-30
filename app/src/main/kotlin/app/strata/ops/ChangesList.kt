@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.MaterialTheme
@@ -32,12 +31,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.strata.skin.LocalSkin
+import app.strata.skin.skinCard
 import app.strata.vfs.Change
 import app.strata.vfs.ChangeKind
 import app.strata.vfs.Paths
@@ -98,9 +99,8 @@ fun ChangesList(header: @Composable () -> Unit) {
         item(key = "header") { header() }
         items(changes, key = { it.id }) { c ->
             Surface(
-                color = colors.card, contentColor = colors.text,
-                shape = RoundedCornerShape(LocalSkin.current.skin.shape.card.coerceIn(0, 28).dp),
-                modifier = Modifier.fillMaxWidth().animateItem(),
+                color = Color.Transparent, contentColor = colors.text,
+                modifier = Modifier.fillMaxWidth().animateItem().skinCard(),
             ) {
                 Column(Modifier.clickable { open = if (open == c.id) null else c.id }.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

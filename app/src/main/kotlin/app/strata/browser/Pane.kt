@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.unit.sp
+import app.strata.skin.Corner
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import androidx.compose.foundation.Image
@@ -340,7 +341,7 @@ fun PaneBody(
                 shouldStartDragAndDrop = { event -> event.mimeTypes().isNotEmpty() && event.toAndroidDragEvent().localState !is OwnDrag },
                 target = appTarget,
             )
-            .then(if (appHover) Modifier.border(2.dp, LocalSkin.current.colors.accent, RoundedCornerShape(16.dp)) else Modifier)
+            .then(if (appHover) Modifier.border(2.dp, LocalSkin.current.colors.accent, Corner.TILE.shape) else Modifier)
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -561,7 +562,7 @@ private fun Breadcrumbs(
             }
             Box {
                 val stepModifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(Corner.SMALL.shape)
                     .then(if (aimed) Modifier.background(colors.accent.copy(alpha = 0.2f)) else Modifier)
                     // Files carried onto a step of the path land in that folder; resting there opens it.
                     .dropZone { DropSpot.Folder(target, shown, tabId, opensOnHover = !last) }
@@ -1030,7 +1031,7 @@ private fun FileGrid(
                         onClick(entry)
                     },
                     { onLongClick(entry) },
-                    moving(motion).then(morphing).entrance(entrance, index).carryLook(carry, entry, RoundedCornerShape(4.dp)),
+                    moving(motion).then(morphing).entrance(entrance, index).carryLook(carry, entry, Corner.TINY.shape),
                 )
                 return@itemsIndexed
             }
@@ -1045,7 +1046,7 @@ private fun FileGrid(
                 tile,
                 cellsWidth / columns + if (local % columns < cellsWidth % columns) 1 else 0,
                 fill,
-                moving(motion).then(morphing).entrance(entrance, index).carryLook(carry, entry, RoundedCornerShape(16.dp)),
+                moving(motion).then(morphing).entrance(entrance, index).carryLook(carry, entry, Corner.TILE.shape),
             )
         }
         }
@@ -1226,7 +1227,7 @@ internal val LocalIconTap = androidx.compose.runtime.compositionLocalOf<((FileEn
 internal fun Modifier.iconTap(entry: FileEntry, onLongClick: () -> Unit): Modifier {
     val tap = LocalIconTap.current ?: return this
     val haptics = LocalHaptics.current
-    return clip(RoundedCornerShape(10.dp)).combinedClickable(onClickLabel = "Select", onClick = { haptics.tick(); tap(entry) }, onLongClick = onLongClick)
+    return clip(Corner.ROW.shape).combinedClickable(onClickLabel = "Select", onClick = { haptics.tick(); tap(entry) }, onLongClick = onLongClick)
 }
 
 /** Tells TalkBack that something is among the picked ones; the tint and tick that show it are only for the eye. */
@@ -1524,7 +1525,7 @@ private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTi
                     .align(Alignment.BottomCenter)
                     .padding(bottom = box * 0.1f)
                     .graphicsLayer { alpha = 1f - tick }
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(RoundedCornerShape(3.dp)) // look: the label drawn on a file's icon
                     .background(tint)
                     .padding(horizontal = 3.dp, vertical = 1.dp),
             )

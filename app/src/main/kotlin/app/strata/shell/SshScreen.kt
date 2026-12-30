@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -77,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import app.strata.net.Net
 import app.strata.net.SshShell
 import app.strata.net.TermScreen
+import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
 import app.strata.tools.ToolScaffold
 import kotlinx.coroutines.Dispatchers
@@ -195,7 +195,7 @@ fun SshScreen(id: String, onBack: () -> Unit) {
                 shell?.resize((room.width / letter.first).toInt().coerceIn(20, 400), (room.height / letter.second).coerceIn(4, 200))
             }
             Box(
-                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(12.dp)).background(PAPER).padding(6.dp)
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp).clip(Corner.ROW.shape).background(PAPER).padding(6.dp)
                     .onSizeChanged { room = it }
                     .pointerInput(Unit) { detectTapGestures { runCatching { focus.requestFocus() }; keyboard?.show() } },
             ) {
@@ -270,7 +270,7 @@ fun SshScreen(id: String, onBack: () -> Unit) {
                 fun key(label: String, on: Boolean = false, press: () -> Unit) = Text(
                     label, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelLarge,
                     color = if (on) colors.onAccent else colors.text,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) colors.accent else colors.card).clickable(onClick = press).padding(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier.clip(Corner.SMALL.shape).background(if (on) colors.accent else colors.card).clickable(onClick = press).padding(horizontal = 14.dp, vertical = 12.dp),
                 )
                 key("Esc") { type("\u001B") }
                 key("Tab") { type("\t") }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import app.strata.skin.Corner
 import app.strata.vfs.Treemap
 import androidx.compose.ui.text.drawText
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -411,7 +412,7 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                                 // In the ring's colour, so each row is plainly its slice: a folder's own colour here
                                 // would say one thing while its bar and slice said another.
                                 Box(
-                                    Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(tone.copy(alpha = 0.16f)),
+                                    Modifier.size(40.dp).clip(Corner.ROW.shape).background(tone.copy(alpha = 0.16f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -703,7 +704,7 @@ private fun RingKey(item: KeyItem, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     Row(
         modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(Corner.ROW.shape)
             .then(if (item.onClick != null) Modifier.clickable(onClick = item.onClick) else Modifier)
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

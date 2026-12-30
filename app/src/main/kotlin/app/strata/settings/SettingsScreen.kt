@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import app.strata.skin.Corner
 import app.strata.skin.IconRole
 import app.strata.skin.LocalSkin
 import app.strata.skin.PackIcon
@@ -137,7 +138,7 @@ private fun GroupRow(group: SettingsGroup, title: String, about: String, action:
         Modifier.fillMaxWidth().clickable(onClickLabel = action, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(36.dp).background(colors.accent.copy(alpha = 0.14f), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).background(colors.accent.copy(alpha = 0.14f), Corner.ROW.shape), contentAlignment = Alignment.Center) {
             Icon(group.icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.width(14.dp))

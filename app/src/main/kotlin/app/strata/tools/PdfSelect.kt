@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
@@ -39,6 +38,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
@@ -137,7 +137,7 @@ private fun Handle(x: Float, y: Float, w: Float, h: Float, glyphs: PageGlyphs, o
 @Composable
 fun PdfSelectionBar(chars: Int, onCopy: () -> Unit, onShare: () -> Unit, onFind: () -> Unit, onWholePage: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalSkin.current.colors
-    Surface(modifier.padding(12.dp), shape = RoundedCornerShape(24.dp), color = colors.card.compositeOver(colors.background), contentColor = colors.text, shadowElevation = 6.dp) {
+    Surface(modifier.padding(12.dp), shape = Corner.PANEL.shape, color = colors.card.compositeOver(colors.background), contentColor = colors.text, shadowElevation = 6.dp) {
         Row(Modifier.padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Clear the selection") }
             Text("%,d".format(chars), color = colors.textSecondary, modifier = Modifier.padding(end = 4.dp))

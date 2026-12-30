@@ -657,7 +657,7 @@ private fun CurrentSkinCard(
     val picture: @Composable () -> Unit = {
         // The phone stands on a wash of its own colours.
         Box(
-            Modifier.clip(RoundedCornerShape(16.dp))
+            Modifier.clip(Corner.TILE.shape)
                 .background(Brush.linearGradient(listOf(look.colors.accent.copy(alpha = 0.22f), look.colors.accent2.copy(alpha = 0.16f))))
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) { SkinMiniature(look, Modifier.width(if (low) 72.dp else 104.dp), corner = 13.dp) }
@@ -709,7 +709,7 @@ private fun CurrentSkinCard(
 private fun Pill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, onClick: () -> Unit) {
     val colors = LocalSkin.current.colors
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(colors.accent.copy(alpha = 0.16f)).clickable(role = Role.Button, onClick = onClick)
+        Modifier.clip(pillShape).background(colors.accent.copy(alpha = 0.16f)).clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 40.dp).widthIn(max = 150.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -745,7 +745,7 @@ private fun IconSetList(note: String, skinSet: IconSet, options: List<IconSet?>,
         for (set in options) {
             val on = set == selected
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                Modifier.fillMaxWidth().clip(Corner.ROW.shape)
                     .then(if (on) Modifier.background(colors.accent.copy(alpha = 0.12f)) else Modifier)
                     .selectable(selected = on, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = { onPick(set) })
                     .padding(horizontal = 8.dp, vertical = 7.dp),
@@ -1130,7 +1130,7 @@ private fun SkinTile(
     compact: Boolean = false,
 ) {
     val motion = LocalMotion.current
-    val press = rememberPressFeel(rest = 16.dp, held = 10.dp)
+    val press = rememberPressFeel(rest = Corner.TILE.size, held = Corner.TILE.size * 0.6f)
     val outer = RoundedCornerShape(press.corner)
     val accent = LocalSkin.current.colors.accent
     val border by animateColorAsState(

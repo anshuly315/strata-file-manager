@@ -3,6 +3,7 @@ package app.strata.tools
 import app.strata.browser.saysPicked
 import app.strata.feel.ChoiceChip
 import app.strata.settings.Sizes
+import app.strata.skin.Corner
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import android.content.Context
@@ -18,6 +19,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.FilledTonalButton
+import app.strata.skin.pillShape
 import app.strata.skin.skinCard
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -41,7 +43,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -439,7 +440,7 @@ fun AppsScreen(
                                 onValueChange = { query = it },
                                 singleLine = true,
                                 placeholder = { Text("Find an app") },
-                                shape = RoundedCornerShape(50),
+                                shape = pillShape,
                                 trailingIcon = if (query.isEmpty()) null else ({
                                     IconButton(onClick = { query = "" }) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Clear") }
                                 }),
@@ -454,7 +455,7 @@ fun AppsScreen(
                                         selected = filter == choice,
                                         onClick = { haptics.tick(); filter = choice; selection = emptySet() },
                                         label = { Text(choice.label) },
-                                        shape = RoundedCornerShape(50),
+                                        shape = pillShape,
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = colors.accent.copy(alpha = 0.18f),
                                             selectedLabelColor = colors.text,
@@ -666,6 +667,6 @@ private fun Choice(label: String, color: androidx.compose.ui.graphics.Color? = n
         label,
         style = MaterialTheme.typography.bodyLarge,
         color = color ?: LocalSkin.current.colors.text,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().clip(Corner.ROW.shape).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 12.dp),
     )
 }

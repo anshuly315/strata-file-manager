@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Visibility
@@ -45,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.strata.feel.LocalHaptics
+import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
 
 /**
@@ -84,7 +84,7 @@ fun <T> ArrangeList(
     var shift by remember { mutableFloatStateOf(0f) }
     val heights = remember { mutableStateMapOf<String, Int>() }
     val gap = with(LocalDensity.current) { 6.dp.toPx() }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = Corner.ROW.shape
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items.forEachIndexed { i, item ->
             val id = idOf(item)

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Computer
@@ -52,6 +51,7 @@ import app.strata.net.NearbyDevice
 import app.strata.net.NearbySending
 import app.strata.net.ShareKeys
 import app.strata.settings.Sizes
+import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -234,7 +234,7 @@ fun LocalSendDialog(paths: List<String>, onDismiss: () -> Unit) {
                     }
                     for (device in devices.values.sortedBy { it.name.lowercase() }) {
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(enabled = paths.isNotEmpty()) { send(device) }.padding(horizontal = 8.dp, vertical = 10.dp),
+                            Modifier.fillMaxWidth().clip(Corner.ROW.shape).clickable(enabled = paths.isNotEmpty()) { send(device) }.padding(horizontal = 8.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(if (device.type == "mobile") Icons.Rounded.Smartphone else Icons.Rounded.Computer, contentDescription = null, tint = colors.accent, modifier = Modifier.size(28.dp))

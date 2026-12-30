@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +37,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.strata.motion.LocalMotion
 import app.strata.skin.LocalSkin
+import app.strata.skin.pillShape
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -179,7 +179,7 @@ fun BoxScope.FastScroller(
                 .padding(top = topRoom + 4.dp, end = 44.dp)
                 .offset { IntOffset(0, top.roundToInt()) }
                 .height(thumbHeight)
-                .clip(RoundedCornerShape(26.dp))
+                .clip(pillShape)
                 .background(colors.accent)
                 .padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center,

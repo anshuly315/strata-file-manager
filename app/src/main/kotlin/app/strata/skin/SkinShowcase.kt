@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.material.icons.Icons
@@ -139,7 +138,7 @@ private fun ShowcaseHome(skin: Skin, dark: Boolean) {
     SkinTheme(skin.inMode(dark)) {
         val active = LocalSkin.current
         val c = active.colors
-        SkinBackdrop(Modifier.fillMaxWidth().height(470.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, c.line, RoundedCornerShape(16.dp))) {
+        SkinBackdrop(Modifier.fillMaxWidth().height(470.dp).clip(Corner.TILE.shape).border(1.dp, c.line, Corner.TILE.shape)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(barTitle("Home"), style = MaterialTheme.typography.headlineMedium, color = c.text, fontWeight = FontWeight.SemiBold)
                 Column(Modifier.fillMaxWidth().skinCard().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -188,7 +187,7 @@ private fun ShowcaseIcons(skin: Skin, dark: Boolean) {
     SkinTheme(skin.inMode(dark)) {
         val c = LocalSkin.current.colors
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.card).padding(12.dp),
+            Modifier.fillMaxWidth().clip(Corner.TILE.shape).background(c.card).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(LocalSkin.current.skin.layout.iconSet.label, color = c.text, style = MaterialTheme.typography.titleSmall)

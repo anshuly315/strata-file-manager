@@ -3,7 +3,6 @@ package app.strata.net
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -14,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.strata.skin.Corner
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.google.zxing.qrcode.encoder.Encoder
 
@@ -26,7 +26,7 @@ fun QrCode(text: String, modifier: Modifier = Modifier) {
     val matrix = remember(text) { runCatching { Encoder.encode(text, ErrorCorrectionLevel.M).matrix }.getOrNull() } ?: return
     Canvas(
         modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(Corner.TILE.shape)
             .background(Color.White)
             // The quiet border a reader needs around the code.
             .padding(14.dp)

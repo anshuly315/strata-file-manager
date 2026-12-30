@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
 import app.strata.skin.joinedRow
 import app.strata.vfs.FileEntry
@@ -166,7 +167,7 @@ internal fun DetailRow(
 ) {
     val context = LocalContext.current
     val (nameColor, detailColor) = rowTextColors(selected)
-    val shape = join ?: RoundedCornerShape(10.dp)
+    val shape = join ?: Corner.ROW.shape
     val date = remember(entry.lastModified, wide) {
         if (entry.lastModified <= 0) "" else DateUtils.formatDateTime(
             context, entry.lastModified,
@@ -221,7 +222,7 @@ internal fun GalleryCell(entry: FileEntry, selected: Boolean, tile: Int, onClick
     val colors = LocalSkin.current.colors
     val picture = if (entry.isDirectory) null else rememberThumbnail(entry, tile.dp)
     Box(
-        modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(4.dp))
+        modifier.fillMaxWidth().aspectRatio(1f).clip(Corner.TINY.shape)
             .background(colors.text.copy(alpha = 0.06f))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .saysFile(entry, selected),

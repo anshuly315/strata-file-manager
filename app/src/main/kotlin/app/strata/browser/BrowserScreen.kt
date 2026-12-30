@@ -86,10 +86,12 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.foundation.verticalScroll
+import app.strata.skin.Corner
 import app.strata.skin.FolderLookPicker
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.ui.platform.LocalViewConfiguration
 import app.strata.motion.PressFeel
+import app.strata.skin.pillShape
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -1157,7 +1159,7 @@ fun BrowserScreen(
                                 var headerPx by remember { mutableIntStateOf(0) }
                                 val headerHeight = with(LocalDensity.current) { headerPx.toDp() }
                                 val top = padding.calculateTopPadding()
-                                val capsule = RoundedCornerShape(LocalSkin.current.skin.shape.card.coerceIn(8, 22).dp)
+                                val capsule = Corner.PANEL.shape
                                 Box(Modifier.fillMaxSize()) {
                                     Row(Modifier.fillMaxSize().glassSource().onGloballyPositioned { c -> rowWidth = c.size.width; rowOrigin = c.positionInWindow().x.toInt() }) {
                                         panes.forEachIndexed { i, t ->
@@ -1819,7 +1821,7 @@ private fun MenuChoice(icon: ImageVector, label: String, on: Boolean, answer: Bo
     val accent = LocalSkin.current.colors.accent
     val context = androidx.compose.ui.platform.LocalContext.current
     Box(
-        Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
+        Modifier.size(36.dp).clip(Corner.ROW.shape)
             .background(if (on) accent.copy(alpha = 0.18f) else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = { android.widget.Toast.makeText(context, label, android.widget.Toast.LENGTH_SHORT).show() })
             .semantics { contentDescription = label; if (answer) { role = Role.RadioButton; selected = on } else role = Role.Button },
@@ -1834,7 +1836,7 @@ private fun MenuChoice(icon: ImageVector, label: String, on: Boolean, answer: Bo
 private fun SortChip(label: String, on: Boolean, descending: Boolean, shuffle: Boolean = false, onClick: () -> Unit) {
     val accent = LocalSkin.current.colors.accent
     Row(
-        Modifier.height(32.dp).clip(RoundedCornerShape(10.dp))
+        Modifier.height(32.dp).clip(Corner.ROW.shape)
             .background(if (on) accent.copy(alpha = 0.18f) else Color.Transparent)
             .clickable(onClick = onClick)
             // In words, as the arrow would be read out as "upwards arrow".
@@ -1889,7 +1891,7 @@ private fun SelectionDock(actions: SelectionActions) {
             @Composable
             fun button(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
                 Column(
-                    modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = label, role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
+                    modifier.clip(Corner.ROW.shape).clickable(onClickLabel = label, role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(icon, contentDescription = null, tint = colors.barText)
@@ -2122,8 +2124,7 @@ private fun TabStrip(
     val skin = LocalSkin.current
     val colors = skin.colors
     val motion = LocalMotion.current
-    // Tabs are pills, unless the skin is one of the sharp-cornered ones.
-    val shape = if (skin.skin.shape.button < 8) RoundedCornerShape(skin.skin.shape.button.dp) else RoundedCornerShape(50)
+    val shape = pillShape
     // The open tab's highlight is one pill that slides from tab to tab (a small lens on glass).
     val sliding = motion.enabled && skin.skin.glass.slidingTabs
     val pill = rememberTabPillState()
@@ -2362,7 +2363,7 @@ private fun NewFolderButton(label: String, icon: androidx.compose.ui.graphics.ve
         }
     }
     Box {
-        NewFolderFace(label, icon, showLabel, press, if (showLabel) shape else CircleShape, tap)
+        NewFolderFace(label, icon, showLabel, press, if (showLabel) shape else pillShape, tap)
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("New folder") }, onClick = { menu = false; onNewFolder() })
             DropdownMenuItem(text = { Text("New file") }, onClick = { menu = false; onNewFile() })
@@ -2513,8 +2514,7 @@ private fun PasteBar(
     onPasteLinks: () -> Unit = {},
 ) {
     // A capsule floating over the files, not a slab across the bottom. Sharp-cornered skins keep their corners.
-    val button = LocalSkin.current.skin.shape.button
-    val shape = RoundedCornerShape(if (button < 8) button.dp else 30.dp)
+    val shape = pillShape
     Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp)) {
         GlassOrSurface(
             shape = shape,
@@ -2613,7 +2613,7 @@ private fun FolderToolbar(buttons: List<BarButton>) {
         ) {
             for (b in buttons) {
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                    Modifier.weight(1f).clip(Corner.ROW.shape)
                         .combinedClickable(enabled = b.enabled, role = Role.Button, onClickLabel = b.action.label, onLongClick = b.onLong, onClick = b.onClick)
                         .padding(vertical = if (names) 6.dp else 11.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -2635,7 +2635,7 @@ private fun FolderToolbar(buttons: List<BarButton>) {
 @Composable
 private fun FloatingBar(buttons: List<BarButton>) {
     val colors = LocalSkin.current.colors
-    val shape = RoundedCornerShape(50)
+    val shape = pillShape
     val backdrop = GlassHost.backdrop
     val glass = glassActive() && backdrop != null
     // A light pill in the page's own colours (the card colour, a hairline and a soft shadow), not the title

@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
@@ -69,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.strata.browser.KindIcon
 import app.strata.browser.openWithOtherApp
+import app.strata.skin.Corner
 import app.strata.skin.IconRole
 import app.strata.skin.LocalSkin
 import app.strata.skin.PackIcon
@@ -192,7 +192,7 @@ fun SourceScreen(
                     if (pictures) {
                         items(shelf.files, key = { it.path }) { file ->
                             Box(
-                                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+                                Modifier.fillMaxWidth().aspectRatio(1f).clip(Corner.ROW.shape)
                                     .background(colors.card).clickable { open(file) },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -215,7 +215,7 @@ private fun ShelfBadge(shelf: SourceShelf, selected: Boolean, modifier: Modifier
     val colors = LocalSkin.current.colors
     val (symbol, light, deep) = shelf.group.look()
     Column(
-        modifier.clip(RoundedCornerShape(18.dp))
+        modifier.clip(Corner.TILE.shape)
             .background(if (selected) colors.accent.copy(alpha = 0.12f) else Color.Transparent)
             .clickable(indication = LocalIndication.current, interactionSource = null, onClick = onClick)
             .padding(horizontal = 2.dp, vertical = 10.dp),

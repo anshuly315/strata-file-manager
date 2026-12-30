@@ -18,7 +18,8 @@ Paths are under `app/src/main/kotlin/app/strata/`.
 | Colours | `LocalSkin.current.colors` (`skin/SkinTheme.kt`): `text`, `card`, `accent`, `error`… | `Color(0x…)`, `Color.White` on a surface or text |
 | A colour of your own as a symbol or as words | `colors.mark(…)`, `colors.words(…)`, which keep it readable | the bare colour |
 | A card | `Modifier.skinCard()` | a clip, a fill and a border |
-| Corners | `LocalSkin.current.skin.shape`: `card`, `thumbnail`, `button`, `dialog` | `RoundedCornerShape(12.dp)` |
+| Corners of anything smaller than a card | `Corner.ROW.shape`, or `TINY`, `SMALL`, `TILE`, `PANEL` (`skin/Corners.kt`): never rounder than the skin's cards | `RoundedCornerShape(12.dp)` |
+| Pills: the open tab, a chosen place, a chip | `pillShape` (`skin/Corners.kt`): square in a square skin | `CircleShape`, `RoundedCornerShape(50)` |
 | Rows that belong together | `Joined.shape` (`skin/Joined.kt`) | corners worked out per row |
 | Text | `MaterialTheme.typography`; bar titles through `barTitle()` | `13.sp` |
 | Top bars | `skinTopBarColors()`, `barTextButtonColors()` | colours of your own |
@@ -35,7 +36,7 @@ Paths are under `app/src/main/kotlin/app/strata/`.
 
 ## Right by hand
 
-- Fully round things: `CircleShape`, `RoundedCornerShape(50)`.
+- Truly round things: dots, colour swatches, progress bars, round buttons with only a symbol in them.
 - Drawings: file icons, folder previews, skin miniatures.
 - White on black in the photo, video and comic viewers. The picture is the page there, whatever the skin.
 - Colours that mean something: brands, file types, tags, log levels, code. Keep each set in one named table.

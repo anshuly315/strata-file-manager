@@ -2,6 +2,7 @@ package app.strata.browser
 
 import app.strata.skin.IconSet
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import android.content.Context
 import android.util.LruCache
@@ -11,7 +12,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -136,6 +136,7 @@ internal fun FolderWithPictures(pictures: List<ImageBitmap>, tint: Color, box: D
         IconSet.SHARP -> 0f
         else -> 2f / 24f
     }
+    val print = RoundedCornerShape(3.dp) // look: a drawn photo print
     Box(Modifier.size(box)) {
         // The back: the same folder as its neighbours, a shade deeper so the pocket in front reads.
         Icon(glyph, contentDescription = null, tint = (if (lines) tint else lerp(tint, Color.Black, 0.16f)).copy(alpha = fade), modifier = Modifier.matchParentSize())
@@ -158,9 +159,9 @@ internal fun FolderWithPictures(pictures: List<ImageBitmap>, tint: Color, box: D
                     )
                     .rotate(if (one) 0f else if (newest) 5f else -6f)
                     .size(w, w * 0.8f)
-                    .shadow(1.dp, RoundedCornerShape(3.dp))
-                    .clip(RoundedCornerShape(3.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.9f * fade), RoundedCornerShape(3.dp)),
+                    .shadow(1.dp, print)
+                    .clip(print)
+                    .border(1.dp, Color.White.copy(alpha = 0.9f * fade), print),
             )
         }
         // The front of the folder over the lower part of its body, with the glyph's own corners.

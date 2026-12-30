@@ -7,6 +7,9 @@ import app.strata.feel.turns
 import androidx.compose.material.icons.filled.SavedSearch
 import androidx.compose.material.icons.filled.SdCard
 import androidx.compose.material.icons.filled.Usb
+import app.strata.skin.Corner
+import app.strata.skin.pillShape
+import app.strata.skin.sharpCorners
 import app.strata.skin.toShape
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.ui.draw.drawBehind
@@ -28,7 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -343,7 +345,7 @@ fun BrowserDrawer(
 @Composable
 private fun FooterButton(label: String, icon: ImageVector, chip: Chip, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.clip(RoundedCornerShape(16.dp)).background(LocalSkin.current.colors.text.copy(alpha = 0.06f)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier.clip(Corner.TILE.shape).background(LocalSkin.current.colors.text.copy(alpha = 0.06f)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ChipBadge(icon, chip.pair, 28.dp)
@@ -393,7 +395,7 @@ private fun FolderTree(root: String, current: String, showHidden: Boolean, onOpe
         val isOpen = open[path] == true
         val here = Paths.normalize(path) == current
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            Modifier.fillMaxWidth().clip(Corner.ROW.shape)
                 .background(if (here) colors.accent.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
                 .clickable { onOpen(path) }
                 .padding(start = (8 + depth * 16).dp, end = 8.dp),
@@ -502,13 +504,13 @@ private fun Section(title: String, first: Boolean = false, content: @Composable 
     val turn by androidx.compose.animation.core.animateFloatAsState(if (shut) -90f else 0f, label = "fold")
     // Each section is a soft rounded card of its own, as in Refile's panel.
     Column(
-        Modifier.padding(top = if (first) 10.dp else 8.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+        Modifier.padding(top = if (first) 10.dp else 8.dp).fillMaxWidth().clip(Corner.PANEL.shape)
             .background(LocalSkin.current.colors.text.copy(alpha = 0.04f)).padding(vertical = 4.dp),
     ) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(Corner.ROW.shape)
             .clickable(onClickLabel = if (shut) "Open $title" else "Fold $title") { Folded.toggle(context, title) }
             .semantics { heading(); stateDescription = if (shut) "Folded" else "Open" }
             .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
@@ -663,10 +665,12 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
     // The clock keeps the page's black or white, so the banner is shaded just behind it and clear again below.
     val clock = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current).toFloat()
     val shade = colors.underClock
+    // One deep curve under the banner, where the skin is a round one.
+    val curve = if (sharpCorners(LocalSkin.current.skin.shape.button)) Corner.TILE.size else 44.dp
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(bottomEnd = 44.dp))
+            .clip(RoundedCornerShape(bottomEnd = curve))
             .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(colors.accent, deep)))
             // Strata means layers: three soft bands of rock lie along the bottom of the banner.
             .drawBehind {
@@ -700,7 +704,7 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             // Light, dark or as the phone: one tap steps to the next.
             Row(
-                Modifier.clip(CircleShape).background(away.copy(alpha = 0.18f))
+                Modifier.clip(pillShape).background(away.copy(alpha = 0.18f))
                     .clickable(onClickLabel = "Light or dark: ${dark.label}") { app.strata.settings.AppSettings.setDarkChoice(context, dark.next()) }
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -784,6 +788,7 @@ private fun Item(
         },
         selected = selected,
         onClick = onClick,
+        shape = pillShape,
         badge = if (onRemove == null) null else ({
             IconButton(onClick = onRemove) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Remove $label") }
         }),
@@ -817,7 +822,7 @@ private fun PlaceTiles(places: List<Place>) {
         for (row in places.chunked(across)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (place in row) {
-                    val shape = RoundedCornerShape(14.dp)
+                    val shape = Corner.ROW.shape
                     Row(
                         Modifier
                             .weight(1f)

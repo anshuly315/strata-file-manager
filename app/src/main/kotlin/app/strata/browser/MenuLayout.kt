@@ -157,7 +157,7 @@ fun MenuEditDialog(menu: String, entries: List<MenuEntry>, onDismiss: () -> Unit
                             val on = zone == Zone.BAR
                             androidx.compose.foundation.layout.Box(
                                 Modifier
-                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                                    .clip(app.strata.skin.pillShape)
                                     .background(if (on) colors.accent.copy(alpha = 0.22f) else colors.text.copy(alpha = 0.08f))
                                     .clickable(onClickLabel = "Move to ${next.label}") { MenuLayout.place(context, menu, entry.id, next, dock) }
                                     .padding(horizontal = 14.dp, vertical = 7.dp),

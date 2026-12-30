@@ -2,6 +2,7 @@ package app.strata.feel
 
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
+import app.strata.skin.Corner
 import app.strata.ui.readingWidth
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -199,7 +199,7 @@ internal fun DoubleTapPick(chosen: app.strata.settings.BarAction?) {
 private fun TryRow(feel: Feel) {
     val colors = LocalSkin.current.colors
     var said by remember { mutableStateOf("Try it here: swipe this row") }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = Corner.ROW.shape
     SwipeRow(
         right = feel.swipeRight.toAct { said = "Swiped right: ${feel.swipeRight.label}" },
         left = feel.swipeLeft.toAct { said = "Swiped left: ${feel.swipeLeft.label}" },
@@ -207,7 +207,7 @@ private fun TryRow(feel: Feel) {
         shape = shape,
     ) {
         Row(
-            Modifier.fillMaxWidth().skinCard(12.dp).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().skinCard(Corner.ROW.size).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.AutoMirrored.Filled.InsertDriveFile, contentDescription = null, tint = colors.accent, modifier = Modifier.size(28.dp))

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
@@ -58,6 +57,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.strata.ops.Operations
+import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
 import app.strata.vfs.Markdown
 import app.strata.vfs.MdBlock
@@ -189,7 +189,7 @@ fun MarkdownScreen(path: String, onBack: () -> Unit, onEditAsText: (String) -> U
                             }
                             is MdBlock.Paragraph -> Text(text(block.text), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 6.dp))
                             is MdBlock.Code -> Box(
-                                Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(10.dp)).background(colors.card)
+                                Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(Corner.ROW.shape).background(colors.card)
                                     .horizontalScroll(rememberScrollState()).padding(12.dp),
                             ) { Text(block.text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, softWrap = false) }
                             is MdBlock.Quote -> Row(Modifier.padding(vertical = 4.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
@@ -228,7 +228,7 @@ fun MarkdownScreen(path: String, onBack: () -> Unit, onEditAsText: (String) -> U
                                     val picture by produceState<ImageBitmap?>(null, file) { value = withContext(Dispatchers.IO) { loadPicture(file) } }
                                     val p = picture
                                     if (p != null) {
-                                        Image(p, contentDescription = block.description, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(10.dp)))
+                                        Image(p, contentDescription = block.description, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(Corner.ROW.shape))
                                     } else {
                                         Text("Picture: ${block.description.ifBlank { block.source }}", color = colors.textSecondary, modifier = Modifier.padding(vertical = 6.dp))
                                     }

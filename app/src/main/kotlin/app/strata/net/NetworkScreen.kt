@@ -11,7 +11,6 @@ import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DownloadForOffline
@@ -19,6 +18,7 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.AddToDrive
 import androidx.compose.material.icons.filled.CloudCircle
 import androidx.compose.material.icons.filled.CloudQueue
+import app.strata.skin.Corner
 import kotlinx.coroutines.Job
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1435,7 +1435,7 @@ private fun SharedFolders(setup: ShareSetup, enabled: Boolean, onChange: (ShareS
 
     all.forEachIndexed { i, folder ->
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled) { picking = i; runCatching { pick.launch(null) } }.padding(vertical = 6.dp)) {
+            Column(Modifier.weight(1f).clip(Corner.ROW.shape).clickable(enabled = enabled) { picking = i; runCatching { pick.launch(null) } }.padding(vertical = 6.dp)) {
                 Text(if (folder.isEmpty() || folder == storage) "Internal storage" else app.strata.vfs.Paths.name(folder), style = MaterialTheme.typography.bodyLarge)
                 Text(folder.ifEmpty { storage }, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
             }
@@ -1585,7 +1585,7 @@ private fun OfflineList() {
         )
         for (file in kept) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+                Modifier.fillMaxWidth().clip(Corner.ROW.shape).clickable {
                     val copy = OfflineFiles.localFor(context, file.path)
                     note = if (copy == null) "${file.name} is missing; keep it again" else
                         app.strata.browser.openWithOtherApp(context, app.strata.vfs.FileEntry(copy.path, file.name, isDirectory = false, size = copy.length(), lastModified = file.modified))
