@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -25,6 +24,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import app.strata.motion.MovingDialog
 import app.strata.skin.LocalSkin
 import app.strata.vfs.Archives
 import app.strata.vfs.PasswordNeededException
@@ -71,7 +71,7 @@ fun ArchiveTestDialog(path: String, name: String, onDismiss: () -> Unit) {
         }
         progress = null
     }
-    AlertDialog(
+    MovingDialog(
         onDismissRequest = { cancelled = true; onDismiss() },
         title = { Text("Test $name") },
         text = {

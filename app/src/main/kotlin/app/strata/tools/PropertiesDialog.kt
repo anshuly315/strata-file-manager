@@ -417,7 +417,7 @@ private fun MountFacts(path: String) {
     }
     said?.let { androidx.compose.material3.Text(it, style = androidx.compose.material3.MaterialTheme.typography.bodySmall) }
     if (asking) {
-        androidx.compose.material3.AlertDialog(
+        MovingDialog(
             onDismissRequest = { asking = false },
             title = { androidx.compose.material3.Text("Make ${m.point} writable?") },
             text = {

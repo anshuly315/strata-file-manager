@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.graphicsLayer
 import app.strata.feel.pinchSteps
+import app.strata.motion.MovingDialog
 import app.strata.skin.Corner
 import app.strata.skin.pillShape
 import java.text.NumberFormat
@@ -474,7 +475,7 @@ fun HomeScreen(
                     }
                 }
                 toolHelp?.let { (tool, how) ->
-                    androidx.compose.material3.AlertDialog(
+                    MovingDialog(
                         onDismissRequest = { toolHelp = null },
                         title = { Text(tool) },
                         text = { Text(how) },

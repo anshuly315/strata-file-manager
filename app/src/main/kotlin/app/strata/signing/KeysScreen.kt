@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -55,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import app.strata.motion.MovingDialog
 import app.strata.skin.IconRole
 import app.strata.skin.LocalSkin
 import app.strata.skin.PackIcon
@@ -203,7 +203,7 @@ fun KeysScreen(onBack: () -> Unit) {
     }
     renaming?.let { key ->
         var name by remember(key) { mutableStateOf(key.name) }
-        AlertDialog(
+        MovingDialog(
             onDismissRequest = { renaming = null },
             title = { Text("Rename key") },
             text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") }) },
@@ -212,7 +212,7 @@ fun KeysScreen(onBack: () -> Unit) {
         )
     }
     deleting?.let { key ->
-        AlertDialog(
+        MovingDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Remove ${key.name}?") },
             text = { Text("Apps signed with this key can't be updated without it. Export a copy first if you may need it again.") },
@@ -272,7 +272,7 @@ private fun MakeKeyDialog(onDismiss: () -> Unit, onMake: (String, String, String
     var org by remember { mutableStateOf("") }
     var years by remember { mutableIntStateOf(30) }
     var bits by remember { mutableIntStateOf(4096) }
-    AlertDialog(
+    MovingDialog(
         onDismissRequest = onDismiss,
         title = { Text("Make a signing key") },
         text = {
@@ -304,7 +304,7 @@ private fun ImportDialog(uris: List<Uri>, nameOf: (Uri) -> String, onDismiss: ()
     var name by remember { mutableStateOf(names.first().substringBeforeLast('.')) }
     var storePassword by remember { mutableStateOf("") }
     var keyPassword by remember { mutableStateOf("") }
-    AlertDialog(
+    MovingDialog(
         onDismissRequest = onDismiss,
         title = { Text("Bring in a key") },
         text = {
@@ -337,7 +337,7 @@ private fun ExportDialog(name: String, onDismiss: () -> Unit, onExport: (CharArr
     var password by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
     val ok = password.length >= 6 && password == again
-    AlertDialog(
+    MovingDialog(
         onDismissRequest = onDismiss,
         title = { Text("Export $name") },
         text = {

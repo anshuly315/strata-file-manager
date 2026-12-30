@@ -1509,7 +1509,7 @@ private fun Address(text: String, showingQr: Boolean, onQr: () -> Unit) {
 fun ShareAskDialog() {
     val state by Shares.state.collectAsStateWithLifecycle()
     val address = state.waiting.firstOrNull() ?: return
-    androidx.compose.material3.AlertDialog(
+    MovingDialog(
         onDismissRequest = {},
         title = { Text("Let this device in?") },
         text = { Text("$address is trying to reach this phone's files. Allow it only if it is a device you are setting up now.") },

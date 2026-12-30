@@ -36,18 +36,7 @@
   "tools/WebPages.kt": 6
  },
  "corner": {},
- "dialog": {
-  "browser/OpenWith.kt": 1,
-  "home/HomeScreen.kt": 1,
-  "net/NetworkScreen.kt": 1,
-  "shell/TerminalScreen.kt": 1,
-  "shell/TermuxRunDialog.kt": 1,
-  "signing/KeysScreen.kt": 5,
-  "signing/SignApk.kt": 1,
-  "skin/SeedSkinDialog.kt": 1,
-  "tools/ArchiveTestDialog.kt": 1,
-  "tools/PropertiesDialog.kt": 1
- },
+ "dialog": {},
  "switch": {},
  "text": {
   "browser/Drawer.kt": 2,

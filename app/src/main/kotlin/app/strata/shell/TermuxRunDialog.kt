@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -27,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.strata.motion.MovingDialog
 import app.strata.vfs.FileEntry
 import kotlinx.coroutines.launch
 
@@ -69,7 +69,7 @@ fun TermuxRunDialog(file: FileEntry, onDismiss: () -> Unit) {
         TermuxHelpDialog { help = false }
         return
     }
-    AlertDialog(
+    MovingDialog(
         onDismissRequest = { if (!running) onDismiss() },
         title = { Text("Run ${file.name}") },
         text = {

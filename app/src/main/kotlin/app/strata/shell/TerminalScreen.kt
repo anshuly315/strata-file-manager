@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -57,6 +56,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.strata.motion.MovingDialog
 import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
 import app.strata.tools.ToolScaffold
@@ -235,7 +235,7 @@ fun TerminalScreen(startDir: String, onBack: () -> Unit) {
 @Composable
 fun TermuxHelpDialog(onDismiss: () -> Unit) {
     val clipboard = LocalClipboardManager.current
-    AlertDialog(
+    MovingDialog(
         onDismissRequest = onDismiss,
         title = { Text("Let Strata use Termux") },
         text = {

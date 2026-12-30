@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -34,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.strata.motion.MovingDialog
 
 /** Seed colours offered as dots, beyond the accent list: a few softer and darker ones. */
 private val SeedChoices: List<Pair<String, String>> = NamedColours + listOf(
@@ -61,7 +61,7 @@ fun SeedSkinDialog(onDismiss: () -> Unit, onMake: (Skin) -> Unit) {
     var contrast by rememberSaveable { mutableStateOf(SeedContrast.STANDARD) }
     var dark by rememberSaveable { mutableStateOf(false) }
     val skin = remember(seed, style, contrast) { runCatching { SeedSkins.make(seed, style, contrast) }.getOrNull() }
-    AlertDialog(
+    MovingDialog(
         onDismissRequest = onDismiss,
         title = { Text("A skin from one colour") },
         text = {

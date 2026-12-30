@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,6 +44,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.strata.motion.MovingDialog
 import app.strata.skin.Corner
 import app.strata.skin.SkinStore
 import app.strata.skin.SkinTheme
@@ -168,7 +168,7 @@ private fun OpenWithDialog(
     val pm = context.packageManager
     var always by remember { mutableStateOf(false) }
     var keptNow by remember { mutableStateOf(kept) }
-    AlertDialog(
+    MovingDialog(
         onDismissRequest = onDismiss,
         title = { Text("Open $title with", maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
