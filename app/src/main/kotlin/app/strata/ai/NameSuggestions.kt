@@ -8,8 +8,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,7 +44,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.strata.motion.LocalMotion
 import app.strata.motion.MovingDialog
+import app.strata.motion.foldIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -194,7 +194,7 @@ fun NameSuggestions(path: String, onPick: (String) -> Unit) {
     LaunchedEffect(path, aiReady) { if (aiReady && untidy && !asked) ask() }
 
     val names = (fromAi + quick).distinct()
-    AnimatedVisibility(visible = names.isNotEmpty() || untidy || aiReady, enter = fadeIn() + expandVertically()) {
+    AnimatedVisibility(visible = names.isNotEmpty() || untidy || aiReady, enter = foldIn(LocalMotion.current)) {
         Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
             Text("Suggested names", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(

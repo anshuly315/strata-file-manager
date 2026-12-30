@@ -51,10 +51,5 @@
   "tools/HexScreen.kt": 3,
   "tools/MarkdownScreen.kt": 1
  },
- "time": {
-  "glass/SlidingPill.kt": 2,
-  "motion/BackSwipe.kt": 1,
-  "tools/PhotoScreen.kt": 1,
-  "ui/DrawerBlur.kt": 1
- }
+ "time": {}
 }

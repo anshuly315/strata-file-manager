@@ -6,10 +6,12 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -111,3 +113,9 @@ fun zoomSwitch(motion: SkinMotion, forward: Boolean, origin: TransformOrigin): C
             (scaleOut(grow, targetScale = ZOOM_SMALL, transformOrigin = origin) + fadeOut(tween(duration * 2 / 3, easing = LinearEasing)))
     }.apply { targetContentZIndex = if (forward) 1f else -1f }
 }
+
+/** Something that unfolds in a page: a section, a card's details, a bar. */
+fun foldIn(motion: SkinMotion): EnterTransition = expandVertically(motion.spatial()) + fadeIn(motion.effect())
+
+/** The same thing folding away. */
+fun foldOut(motion: SkinMotion): ExitTransition = shrinkVertically(motion.effect()) + fadeOut(motion.effect())

@@ -7,6 +7,9 @@ import app.strata.feel.turns
 import androidx.compose.material.icons.filled.SavedSearch
 import androidx.compose.material.icons.filled.SdCard
 import androidx.compose.material.icons.filled.Usb
+import app.strata.motion.LocalMotion
+import app.strata.motion.foldIn
+import app.strata.motion.foldOut
 import app.strata.skin.Corner
 import app.strata.skin.pillShape
 import app.strata.skin.sharpCorners
@@ -401,7 +404,7 @@ private fun FolderTree(root: String, current: String, showHidden: Boolean, onOpe
                 .padding(start = (8 + depth * 16).dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val turn by androidx.compose.animation.core.animateFloatAsState(if (isOpen) 0f else -90f, label = "tree fold")
+            val turn by androidx.compose.animation.core.animateFloatAsState(if (isOpen) 0f else -90f, LocalMotion.current.effect(200), label = "tree fold")
             IconButton(onClick = { open[path] = !isOpen; if (!isOpen) load(path) }, modifier = Modifier.size(36.dp)) {
                 Icon(Icons.Filled.ExpandMore, contentDescription = if (isOpen) "Fold $label" else "Unfold $label", modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn }, tint = colors.textSecondary)
             }
@@ -501,7 +504,7 @@ private fun Section(title: String, first: Boolean = false, content: @Composable 
     val context = LocalContext.current
     Folded.load(context)
     val shut = Folded.isShut(title)
-    val turn by androidx.compose.animation.core.animateFloatAsState(if (shut) -90f else 0f, label = "fold")
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (shut) -90f else 0f, LocalMotion.current.effect(200), label = "fold")
     // Each section is a soft rounded card of its own, as in Refile's panel.
     Column(
         Modifier.padding(top = if (first) 10.dp else 8.dp).fillMaxWidth().clip(Corner.PANEL.shape)
@@ -531,7 +534,7 @@ private fun Section(title: String, first: Boolean = false, content: @Composable 
             modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = turn },
         )
     }
-    androidx.compose.animation.AnimatedVisibility(visible = !shut) { Column { content() } }
+    androidx.compose.animation.AnimatedVisibility(visible = !shut, enter = foldIn(LocalMotion.current), exit = foldOut(LocalMotion.current)) { Column { content() } }
     }
 }
 

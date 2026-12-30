@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.strata.motion.LocalMotion
 import app.strata.skin.LocalSkin
 import app.strata.skin.skinCard
 import app.strata.vfs.Change
@@ -100,7 +101,7 @@ fun ChangesList(header: @Composable () -> Unit) {
         items(changes, key = { it.id }) { c ->
             Surface(
                 color = Color.Transparent, contentColor = colors.text,
-                modifier = Modifier.fillMaxWidth().animateItem().skinCard(),
+                modifier = Modifier.fillMaxWidth().then(if (LocalMotion.current.enabled) Modifier.animateItem() else Modifier).skinCard(),
             ) {
                 Column(Modifier.clickable { open = if (open == c.id) null else c.id }.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

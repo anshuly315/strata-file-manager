@@ -60,6 +60,7 @@ import app.strata.browser.SearchIndex
 import app.strata.browser.TagNames
 import app.strata.browser.ViewTuning
 import app.strata.feel.FeelSwitch
+import app.strata.motion.LocalMotion
 import app.strata.net.ServerDocuments
 import app.strata.ops.ArrivalPlace
 import app.strata.ops.Arrivals
@@ -461,6 +462,7 @@ private fun Modifier.spot(name: String): Modifier {
     if (LocalSpot.current != name) return this
     val bring = remember { BringIntoViewRequester() }
     val glow = remember { Animatable(0f) }
+    val motion = LocalMotion.current
     // Once: not again on coming back from a screen this row led to.
     var done by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -468,10 +470,10 @@ private fun Modifier.spot(name: String): Modifier {
         // Until the page has slid in.
         delay(350)
         bring.bringIntoView()
-        glow.animateTo(0.22f)
+        glow.animateTo(0.22f, motion.effect())
         done = true
         delay(1200)
-        glow.animateTo(0f)
+        glow.animateTo(0f, motion.effect())
     }
     return bringIntoViewRequester(bring).background(LocalSkin.current.colors.accent.copy(alpha = glow.value))
 }

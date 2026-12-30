@@ -79,9 +79,10 @@ fun BackSwipe(enabled: Boolean = true, onBack: () -> Unit) {
 @Composable
 fun Modifier.followsBackSwipe(): Modifier {
     val pull = LocalBackPull.current
+    val motion = LocalMotion.current
     val shown by animateFloatAsState(
         if (pull.dragging) pull.progress else 0f,
-        if (pull.dragging) snap() else tween(280, easing = Settle),
+        if (pull.dragging || !motion.enabled) snap() else tween(motion.millis(280), easing = Settle),
         label = "back swipe",
     )
     if (shown <= 0f) return this

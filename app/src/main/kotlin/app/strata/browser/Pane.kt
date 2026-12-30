@@ -29,6 +29,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.unit.sp
+import app.strata.motion.foldIn
+import app.strata.motion.foldOut
 import app.strata.skin.Corner
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
@@ -260,7 +262,7 @@ fun PaneHeader(
                 else -> "Opened through Shizuku"
             }
         }
-        AnimatedVisibility(visible = served) { HelperStrip(note.value) }
+        AnimatedVisibility(visible = served, enter = foldIn(motion), exit = foldOut(motion)) { HelperStrip(note.value) }
     }
 }
 

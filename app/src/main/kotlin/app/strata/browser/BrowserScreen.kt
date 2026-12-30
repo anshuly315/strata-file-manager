@@ -86,6 +86,8 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.foundation.verticalScroll
+import app.strata.motion.foldIn
+import app.strata.motion.foldOut
 import app.strata.skin.Corner
 import app.strata.skin.FolderLookPicker
 import androidx.compose.foundation.interaction.PressInteraction
@@ -916,7 +918,7 @@ fun BrowserScreen(
                                         // Folds open when a copy or move starts, and keeps its last words while it folds shut.
                                         val lastOperations = remember { arrayOfNulls<List<RunningOperation>>(1) }
                                         if (activeOps.isNotEmpty()) lastOperations[0] = activeOps
-                                        AnimatedVisibility(visible = operation != null) {
+                                        AnimatedVisibility(visible = operation != null, enter = foldIn(motion), exit = foldOut(motion)) {
                                             lastOperations[0]?.let { ops -> OperationStrip(ops, (pending - ops.size).coerceAtLeast(0)) }
                                         }
                                     }

@@ -126,7 +126,7 @@ fun SlidingTabPill(
     // Lede: the old tab highlight's wiggle, on the pill: a small turn and swell when it lands, settling like a spring.
     val wiggle = remember { Animatable(0f) }
     val wiggleScope = androidx.compose.runtime.rememberCoroutineScope() // so a tab still resizing cannot cut it off
-    val glide = spring<Float>(dampingRatio = 1f, stiffness = 1400f) // Lede: ~0.2 s, so a tap is as quick as a swipe
+    val glide = spring<Float>(dampingRatio = 1f, stiffness = 1400f) // look: as Lede has it, ~0.2 s, so a tap is as quick as a swipe; with Motion off nothing glides
     LaunchedEffect(targetLeft, target.width, drag != null) {
         if (x.value.isNaN() || drag != null || arrivedAt == selected) {
             x.snapTo(targetLeft); w.snapTo(target.width)
@@ -139,7 +139,7 @@ fun SlidingTabPill(
             arrivedAt = selected
             wiggleScope.launch {
                 wiggle.snapTo(1f)
-                wiggle.animateTo(0f, spring(dampingRatio = 0.28f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
+                wiggle.animateTo(0f, spring(dampingRatio = 0.28f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)) // look: the wiggle on landing, as Lede has it
             }
         }
     }

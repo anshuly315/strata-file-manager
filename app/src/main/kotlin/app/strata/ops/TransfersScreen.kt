@@ -44,7 +44,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.strata.motion.LocalMotion
 import app.strata.motion.ProgressLine
+import app.strata.motion.foldIn
+import app.strata.motion.foldOut
 import app.strata.skin.IconRole
 import app.strata.skin.LocalSkin
 import app.strata.skin.PackIcon
@@ -124,7 +127,7 @@ fun TransfersScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                             Surface(
                                 color = Color.Transparent,
                                 contentColor = colors.text,
-                                modifier = Modifier.fillMaxWidth().animateItem().skinCard(),
+                                modifier = Modifier.fillMaxWidth().then(if (LocalMotion.current.enabled) Modifier.animateItem() else Modifier).skinCard(),
                             ) {
                                 Column(Modifier.clickable { open = if (open == r.id) null else r.id }.padding(16.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -179,7 +182,7 @@ fun TransfersScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                                             Text(line, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, modifier = Modifier.padding(top = 6.dp))
                                         }
                                     }
-                                    AnimatedVisibility(visible = open == r.id) {
+                                    AnimatedVisibility(visible = open == r.id, enter = foldIn(LocalMotion.current), exit = foldOut(LocalMotion.current)) {
                                         Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text("Into ${r.target}", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                                             // What failed and why comes first; otherwise what was asked for.

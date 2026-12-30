@@ -7,6 +7,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
 import app.strata.feel.ChoiceChip
 import app.strata.feel.turns
+import app.strata.motion.foldIn
+import app.strata.motion.foldOut
 import app.strata.tools.readUpTo
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.outlined.Image
@@ -832,7 +834,7 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit, s
                 modifier = Modifier.graphicsLayer { rotationZ = turn },
             )
         }
-        AnimatedVisibility(visible = open) {
+        AnimatedVisibility(visible = open, enter = foldIn(LocalMotion.current), exit = foldOut(LocalMotion.current)) {
             Column(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),

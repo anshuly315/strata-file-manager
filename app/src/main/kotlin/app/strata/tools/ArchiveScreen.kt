@@ -2,13 +2,14 @@ package app.strata.tools
 
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import app.strata.motion.LocalMotion
+import app.strata.motion.foldIn
+import app.strata.motion.foldOut
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -332,7 +333,7 @@ fun ArchiveScreen(
                 }
             },
             bottomBar = {
-                AnimatedVisibility(selection.isNotEmpty(), enter = expandVertically(), exit = shrinkVertically()) {
+                AnimatedVisibility(selection.isNotEmpty(), enter = foldIn(LocalMotion.current), exit = foldOut(LocalMotion.current)) {
                     Row(
                         Modifier.fillMaxWidth().skinCard(0.dp).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,

@@ -6,6 +6,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.graphicsLayer
 import app.strata.feel.pinchSteps
 import app.strata.motion.MovingDialog
+import app.strata.motion.foldIn
+import app.strata.motion.foldOut
 import app.strata.skin.Corner
 import app.strata.skin.pillShape
 import java.text.NumberFormat
@@ -688,8 +690,8 @@ fun HomeScreen(
                             }
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = !recentFolded,
-                                enter = androidx.compose.animation.expandVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeIn(),
-                                exit = androidx.compose.animation.shrinkVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeOut(),
+                                enter = foldIn(LocalMotion.current),
+                                exit = foldOut(LocalMotion.current),
                             ) {
                             // When a newer file arrives the row goes back to its start, so it isn't hidden off to the left.
                             val recentRow = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -761,8 +763,8 @@ fun HomeScreen(
                             }
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = !sourcesFolded,
-                                enter = androidx.compose.animation.expandVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeIn(),
-                                exit = androidx.compose.animation.shrinkVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeOut(),
+                                enter = foldIn(LocalMotion.current),
+                                exit = foldOut(LocalMotion.current),
                             ) {
                             Column {
                             // With nothing found yet, say what the card is for rather than show a title alone.
@@ -985,8 +987,8 @@ fun HomeScreen(
                             if (part.id !in setOf("storage", "recent", "categories") && !part.id.startsWith("${HomeArrange.CLOUD}:")) {
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = openLine == part.id,
-                                    enter = androidx.compose.animation.expandVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeIn(),
-                                    exit = androidx.compose.animation.shrinkVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeOut(),
+                                    enter = foldIn(LocalMotion.current),
+                                    exit = foldOut(LocalMotion.current),
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { for (piece in sink) piece() }
                                 }
@@ -1400,7 +1402,7 @@ private fun ArrangeFrame(
             }
         }
     }
-    val lift by animateFloatAsState(if (dragging) 1f else 0f, label = "arrange lift")
+    val lift by animateFloatAsState(if (dragging) 1f else 0f, LocalMotion.current.press(), label = "arrange lift")
     Column(
         Modifier
             .fillMaxWidth()
@@ -2018,8 +2020,8 @@ private fun AddCloudCard(saved: List<app.strata.net.NetConfig>, onOpenNetwork: (
         }
         androidx.compose.animation.AnimatedVisibility(
             visible = !cloudFolded,
-            enter = androidx.compose.animation.expandVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeIn(),
-            exit = androidx.compose.animation.shrinkVertically(LocalMotion.current.spatial()) + androidx.compose.animation.fadeOut(),
+            enter = foldIn(LocalMotion.current),
+            exit = foldOut(LocalMotion.current),
         ) {
             Column {
                 for (row in unsaved.chunked(fitColumns())) {

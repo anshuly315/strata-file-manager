@@ -40,7 +40,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.strata.motion.LocalMotion
 import app.strata.motion.MovingDialog
+import app.strata.motion.foldIn
+import app.strata.motion.foldOut
 import app.strata.skin.LocalSkin
 import app.strata.vfs.BatchRename
 import app.strata.vfs.FileEntry
@@ -294,7 +297,7 @@ private fun Fold(title: String, open: Boolean, onToggle: () -> Unit, content: @C
             Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = if (open) "Fold" else "Unfold")
         }
-        AnimatedVisibility(open) {
+        AnimatedVisibility(open, enter = foldIn(LocalMotion.current), exit = foldOut(LocalMotion.current)) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
         }
     }

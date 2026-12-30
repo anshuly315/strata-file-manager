@@ -3,6 +3,7 @@ package app.strata.tools
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import app.strata.feel.announced
+import app.strata.motion.LocalMotion
 import app.strata.skin.Corner
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.MoreVert
@@ -200,6 +201,7 @@ private fun PhotoPager(
         }
     }
     LaunchedEffect(goTo, photos) { goTo?.let { to -> photos.indexOf(to).takeIf { it >= 0 }?.let { pager.scrollToPage(it); goTo = null } } }
+    val motion = LocalMotion.current
     // A slide show moves on by itself and starts again after the last picture; a tap stops it.
     LaunchedEffect(playing, photos.size) {
         if (!playing) return@LaunchedEffect
@@ -208,7 +210,7 @@ private fun PhotoPager(
             kotlinx.coroutines.delay(SLIDE_MILLIS)
             if (photos.size < 2) continue
             val next = (pager.currentPage + 1) % photos.size
-            if (next == 0) pager.scrollToPage(0) else pager.animateScrollToPage(next, animationSpec = androidx.compose.animation.core.tween(600))
+            if (next == 0 || !motion.enabled) pager.scrollToPage(next) else pager.animateScrollToPage(next, animationSpec = motion.effect(600))
         }
     }
     val view = androidx.compose.ui.platform.LocalView.current
@@ -229,7 +231,7 @@ private fun PhotoPager(
                 onClose = onBack,
             )
         }
-        AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(bars, enter = fadeIn(motion.effect()), exit = fadeOut(motion.effect())) {
             Row(
                 Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -288,7 +290,7 @@ private fun PhotoPager(
             }
         }
         // Share, details and delete along the bottom, within reach, as in the phone's own gallery.
-        AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+        AnimatedVisibility(bars, enter = fadeIn(motion.effect()), exit = fadeOut(motion.effect()), modifier = Modifier.align(Alignment.BottomCenter)) {
             Row(
                 Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).navigationBarsPadding().padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,

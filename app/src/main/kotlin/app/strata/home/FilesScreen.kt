@@ -1,6 +1,8 @@
 package app.strata.home
 
 import app.strata.feel.ChoiceChip
+import app.strata.motion.foldIn
+import app.strata.motion.foldOut
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import app.strata.skin.barTitle
@@ -10,8 +12,6 @@ import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -253,7 +253,7 @@ fun FilesScreen(
                 }
             },
             bottomBar = {
-                AnimatedVisibility(selection.isNotEmpty(), enter = expandVertically(), exit = shrinkVertically()) {
+                AnimatedVisibility(selection.isNotEmpty(), enter = foldIn(LocalMotion.current), exit = foldOut(LocalMotion.current)) {
                     Row(
                         Modifier.fillMaxWidth().skinCard(0.dp).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -304,7 +304,7 @@ fun FilesScreen(
                                 selected = file.path in selection,
                                 showFolder = true,
                                 join = Joined.shape(index, section.files.size, LocalSkin.current.skin.shape.card),
-                                modifier = Modifier.animateItem(),
+                                modifier = if (LocalMotion.current.enabled) Modifier.animateItem() else Modifier,
                                 onLongClick = { toggle(file) },
                                 trailing = {
                                     IconButton(onClick = { onShowInFolder(Paths.parent(file.path) ?: "/") }) {

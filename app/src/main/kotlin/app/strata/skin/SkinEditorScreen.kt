@@ -7,6 +7,9 @@ import app.strata.feel.turns
 import app.strata.browser.rowTextColors
 import app.strata.browser.selectedLook
 import androidx.compose.ui.graphics.RectangleShape
+import app.strata.motion.LocalMotion
+import app.strata.motion.foldIn
+import app.strata.motion.foldOut
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -588,7 +591,7 @@ private fun Section(title: String, startOpen: Boolean = false, content: @Composa
                 modifier = Modifier.graphicsLayer { rotationZ = if (open) 180f else 0f },
             )
         }
-        AnimatedVisibility(visible = open) {
+        AnimatedVisibility(visible = open, enter = foldIn(LocalMotion.current), exit = foldOut(LocalMotion.current)) {
             Column(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

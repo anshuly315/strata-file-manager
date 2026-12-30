@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import app.strata.feel.unspoken
 import app.strata.feel.slidesAlong
+import app.strata.motion.LocalMotion
 import app.strata.skin.Corner
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
@@ -490,7 +491,7 @@ private fun OneVideo(
             }
         }
 
-        AnimatedVisibility(controls && !floating && !locked, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+        AnimatedVisibility(controls && !floating && !locked, enter = fadeIn(LocalMotion.current.effect()), exit = fadeOut(LocalMotion.current.effect()), modifier = Modifier.align(Alignment.TopCenter)) {
             Row(
                 Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding().padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -576,7 +577,7 @@ private fun OneVideo(
             }
         }
 
-        AnimatedVisibility(controls && !failed && !floating && !locked, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+        AnimatedVisibility(controls && !failed && !floating && !locked, enter = fadeIn(LocalMotion.current.effect()), exit = fadeOut(LocalMotion.current.effect()), modifier = Modifier.align(Alignment.BottomCenter)) {
             Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(clock(dragging?.toInt() ?: positionMs), color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.unspoken())
