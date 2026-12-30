@@ -12,6 +12,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -19,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /*
  * The back gesture shows what it is about to do: while the finger pulls in from the edge, the screen
@@ -32,6 +35,8 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /** The system's back gesture curve: most of the movement comes early in the swipe. */
 private val BackGestureEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
+/** Milliseconds by which the page Back goes to is the one on screen. */
+private const val ARRIVES = 300L
 private val Settle = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 /** How far the back swipe in progress has gone, for the screen to follow. */
@@ -53,14 +58,32 @@ val LocalBackPull = staticCompositionLocalOf { BackPull() }
  * it (Android 14 and newer; older ones just go back).
  */
 @Composable
-fun BackSwipe(enabled: Boolean = true, onBack: () -> Unit) {
+fun BackSwipe(enabled: Boolean = true, onBack: () -> Unit) = BackSwipe<Any>(null, { null }, enabled, onBack)
+
+/**
+ * The same where the page Back goes to can lie behind the swipe: [leadsTo] says which that is, or null when it can't be
+ * shown at once (it would have to be read first), and then the whole screen shrinks as usual. [peek] belongs to the place
+ * that changes pages, see rememberPages.
+ */
+@Composable
+fun <K : Any> BackSwipe(peek: BackPeek<K>?, leadsTo: () -> K?, enabled: Boolean = true, onBack: () -> Unit) {
     val pull = LocalBackPull.current
     val moves = LocalMotion.current.enabled
     val back by rememberUpdatedState(onBack)
+    val ahead by rememberUpdatedState(leadsTo)
+    val scope = rememberCoroutineScope()
     PredictiveBackHandler(enabled) { events ->
+        var asked = false
+        var shown: K? = null
         try {
             events.collect { event ->
-                if (moves) {
+                if (moves && !asked) {
+                    asked = true
+                    shown = if (peek == null) null else ahead()?.also(peek::start)
+                }
+                if (shown != null) {
+                    peek?.progress = event.progress
+                } else if (moves) {
                     pull.fromRight = event.swipeEdge == BackEventCompat.EDGE_RIGHT
                     pull.progress = event.progress
                     pull.dragging = true
@@ -68,8 +91,11 @@ fun BackSwipe(enabled: Boolean = true, onBack: () -> Unit) {
             }
             pull.dragging = false
             back()
+            // Back may have led somewhere else after all, or nowhere: then the page behind goes again.
+            shown?.let { page -> scope.launch { delay(ARRIVES); if (peek?.to == page) peek.drop() } }
         } catch (e: CancellationException) {
             pull.dragging = false
+            peek?.drop()
             throw e
         }
     }

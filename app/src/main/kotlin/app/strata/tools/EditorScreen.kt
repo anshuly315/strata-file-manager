@@ -2,6 +2,7 @@ package app.strata.tools
 
 import app.strata.feel.unspoken
 import app.strata.feel.picks
+import app.strata.motion.LeaveSwipe
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import android.text.format.Formatter
@@ -280,13 +281,9 @@ fun EditorScreen(
             onBack()
         }
     }
-    BackHandler {
-        if (finding) {
-            finding = false
-        } else {
-            close()
-        }
-    }
+    // Back asks first about unsaved words, and closes the search; only when it really leaves does the screen follow the finger.
+    BackHandler(finding || dirty) { if (finding) finding = false else close() }
+    LeaveSwipe(enabled = !finding && !dirty) { close() }
 
     val ready = document != null && !looksBinary && problem == null
     SkinBackdrop {

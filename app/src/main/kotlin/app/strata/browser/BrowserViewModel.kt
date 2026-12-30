@@ -226,6 +226,20 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
 
     private val raw = mutableMapOf<Long, List<FileEntry>>()
 
+    /** What a folder held when it was left, and as it was sorted then. */
+    private class Left(val raw: List<FileEntry>, val entries: List<FileEntry>, val options: ListOptions)
+
+    /** Folders left lately, so that Back can show one at once while it is read again. Forgotten when files change. */
+    private val left = LinkedHashMap<String, Left>()
+
+    private fun keepLeft(tab: TabState) {
+        val files = raw[tab.id] ?: return
+        if (tab.loading || tab.error != null || tab.filter.isNotEmpty()) return
+        left.remove(tab.path)
+        left[tab.path] = Left(files, tab.entries, _state.value.optionsFor(tab))
+        while (left.size > KEPT_LEFT) left.remove(left.keys.first())
+    }
+
     /**
      * Items hidden in Strata only, by path: ones that can't take a dot in front of their name (Android's own
      * folder, or anything the phone won't let be renamed). They stay as they are for every other app.
@@ -675,7 +689,7 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
         val tab = _state.value.tabs.firstOrNull { it.id == tabId } ?: return
         val to = tab.past.lastOrNull() ?: return
         updateTab(tabId) { it.copy(past = it.past.dropLast(1), ahead = listOf(it.path) + it.ahead) }
-        open(to, tabId, fromHistory = true)
+        open(to, tabId, fromHistory = true, known = true)
     }
 
     /** Forward again after [historyBack]. */
@@ -694,18 +708,22 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
         open(to, tabId, fromHistory = true)
     }
 
-    private fun open(path: String, tabId: Long, fromHistory: Boolean) {
+    /** [known] shows the folder as it was when it was left, until it has been read again: for going back. */
+    private fun open(path: String, tabId: Long, fromHistory: Boolean, known: Boolean = false) {
         // "/sdcard/…" is the phone's storage under another name; it opens under its real one.
         val normalized = Paths.real(path, storageRoot)
         searchJobs.remove(tabId)?.cancel()
-        if (_state.value.tabs.firstOrNull { it.id == tabId }?.path != normalized) raw.remove(tabId)
+        val before = _state.value.tabs.firstOrNull { it.id == tabId }
+        if (before != null && before.path != normalized) keepLeft(before)
+        val again = if (known) left[normalized]?.takeIf { l -> before != null && l.options == _state.value.optionsFor(before.copy(path = normalized, search = null)) } else null
+        if (before?.path != normalized) { if (again != null) raw[tabId] = again.raw else raw.remove(tabId) }
         updateTab(tabId) {
             // A different folder starts empty, so the old folder's files never show under the new path.
             val moved = it.path != normalized
             val remembered = if (!moved || fromHistory) it else it.copy(past = (it.past + it.path).takeLast(HISTORY), ahead = emptyList())
             remembered.copy(
                 path = normalized, selection = emptySet(), filter = "", search = null,
-                entries = if (moved) emptyList() else it.entries,
+                entries = if (moved) again?.entries.orEmpty() else it.entries,
                 loading = moved || it.loading,
                 error = if (moved) null else it.error,
             )
@@ -724,21 +742,38 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
             tab.search != null -> { closeSearch(); true }
             tab.filter.isNotEmpty() -> { setFilter(""); true }
             backByHistory(tab) -> { historyBack(tab.id); true }
-            // The list of network connections is a starting point of its own, not a folder under "/".
-            Paths.normalize(tab.path) == Net.ROOT -> false
-            // The top of a cloud or server goes back to where it was opened from (Home), not to that list.
-            // An unlocked folder goes back to where its encrypted one is kept.
-            Paths.parent(Paths.normalize(tab.path)) == Net.ROOT && app.strata.net.Unlocked.has(tab.path) -> {
-                open(Net.mounts.configFor(tab.path)?.host?.let { Paths.parent(it) } ?: s.root); true
-            }
-            Paths.parent(Paths.normalize(tab.path)) == Net.ROOT -> false
-            Paths.normalize(tab.path) != Paths.normalize(s.root) && s.canGoUp(tab) -> {
-                open(Paths.parent(tab.path) ?: "/"); true
-            }
-            // Above internal storage (e.g. at "/"): back returns to internal storage.
-            !Paths.isInside(tab.path, s.root) -> { open(s.root); true }
-            else -> false
+            else -> folderAbove(s, tab)?.let { open(it, tab.id, fromHistory = false, known = true); true } ?: false
         }
+    }
+
+    /** The folder Back goes to from [tab] when it isn't going by history, or null where the browser starts. */
+    private fun folderAbove(s: BrowserState, tab: TabState): String? = when {
+        // The list of network connections is a starting point of its own, not a folder under "/".
+        Paths.normalize(tab.path) == Net.ROOT -> null
+        // The top of a cloud or server goes back to where it was opened from (Home), not to that list.
+        // An unlocked folder goes back to where its encrypted one is kept.
+        Paths.parent(Paths.normalize(tab.path)) == Net.ROOT && app.strata.net.Unlocked.has(tab.path) ->
+            Net.mounts.configFor(tab.path)?.host?.let { Paths.parent(it) } ?: s.root
+        Paths.parent(Paths.normalize(tab.path)) == Net.ROOT -> null
+        Paths.normalize(tab.path) != Paths.normalize(s.root) && s.canGoUp(tab) -> Paths.parent(tab.path) ?: "/"
+        // Above internal storage (e.g. at "/"): back returns to internal storage.
+        !Paths.isInside(tab.path, s.root) -> s.root
+        else -> null
+    }
+
+    /**
+     * The folder the next Back leads to, as it was when it was left, for the back swipe to show behind this one. Null when
+     * Back does something else first, when nothing is known of that folder (it is never read for this), or when it has a
+     * view or sorting of its own, which the two could not both be drawn in.
+     */
+    fun behind(): TabState? {
+        val s = _state.value
+        val tab = s.active
+        if (tab.selecting || tab.search != null || tab.filter.isNotEmpty()) return null
+        val path = Paths.real(if (backByHistory(tab)) tab.past.last() else folderAbove(s, tab) ?: return null, storageRoot)
+        val was = left[path] ?: return null
+        val there = tab.copy(path = path, entries = was.entries, loading = false, error = null)
+        return there.takeIf { was.options == s.optionsFor(it) && was.options == s.optionsFor(tab) && s.viewFor(it) == s.viewFor(tab) }
     }
 
     fun up(tabId: Long = _state.value.activeId) {
@@ -748,7 +783,10 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
 
     fun refresh(tabId: Long = _state.value.activeId) = load(tabId)
 
-    private fun refreshAll() = _state.value.tabs.forEach { load(it.id) }
+    private fun refreshAll() {
+        left.clear()
+        _state.value.tabs.forEach { load(it.id) }
+    }
 
     private fun load(tabId: Long) {
         val tab = _state.value.tabs.firstOrNull { it.id == tabId } ?: return
@@ -2190,6 +2228,8 @@ class BrowserViewModel(app: Application, private val kept: androidx.lifecycle.Sa
     companion object {
         /** Folders kept per tab for Back and Forward. */
         const val HISTORY = 50
+        /** Folders kept in memory after they were left, for going back to them. */
+        private const val KEPT_LEFT = 12
         const val TRASH_DIR = Bins.FOLDER
         private const val KEPT_TABS = "tabs"
         private const val KEPT_ACTIVE = "active"

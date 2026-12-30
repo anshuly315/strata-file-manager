@@ -18,16 +18,16 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.AddToDrive
 import androidx.compose.material.icons.filled.CloudCircle
 import androidx.compose.material.icons.filled.CloudQueue
+import app.strata.motion.BackSwipe
+import app.strata.motion.LeaveSwipe
 import app.strata.skin.Corner
 import kotlinx.coroutines.Job
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.filled.FolderShared
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.AssistChip
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -72,6 +72,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import app.strata.feel.FeelSwitch
@@ -208,7 +209,9 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
         }
     }
 
-    BackHandler { leave() }
+    val steps = editing != null || (sharing && !shareOnly)
+    BackSwipe(enabled = steps) { leave() }
+    LeaveSwipe(enabled = !steps, onBack = onBack)
 
     SkinBackdrop {
         Scaffold(

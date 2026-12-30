@@ -7,6 +7,7 @@ import app.strata.feel.turns
 import app.strata.browser.rowTextColors
 import app.strata.browser.selectedLook
 import androidx.compose.ui.graphics.RectangleShape
+import app.strata.motion.BackSwipe
 import app.strata.motion.LocalMotion
 import app.strata.motion.foldIn
 import app.strata.motion.foldOut
@@ -117,7 +118,8 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
         }
     }
 
-    BackHandler(onBack = close)
+    BackHandler(dirty, onBack = close)
+    BackSwipe(enabled = !dirty, onBack = close)
 
     SkinBackdrop {
         Scaffold(

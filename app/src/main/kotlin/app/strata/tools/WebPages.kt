@@ -9,7 +9,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -55,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import app.strata.motion.BackSwipe
 import app.strata.skin.LocalSkin
 import app.strata.vfs.Epub
 import app.strata.vfs.Paths
@@ -153,7 +153,7 @@ fun HtmlScreen(path: String, onBack: () -> Unit, onEditAsText: (String) -> Unit,
     var canGoBack by remember { mutableStateOf(false) }
     val webView = remember { WebView(context) }
     DisposableEffect(Unit) { onDispose { webView.destroy() } }
-    BackHandler(canGoBack) { webView.goBack() }
+    BackSwipe(canGoBack) { webView.goBack() }
 
     val file = local
     LaunchedEffect(file, scripts, internet) {

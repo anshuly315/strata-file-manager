@@ -376,7 +376,10 @@ fun BrowserScreen(
     // The grid keeps one number of columns upright and another on its side.
     val onSide = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
     val atStart = Paths.normalize(tab.path).let { it == Paths.normalize(state.root) || it == Net.ROOT || (Paths.parent(it) == Net.ROOT && !app.strata.net.Unlocked.has(it)) } && !vm.backByHistory(tab)
-    BackSwipe(enabled = !drawer.isOpen && (searching || tab.selecting || tab.search != null || !atStart)) {
+    // A swipe back to a folder that is still in memory shows that folder behind this one.
+    val peek = remember { app.strata.motion.BackPeek<PanePage>() }
+    var behind by remember { mutableStateOf<TabState?>(null) }
+    BackSwipe(peek, { if (searching) null else vm.behind()?.also { behind = it }?.page }, enabled = !drawer.isOpen && (searching || tab.selecting || tab.search != null || !atStart)) {
         if (searching && !tab.selecting && tab.search == null) {
             searching = false
             vm.setFilter("")
@@ -1141,6 +1144,8 @@ fun BrowserScreen(
                                     onCarry = { step, point, picked -> onCarry(t, step, point, picked) },
                                     onDropFromApp = { event -> receiveDrop(t.id, event) },
                                     toTop = t.toTop,
+                                    peek = if (t.id == state.activeId) peek else remember { app.strata.motion.BackPeek() },
+                                    behind = behind,
                                     onEmptyDoubleTap = onEmptyDoubleTap?.let { run -> { if (t.id == state.activeId) run() else { haptics.tick(); vm.focus(t.id) } } },
                                 )
                                 }

@@ -1,5 +1,6 @@
 package app.strata.tools
 
+import app.strata.motion.BackSwipe
 import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
@@ -255,7 +256,9 @@ fun PhotoEditScreen(path: String, binOn: Boolean, onClose: () -> Unit, onSaved: 
     var problem by remember { mutableStateOf<String?>(null) }
     var askLeave by remember { mutableStateOf(false) }
     fun leave() { if (saving) return; if (look == PhotoLook()) onClose() else askLeave = true }
-    BackHandler { leave() }
+    val unchanged = look == PhotoLook() && !saving
+    BackHandler(!unchanged) { leave() }
+    BackSwipe(enabled = unchanged) { leave() }
     val shown = remember(base, look.turns, look.flip) { base?.let { turned(it, look) } }
 
     val blurs = remember(shown) { shown?.let { BlurStore(it) } }

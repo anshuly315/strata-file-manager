@@ -2,13 +2,14 @@ package app.strata.tools
 
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import app.strata.motion.BackSwipe
+import app.strata.motion.LeaveSwipe
 import app.strata.motion.LocalMotion
 import app.strata.motion.foldIn
 import app.strata.motion.foldOut
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import android.text.format.Formatter
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -182,13 +183,9 @@ fun ArchiveScreen(
         }
     }
 
-    BackHandler {
-        when {
-            selection.isNotEmpty() -> selection = emptySet()
-            inside != "/" -> inside = Paths.parent(inside) ?: "/"
-            else -> onBack()
-        }
-    }
+    val steps = selection.isNotEmpty() || inside != "/"
+    BackSwipe(enabled = steps) { if (selection.isNotEmpty()) selection = emptySet() else inside = Paths.parent(inside) ?: "/" }
+    LeaveSwipe(enabled = !steps, onBack = onBack)
 
     // A tap on a file unpacks just that file to the cache and opens it from there.
     var peeking by remember(path) { mutableStateOf(false) }

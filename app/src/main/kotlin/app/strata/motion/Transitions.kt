@@ -114,6 +114,23 @@ fun zoomSwitch(motion: SkinMotion, forward: Boolean, origin: TransformOrigin): C
     }.apply { targetContentZIndex = if (forward) 1f else -1f }
 }
 
+private const val CARD_SMALL = 0.72f
+private const val CARD_BEHIND = 1.04f
+
+/**
+ * Back out of a page under the finger (see BackPeek): the page being left is a card that shrinks towards [origin] and fades
+ * only at the end, after letting go; the page behind it is there from the start. Even all the way, as the finger sets the pace.
+ */
+fun cardSwitch(motion: SkinMotion, origin: TransformOrigin = TransformOrigin.Center): ContentTransform {
+    if (!motion.enabled) return Still
+    val duration = motion.millis(ZOOM_DURATION)
+    val even = tween<Float>(duration, easing = LinearEasing)
+    val late = duration * 2 / 3
+    return (scaleIn(even, initialScale = CARD_BEHIND) togetherWith
+        (scaleOut(even, targetScale = CARD_SMALL, transformOrigin = origin) + fadeOut(tween(duration - late, delayMillis = late, easing = LinearEasing))))
+        .apply { targetContentZIndex = -1f }
+}
+
 /** Something that unfolds in a page: a section, a card's details, a bar. */
 fun foldIn(motion: SkinMotion): EnterTransition = expandVertically(motion.spatial()) + fadeIn(motion.effect())
 

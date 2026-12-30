@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import app.strata.motion.BackSwipe
 import app.strata.skin.Corner
 import app.strata.vfs.Treemap
 import androidx.compose.ui.text.drawText
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
 import android.text.format.Formatter
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -181,7 +181,7 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
     var testing by remember { mutableStateOf<String?>(null) }
     testing?.let { SpeedDialog(it) { testing = null } }
     var asMap by remember { mutableStateOf(mapPrefs(context).getBoolean("map", false)) }
-    BackHandler(enabled = state.inside != state.root && state.tree != null) { vm.up() }
+    BackSwipe(enabled = state.inside != state.root && state.tree != null) { vm.up() }
 
     val node = remember(state.tree, state.inside) { state.tree?.find(state.inside) ?: state.tree }
     val storage = remember { android.os.Environment.getExternalStorageDirectory().absolutePath }

@@ -4,7 +4,6 @@ import androidx.compose.ui.semantics.semantics
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -55,6 +54,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import app.strata.motion.BackSwipe
 import app.strata.ops.Operations
 import app.strata.skin.CodeSize
 import app.strata.skin.Corner
@@ -138,7 +138,7 @@ fun MarkdownScreen(path: String, onBack: () -> Unit, onEditAsText: (String) -> U
         }
     }
     val list = rememberLazyListState()
-    BackHandler(enabled = trail.size > 1) { trail = trail.dropLast(1) }
+    BackSwipe(enabled = trail.size > 1) { trail = trail.dropLast(1) }
 
     fun follow(target: String) {
         val folder = Paths.parent(current) ?: "/"

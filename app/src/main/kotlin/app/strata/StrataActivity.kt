@@ -1,5 +1,13 @@
 package app.strata
 
+import androidx.compose.runtime.Composable
+import app.strata.motion.BackOnlyWhen
+import app.strata.motion.BackPeek
+import app.strata.motion.LeaveSwipe
+import app.strata.motion.LocalWayOut
+import app.strata.motion.asCard
+import app.strata.motion.cardSwitch
+import app.strata.motion.rememberPages
 import app.strata.vfs.FileEntry
 import app.strata.ops.Operations
 import app.strata.tools.VideoScreen
@@ -81,7 +89,13 @@ import app.strata.skin.SkinTheme
 import app.strata.skin.SkinsScreen
 import app.strata.ui.PermissionGate
 
-private enum class Screen { SOURCE, KEYS, CUSTOMISE, SETTINGS, SETTINGS_PAGE, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT, HTML, AUDIO, EPUB, COMIC, TERMINAL, SSH, LOGCAT, LICENCES }
+private enum class Screen { SOURCE, KEYS, CUSTOMISE, SETTINGS, SETTINGS_PAGE, HOME, FILES, BROWSER, SKINS, TRASH, ELEVATED, NETWORK, FEEL, APPS, ANALYZER, ARCHIVE, EDITOR, APK, PHOTO, VIDEO, VAULT, TRANSFERS, PDF, HEX, DATABASE, TABLE, BIGTEXT, COMPARE, TREE, MARKDOWN, FONT, HTML, AUDIO, EPUB, COMIC, TERMINAL, SSH, LOGCAT, LICENCES;
+
+    companion object {
+        /** Screens that need nothing but their own name to be drawn, so a back swipe can show them behind another. */
+        val SHOWN_BEHIND = setOf(HOME, BROWSER, SETTINGS)
+    }
+}
 
 class StrataActivity : ComponentActivity() {
     /** The folder a home-screen shortcut asked for, until the screen has opened it. */
@@ -345,12 +359,20 @@ class StrataActivity : ComponentActivity() {
                     // Behind a screen that shrinks under a back swipe: the skin's background, a shade darker.
                     val behind = lerp(LocalSkin.current.colors.background, Color.Black, 0.3f)
                     Box(Modifier.fillMaxSize().background(behind)) {
-                    AnimatedContent(
-                        targetState = Screen.valueOf(stack.last()),
+                    // Back to Home, a folder or Settings shows it behind the screen being swiped away. The other screens are told
+                    // what to show by paths that are shared, so two of them can't be drawn at once; there the screen only shrinks.
+                    val peek = remember { BackPeek<Screen>() }
+                    val here = Screen.valueOf(stack.last())
+                    val leadsTo: () -> Screen? = { stack.getOrNull(stack.lastIndex - 1)?.let(Screen::valueOf)?.takeIf { it in Screen.SHOWN_BEHIND } }
+                    val wayOut: @Composable (Boolean, () -> Unit) -> Unit = remember { { enabled, onBack -> BackSwipe(peek, leadsTo, enabled, onBack) } }
+                    rememberPages(here, peek, "screen").AnimatedContent(
                         modifier = Modifier.followsBackSwipe(),
-                        transitionSpec = { screenSwitch(motion, forward = forward) },
-                        label = "screen",
+                        transitionSpec = { if (peek.card == initialState) cardSwitch(motion) else screenSwitch(motion, forward = forward) },
                     ) { shown ->
+                        // A screen lying behind doesn't answer Back yet: the swipe belongs to the one in front.
+                        CompositionLocalProvider(LocalWayOut provides wayOut) {
+                        BackOnlyWhen(shown == here) {
+                        Box(Modifier.asCard(shown, peek)) {
                         when (shown) {
                             Screen.HOME -> app.strata.browser.HomePanel(
                                 vm = vm,
@@ -384,7 +406,7 @@ class StrataActivity : ComponentActivity() {
                                 )
                             }
                             Screen.SOURCE -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 app.strata.home.SourceScreen(
                                     label = sourceLabel,
                                     path = sourcePath,
@@ -394,7 +416,7 @@ class StrataActivity : ComponentActivity() {
                                 )
                             }
                             Screen.FILES -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 FilesScreen(
                                     view = files,
                                     vm = home,
@@ -408,7 +430,7 @@ class StrataActivity : ComponentActivity() {
                             }
                             Screen.BROWSER -> {
                                 // The browser's own back steps (close search, go up a folder) come first.
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 BrowserScreen(
                                     vm = vm,
                                     onOpenHome = { forward = false; stack = listOf(Screen.HOME.name) },
@@ -455,7 +477,7 @@ class StrataActivity : ComponentActivity() {
                                 },
                             )
                             Screen.APK -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 ApkScreen(
                                     path = apkPath,
                                     onBack = { back() },
@@ -468,7 +490,7 @@ class StrataActivity : ComponentActivity() {
                                 )
                             }
                             Screen.PDF -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 app.strata.tools.PdfFolderScreen(
                                     path = toolPath,
                                     onBack = { back() },
@@ -478,28 +500,28 @@ class StrataActivity : ComponentActivity() {
                             }
                             // Each takes Back first when it has a step of its own: unsaved bytes, or an open table.
                             Screen.HEX -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 HexScreen(path = toolPath, onBack = { back() })
                             }
                             Screen.DATABASE -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 SqliteScreen(path = toolPath, onBack = { back() })
                             }
                             Screen.TABLE -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 CsvScreen(path = toolPath, onBack = { back() }, onEditAsText = { openTool(BuiltIn.EDITOR, toolPath) })
                             }
                             Screen.BIGTEXT -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 BigTextScreen(path = toolPath, onBack = { back() })
                             }
                             Screen.TREE -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 TreeScreen(path = toolPath, onBack = { back() }, onEditAsText = { openTool(BuiltIn.EDITOR, toolPath) })
                             }
                             Screen.MARKDOWN -> {
                                 // Back steps through followed links first, inside the screen.
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 MarkdownScreen(
                                     path = toolPath,
                                     onBack = { back() },
@@ -508,7 +530,7 @@ class StrataActivity : ComponentActivity() {
                                 )
                             }
                             Screen.TERMINAL -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 app.strata.shell.TerminalScreen(startDir = terminalDir, onBack = { back() })
                             }
                             Screen.SSH -> {
@@ -517,19 +539,19 @@ class StrataActivity : ComponentActivity() {
                                 app.strata.shell.SshScreen(id = sshServer, onBack = { back() })
                             }
                             Screen.LOGCAT -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 app.strata.shell.LogcatScreen(onBack = { back() })
                             }
                             Screen.LICENCES -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 app.strata.shell.LicencesScreen(onBack = { back() })
                             }
                             Screen.FONT -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 FontScreen(path = toolPath, onBack = { back() })
                             }
                             Screen.HTML -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 app.strata.tools.HtmlScreen(
                                     path = toolPath,
                                     onBack = { back() },
@@ -538,7 +560,7 @@ class StrataActivity : ComponentActivity() {
                                 )
                             }
                             Screen.AUDIO -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 app.strata.tools.AudioScreen(
                                     path = toolPath,
                                     onBack = { back() },
@@ -548,19 +570,19 @@ class StrataActivity : ComponentActivity() {
                                 )
                             }
                             Screen.EPUB -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 app.strata.tools.EpubScreen(path = toolPath, onBack = { back() }, onOpenElsewhere = { vm.openPathElsewhere(toolPath) })
                             }
                             Screen.COMIC -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 app.strata.tools.ComicScreen(path = toolPath, onBack = { back() }, onOpenElsewhere = { vm.openPathElsewhere(toolPath) })
                             }
                             Screen.COMPARE -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 CompareScreen(first = toolPath, second = comparePath, onBack = { back() })
                             }
                             Screen.PHOTO -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 PhotoScreen(
                                     path = toolPath,
                                     onBack = { back() },
@@ -570,7 +592,7 @@ class StrataActivity : ComponentActivity() {
                                 )
                             }
                             Screen.VIDEO -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 VideoScreen(
                                     path = toolPath,
                                     onBack = { back() },
@@ -584,7 +606,7 @@ class StrataActivity : ComponentActivity() {
                                 onOpenFolder = { path -> vm.enter(path); go(Screen.BROWSER) },
                             )
                             Screen.VAULT -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 VaultScreen(
                                     toAdd = vaultPaths,
                                     onAdded = { vaultPaths = emptyList(); vm.refresh() },
@@ -595,7 +617,7 @@ class StrataActivity : ComponentActivity() {
                             }
                             Screen.APPS -> {
                                 // The screen's own Back clears a selection first.
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 AppsScreen(
                                     onBack = { back() },
                                     showUnused = unusedApps,
@@ -606,7 +628,7 @@ class StrataActivity : ComponentActivity() {
                             }
                             Screen.ANALYZER -> {
                                 // The screen's own Back goes up a folder first.
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 AnalyzerScreen(
                                     root = analyzePath,
                                     onBack = { back() },
@@ -614,15 +636,15 @@ class StrataActivity : ComponentActivity() {
                                 )
                             }
                             Screen.KEYS -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 app.strata.signing.KeysScreen(onBack = { back() })
                             }
                             Screen.CUSTOMISE -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 app.strata.settings.CustomiseScreen(onBack = { back() })
                             }
                             Screen.SETTINGS -> {
-                                BackSwipe { leaveSettings() }
+                                LeaveSwipe { leaveSettings() }
                                 settingsKept.SaveableStateProvider("first") {
                                     app.strata.settings.SettingsScreen(onBack = ::leaveSettings) { group, spot ->
                                         settingsKept.removeState("page")
@@ -633,31 +655,37 @@ class StrataActivity : ComponentActivity() {
                                 }
                             }
                             Screen.SETTINGS_PAGE -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 settingsKept.SaveableStateProvider("page") {
                                     app.strata.settings.SettingsPage(settingsPage, settingsSpot, settingsDoors, onBack = { back() })
                                 }
                             }
                             Screen.FEEL -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 FeelScreen(onBack = { back() })
                             }
                             Screen.ELEVATED -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 ElevatedScreen(onBack = { back() })
                             }
                             Screen.SKINS -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 SkinsScreen(store, onBack = { back() })
                             }
-                            Screen.TRANSFERS -> app.strata.ops.TransfersScreen(
-                                onBack = { back() },
-                                onOpenFolder = { path -> vm.enter(path); go(Screen.BROWSER) },
-                            )
+                            Screen.TRANSFERS -> {
+                                LeaveSwipe { back() }
+                                app.strata.ops.TransfersScreen(
+                                    onBack = { back() },
+                                    onOpenFolder = { path -> vm.enter(path); go(Screen.BROWSER) },
+                                )
+                            }
                             Screen.TRASH -> {
-                                BackSwipe { back() }
+                                LeaveSwipe { back() }
                                 TrashScreen(vm, onBack = { back() })
                             }
+                        }
+                        }
+                        }
                         }
                     }
                     }

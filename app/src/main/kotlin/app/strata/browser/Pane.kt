@@ -29,8 +29,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.unit.sp
+import app.strata.motion.BackPeek
+import app.strata.motion.asCard
+import app.strata.motion.cardSwitch
 import app.strata.motion.foldIn
 import app.strata.motion.foldOut
+import app.strata.motion.rememberPages
 import app.strata.skin.Corner
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
@@ -267,6 +271,11 @@ fun PaneHeader(
 }
 
 /** Where a folder's list was scrolled to, so coming back to it lands on the same spot. */
+/** What makes a page of its own in a pane: a folder in a tab, or the search in it. What it shows may change; the page stays. */
+data class PanePage(val tab: Long, val path: String, val searching: Boolean)
+
+val TabState.page: PanePage get() = PanePage(id, path, search != null)
+
 private class ScrollSpot(val index: Int, val offset: Int)
 
 /** The files of a pane. [contentPadding] is the room taken by glass bars that the list scrolls under. */
@@ -305,6 +314,9 @@ fun PaneBody(
     foldersFirst: Boolean = true,
     /** A double tap on a spot with no file under it. */
     onEmptyDoubleTap: (() -> Unit)? = null,
+    /** The back swipe over this pane, and the folder it leads to, which then lies behind. */
+    peek: BackPeek<PanePage> = remember { BackPeek() },
+    behind: TabState? = null,
 ) {
     val motion = LocalMotion.current
     val feel = LocalFeel.current
@@ -335,8 +347,13 @@ fun PaneBody(
     val lastTap = remember { floatArrayOf(0.5f, 0.4f) }
     val origins = remember(tab.id) { HashMap<String, TransformOrigin>() }
     // Each folder is its own page: a tapped folder zooms open from where it was, other jumps slide.
-    AnimatedContent(
-        targetState = tab,
+    val here = tab.page
+    // A page on its way out keeps showing what it had.
+    val held = remember { HashMap<PanePage, TabState>() }
+    held[here] = tab
+    val pages = rememberPages(here, peek, "folder")
+    if (!pages.isRunning && peek.to == null) held.keys.retainAll(setOf(here, pages.currentState))
+    pages.AnimatedContent(
         modifier = modifier
             // Strata's own hand-over to other apps is not taken back by itself.
             .dragAndDropTarget(
@@ -362,12 +379,13 @@ fun PaneBody(
                 scaleX = swell
                 scaleY = swell
             },
-        contentKey = { "${it.id}\u0000${it.path}\u0000${it.search != null}" },
         transitionSpec = {
             val from = initialState
             val to = targetState
             when {
-                from.id != to.id || (from.search != null) != (to.search != null) -> fadeSwitch(motion)
+                from.tab != to.tab || from.searching != to.searching -> fadeSwitch(motion)
+                // Back by a swipe: the folder being left is a card under the finger.
+                peek.card == from -> cardSwitch(motion, origins[from.path] ?: TransformOrigin.Center)
                 // One folder deeper by a tap: it opens out of the spot that was tapped.
                 from.path != to.path && Paths.parent(to.path) == from.path -> {
                     val origin = TransformOrigin(lastTap[0], lastTap[1])
@@ -382,8 +400,8 @@ fun PaneBody(
                 else -> fadeSwitch(motion)
             }
         },
-        label = "folder",
-    ) { t ->
+    ) { page ->
+        val t = if (page == here) tab else behind?.takeIf { it.page == page } ?: held[page] ?: tab
         val needsHelper = remember(t.path) { RoutingFileSystem.needsHelper(t.path) }
         val search = t.search
         // Pull down to load the folder again. The spinner stays for a moment even when the folder is quick,
@@ -409,7 +427,7 @@ fun PaneBody(
                 }
             },
             // Files let go anywhere on the pane that isn't a folder land in the pane's own folder.
-            modifier = Modifier.fillMaxSize().dropZone { if (search == null) DropSpot.Folder(t.path, folderName, t.id) else null },
+            modifier = Modifier.fillMaxSize().asCard(page, peek).dropZone { if (search == null) DropSpot.Folder(t.path, folderName, t.id) else null },
             state = pull,
             indicator = {
                 PullToRefreshDefaults.Indicator(

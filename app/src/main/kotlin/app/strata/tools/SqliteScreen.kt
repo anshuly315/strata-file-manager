@@ -4,7 +4,6 @@ import androidx.compose.ui.semantics.Role
 import app.strata.feel.turns
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -45,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import app.strata.motion.BackSwipe
 import app.strata.motion.MovingDialog
 import app.strata.skin.LocalSkin
 import app.strata.vfs.Paths
@@ -208,7 +208,7 @@ fun SqliteScreen(path: String, onBack: () -> Unit) {
             else -> onBack()
         }
     }
-    BackHandler(enabled = result != null || openName != null) { leave() }
+    BackSwipe(enabled = result != null || openName != null) { leave() }
 
     /** Runs a change off the main thread, then reads everything again and says how it went. */
     fun change(done: String, work: (SQLiteDatabase) -> Unit) {
