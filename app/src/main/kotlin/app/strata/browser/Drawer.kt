@@ -11,6 +11,7 @@ import app.strata.motion.LocalMotion
 import app.strata.motion.foldIn
 import app.strata.motion.foldOut
 import app.strata.skin.Corner
+import app.strata.skin.Vivid
 import app.strata.skin.pillShape
 import app.strata.skin.sharpCorners
 import app.strata.skin.toShape
@@ -543,17 +544,17 @@ private fun Section(title: String, first: Boolean = false, content: @Composable 
  * Each place's badge colours, top and bottom of its gradient. Places that are also on Home (pictures,
  * downloads, apps, the analyser…) wear the same colours there and here, so one look means one thing.
  */
-private enum class Chip(val top: Long, val bottom: Long) {
-    HOME(0xFF5C9DFF, 0xFF2F6FEB), STORAGE(0xFF6FA8DC, 0xFF35699C), DOWNLOADS(0xFF35C9C1, 0xFF0E9AA7),
-    CAMERA(0xFF5FD67B, 0xFF239B4E), PICTURES(0xFF4FB6FF, 0xFF1F7AEC), DOCUMENTS(0xFFFFC53D, 0xFFF68B0B),
-    MUSIC(0xFFFF6FA5, 0xFFE0267A), MOVIES(0xFFFF8A5C, 0xFFF2512A), DEVICE(0xFF6B7684, 0xFF3A434F),
-    NETWORK(0xFF9AA8B6, 0xFF5F6E7E), FAVOURITES(0xFFFFD54F, 0xFFF0A000), TRASH(0xFFFF7B7B, 0xFFD93C3C),
-    VAULT(0xFF8FA3B8, 0xFF55697F), APPS(0xFF8C9BFF, 0xFF4B5BE0), ANALYSER(0xFFFFA24D, 0xFFEE6A1B),
-    SKINS(0xFFFF8AD0, 0xFFD6479F), DRIVE(0xFFD2A77F, 0xFF96693F), TRANSFERS(0xFF5CC8FF, 0xFF2A8DF0), ELEVATED(0xFF9B87FF, 0xFF5B3FD9), AI(0xFFA98BF5, 0xFF6C47D9);
+private enum class Chip(private val vivid: Vivid) {
+    HOME(Vivid.CORNFLOWER), STORAGE(Vivid.STEEL), DOWNLOADS(Vivid.TEAL),
+    CAMERA(Vivid.GREEN), PICTURES(Vivid.BLUE), DOCUMENTS(Vivid.AMBER),
+    MUSIC(Vivid.PINK), MOVIES(Vivid.CORAL), DEVICE(Vivid.IRON),
+    NETWORK(Vivid.GREY), FAVOURITES(Vivid.GOLD), TRASH(Vivid.RED),
+    VAULT(Vivid.SLATE), APPS(Vivid.INDIGO), ANALYSER(Vivid.ORANGE),
+    SKINS(Vivid.ROSE), DRIVE(Vivid.BROWN), TRANSFERS(Vivid.SKY), ELEVATED(Vivid.IRIS), AI(Vivid.VIOLET);
 
     /** The badge's middle colour, for a soft fill behind a chosen place. */
-    val color get() = androidx.compose.ui.graphics.lerp(androidx.compose.ui.graphics.Color(top), androidx.compose.ui.graphics.Color(bottom), 0.5f)
-    val pair get() = androidx.compose.ui.graphics.Color(top) to androidx.compose.ui.graphics.Color(bottom)
+    val color get() = androidx.compose.ui.graphics.lerp(vivid.light, vivid.deep, 0.5f)
+    val pair get() = vivid.pair
 }
 
 private class Drive(val label: String, val path: String, val usb: Boolean)

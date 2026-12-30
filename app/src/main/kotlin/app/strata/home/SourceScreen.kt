@@ -73,6 +73,7 @@ import app.strata.skin.IconRole
 import app.strata.skin.LocalSkin
 import app.strata.skin.PackIcon
 import app.strata.skin.SkinBackdrop
+import app.strata.skin.Vivid
 import app.strata.skin.barTitle
 import app.strata.skin.skinCard
 import app.strata.skin.skinTopBarColors
@@ -92,19 +93,19 @@ private val PICTURE_SHELVES = setOf(
 )
 
 private fun SourceGroup.look(): Triple<ImageVector, Color, Color> = when (this) {
-    SourceGroup.IMAGES -> Triple(Icons.Rounded.Image, Color(0xFF4FB6FF), Color(0xFF1F7AEC))
-    SourceGroup.VIDEOS -> Triple(Icons.Rounded.PlayArrow, Color(0xFFFF8A5C), Color(0xFFF2512A))
-    SourceGroup.AUDIO -> Triple(Icons.Rounded.MusicNote, Color(0xFFFF6FA5), Color(0xFFE0267A))
-    SourceGroup.VOICE -> Triple(Icons.Rounded.Mic, Color(0xFF5FD67B), Color(0xFF239B4E))
-    SourceGroup.DOCUMENTS -> Triple(Icons.Rounded.Description, Color(0xFFFFC53D), Color(0xFFF68B0B))
-    SourceGroup.STATUS -> Triple(Icons.Rounded.Timelapse, Color(0xFF35C9C1), Color(0xFF0E9AA7))
-    SourceGroup.STICKERS -> Triple(Icons.Rounded.EmojiEmotions, Color(0xFFFFD45C), Color(0xFFE8A20C))
-    SourceGroup.GIFS -> Triple(Icons.Rounded.Gif, Color(0xFFA98BF5), Color(0xFF6C47D9))
-    SourceGroup.WALLPAPERS -> Triple(Icons.Rounded.Wallpaper, Color(0xFF8C9BFF), Color(0xFF4B5BE0))
-    SourceGroup.PROFILE -> Triple(Icons.Rounded.AccountCircle, Color(0xFF7FC4FF), Color(0xFF3A86D6))
-    SourceGroup.ARCHIVES -> Triple(Icons.Rounded.Inventory2, Color(0xFFB79BFF), Color(0xFF7A55E0))
-    SourceGroup.APPS -> Triple(Icons.Rounded.Android, Color(0xFF6EDC8C), Color(0xFF2AA457))
-    SourceGroup.OTHER -> Triple(Icons.AutoMirrored.Rounded.InsertDriveFile, Color(0xFF9AA8B6), Color(0xFF5F6E7E))
+    SourceGroup.IMAGES -> Triple(Icons.Rounded.Image, Vivid.BLUE.light, Vivid.BLUE.deep)
+    SourceGroup.VIDEOS -> Triple(Icons.Rounded.PlayArrow, Vivid.CORAL.light, Vivid.CORAL.deep)
+    SourceGroup.AUDIO -> Triple(Icons.Rounded.MusicNote, Vivid.PINK.light, Vivid.PINK.deep)
+    SourceGroup.VOICE -> Triple(Icons.Rounded.Mic, Vivid.GREEN.light, Vivid.GREEN.deep)
+    SourceGroup.DOCUMENTS -> Triple(Icons.Rounded.Description, Vivid.AMBER.light, Vivid.AMBER.deep)
+    SourceGroup.STATUS -> Triple(Icons.Rounded.Timelapse, Vivid.TEAL.light, Vivid.TEAL.deep)
+    SourceGroup.STICKERS -> Triple(Icons.Rounded.EmojiEmotions, Vivid.HONEY.light, Vivid.HONEY.deep)
+    SourceGroup.GIFS -> Triple(Icons.Rounded.Gif, Vivid.VIOLET.light, Vivid.VIOLET.deep)
+    SourceGroup.WALLPAPERS -> Triple(Icons.Rounded.Wallpaper, Vivid.INDIGO.light, Vivid.INDIGO.deep)
+    SourceGroup.PROFILE -> Triple(Icons.Rounded.AccountCircle, Vivid.HAZE.light, Vivid.HAZE.deep)
+    SourceGroup.ARCHIVES -> Triple(Icons.Rounded.Inventory2, Vivid.LILAC.light, Vivid.LILAC.deep)
+    SourceGroup.APPS -> Triple(Icons.Rounded.Android, Vivid.MINT.light, Vivid.MINT.deep)
+    SourceGroup.OTHER -> Triple(Icons.AutoMirrored.Rounded.InsertDriveFile, Vivid.GREY.light, Vivid.GREY.deep)
 }
 
 /**

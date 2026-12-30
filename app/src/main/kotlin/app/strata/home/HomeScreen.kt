@@ -9,6 +9,7 @@ import app.strata.motion.MovingDialog
 import app.strata.motion.foldIn
 import app.strata.motion.foldOut
 import app.strata.skin.Corner
+import app.strata.skin.Vivid
 import app.strata.skin.pillShape
 import java.text.NumberFormat
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -422,39 +423,39 @@ fun HomeScreen(
                 fun needsFiles(tool: String, how: String): () -> Unit = { toolHelp = tool to how }
                 val featureOn = app.strata.settings.Features::on
                 val tools = buildList {
-                    if (featureOn(app.strata.settings.Feature.CLEANUP)) add(Tile("Clean up", "Free up space", Icons.Filled.CleaningServices, colors.accent2, { onOpenFiles(FilesView.CLEANUP) }, vivid = Color(0xFF5CC8FF) to Color(0xFF2A8DF0), symbol = Icons.Rounded.CleaningServices))
-                    if (featureOn(app.strata.settings.Feature.ANALYSER)) add(Tile("Analyser", "Space by folder", Icons.Filled.DonutLarge, colors.accent, onOpenAnalyzer, vivid = Color(0xFFFFA24D) to Color(0xFFEE6A1B), symbol = Icons.Rounded.DonutLarge))
-                    if (featureOn(app.strata.settings.Feature.APPS)) add(Tile("Installed apps", "Back up, remove", Icons.Filled.Apps, colors.accent3, onOpenApps, vivid = Color(0xFF8C9BFF) to Color(0xFF4B5BE0), symbol = Icons.Rounded.Apps))
-                    if (featureOn(app.strata.settings.Feature.VAULT)) add(Tile("Vault", "Locked files", Icons.Filled.Lock, colors.accent2, onOpenVault, vivid = Color(0xFF8FA3B8) to Color(0xFF55697F), symbol = Icons.Rounded.Lock))
-                    add(Tile("Transfers", "Copy and move", Icons.Filled.SyncAlt, colors.accent, onOpenTransfers, vivid = Color(0xFF5FD67B) to Color(0xFF239B4E), symbol = Icons.Rounded.SyncAlt))
+                    if (featureOn(app.strata.settings.Feature.CLEANUP)) add(Tile("Clean up", "Free up space", Icons.Filled.CleaningServices, colors.accent2, { onOpenFiles(FilesView.CLEANUP) }, vivid = Vivid.SKY.pair, symbol = Icons.Rounded.CleaningServices))
+                    if (featureOn(app.strata.settings.Feature.ANALYSER)) add(Tile("Analyser", "Space by folder", Icons.Filled.DonutLarge, colors.accent, onOpenAnalyzer, vivid = Vivid.ORANGE.pair, symbol = Icons.Rounded.DonutLarge))
+                    if (featureOn(app.strata.settings.Feature.APPS)) add(Tile("Installed apps", "Back up, remove", Icons.Filled.Apps, colors.accent3, onOpenApps, vivid = Vivid.INDIGO.pair, symbol = Icons.Rounded.Apps))
+                    if (featureOn(app.strata.settings.Feature.VAULT)) add(Tile("Vault", "Locked files", Icons.Filled.Lock, colors.accent2, onOpenVault, vivid = Vivid.SLATE.pair, symbol = Icons.Rounded.Lock))
+                    add(Tile("Transfers", "Copy and move", Icons.Filled.SyncAlt, colors.accent, onOpenTransfers, vivid = Vivid.GREEN.pair, symbol = Icons.Rounded.SyncAlt))
                     if (featureOn(app.strata.settings.Feature.SHARING)) add(
                         Tile(
                             "Share this phone", "Web, FTP, SFTP", Icons.Filled.Share, colors.accent3,
                             { app.strata.net.Net.pendingShare.value = true; onOpenNetwork() },
-                            vivid = Color(0xFFFF8A5C) to Color(0xFFF2512A), symbol = Icons.Rounded.Share,
+                            vivid = Vivid.CORAL.pair, symbol = Icons.Rounded.Share,
                         ),
                     )
-                    if (featureOn(app.strata.settings.Feature.LOCALSEND)) add(Tile("LocalSend", "Nearby devices", Icons.Rounded.Devices, colors.accent2, { localSend = true }, vivid = Color(0xFF35C9C1) to Color(0xFF0E9AA7), symbol = Icons.Rounded.Devices))
+                    if (featureOn(app.strata.settings.Feature.LOCALSEND)) add(Tile("LocalSend", "Nearby devices", Icons.Rounded.Devices, colors.accent2, { localSend = true }, vivid = Vivid.TEAL.pair, symbol = Icons.Rounded.Devices))
                     if (featureOn(app.strata.settings.Feature.CAST)) add(
                         Tile(
                             "Play on a TV", app.strata.net.Casting.tv?.let { "On ${it.name}" } ?: "Over Wi-Fi", Icons.Rounded.Tv, colors.accent3,
                             { if (app.strata.net.Casting.tv != null) app.strata.net.Casting.open = true else toolHelp = "Play on a TV" to "Open a folder and select films, songs or photos. Then tap More and pick Play on a TV. The film, photo and music players have it too." },
-                            vivid = Color(0xFF9C8CFF) to Color(0xFF6A4BE0), symbol = Icons.Rounded.Tv,
+                            vivid = Vivid.PURPLE.pair, symbol = Icons.Rounded.Tv,
                         ),
                     )
-                    if (featureOn(app.strata.settings.Feature.NETWORK)) add(Tile("Network", "Cloud and servers", Icons.Filled.Router, colors.accent, onOpenNetwork, vivid = Color(0xFF4FB6FF) to Color(0xFF1F7AEC), symbol = Icons.Rounded.Cloud))
-                    add(Tile("Recycle bin", binNote(), Icons.Filled.Delete, colors.textSecondary, onOpenTrash, role = IconRole.TRASH, vivid = Color(0xFFFF7B7B) to Color(0xFFD93C3C), symbol = Icons.Rounded.Delete))
-                    if (featureOn(app.strata.settings.Feature.COMPARE)) add(Tile("Compare", "Files or folders", Icons.Rounded.Compare, colors.accent2, needsFiles("Compare", "Open a folder and select two files or two folders. Then tap More and pick Compare."), vivid = Color(0xFFFF6FA5) to Color(0xFFE0267A), symbol = Icons.Rounded.Compare))
-                    add(Tile("Rename all", "Many files at once", Icons.Rounded.FormatListNumbered, colors.accent3, needsFiles("Rename all", "Open a folder and select the files to rename. Then tap More and pick Rename all."), vivid = Color(0xFFFFC53D) to Color(0xFFF68B0B), symbol = Icons.Rounded.FormatListNumbered))
-                    if (featureOn(app.strata.settings.Feature.JOIN_PDF)) add(Tile("Join PDFs", "Into one file", Icons.Rounded.PictureAsPdf, colors.error, needsFiles("Join PDFs", "Open a folder and select two or more PDFs. Then tap More and pick Join PDFs."), vivid = Color(0xFFFF7B7B) to Color(0xFFD93C3C), symbol = Icons.Rounded.PictureAsPdf))
-                    if (featureOn(app.strata.settings.Feature.AI_NAMES)) add(Tile("AI names", "Suggest names", Icons.Rounded.AutoAwesome, colors.accent, { aiNames = true }, vivid = Color(0xFFA98BF5) to Color(0xFF6C47D9), symbol = Icons.Rounded.AutoAwesome))
-                    add(Tile("Skins", "Looks and icons", Icons.Filled.Palette, colors.accent2, onOpenSkins, vivid = Color(0xFF35C9C1) to Color(0xFF0E9AA7), symbol = Icons.Rounded.Palette))
-                    add(Tile("Settings", "App options", Icons.Rounded.Settings, colors.textSecondary, onOpenFeel, vivid = Color(0xFF8FA3B8) to Color(0xFF55697F), symbol = Icons.Rounded.Settings))
+                    if (featureOn(app.strata.settings.Feature.NETWORK)) add(Tile("Network", "Cloud and servers", Icons.Filled.Router, colors.accent, onOpenNetwork, vivid = Vivid.BLUE.pair, symbol = Icons.Rounded.Cloud))
+                    add(Tile("Recycle bin", binNote(), Icons.Filled.Delete, colors.textSecondary, onOpenTrash, role = IconRole.TRASH, vivid = Vivid.RED.pair, symbol = Icons.Rounded.Delete))
+                    if (featureOn(app.strata.settings.Feature.COMPARE)) add(Tile("Compare", "Files or folders", Icons.Rounded.Compare, colors.accent2, needsFiles("Compare", "Open a folder and select two files or two folders. Then tap More and pick Compare."), vivid = Vivid.PINK.pair, symbol = Icons.Rounded.Compare))
+                    add(Tile("Rename all", "Many files at once", Icons.Rounded.FormatListNumbered, colors.accent3, needsFiles("Rename all", "Open a folder and select the files to rename. Then tap More and pick Rename all."), vivid = Vivid.AMBER.pair, symbol = Icons.Rounded.FormatListNumbered))
+                    if (featureOn(app.strata.settings.Feature.JOIN_PDF)) add(Tile("Join PDFs", "Into one file", Icons.Rounded.PictureAsPdf, colors.error, needsFiles("Join PDFs", "Open a folder and select two or more PDFs. Then tap More and pick Join PDFs."), vivid = Vivid.RED.pair, symbol = Icons.Rounded.PictureAsPdf))
+                    if (featureOn(app.strata.settings.Feature.AI_NAMES)) add(Tile("AI names", "Suggest names", Icons.Rounded.AutoAwesome, colors.accent, { aiNames = true }, vivid = Vivid.VIOLET.pair, symbol = Icons.Rounded.AutoAwesome))
+                    add(Tile("Skins", "Looks and icons", Icons.Filled.Palette, colors.accent2, onOpenSkins, vivid = Vivid.TEAL.pair, symbol = Icons.Rounded.Palette))
+                    add(Tile("Settings", "App options", Icons.Rounded.Settings, colors.textSecondary, onOpenFeel, vivid = Vivid.SLATE.pair, symbol = Icons.Rounded.Settings))
                     // Power user tools, as in the side panel.
                     if (app.strata.settings.AppSettings.power) {
-                        if (featureOn(app.strata.settings.Feature.ELEVATED)) add(Tile("Elevated", "Root, Shizuku", Icons.Filled.Security, colors.accent, onOpenElevated, vivid = Color(0xFF6B7280) to Color(0xFF3F4652), symbol = Icons.Rounded.Security))
-                        if (featureOn(app.strata.settings.Feature.TERMINAL)) add(Tile("Terminal", "Run commands", Icons.Rounded.Terminal, colors.accent2, { app.strata.shell.ShellNav.terminal(storagePath) }, vivid = Color(0xFF6B7280) to Color(0xFF3F4652), symbol = Icons.Rounded.Terminal))
-                        if (featureOn(app.strata.settings.Feature.TERMINAL)) add(Tile("Logcat", "The phone's log", Icons.Rounded.BugReport, colors.accent3, { app.strata.shell.ShellNav.logcat() }, vivid = Color(0xFF6B7280) to Color(0xFF3F4652), symbol = Icons.Rounded.BugReport))
+                        if (featureOn(app.strata.settings.Feature.ELEVATED)) add(Tile("Elevated", "Root, Shizuku", Icons.Filled.Security, colors.accent, onOpenElevated, vivid = Vivid.GRAPHITE.pair, symbol = Icons.Rounded.Security))
+                        if (featureOn(app.strata.settings.Feature.TERMINAL)) add(Tile("Terminal", "Run commands", Icons.Rounded.Terminal, colors.accent2, { app.strata.shell.ShellNav.terminal(storagePath) }, vivid = Vivid.GRAPHITE.pair, symbol = Icons.Rounded.Terminal))
+                        if (featureOn(app.strata.settings.Feature.TERMINAL)) add(Tile("Logcat", "The phone's log", Icons.Rounded.BugReport, colors.accent3, { app.strata.shell.ShellNav.logcat() }, vivid = Vivid.GRAPHITE.pair, symbol = Icons.Rounded.BugReport))
                     }
                 }
                 // Two tiles to a row on a phone, more on a wide screen; one when the phone's text is very large.
@@ -560,12 +561,12 @@ fun HomeScreen(
                                     Category.ARCHIVES -> IconRole.ARCHIVE
                                 },
                                 vivid = when (category) {
-                                    Category.IMAGES -> Color(0xFF4FB6FF) to Color(0xFF1F7AEC)
-                                    Category.VIDEOS -> Color(0xFFFF8A5C) to Color(0xFFF2512A)
-                                    Category.AUDIO -> Color(0xFFFF6FA5) to Color(0xFFE0267A)
-                                    Category.DOCUMENTS -> Color(0xFFFFC53D) to Color(0xFFF68B0B)
-                                    Category.APPS -> Color(0xFF5FD67B) to Color(0xFF239B4E)
-                                    Category.ARCHIVES -> Color(0xFFA98BF5) to Color(0xFF6C47D9)
+                                    Category.IMAGES -> Vivid.BLUE.pair
+                                    Category.VIDEOS -> Vivid.CORAL.pair
+                                    Category.AUDIO -> Vivid.PINK.pair
+                                    Category.DOCUMENTS -> Vivid.AMBER.pair
+                                    Category.APPS -> Vivid.GREEN.pair
+                                    Category.ARCHIVES -> Vivid.VIOLET.pair
                                 },
                                 symbol = when (category) {
                                     Category.IMAGES -> Icons.Rounded.Image
@@ -590,7 +591,7 @@ fun HomeScreen(
                                 tint = colors.accent,
                                 // A skin's own icons draw it like the kinds beside it, not as the one boxed tile.
                                 role = IconRole.FOLDER_DOWNLOAD,
-                                vivid = Color(0xFF35C9C1) to Color(0xFF0E9AA7),
+                                vivid = Vivid.TEAL.pair,
                                 symbol = Icons.Rounded.Download,
                                 onClick = { onOpenFolder(downloadsPath) },
                             ),
@@ -600,7 +601,7 @@ fun HomeScreen(
                                 icon = Icons.Filled.Delete,
                                 tint = colors.textSecondary,
                                 role = IconRole.TRASH,
-                                vivid = Color(0xFFFF7B7B) to Color(0xFFD93C3C),
+                                vivid = Vivid.RED.pair,
                                 symbol = Icons.Rounded.Delete,
                                 onClick = onOpenTrash,
                             ),
@@ -1183,11 +1184,11 @@ private fun SourceItem(source: AppSource, textColor: Color, modifier: Modifier =
             )
         } else {
             val (symbol, top, bottom) = when (source.label) {
-                "Camera" -> Triple(Icons.Rounded.PhotoCamera, Color(0xFF4FB6FF), Color(0xFF1F7AEC))
-                "Screenshots" -> Triple(Icons.Rounded.Screenshot, Color(0xFFA98BF5), Color(0xFF6C47D9))
-                "Screen recordings" -> Triple(Icons.Rounded.Videocam, Color(0xFFFF8A5C), Color(0xFFF2512A))
-                "Bluetooth" -> Triple(Icons.Rounded.Bluetooth, Color(0xFF5C9DFF), Color(0xFF2A5BE0))
-                else -> Triple(Icons.Rounded.Folder, Color(0xFFFFC53D), Color(0xFFF68B0B))
+                "Camera" -> Triple(Icons.Rounded.PhotoCamera, Vivid.BLUE.light, Vivid.BLUE.deep)
+                "Screenshots" -> Triple(Icons.Rounded.Screenshot, Vivid.VIOLET.light, Vivid.VIOLET.deep)
+                "Screen recordings" -> Triple(Icons.Rounded.Videocam, Vivid.CORAL.light, Vivid.CORAL.deep)
+                "Bluetooth" -> Triple(Icons.Rounded.Bluetooth, Vivid.ROYAL.light, Vivid.ROYAL.deep)
+                else -> Triple(Icons.Rounded.Folder, Vivid.AMBER.light, Vivid.AMBER.deep)
             }
             // A colour of its own made from the skin's (see [ownColours]). A gradient skin keeps the bright pairs.
             val tint = own
@@ -1968,15 +1969,15 @@ private fun brandColour(kind: app.strata.net.NetKind, dark: Boolean): Color? = w
 
 /** The look of each kind of connection on Home: a symbol and its two badge colours. */
 private fun netLook(kind: app.strata.net.NetKind): Triple<ImageVector, Color, Color> = when (kind) {
-    app.strata.net.NetKind.GDRIVE -> Triple(Icons.Rounded.AddToDrive, Color(0xFF4FB6FF), Color(0xFF1A73E8))
-    app.strata.net.NetKind.DROPBOX -> Triple(DropboxMark, Color(0xFF5C9DFF), Color(0xFF0061FE))
-    app.strata.net.NetKind.ONEDRIVE -> Triple(Icons.Rounded.Cloud, Color(0xFF52B4F5), Color(0xFF0A6CCB))
-    app.strata.net.NetKind.DOCUMENTS -> Triple(Icons.Rounded.Cloud, Color(0xFF8C9BFF), Color(0xFF4B5BE0))
-    app.strata.net.NetKind.S3 -> Triple(Icons.Rounded.Storage, Color(0xFFFFB04D), Color(0xFFE8730C))
-    app.strata.net.NetKind.MEGA -> Triple(Icons.Rounded.Lock, Color(0xFFFF6B6B), Color(0xFFD9272E))
-    app.strata.net.NetKind.LOCKED -> Triple(Icons.Rounded.Lock, Color(0xFF8FA3B8), Color(0xFF55697F))
-    app.strata.net.NetKind.DLNA -> Triple(Icons.Rounded.Tv, Color(0xFFC08CFF), Color(0xFF7A3FE0))
-    else -> Triple(Icons.Rounded.Dns, Color(0xFF9AA8B6), Color(0xFF5F6E7E))
+    app.strata.net.NetKind.GDRIVE -> Triple(Icons.Rounded.AddToDrive, Vivid.DRIVE.light, Vivid.DRIVE.deep)
+    app.strata.net.NetKind.DROPBOX -> Triple(DropboxMark, Vivid.DROPBOX.light, Vivid.DROPBOX.deep)
+    app.strata.net.NetKind.ONEDRIVE -> Triple(Icons.Rounded.Cloud, Vivid.ONEDRIVE.light, Vivid.ONEDRIVE.deep)
+    app.strata.net.NetKind.DOCUMENTS -> Triple(Icons.Rounded.Cloud, Vivid.INDIGO.light, Vivid.INDIGO.deep)
+    app.strata.net.NetKind.S3 -> Triple(Icons.Rounded.Storage, Vivid.S3.light, Vivid.S3.deep)
+    app.strata.net.NetKind.MEGA -> Triple(Icons.Rounded.Lock, Vivid.MEGA.light, Vivid.MEGA.deep)
+    app.strata.net.NetKind.LOCKED -> Triple(Icons.Rounded.Lock, Vivid.SLATE.light, Vivid.SLATE.deep)
+    app.strata.net.NetKind.DLNA -> Triple(Icons.Rounded.Tv, Vivid.ORCHID.light, Vivid.ORCHID.deep)
+    else -> Triple(Icons.Rounded.Dns, Vivid.GREY.light, Vivid.GREY.deep)
 }
 
 /** The clouds Home offers to sign in to. */
