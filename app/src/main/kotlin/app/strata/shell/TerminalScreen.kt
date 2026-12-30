@@ -55,8 +55,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.strata.motion.MovingDialog
+import app.strata.skin.CodeSize
 import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
 import app.strata.tools.ToolScaffold
@@ -178,7 +178,7 @@ fun TerminalScreen(startDir: String, onBack: () -> Unit) {
                         else "Type a command below. It runs with Strata's own rights; turn on elevated access for root or shell.",
                         color = Color(0xFF9AA4B2),
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
+                        fontSize = CodeSize.TEXT,
                         modifier = Modifier.padding(14.dp),
                     )
                 } else {
@@ -187,8 +187,8 @@ fun TerminalScreen(startDir: String, onBack: () -> Unit) {
                             Text(
                                 line.text,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 12.5.sp,
-                                lineHeight = 17.sp,
+                                fontSize = CodeSize.OUTPUT,
+                                lineHeight = CodeSize.OUTPUT_LINE,
                                 color = when (line.kind) {
                                     Line.Kind.COMMAND -> Color(0xFF7FD4FF)
                                     Line.Kind.OUTPUT -> Color(0xFFE4E8EE)
@@ -243,7 +243,7 @@ fun TermuxHelpDialog(onDismiss: () -> Unit) {
                 Text("Two steps, once:")
                 Text("1. Allow \"Run commands in Termux environment\" for Strata in the phone's app settings (Strata › Permissions › Additional permissions).")
                 Text("2. In Termux, run this line:")
-                Text(Termux.ALLOW, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                Text(Termux.ALLOW, fontFamily = FontFamily.Monospace, fontSize = CodeSize.SMALL)
                 Text("For Termux to reach your files, also run termux-setup-storage there.", style = MaterialTheme.typography.bodySmall)
             }
         },

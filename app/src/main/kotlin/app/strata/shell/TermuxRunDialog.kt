@@ -25,8 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.strata.motion.MovingDialog
+import app.strata.skin.CodeSize
 import app.strata.vfs.FileEntry
 import kotlinx.coroutines.launch
 
@@ -100,7 +100,7 @@ fun TermuxRunDialog(file: FileEntry, onDismiss: () -> Unit) {
                     }.ifEmpty { "(It printed nothing.)" }
                     SelectionContainer {
                         Text(
-                            shown, fontFamily = FontFamily.Monospace, fontSize = 12.sp, softWrap = false,
+                            shown, fontFamily = FontFamily.Monospace, fontSize = CodeSize.SMALL, softWrap = false,
                             modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()),
                         )
                     }

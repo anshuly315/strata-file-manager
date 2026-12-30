@@ -40,15 +40,7 @@
  "text": {
   "browser/Drawer.kt": 2,
   "home/HomeScreen.kt": 1,
-  "shell/LogcatScreen.kt": 3,
-  "shell/TerminalScreen.kt": 4,
-  "shell/TermuxRunDialog.kt": 1,
-  "skin/SkinMiniature.kt": 6,
-  "tools/BigTextScreen.kt": 2,
-  "tools/CompareScreen.kt": 4,
-  "tools/FontScreen.kt": 2,
-  "tools/HexScreen.kt": 3,
-  "tools/MarkdownScreen.kt": 1
+  "skin/SkinMiniature.kt": 6
  },
  "time": {}
 }

@@ -23,8 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.strata.ops.Operations
+import app.strata.skin.CodeSize
 import app.strata.skin.LocalSkin
 import android.text.format.Formatter
 import app.strata.vfs.ArchiveCompare
@@ -162,15 +162,15 @@ fun CompareScreen(first: String, second: String, onBack: () -> Unit) {
                             }
                             Row(Modifier.fillMaxWidth().background(tint).horizontalScroll(sideways)) {
                                 Text(
-                                    (if (line.left >= 0) "${line.left + 1}" else "").padStart(5), fontFamily = FontFamily.Monospace, fontSize = 11.sp,
+                                    (if (line.left >= 0) "${line.left + 1}" else "").padStart(5), fontFamily = FontFamily.Monospace, fontSize = CodeSize.NUMBER,
                                     color = colors.textSecondary, modifier = Modifier.width(44.dp).padding(start = 4.dp),
                                 )
                                 Text(
-                                    (if (line.right >= 0) "${line.right + 1}" else "").padStart(5), fontFamily = FontFamily.Monospace, fontSize = 11.sp,
+                                    (if (line.right >= 0) "${line.right + 1}" else "").padStart(5), fontFamily = FontFamily.Monospace, fontSize = CodeSize.NUMBER,
                                     color = colors.textSecondary, modifier = Modifier.width(44.dp),
                                 )
-                                Text(mark, fontFamily = FontFamily.Monospace, fontSize = 13.sp, modifier = Modifier.width(16.dp))
-                                Text(line.text.take(2000), fontFamily = FontFamily.Monospace, fontSize = 13.sp, softWrap = false, style = MaterialTheme.typography.bodyMedium)
+                                Text(mark, fontFamily = FontFamily.Monospace, fontSize = CodeSize.TEXT, modifier = Modifier.width(16.dp))
+                                Text(line.text.take(2000), fontFamily = FontFamily.Monospace, fontSize = CodeSize.TEXT, softWrap = false, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }

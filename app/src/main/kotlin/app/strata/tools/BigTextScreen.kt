@@ -34,8 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.strata.motion.MovingDialog
+import app.strata.skin.CodeSize
 import app.strata.skin.LocalSkin
 import app.strata.vfs.Paths
 import app.strata.vfs.TextPager
@@ -115,11 +115,11 @@ fun BigTextScreen(path: String, onBack: () -> Unit) {
                     }
                     Row(Modifier.fillMaxWidth().then(if (wrap) Modifier else Modifier.horizontalScroll(sideways))) {
                         Text(
-                            "${index + 1}", fontFamily = FontFamily.Monospace, fontSize = 11.sp,
+                            "${index + 1}", fontFamily = FontFamily.Monospace, fontSize = CodeSize.NUMBER,
                             color = if (index == found) colors.accent else colors.textSecondary,
                             modifier = Modifier.width(60.dp).padding(start = 6.dp, top = 2.dp),
                         )
-                        Text(line ?: "", fontFamily = FontFamily.Monospace, fontSize = 13.sp, softWrap = wrap, modifier = Modifier.padding(end = 8.dp))
+                        Text(line ?: "", fontFamily = FontFamily.Monospace, fontSize = CodeSize.TEXT, softWrap = wrap, modifier = Modifier.padding(end = 8.dp))
                     }
                 }
             }

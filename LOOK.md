@@ -22,6 +22,9 @@ Paths are under `app/src/main/kotlin/app/strata/`.
 | Pills: the open tab, a chosen place, a chip | `pillShape` (`skin/Corners.kt`): square in a square skin | `CircleShape`, `RoundedCornerShape(50)` |
 | Rows that belong together | `Joined.shape` (`skin/Joined.kt`) | corners worked out per row |
 | Text | `MaterialTheme.typography`; bar titles through `barTitle()` | `13.sp` |
+| Fixed-width text: logs, terminal, bytes, code | `CodeSize` (`skin/CodeSize.kt`) | `12.sp` |
+| A badge's own two colours | `Vivid` (`skin/Vivid.kt`) | another pair |
+| Something that unfolds | `foldIn`, `foldOut` (`motion/Transitions.kt`) | `AnimatedVisibility` with no timing given |
 | Top bars | `skinTopBarColors()`, `barTextButtonColors()` | colours of your own |
 | Movement | `LocalMotion.current`: `spatial()` for place and size, `effect()` for fades and colour, `press()` for touch, `millis()` for the rest (`motion/SkinMotion.kt`) | `tween(300)`, `spring()` |
 | Changing screens or bars | `motion/Transitions.kt` | a new enter and exit |

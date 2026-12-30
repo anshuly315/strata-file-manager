@@ -79,7 +79,7 @@ fun FontScreen(path: String, onBack: () -> Unit) {
                 if (sample.isBlank()) {
                     Text(
                         "ABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz\n0123456789  . , ; : ! ? @ # % & * ( ) [ ] { } + − = / \\ \" ' ₹ $ €",
-                        fontFamily = f.family, fontSize = 22.sp, lineHeight = 32.sp, modifier = Modifier.padding(top = 20.dp),
+                        fontFamily = f.family, fontSize = 22.sp, lineHeight = 32.sp, modifier = Modifier.padding(top = 20.dp), // look: a specimen of the font
                     )
                 }
                 HorizontalDivider(Modifier.padding(vertical = 20.dp))

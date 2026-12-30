@@ -55,8 +55,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.strata.ops.Operations
+import app.strata.skin.CodeSize
 import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
 import app.strata.vfs.Markdown
@@ -191,7 +191,7 @@ fun MarkdownScreen(path: String, onBack: () -> Unit, onEditAsText: (String) -> U
                             is MdBlock.Code -> Box(
                                 Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(Corner.ROW.shape).background(colors.card)
                                     .horizontalScroll(rememberScrollState()).padding(12.dp),
-                            ) { Text(block.text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, softWrap = false) }
+                            ) { Text(block.text, fontFamily = FontFamily.Monospace, fontSize = CodeSize.TEXT, softWrap = false) }
                             is MdBlock.Quote -> Row(Modifier.padding(vertical = 4.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
                                 repeat(block.depth) { Box(Modifier.padding(end = 10.dp).width(3.dp).fillMaxSize().background(colors.accent.copy(alpha = 0.6f))) }
                                 Text(text(block.text), style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary, modifier = Modifier.padding(vertical = 4.dp))

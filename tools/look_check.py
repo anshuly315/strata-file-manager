@@ -18,7 +18,7 @@ KINDS = {
     "corner": (None, "the skin's corner: skinCard(), skin.shape, or Joined", ()),
     "colour": (re.compile(r"\bColor\(\s*0x[0-9A-Fa-f_]+|\bColor\.(?:White|Black|Red|Green|Blue|Yellow|Cyan|Magenta|Gray|LightGray|DarkGray)\b"),
                "LocalSkin.current.colors, or the named table that holds such colours", ()),
-    "text": (re.compile(r"(?<![\w.])\d+(?:\.\d+)?f?\.sp\b"), "MaterialTheme.typography", ()),
+    "text": (re.compile(r"(?<![\w.])\d+(?:\.\d+)?f?\.sp\b"), "MaterialTheme.typography, or CodeSize for fixed-width letters", ("skin/CodeSize.kt",)),
     "time": (re.compile(r"\b(?:tween|snap)(?:<[^>()]*>)?\(\s*(?:\w+\s*=\s*)?\d+|\b(?:durationMillis|delayMillis)\s*=\s*\d+|\bspring(?:<[^>()]*>)?\("),
              "LocalMotion.current: spatial(), press(), effect() or millis()", ("motion/SkinMotion.kt",)),
     "dialog": (re.compile(r"(?<!\w)AlertDialog\("), "MovingDialog (motion/Effects.kt)", ("motion/Effects.kt",)),

@@ -45,7 +45,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import app.strata.skin.CodeSize
 import app.strata.skin.LocalSkin
 import app.strata.tools.ToolScaffold
 import kotlinx.coroutines.Dispatchers
@@ -194,7 +194,7 @@ fun LogcatScreen(onBack: () -> Unit) {
                 Text(
                     if (paused) "Paused · ${held.size} waiting" else "${shown.size} lines",
                     color = colors.textSecondary,
-                    fontSize = 12.sp,
+                    fontSize = CodeSize.SMALL,
                     modifier = Modifier.padding(start = 6.dp),
                 )
             }
@@ -215,8 +215,8 @@ fun LogcatScreen(onBack: () -> Unit) {
                                     withStyle(SpanStyle(color = if (l.level == 'E' || l.level == 'F') tint else colors.text)) { append(l.message) }
                                 },
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 11.5.sp,
-                                lineHeight = 15.sp,
+                                fontSize = CodeSize.LOG,
+                                lineHeight = CodeSize.LOG_LINE,
                                 modifier = Modifier.padding(vertical = 1.dp),
                             )
                         }

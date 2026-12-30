@@ -47,8 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.strata.motion.MovingDialog
+import app.strata.skin.CodeSize
 import app.strata.skin.LocalSkin
 import app.strata.vfs.HexDocument
 import app.strata.vfs.Paths
@@ -157,7 +157,7 @@ fun HexScreen(path: String, onBack: () -> Unit) {
                         val offset = row.toLong() * perRow
                         val bytes = remember(row, perRow, version) { d.read(offset, perRow) }
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("%08X".format(offset), fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = colors.textSecondary, modifier = Modifier.width(76.dp))
+                            Text("%08X".format(offset), fontFamily = FontFamily.Monospace, fontSize = CodeSize.SMALL, color = colors.textSecondary, modifier = Modifier.width(76.dp))
                             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly) {
                                 for (i in 0 until perRow) {
                                     val at = offset + i
@@ -165,7 +165,7 @@ fun HexScreen(path: String, onBack: () -> Unit) {
                                     Text(
                                         if (b == null) "  " else "%02X".format(b.toInt() and 0xFF),
                                         fontFamily = FontFamily.Monospace,
-                                        fontSize = 14.sp,
+                                        fontSize = CodeSize.BYTE,
                                         fontWeight = if (b != null && d.isChanged(at)) FontWeight.Bold else FontWeight.Normal,
                                         color = if (b != null && d.isChanged(at)) colors.error else colors.text,
                                         modifier = Modifier
@@ -177,7 +177,7 @@ fun HexScreen(path: String, onBack: () -> Unit) {
                             }
                             Text(
                                 bytes.joinToString("") { val c = it.toInt() and 0xFF; if (c in 32..126) c.toChar().toString() else "·" },
-                                fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = colors.textSecondary,
+                                fontFamily = FontFamily.Monospace, fontSize = CodeSize.SMALL, color = colors.textSecondary,
                                 modifier = Modifier.padding(start = 6.dp),
                             )
                         }
