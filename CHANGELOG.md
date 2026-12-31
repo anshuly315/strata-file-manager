@@ -5,6 +5,19 @@ published. The headings are days of work, with the version each day ended on.
 
 ## Not published yet
 
+**Fixed**
+- Every skin was measured again, by day and by night, in every accent, on true black and with clear or frosted glass:
+  - The line under a screen's title, such as the count in Installed apps, could not be seen in Cinnamon, Orchid, Ocean, Purple
+    and Space at night
+  - "Undo" on the message strip was pale
+  - Glass bars by day show the page's own light colours. In Northern Lights and Sunset Drive they came out dark and dull, with
+    the path hard to read
+  - File symbols no longer fade into the page (Frost, Crystal, Pastel, Arctic)
+  - Symbols on pale tiles are black instead of white, and tiles that were a little too light are a shade deeper
+  - "Cancel" and other words in the accent colour can be read in dialogs with every accent
+
+## 0.2.353 · 31 December 2026
+
 **Added**
 - A back swipe shows where it leads: the folder or screen before this one lies behind, and this one comes away as a card.
   Folders from memory only; where the last one isn't known any more, the screen shrinks as before

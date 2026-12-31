@@ -75,23 +75,26 @@ data class SkinColors(
     val isDark: Boolean,
     /** Colours of single parts of the screen: the skin's own where it gives them, worked out otherwise. */
     val parts: Map<Part, Color> = emptyMap(),
+    /** What stands out on the title bar itself and quieter words there, made to read on it; see [barMark] and [barQuiet]. */
+    val onBarMark: Color? = null,
+    val onBarQuiet: Color? = null,
 ) {
     /** Title text on the title bar. */
     val barText: Color get() = parts[Part.BAR_TEXT] ?: text
     val barIcons: Color get() = parts[Part.BAR_ICONS] ?: barText
-    /** Quieter text on the title bar, such as tabs that aren't open. */
+    /** Tabs that aren't open, on the tab strip. Quieter words on the title bar itself are [barQuiet]. */
     val barMuted: Color get() = parts[Part.TAB_TEXT] ?: textSecondary
-    /** What stands out on the title bar: the open tab's marker, buttons made of text, progress. */
+    /** What stands out on the tab strip: the open tab's marker. */
     val barAccent: Color get() = parts[Part.TAB_MARKER] ?: accent
     val tabSelected: Color get() = parts[Part.TAB_SELECTED] ?: barText
 
     /**
-     * What stands out on the bar itself and what is quieter there: Home's tabs, buttons made of text. Where the tab strip has
+     * What stands out on the bar itself and what is quieter there: Home's tabs, buttons made of text, the line under a title. Where the tab strip has
      * a colour of its own, the tab colours are made for that strip and may vanish on the bar (Windows Fluent: blue on blue),
      * so the bar's own are used.
      */
-    val barMark: Color get() = if (Part.TAB_BAR in parts) barIcons else barAccent
-    val barQuiet: Color get() = if (Part.TAB_BAR in parts) barText.copy(alpha = 0.8f) else barMuted
+    val barMark: Color get() = onBarMark ?: if (Part.TAB_BAR in parts) barIcons else barAccent
+    val barQuiet: Color get() = onBarQuiet ?: if (Part.TAB_BAR in parts) barText.copy(alpha = 0.8f) else barMuted
     val searchText: Color get() = parts[Part.SEARCH_TEXT] ?: barText
     val pathText: Color get() = parts[Part.PATH_TEXT] ?: textSecondary
     val pathCurrent: Color get() = parts[Part.PATH_CURRENT] ?: accent
@@ -126,6 +129,12 @@ data class ActiveSkin(val skin: Skin, val colors: SkinColors) {
     /** Every colour the bare page shows: its background, or each colour of its gradient. */
     internal val pages: List<Int> get() = grounds.page
 
+    /**
+     * [colour], hue kept, for a symbol drawn in it on the bare page or on a card, wherever the gradient behind it stands,
+     * and on a [wash] (0 to 1) of that colour if it has one.
+     */
+    fun symbol(colour: Color, wash: Float = 0f): Color = Color(Readability.symbol(colour.toArgbInt(), grounds.page + grounds.card, wash))
+
     /** The name and the details of a picked row filled with the skin's colour for it, as strong as the skin gives it. */
     val pickedText: Pair<Color, Color> by lazy(LazyThreadSafetyMode.NONE) { picked(colors.parts[Part.SELECTED_ROW]?.alpha ?: Readability.TINT) }
 
@@ -141,6 +150,9 @@ data class ActiveSkin(val skin: Skin, val colors: SkinColors) {
 
 /** The strongest of the light washes a picked row or cell is drawn with (see squareSelection). */
 internal const val PALE = 0.26f
+
+/** The fill of a solid tile in this colour and the symbol on it, see [Readability.tile]. */
+fun Color.tile(): Pair<Color, Color> = Readability.tile(toArgbInt()).let { (fill, symbol) -> Color(fill) to Color(symbol) }
 
 val LocalSkin = staticCompositionLocalOf<ActiveSkin> { error("No skin provided") }
 
@@ -216,10 +228,11 @@ private fun SkinColors.readableIn(skin: Skin): SkinColors {
         text = Color(after.text), textSecondary = Color(after.textSecondary),
         accent = Color(after.accent), onAccent = Color(after.onAccent),
         parts = after.parts.mapValues { Color(it.value) }, error = after.error?.let { Color(it) } ?: error,
+        onBarMark = after.barMark?.let { Color(it) }, onBarQuiet = after.barQuiet?.let { Color(it) },
     )
 }
 
-private fun SkinColors.toScheme(): ColorScheme {
+internal fun SkinColors.toScheme(): ColorScheme {
     val container = Color(Colors.mix(card.toArgbInt(), accent.toArgbInt(), 0.22f))
     val base = if (isDark) darkColorScheme() else lightColorScheme()
     // Words on a tinted chip or button, and on a fill of one of the skin's other colours.
@@ -241,14 +254,17 @@ private fun SkinColors.toScheme(): ColorScheme {
         surfaceContainerHigh = parts[Part.DIALOG] ?: card, surfaceContainerHighest = card,
         // The message strip at the bottom of the screen.
         inverseSurface = strip, inverseOnSurface = parts[Part.SNACKBAR_TEXT] ?: background,
-        inversePrimary = Color(Colors.ensureContrast(accent.toArgbInt(), strip.toArgbInt(), 3.0)),
+        // "Undo" is a word, so it needs what words need.
+        inversePrimary = Color(Readability.fit(accent.toArgbInt(), listOf(strip.copy(alpha = 1f).toArgbInt()), Readability.TEXT)),
         surfaceTint = accent,
         // Dividers stay soft, but Material draws switches, check boxes and text-field edges in `outline`:
         // a control's edge needs 3:1 against its card, where the skin's line colour is often near 1.2:1.
         outline = run {
             val under = card.copy(alpha = 1f).toArgbInt()
             val seen = Colors.mix(under, line.copy(alpha = 1f).toArgbInt(), line.alpha)
-            Color(Colors.ensureContrast(seen, under, 3.0))
+            // Fields stand in dialogs too, which may have a ground of their own.
+            val dialog = (parts[Part.DIALOG] ?: card).copy(alpha = 1f).toArgbInt()
+            Color(Readability.fit(seen, listOf(under, dialog), Readability.MARK))
         },
         outlineVariant = line,
         error = error, onError = on(error),

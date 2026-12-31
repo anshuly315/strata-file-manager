@@ -29,15 +29,42 @@ object Readability {
         // See-through over the page, and solid in the side panel, dialogs and menus.
         val cards = (page.map { Colors.mix(it, card, cardOpacity) } + (card or BLACK)).distinct()
         val bars = if (skin.style == SkinStyle.GLASS) {
-            // Glass over text is frosted with white (black when dark) at least this much.
-            val scrim = if (isDark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
-            val frost = maxOf(skin.glass.frost, if (isDark) 0.45f else 0.35f)
-            (page + cards).map { Colors.mix(it, scrim, frost) }.distinct()
+            // As glass, and as the solid bar drawn instead on older phones, while saving power and on Home.
+            val solid = page.map { Colors.mix(it, bar, skin.surface.barOpacity.coerceIn(0f, 1f)) }
+            (throughGlass(page + cards, skin.glass, isDark) + solid).distinct()
         } else {
             val barOpacity = skin.surface.barOpacity.coerceIn(0f, 1f)
             page.map { Colors.mix(it, bar, barOpacity) }.distinct()
         }
         return Grounds(page, cards, bars)
+    }
+
+    /** How strongly glass that lies over file names is frosted, at least: the skin's own frost, or enough for its words. */
+    fun frostOverText(glass: Glass, isDark: Boolean): Float = maxOf(glass.frost, if (isDark) 0.45f else 0.35f)
+
+    /**
+     * What [behind] looks like through a glass bar, step by step as the app's Glass.kt draws it: colours made livelier, then
+     * frosted with white (black when dark), then the shine, which is strongest along the top edge and faint behind the words.
+     * The skin's trace of tint (6% at most) and the grain are left out.
+     */
+    fun throughGlass(behind: List<Int>, glass: Glass, isDark: Boolean): List<Int> {
+        val scrim = if (isDark) BLACK else WHITE
+        val frost = frostOverText(glass, isDark)
+        return behind.map { Colors.mix(livelier(livelier(it, VIBRANCY, 0f), glass.saturation, BRIGHTER), scrim, frost) }
+            .flatMap { listOf(it, Colors.mix(it, WHITE, glass.shine * 0.4f)) }
+    }
+
+    private const val VIBRANCY = 1.5f
+    private const val BRIGHTER = 0.05f
+
+    /** [colour] with its colours [strength] times as strong and [lift] (0 to 1) brighter. */
+    private fun livelier(colour: Int, strength: Float, lift: Float): Int {
+        val r = colour shr 16 and 0xFF
+        val g = colour shr 8 and 0xFF
+        val b = colour and 0xFF
+        val grey = 0.213f * r + 0.715f * g + 0.072f * b
+        fun out(v: Int) = (grey + (v - grey) * strength + lift * 255 + 0.5f).toInt().coerceIn(0, 255)
+        return BLACK or (out(r) shl 16) or (out(g) shl 8) or out(b)
     }
 
     /**
@@ -135,6 +162,27 @@ object Readability {
         return end(lo)
     }
 
+    /**
+     * The fill of a solid tile in [colour] and the symbol on it. The symbol is white where white can be made out. A colour
+     * that is only a little too light for that deepens until it can, a strong one also from further off; a pale one keeps its
+     * colour and takes a black symbol.
+     */
+    fun tile(colour: Int): Pair<Int, Int> {
+        val solid = colour or BLACK
+        val white = Colors.contrast(WHITE, solid)
+        if (white >= MARK) return solid to WHITE
+        val rgb = listOf(solid shr 16 and 0xFF, solid shr 8 and 0xFF, solid and 0xFF)
+        val pale = (rgb.max() + rgb.min()) / 510f > 0.6f
+        if (white < if (pale) 2.6 else 2.0) return solid to BLACK
+        var depth = 0f
+        while (Colors.contrast(WHITE, Colors.mix(solid, BLACK, depth)) < MARK) depth += 0.01f
+        return Colors.mix(solid, BLACK, depth) to WHITE
+    }
+
+    /** [colour], hue kept, for a symbol drawn in it on every one of [grounds], each under a [wash] (0 to 1) of that colour. */
+    fun symbol(colour: Int, grounds: List<Int>, wash: Float = 0f): Int =
+        fit(colour or BLACK, grounds.map { Colors.mix(it, colour or BLACK, wash) }, MARK)
+
     /** How far a colour is from grey, 0 to 255. */
     private fun colourful(c: Int): Int {
         val rgb = listOf(c shr 16 and 0xFF, c shr 8 and 0xFF, c and 0xFF)
@@ -204,6 +252,9 @@ object Readability {
         val parts: Map<Part, Int>,
         /** Words that say something is wrong; null when the caller has no use for them. */
         val error: Int? = null,
+        /** What stands out on the title bar itself, and quieter words there: worked out by [repair]. */
+        val barMark: Int? = null,
+        val barQuiet: Int? = null,
     )
 
     /**
@@ -225,8 +276,14 @@ object Readability {
         val textGrounds = reading + listOfNotNull(parts[Part.DIALOG], parts[Part.MENU]).filter { (it ushr 24) > 0x99 }
         part(Part.FILE_NAME, reading, COMFORT, TEXT)
         part(Part.FILE_DETAILS, reading, QUIET, TEXT)
-        part(Part.PATH_TEXT, reading, QUIET, TEXT)
-        part(Part.PATH_CURRENT, reading, TEXT)
+        // In a glass skin the path lies on glass of its own, not on the page, so it can't share the page's colours.
+        val pathGrounds = if (skin.style == SkinStyle.GLASS) g.bar else reading
+        if (skin.style == SkinStyle.GLASS) {
+            parts.putIfAbsent(Part.PATH_TEXT, c.textSecondary)
+            parts.putIfAbsent(Part.PATH_CURRENT, c.accent)
+        }
+        part(Part.PATH_TEXT, pathGrounds, QUIET, TEXT)
+        part(Part.PATH_CURRENT, pathGrounds, TEXT)
         // The title bar always gets its own text colour, so plain text never has to suit the bar too.
         parts[Part.BAR_TEXT] = settle(solid(parts[Part.BAR_TEXT] ?: c.text, g.bar), g.bar, COMFORT, TEXT)
         parts[Part.BAR_ICONS] = fit(solid(parts[Part.BAR_ICONS] ?: parts.getValue(Part.BAR_TEXT), g.bar), g.bar, MARK)
@@ -238,14 +295,23 @@ object Readability {
         part(Part.TAB_MARKER, tabGround, TEXT, MARK)
         parts[Part.SNACKBAR]?.let { part(Part.SNACKBAR_TEXT, listOf(it or 0xFF000000.toInt()), TEXT) }
         parts[Part.BUTTON]?.let { part(Part.BUTTON_CONTENT, listOf(it or 0xFF000000.toInt()), MARK) }
-        val accent = accentFor(c.accent, reading)
+        // Also written in dialogs and menus ("Cancel"), which may have a ground of their own.
+        val accent = accentFor(c.accent, textGrounds)
+        // Where the tab strip has a colour of its own, the tab colours are made for that strip and may vanish on the bar
+        // (the Soft skins at night), so what sits on the bar itself starts from the bar's own.
+        val ownStrip = Part.TAB_BAR in parts
+        val barText = parts.getValue(Part.BAR_TEXT)
+        val mark = if (ownStrip) parts.getValue(Part.BAR_ICONS) else parts[Part.TAB_MARKER] ?: accent
+        val quiet = if (ownStrip) Colors.mix(g.bar.first(), barText, 0.8f) else parts[Part.TAB_TEXT] ?: c.textSecondary
         return c.copy(
             text = settle(c.text, textGrounds, COMFORT, TEXT),
             textSecondary = settle(c.textSecondary, textGrounds, QUIET, TEXT),
             accent = accent,
             onAccent = fit(c.onAccent, listOf(accent), TEXT),
             parts = parts,
-            error = c.error?.let { settle(it, reading, TEXT, MARK) },
+            error = c.error?.let { settle(it, textGrounds, TEXT, MARK) },
+            barMark = settle(mark, g.bar, TEXT, TEXT),
+            barQuiet = settle(quiet, g.bar, TEXT, TEXT),
         )
     }
 
@@ -280,6 +346,8 @@ object Readability {
         val accentBar = skin.bars.accentTitle && skin.style != SkinStyle.GLASS
         val g = grounds(skin, c(p.background), c(p.card), if (accentBar) c(p.accent) else c(p.bar), isDark)
         val reading = g.page + g.card
+        // In a glass skin the path lies on glass of its own.
+        val path = if (skin.style == SkinStyle.GLASS) g.bar else reading
         val checks = buildList {
             add(Triple("Text", c(p.text), reading) to TEXT)
             add(Triple("Secondary text", c(p.textSecondary), reading) to TEXT)
@@ -289,8 +357,8 @@ object Readability {
             add(Triple("Bar buttons", parts[Part.BAR_ICONS] ?: title, g.bar) to MARK)
             parts[Part.FILE_NAME]?.let { add(Triple("File names", it, reading) to TEXT) }
             parts[Part.FILE_DETAILS]?.let { add(Triple("Size and date", it, reading) to TEXT) }
-            parts[Part.PATH_TEXT]?.let { add(Triple("Path", it, reading) to TEXT) }
-            parts[Part.PATH_CURRENT]?.let { add(Triple("Current folder in the path", it, reading) to TEXT) }
+            parts[Part.PATH_TEXT]?.let { add(Triple("Path", it, path) to TEXT) }
+            parts[Part.PATH_CURRENT]?.let { add(Triple("Current folder in the path", it, path) to TEXT) }
             parts[Part.DIALOG]?.let { add(Triple("Text in dialogs", c(p.text), listOf(it)) to TEXT) }
             parts[Part.MENU]?.let { add(Triple("Text in menus", c(p.text), listOf(it)) to TEXT) }
             parts[Part.SNACKBAR]?.let { s -> parts[Part.SNACKBAR_TEXT]?.let { add(Triple("Message text", it, listOf(s)) to TEXT) } }

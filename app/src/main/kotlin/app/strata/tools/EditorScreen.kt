@@ -302,7 +302,7 @@ fun EditorScreen(
                                 Text(
                                     "${if (lineCount == 1) "1 line" else "$lineCount lines"}  ·  ${doc.encodingLabel}  ·  ${doc.lineEndLabel}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = colors.barMuted,
+                                    color = colors.barQuiet,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )

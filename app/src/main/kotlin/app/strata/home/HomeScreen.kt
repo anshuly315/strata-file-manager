@@ -1,5 +1,6 @@
 package app.strata.home
 
+import app.strata.skin.tile
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.platform.LocalDensity
 import app.strata.browser.saysPicked
@@ -1587,7 +1588,8 @@ private fun VividBadge(tile: Tile, size: Dp, mask: androidx.compose.ui.graphics.
     val symbol = tile.symbol ?: tile.icon
     // The tile's colour as the skin gives it (a file kind's colour for the categories), made to read on the page.
     // Deep enough to read clearly on the page, not a pale pastel (Midnight's rings).
-    val ink = if (dark) lerp(tile.tint, Color.White, 0.35f) else lerp(tile.tint, Color.Black, 0.25f)
+    val wash = ((if (dark) 0.24f else 0.15f) * layout.badgeStrength).coerceIn(0.06f, 0.5f)
+    val ink = remember(active, tile.tint, wash) { active.symbol(if (dark) lerp(tile.tint, Color.White, 0.35f) else lerp(tile.tint, Color.Black, 0.25f), wash) }
     when (layout.iconStyle) {
         app.strata.skin.IconStyle.GRADIENT -> Box(
             Modifier
@@ -1601,11 +1603,9 @@ private fun VividBadge(tile: Tile, size: Dp, mask: androidx.compose.ui.graphics.
         ) {
             Sym(symbol, mask, Color.White, size * 0.56f)
         }
-        app.strata.skin.IconStyle.FILLED -> Box(
-            Modifier.size(size).clip(shape).background(tile.tint),
-            contentAlignment = Alignment.Center,
-        ) {
-            Sym(symbol, mask, if (tile.tint.luminance() > 0.6f) Color.Black else Color.White, size * 0.5f)
+        app.strata.skin.IconStyle.FILLED -> {
+            val (fill, on) = tile.tint.tile()
+            Box(Modifier.size(size).clip(shape).background(fill), contentAlignment = Alignment.Center) { Sym(symbol, mask, on, size * 0.5f) }
         }
         app.strata.skin.IconStyle.OUTLINED -> Box(
             Modifier.size(size).clip(shape).border(1.75.dp, ink.copy(alpha = 0.9f), shape),
@@ -1619,7 +1619,7 @@ private fun VividBadge(tile: Tile, size: Dp, mask: androidx.compose.ui.graphics.
         else -> Box(
             // Tonal: Refile's look. How strong the wash is follows the skin's badge strength.
             Modifier.size(size).clip(shape)
-                .background(tile.tint.copy(alpha = ((if (dark) 0.24f else 0.15f) * layout.badgeStrength).coerceIn(0.06f, 0.5f))),
+                .background(tile.tint.copy(alpha = wash)),
             contentAlignment = Alignment.Center,
         ) {
             Sym(symbol, mask, ink, size * 0.46f)

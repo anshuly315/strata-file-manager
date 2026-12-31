@@ -146,7 +146,7 @@ fun ToolScaffold(
                         Column {
                             Text(barTitle(title), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (subtitle != null) {
-                                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.barMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.announced(news))
+                                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.barQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.announced(news))
                             }
                         }
                     },

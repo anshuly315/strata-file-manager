@@ -299,7 +299,7 @@ fun ArchiveScreen(
                                             inside
                                         },
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = colors.barMuted,
+                                        color = colors.barQuiet,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )

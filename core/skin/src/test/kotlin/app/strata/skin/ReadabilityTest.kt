@@ -135,6 +135,28 @@ class ReadabilityTest {
         assertEquals(0.2f, Readability.fade(emptyList(), page, text, notes, 0.2f), 0f)
     }
 
+    /** A tile keeps its colour where it can: white on strong colours, black on pale ones, and only what lies between deepens. */
+    @Test fun tilesCarryTheirSymbol() {
+        val white = c("#FFFFFF")
+        val black = c("#000000")
+        assertEquals(c("#3B86F2") to white, Readability.tile(c("#3B86F2")))
+        assertEquals(c("#90CAF9") to black, Readability.tile(c("#90CAF9")))
+        // Orange, and the grey of text files, which is pale but only just too light.
+        for (near in listOf("#E8982E", "#8A9BAE")) {
+            val (fill, symbol) = Readability.tile(c(near))
+            assertEquals(white, symbol)
+            assertTrue(Colors.contrast(fill, white) in 3.0..3.1)
+        }
+    }
+
+    /** By day the glass shows the page's light gradient, not the skin's dark one, so its bars are as light as the page. */
+    @Test fun glassBarsFollowThePage() {
+        val skin = BuiltInSkins.all.first { it.id == "northern-lights" }
+        val p = skin.light!!
+        val g = Readability.grounds(skin, c(p.background), c(p.card), c(p.bar), false)
+        assertTrue(g.bar.all { Colors.luminance(it) > 0.6 })
+    }
+
     /** Leaves, suns and grids never outshine the words that cross them. */
     @Test fun drawingsStayBehindTheWords() {
         val pages = listOf(c("#1F1418"), c("#3A0F5E"))

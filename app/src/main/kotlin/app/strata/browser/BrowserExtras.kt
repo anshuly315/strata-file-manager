@@ -265,7 +265,7 @@ fun QuickLookDialog(entry: FileEntry, onDismiss: () -> Unit, onOpen: () -> Unit,
                             if (g.total > g.names.size) Text("and ${g.total - g.names.size} more", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                         }
                         Glance.Loading -> Text("Looking…", color = colors.textSecondary, modifier = Modifier.height(120.dp).padding(top = 48.dp))
-                        Glance.Nothing -> Icon(entry.kind().icon(), contentDescription = null, tint = entry.kind().color(colors), modifier = Modifier.padding(32.dp).size(72.dp))
+                        Glance.Nothing -> Icon(entry.kind().icon(), contentDescription = null, tint = LocalSkin.current.symbol(entry.kind().color(colors)), modifier = Modifier.padding(32.dp).size(72.dp))
                     }
                 }
                 Text(

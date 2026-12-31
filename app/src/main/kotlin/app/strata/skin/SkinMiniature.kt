@@ -39,7 +39,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -169,20 +168,21 @@ private fun SmallBadge(symbol: ImageVector, role: IconRole, colour: Color, size:
     }
     val tint = if (layout.oneKindColor && role != IconRole.FOLDER) c.accent else colour
     val shape = remember(layout.iconShape, active.skin.shape.thumbnail, size) { layout.iconShape.toShape((active.skin.shape.thumbnail * size.value / 44f).dp) }
-    val ink = c.mark(tint)
+    val ink = active.symbol(tint)
+    val (fill, on) = tint.tile()
     if (bare || layout.iconStyle == IconStyle.PLAIN) {
         Box(Modifier.size(size), contentAlignment = Alignment.Center) { Icon(symbol, contentDescription = null, tint = if (bare) tint else ink, modifier = Modifier.size(size * 0.86f)) }
         return
     }
     val badge = when (layout.iconStyle) {
-        IconStyle.GRADIENT -> Modifier.background(Brush.linearGradient(listOf(lerp(tint, Color.White, 0.18f), lerp(tint, Color.Black, 0.12f))))
-        IconStyle.FILLED -> Modifier.background(tint)
+        IconStyle.GRADIENT -> Modifier.background(Brush.linearGradient(listOf(lerp(fill, Color.White, 0.18f), lerp(fill, Color.Black, 0.12f))))
+        IconStyle.FILLED -> Modifier.background(fill)
         IconStyle.OUTLINED -> Modifier.border(1.5.dp, ink.copy(alpha = 0.8f), shape)
         else -> Modifier.background(tint.copy(alpha = ((if (c.isDark) 0.24f else 0.15f) * layout.badgeStrength).coerceIn(0.06f, 0.5f)))
     }
     val solid = layout.iconStyle == IconStyle.FILLED || layout.iconStyle == IconStyle.GRADIENT
     Box(Modifier.size(size).clip(shape).then(badge), contentAlignment = Alignment.Center) {
-        Icon(symbol, contentDescription = null, tint = if (!solid) ink else if (tint.luminance() > 0.6f) Color.Black else Color.White, modifier = Modifier.size(size * 0.56f))
+        Icon(symbol, contentDescription = null, tint = if (solid) on else ink, modifier = Modifier.size(size * 0.56f))
     }
 }
 

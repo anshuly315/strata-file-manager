@@ -16,6 +16,72 @@ class SkinInUseTest {
         if (worst < least) "$name: %.2f".format(worst) else null
     }
 
+    /** One skin with one choice from Customise. */
+    private class Look(val name: String, val look: ActiveSkin)
+
+    /** Every skin by day and by night: as it comes, in each accent, on true black, with clear and with frosted glass. */
+    private val every: List<Look> by lazy {
+        val context = ContextWrapper(null)
+        BuiltInSkins.all.flatMap { skin ->
+            listOf(false, true).flatMap { night ->
+                val blacks = if (skin.isDark(night)) listOf(false, true) else listOf(false)
+                val accents = listOf<Pair<String, String?>>("own accent" to null) + NamedColours
+                val plain = blacks.flatMap { black -> accents.map { (name, hex) -> Look("$name${if (black) ", true black" else ""}", skin.still(context, night, hex, black)) } }
+                val glass = if (skin.style != SkinStyle.GLASS) emptyList() else listOf(0f, 2f).map { Tweaks(glass = it).applyTo(skin).let { s -> Look("glass $it", s.still(context, night)) } }
+                (plain + glass).map { Look("${skin.name}, ${if (night) "night" else "day"}, ${it.name}", it.look) }
+            }
+        }
+    }
+
+    /** Fails with each look in which [ink] reads below [least] somewhere on its grounds. */
+    private fun reads(what: String, least: Double, pair: (ActiveSkin) -> Pair<Color, List<Int>>?) {
+        val bad = every.mapNotNull { l ->
+            val (ink, grounds) = pair(l.look) ?: return@mapNotNull null
+            val worst = grounds.minOf { Colors.contrast(Colors.mix(it, ink.copy(alpha = 1f).toArgbInt(), ink.alpha), it) }
+            if (worst < least - 0.03) "${l.name}: $what %.2f".format(worst) else null
+        }
+        assertTrue("${bad.size} of ${every.size}\n" + bad.take(40).joinToString("\n"), bad.isEmpty())
+    }
+
+    private fun ActiveSkin.grounds() = Readability.grounds(skin, colors.background.toArgbInt(), colors.card.toArgbInt(), colors.bar.toArgbInt(), colors.isDark)
+    private fun solid(c: Color) = listOf(c.copy(alpha = 1f).toArgbInt())
+
+    @Test fun `the line under a title and the word buttons read on the bar`() {
+        assertTrue(every.size > 1500)
+        reads("title", 4.5) { it.colors.barText to it.grounds().bar }
+        reads("line under the title", 4.5) { it.colors.barQuiet to it.grounds().bar }
+        reads("word button", 4.5) { it.colors.barMark to it.grounds().bar }
+        // The colour used before was made for the tab strip: the count under "Installed apps" could not be seen.
+        val soft = every.first { it.name.startsWith("Cinnamon, night, own") }.look
+        assertTrue(contrast(soft.colors.barMuted, soft.colors.bar.copy(alpha = 1f)) < 1.2)
+    }
+
+    @Test fun `Undo reads on the message strip`() = reads("Undo", 4.5) { l -> l.colors.toScheme().let { it.inversePrimary to solid(it.inverseSurface) } }
+
+    @Test fun `the path and the tabs read on glass`() {
+        reads("path", 4.5) { l -> if (l.skin.style == SkinStyle.GLASS) l.colors.pathText to l.grounds().bar else null }
+        reads("open folder in the path", 4.5) { l -> if (l.skin.style == SkinStyle.GLASS) l.colors.pathCurrent to l.grounds().bar else null }
+        reads("other tabs", 4.5) { l -> if (l.skin.style == SkinStyle.GLASS && Part.TAB_BAR !in l.colors.parts) l.colors.barMuted to l.grounds().bar else null }
+    }
+
+    @Test fun `words in the accent and in red read in dialogs and menus`() {
+        reads("Cancel", 4.5) { l -> l.colors.toScheme().let { it.primary to solid(it.surfaceContainerHigh) + solid(it.surfaceContainer) } }
+        reads("Delete", 4.5) { l -> l.colors.toScheme().let { it.error to solid(it.surfaceContainerHigh) + solid(it.surfaceContainer) } }
+        reads("a field's edge", 3.0) { l -> l.colors.toScheme().let { it.outline to solid(it.surfaceContainerHigh) + solid(l.colors.card) } }
+    }
+
+    @Test fun `file symbols show on the page and on their tiles`() {
+        val types = listOf("pdf", "doc", "xls", "ppt", "epub", "txt", "apk", "zip").map { app.strata.browser.extensionColor(it)!! }
+        fun colours(l: ActiveSkin) = l.colors.run { listOf(kindImage, kindVideo, kindAudio, kindDocument, kindArchive, kindApp, kindCode, kindOther) } + types
+        for (n in 0 until 16) {
+            reads("tile symbol $n", 3.0) { l -> colours(l)[n].tile().let { (fill, symbol) -> symbol to solid(fill) } }
+            for (wash in listOf(0f, 0.16f)) reads("symbol $n on a wash of $wash", 3.0) { l ->
+                val colour = colours(l)[n]
+                l.symbol(colour, wash) to (l.pages + l.grounds().card).map { Colors.mix(it, colour.toArgbInt(), wash) }
+            }
+        }
+    }
+
     @Test fun `Home's tabs show on the bar they sit on`() {
         // Windows Fluent had a blue tab on its blue bar: the colour was made for its grey tab strip.
         val bad = weak(2.8) { look ->

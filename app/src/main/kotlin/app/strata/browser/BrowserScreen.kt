@@ -905,7 +905,7 @@ fun BrowserScreen(
                                                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                Icon(Icons.Filled.History, contentDescription = "Recent searches", tint = LocalSkin.current.colors.barMuted)
+                                                Icon(Icons.Filled.History, contentDescription = "Recent searches", tint = LocalSkin.current.colors.barQuiet)
                                                 for (past in vm.searchHistory) {
                                                     androidx.compose.material3.SuggestionChip(
                                                         onClick = { vm.setFilter(past); vm.searchDeep(past) },
@@ -960,6 +960,7 @@ fun BrowserScreen(
                                         skinNow.copy(colors = c.copy(
                                             bar = c.card,
                                             parts = c.parts - Part.BAR_TEXT - Part.BAR_ICONS - Part.TAB_TEXT - Part.TAB_MARKER - Part.TAB_SELECTED - Part.SEARCH_TEXT,
+                                            onBarMark = null, onBarQuiet = null,
                                         ))
                                     }
                                 }
@@ -1598,9 +1599,9 @@ private fun MainBar(
                                 unfocusedTextColor = c.searchText,
                                 cursorColor = c.barMark,
                                 focusedBorderColor = c.barMark,
-                                unfocusedBorderColor = c.barMuted.copy(alpha = 0.6f),
-                                focusedPlaceholderColor = c.barMuted,
-                                unfocusedPlaceholderColor = c.barMuted,
+                                unfocusedBorderColor = c.barQuiet.copy(alpha = 0.6f),
+                                focusedPlaceholderColor = c.barQuiet,
+                                unfocusedPlaceholderColor = c.barQuiet,
                             )
                         },
                         modifier = Modifier.fillMaxWidth().focusRequester(focus),
@@ -1615,7 +1616,7 @@ private fun MainBar(
                             // Nothing to say while it loads or when it couldn't be read.
                             val holds = if (tab.loading || tab.error != null) "" else remember(tab.shown) { holdsLine(tab.shown) }
                             if (holds.isNotEmpty()) {
-                                Text(holds, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.barMuted, maxLines = 1)
+                                Text(holds, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.barQuiet, maxLines = 1)
                             }
                         }
                     } else {
@@ -2463,7 +2464,7 @@ private fun OperationStrip(ops: List<RunningOperation>, waiting: Int) {
     val skinColors = LocalSkin.current.colors
     // The strip sits on the title bar, so its bar takes the bar's standout colour unless the skin names one.
     val barProgress = skinColors.parts[Part.PROGRESS] ?: skinColors.barMark
-    val barTrack = skinColors.parts[Part.PROGRESS_TRACK] ?: skinColors.barMuted.copy(alpha = 0.25f)
+    val barTrack = skinColors.parts[Part.PROGRESS_TRACK] ?: skinColors.barQuiet.copy(alpha = 0.25f)
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -2487,7 +2488,7 @@ private fun OperationStrip(ops: List<RunningOperation>, waiting: Int) {
                     Text(
                         detail,
                         style = MaterialTheme.typography.bodySmall,
-                        color = LocalSkin.current.colors.barMuted,
+                        color = LocalSkin.current.colors.barQuiet,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

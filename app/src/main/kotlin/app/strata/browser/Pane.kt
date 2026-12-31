@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import app.strata.skin.tile
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -1385,14 +1386,25 @@ private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTi
     } else {
         extensionColor(entry.extension) ?: kind.color(colors)
     }
+    val solid = style == IconStyle.FILLED || style == IconStyle.GRADIENT
+    val wash = (0.16f * active.skin.layout.badgeStrength).coerceIn(0.04f, 0.6f)
+    // What the icon is painted in, and the symbol on it: a tile that carries its symbol, or a symbol that shows on the page.
+    // A folder without a tile keeps exactly the colour the skin or the person gave it.
+    val (paint, glyph) = remember(active, tint, style, kind) {
+        when {
+            solid -> tint.tile()
+            kind == FileKind.FOLDER -> tint to tint
+            else -> active.symbol(tint, if (style == IconStyle.TONAL) wash else 0f).let { it to it }
+        }
+    }
     // 0 = the file's icon, 1 = the tick. Halfway the icon has shrunk away and the tick starts to grow.
     val tick by animateFloatAsState(if (selected) 1f else 0f, motion.spatial(), label = "tick")
     val ticked = tick > 0.5f
     val fill by animateColorAsState(
         when {
             selected -> colors.accent
-            style == IconStyle.TONAL -> tint.copy(alpha = (0.16f * active.skin.layout.badgeStrength).coerceIn(0.04f, 0.6f))
-            style == IconStyle.FILLED -> tint
+            style == IconStyle.TONAL -> tint.copy(alpha = wash)
+            style == IconStyle.FILLED -> paint
             else -> colors.accent.copy(alpha = 0f)
         },
         motion.effect(160),
@@ -1404,12 +1416,11 @@ private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTi
     // Under the fill: the gradient badge or the ring, which the selection colour then covers.
     val badge = when (style) {
         IconStyle.GRADIENT -> Modifier.background(
-            Brush.linearGradient(listOf(lerp(tint, Color.White, 0.35f), tint, lerp(tint, Color.Black, 0.25f))),
+            Brush.linearGradient(listOf(lerp(paint, Color.White, 0.35f), paint, lerp(paint, Color.Black, 0.25f))),
         )
-        IconStyle.OUTLINED -> Modifier.border(1.5.dp, tint.copy(alpha = 0.8f), shape)
+        IconStyle.OUTLINED -> Modifier.border(1.5.dp, paint.copy(alpha = 0.8f), shape)
         else -> Modifier
     }
-    val solid = style == IconStyle.FILLED || style == IconStyle.GRADIENT
     // A photo, a video or an app shows itself instead of an icon, once its small picture is ready.
     // A folder can carry a cover photo and its own symbol, chosen from Folder look.
     val context = LocalContext.current
@@ -1519,9 +1530,7 @@ private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTi
             contentDescription = null,
             tint = when {
                 ticked -> colors.onAccent
-                // White on a solid tile, as long as the tile is dark enough to carry it.
-                solid -> if (tint.luminance() < 0.6f) Color.White else Color(Colors.onColor(tint.toArgb()))
-                else -> tint
+                else -> glyph
             },
             modifier = Modifier
                 .size(if (style == IconStyle.PLAIN && !ticked) box else box * 0.58f)
@@ -1540,7 +1549,7 @@ private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTi
             val size = with(density) { (box * 0.2f).toSp() }.value.coerceIn(7f, 12f).sp
             Text(
                 label,
-                color = Color(Colors.onColor(tint.toArgb())),
+                color = Color(Colors.onColor(paint.toArgb())),
                 fontSize = size,
                 lineHeight = size,
                 fontWeight = FontWeight.Bold,
@@ -1551,7 +1560,7 @@ private fun KindIconCore(entry: FileEntry, selected: Boolean, base: Dp, folderTi
                     .padding(bottom = box * 0.1f)
                     .graphicsLayer { alpha = 1f - tick }
                     .clip(RoundedCornerShape(3.dp)) // look: the label drawn on a file's icon
-                    .background(tint)
+                    .background(paint)
                     .padding(horizontal = 3.dp, vertical = 1.dp),
             )
         }

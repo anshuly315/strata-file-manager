@@ -1,5 +1,6 @@
 package app.strata.browser
 
+import app.strata.skin.tile
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
@@ -615,11 +616,13 @@ private fun ChipBadge(
     val layout = active.skin.layout
     val shape = layout.iconShape.let { if (it == app.strata.skin.IconShape.SKIN) app.strata.skin.IconShape.SQUIRCLE else it }.toShape(size * 0.3f)
     val mid = androidx.compose.ui.graphics.lerp(colors.first, colors.second, 0.5f)
+    val wash = ((if (active.colors.isDark) 0.24f else 0.15f) * layout.badgeStrength).coerceIn(0.06f, 0.5f)
     // Deep enough to read clearly on the page, not a pale pastel (Midnight's rings).
     // Yellow and light grey places need more than the usual step to show on a light panel.
-    val ink = active.colors.mark(
+    val ink = active.symbol(
         if (active.colors.isDark) androidx.compose.ui.graphics.lerp(mid, androidx.compose.ui.graphics.Color.White, 0.35f)
         else androidx.compose.ui.graphics.lerp(mid, androidx.compose.ui.graphics.Color.Black, 0.25f),
+        wash,
     )
     val white = androidx.compose.ui.graphics.Color.White
     when (layout.iconStyle) {
@@ -629,8 +632,11 @@ private fun ChipBadge(
                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(white.copy(alpha = 0.18f), androidx.compose.ui.graphics.Color.Transparent))),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, contentDescription = null, tint = white, modifier = Modifier.size(size * 0.58f)) }
-        app.strata.skin.IconStyle.FILLED -> Box(Modifier.size(size).clip(shape).background(mid), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = white, modifier = Modifier.size(size * 0.58f))
+        app.strata.skin.IconStyle.FILLED -> {
+            val (fill, on) = mid.tile()
+            Box(Modifier.size(size).clip(shape).background(fill), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = on, modifier = Modifier.size(size * 0.58f))
+            }
         }
         app.strata.skin.IconStyle.OUTLINED -> Box(Modifier.size(size).clip(shape).border(1.5.dp, ink.copy(alpha = 0.9f), shape), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.54f))
@@ -639,7 +645,7 @@ private fun ChipBadge(
             Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.8f))
         }
         else -> Box(
-            Modifier.size(size).clip(shape).background(mid.copy(alpha = ((if (active.colors.isDark) 0.24f else 0.15f) * layout.badgeStrength).coerceIn(0.06f, 0.5f))),
+            Modifier.size(size).clip(shape).background(mid.copy(alpha = wash)),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.58f)) }
     }

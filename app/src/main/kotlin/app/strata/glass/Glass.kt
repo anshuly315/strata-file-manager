@@ -1,5 +1,7 @@
 package app.strata.glass
 
+import app.strata.skin.toArgbInt
+import app.strata.skin.Readability
 import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -99,8 +101,13 @@ fun Modifier.glassSource(): Modifier {
     val active = LocalSkin.current
     val background = active.colors.background
     val gradient = active.skin.backdrop.takeIf { it.kind == BackdropKind.GRADIENT && it.colors.size >= 2 }
-    val wash = remember(gradient) { gradient?.colors?.map { it.toColor() }?.let { Brush.verticalGradient(it) } }
-    val dim = gradient?.dim ?: 0f
+    // The same stops and the same fade as SkinBackdrop paints on the page: a skin's light gradient by day.
+    val dark = active.colors.isDark
+    val wash = remember(gradient, dark) { gradient?.stops(dark)?.map { it.toColor() }?.let { Brush.verticalGradient(it) } }
+    val dim = remember(active) {
+        if (gradient == null) 0f
+        else Readability.gradientFade(active.skin, background.toArgbInt(), active.colors.card.toArgbInt(), dark)
+    }
     // A new backdrop whenever what it paints changes, so it never keeps an old skin's colours.
     val backdrop = key(background, wash, dim) {
         rememberLayerBackdrop {
@@ -146,7 +153,7 @@ fun Modifier.glass(backdrop: LayerBackdrop, shape: Shape, overText: Boolean = fa
     val scrim = if (isDark) Color.Black else Color.White
     val tint = active.colors.accent
     val blurDp = if (overText) maxOf(look.blur, 10f) else look.blur
-    val frost = if (overText) maxOf(look.frost, if (isDark) 0.45f else 0.35f) else look.frost
+    val frost = if (overText) Readability.frostOverText(look, isDark) else look.frost
     val tintAmount = look.tint
     val saturation = look.saturation
     val grain = look.grain
