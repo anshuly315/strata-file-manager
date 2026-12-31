@@ -13,6 +13,17 @@ published. The headings are days of work, with the version each day ended on.
 - Square skins are square everywhere: panels, highlights, rows in lists and the round button follow the skin's corners
 - Every pop-up, fold and player bar moves the way the skin and the Motion setting say, and stands still when Motion is off
 - Swipe to delete writes in black or white, whichever reads better on the skin's red
+- The colour dots in the skin editor, the crosses on tabs, the arrows of the folder tree and the keys of the SSH screen are
+  easier to hit
+
+**Fixed**
+- Hex editor: with large text the bytes printed over each other. Rows are now as long as fits, and the last row stays in line
+- Tables: columns grow with the phone's text size, and TalkBack says which column a value is in
+- Database viewer: a file that isn't a database no longer offers queries and changes, and the query starts with the cursor at
+  its end
+- Analyser map: names are black or white, whichever can be read on the box, and no longer run into each other
+- Tools: a long name such as "Installed apps" lost its last word in skins with wide letters
+- Transfers: Back left the app instead of going back one screen
 
 ## 0.2.335 · 27 December 2026
 
