@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -42,10 +43,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import app.strata.motion.MovingDialog
 import app.strata.skin.CodeSize
@@ -61,6 +66,10 @@ import kotlinx.coroutines.withContext
  * numbers and to change it. Changes stay beside the file until Save and can be undone until then. Bytes are
  * changed in place; the file keeps its length. Only the part on screen is read, so size doesn't matter.
  */
+/** How many bytes stand in a row [width] wide beside their letters: sixteen, eight, four or two. All in dp. */
+internal fun bytesPerRow(width: Float, byte: Float, letter: Float): Int =
+    listOf(16, 8, 4).firstOrNull { it * (byte + letter) <= width } ?: 2
+
 @Composable
 fun HexScreen(path: String, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -131,8 +140,8 @@ fun HexScreen(path: String, onBack: () -> Unit) {
                         }
                         for ((label, value) in HexDocument.inspect(here)) {
                             Row {
-                                Text(label, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, modifier = Modifier.width(64.dp))
-                                Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 1)
+                                Text(label, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, modifier = Modifier.width((64 * LocalDensity.current.fontScale).dp))
+                                Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                             }
                         }
                     }
@@ -149,16 +158,25 @@ fun HexScreen(path: String, onBack: () -> Unit) {
             d == null -> ToolMessage("Opening…")
             d.size == 0L -> ToolMessage("This file is empty.")
             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                // Eight bytes a row on a phone, sixteen where there is room.
-                val perRow = if (maxWidth >= 560.dp) 16 else 8
+                // Measured with the letters as large as they are now, so nothing prints over its neighbour at the largest text.
+                val measurer = rememberTextMeasurer()
+                val density = LocalDensity.current
+                val around = LocalTextStyle.current
+                val (offsetWidth, letterWidth, byteWidth) = remember(density, around) {
+                    val fixed = around.copy(fontFamily = FontFamily.Monospace)
+                    fun wide(text: String, size: TextUnit) = with(density) { measurer.measure(text, fixed.copy(fontSize = size)).size.width.toDp().value }
+                    Triple(wide("00000000", CodeSize.SMALL) + 10f, wide("00000000", CodeSize.SMALL) / 8f, wide("00", CodeSize.BYTE) + 6f)
+                }
+                val perRow = bytesPerRow(maxWidth.value - 16f - offsetWidth - 6f, byteWidth, letterWidth)
                 val rows = ((d.size + perRow - 1) / perRow).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                 LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
                     items(rows, key = { it }) { row ->
                         val offset = row.toLong() * perRow
                         val bytes = remember(row, perRow, version) { d.read(offset, perRow) }
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("%08X".format(offset), fontFamily = FontFamily.Monospace, fontSize = CodeSize.SMALL, color = colors.textSecondary, modifier = Modifier.width(76.dp))
-                            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            Text("%08X".format(offset), fontFamily = FontFamily.Monospace, fontSize = CodeSize.SMALL, color = colors.textSecondary, maxLines = 1, softWrap = false, modifier = Modifier.width(offsetWidth.dp))
+                            // Every byte has the same share of the row, so a short last row stays in line with the others.
+                            Row(Modifier.weight(1f)) {
                                 for (i in 0 until perRow) {
                                     val at = offset + i
                                     val b = bytes.getOrNull(i)
@@ -168,17 +186,19 @@ fun HexScreen(path: String, onBack: () -> Unit) {
                                         fontSize = CodeSize.BYTE,
                                         fontWeight = if (b != null && d.isChanged(at)) FontWeight.Bold else FontWeight.Normal,
                                         color = if (b != null && d.isChanged(at)) colors.error else colors.text,
+                                        maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
                                         modifier = Modifier
+                                            .weight(1f)
                                             .background(if (at == selected) colors.accent.copy(alpha = 0.3f) else androidx.compose.ui.graphics.Color.Transparent)
                                             .clickable(enabled = b != null) { selected = at; note = null }
-                                            .padding(horizontal = 3.dp, vertical = 7.dp),
+                                            .padding(vertical = 10.dp),
                                     )
                                 }
                             }
                             Text(
                                 bytes.joinToString("") { val c = it.toInt() and 0xFF; if (c in 32..126) c.toChar().toString() else "·" },
-                                fontFamily = FontFamily.Monospace, fontSize = CodeSize.SMALL, color = colors.textSecondary,
-                                modifier = Modifier.padding(start = 6.dp),
+                                fontFamily = FontFamily.Monospace, fontSize = CodeSize.SMALL, color = colors.textSecondary, maxLines = 1, softWrap = false,
+                                modifier = Modifier.padding(start = 6.dp).width((letterWidth * perRow + 1f).dp),
                             )
                         }
                     }
