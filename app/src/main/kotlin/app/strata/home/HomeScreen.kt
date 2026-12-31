@@ -1,5 +1,7 @@
 package app.strata.home
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.LocalDensity
 import app.strata.browser.saysPicked
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.heading
@@ -471,8 +473,11 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     for (row in tools.chunked(across)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            for (tile in row) TileCard(tile, Modifier.weight(1f))
+                        // Neighbours stay equally tall when one of them needs a second line.
+                        val density = LocalDensity.current
+                        var tallest by remember(LocalSkin.current.skin.id, density) { mutableStateOf(0) }
+                        Row(Modifier.onSizeChanged { if (it.height > tallest) tallest = it.height }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            for (tile in row) TileCard(tile, Modifier.weight(1f).heightIn(min = with(density) { tallest.toDp() }))
                             repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
@@ -1663,16 +1668,20 @@ private fun TileCard(tile: Tile, modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            // Shrinks a step at a time to fit rather than cutting the title off ("Storage ana…").
+            // Shrinks a step at a time to fit rather than cutting the title off ("Storage ana…"). In wide letters even the
+            // smallest step can drop a word ("Installed"), and then the title takes a second line.
+            var twoLines by remember(tile.label, active.skin.id, LocalDensity.current.fontScale) { mutableStateOf(false) }
+            val largest = MaterialTheme.typography.bodyLarge
             Text(
                 tile.label,
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.text,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = MaterialTheme.typography.bodyLarge.fontSize),
+                maxLines = if (twoLines) 2 else 1,
+                autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = if (twoLines) MaterialTheme.typography.labelLarge.fontSize else largest.fontSize),
+                onTextLayout = { if (it.hasVisualOverflow) twoLines = true },
             )
-            Text(tile.note, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(tile.note, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = if (twoLines) 2 else 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
