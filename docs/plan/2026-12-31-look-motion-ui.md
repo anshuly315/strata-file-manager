@@ -27,7 +27,8 @@ keep plain Back.
 
 Seen on the emulator with gesture navigation: held, cancelled, let go, two swipes and two Backs in a row, Back while a folder
 opens, a folder of 1,400 files with its place kept, a selection, an archive, the editor with unsaved words, Expressive motion,
-and Android's "Remove animations" (nothing moves). Not checked: a network folder, swiping from the right edge, a real phone,
+and Android's "Remove animations" (nothing moves). In Frost and Liquid the card keeps
+its piece of the gradient; skins with a photo or a drawn scene use the same code but were not looked at. Not checked: a network folder, swiping from the right edge, a real phone,
 and scrolling speed, which was not measured.
 
 ## 3. The screens

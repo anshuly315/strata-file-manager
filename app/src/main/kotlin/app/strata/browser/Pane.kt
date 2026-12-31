@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.unit.sp
 import app.strata.motion.BackPeek
+import app.strata.motion.CardGround
 import app.strata.motion.asCard
 import app.strata.motion.cardSwitch
 import app.strata.motion.foldIn
@@ -352,7 +353,10 @@ fun PaneBody(
     val held = remember { HashMap<PanePage, TabState>() }
     held[here] = tab
     val pages = rememberPages(here, peek, "folder")
-    if (!pages.isRunning && peek.to == null) held.keys.retainAll(setOf(here, pages.currentState))
+    if (!pages.isRunning && peek.to == null) {
+        held.keys.retainAll(setOf(here, pages.currentState))
+        origins.keys.retainAll { it == here.path || Paths.isInside(here.path, it) }
+    }
     pages.AnimatedContent(
         modifier = modifier
             // Strata's own hand-over to other apps is not taken back by itself.
@@ -388,8 +392,8 @@ fun PaneBody(
                 peek.card == from -> cardSwitch(motion, origins[from.path] ?: TransformOrigin.Center)
                 // One folder deeper by a tap: it opens out of the spot that was tapped.
                 from.path != to.path && Paths.parent(to.path) == from.path -> {
-                    val origin = TransformOrigin(lastTap[0], lastTap[1])
-                    origins[to.path] = origin
+                    // Kept while the folder is open: a swipe that was let go again also ends here, with the finger at the edge.
+                    val origin = origins.getOrPut(to.path) { TransformOrigin(lastTap[0], lastTap[1]) }
                     zoomSwitch(motion, forward = true, origin = origin)
                 }
                 // One folder back out of a folder that was opened that way: it closes into the same spot.
@@ -439,6 +443,7 @@ fun PaneBody(
                 )
             },
         ) {
+            CardGround(page, peek)
             val shown = t.shown
             val middle = Modifier.align(Alignment.Center).padding(contentPadding)
             when {

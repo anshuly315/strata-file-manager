@@ -3,6 +3,7 @@ package app.strata
 import androidx.compose.runtime.Composable
 import app.strata.motion.BackOnlyWhen
 import app.strata.motion.BackPeek
+import app.strata.motion.CardGround
 import app.strata.motion.LeaveSwipe
 import app.strata.motion.LocalWayOut
 import app.strata.motion.asCard
@@ -373,6 +374,7 @@ class StrataActivity : ComponentActivity() {
                         CompositionLocalProvider(LocalWayOut provides wayOut) {
                         BackOnlyWhen(shown == here) {
                         Box(Modifier.asCard(shown, peek)) {
+                        CardGround(shown, peek)
                         when (shown) {
                             Screen.HOME -> app.strata.browser.HomePanel(
                                 vm = vm,

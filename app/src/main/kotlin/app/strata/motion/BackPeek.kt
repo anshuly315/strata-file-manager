@@ -11,9 +11,16 @@ import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -22,14 +29,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import app.strata.skin.BackdropKind
 import app.strata.skin.Corner
 import app.strata.skin.LocalSkin
+import app.strata.skin.Scene
+import app.strata.skin.Skin
+import app.strata.skin.SkinBackdrop
+import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
@@ -87,7 +107,7 @@ fun <K : Any> rememberPages(here: K, peek: BackPeek<K>, label: String): Transiti
     val motion = LocalMotion.current
     val pages = remember { SeekableTransitionState(here) }
     val transition = rememberTransition(pages, label)
-    remember(peek, pages) { peek.along = { if (pages.currentState == pages.targetState) 1f else pages.fraction } }
+    SideEffect { peek.along = { if (pages.currentState == pages.targetState) 1f else pages.fraction } }
     val to = peek.to?.takeIf { it != here }
     LaunchedEffect(here, to, motion.enabled) {
         when {
@@ -136,6 +156,28 @@ fun <K : Any> Modifier.asCard(page: K, peek: BackPeek<K>): Modifier {
         drawRect(Color.Black, alpha = SHADE * (1f - peek.along().coerceIn(0f, 1f))) // look: a shadow is black in every skin
     }
 }
+
+/**
+ * The skin's own backdrop under [page] while it is a card: the same piece of the gradient, photo or scene it lay on, so the page
+ * doesn't turn plain when a swipe begins. The first thing in the box that has [asCard].
+ */
+@Composable
+fun <K : Any> BoxScope.CardGround(page: K, peek: BackPeek<K>) {
+    if (peek.card != page || !LocalSkin.current.skin.hasBackdrop) return
+    val window = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    // Where the page lies in the window, taken once, before the swipe has made it smaller.
+    var at by remember { mutableStateOf<Offset?>(null) }
+    Box(Modifier.matchParentSize().onPlaced { if (at == null) at = it.positionInRoot() }) {
+        val from = at ?: return@Box
+        Box(
+            Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).offset { IntOffset(-from.x.roundToInt(), -from.y.roundToInt()) }
+                .size(with(density) { DpSize(window.width.toDp(), window.height.toDp()) }),
+        ) { SkinBackdrop(Modifier.fillMaxSize()) {} }
+    }
+}
+
+private val Skin.hasBackdrop: Boolean get() = backdrop.kind != BackdropKind.NONE || backdrop.scene != Scene.NONE
 
 /** Leaves a screen by Back: with the screen it leads to behind the swipe, where that can be shown. For a screen's own last step back. */
 @Composable
