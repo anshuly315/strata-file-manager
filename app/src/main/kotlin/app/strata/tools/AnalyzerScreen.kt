@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import app.strata.feel.ChoiceChip
@@ -524,7 +526,8 @@ private fun SizeMap(
     val density = androidx.compose.ui.platform.LocalDensity.current
     var canvas by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val gap = with(density) { 2.dp.toPx() }
-    val labelH = with(density) { 30.dp.toPx() }
+    val nameLine = MaterialTheme.typography.labelMedium.lineHeight
+    val labelH = with(density) { maxOf(30.dp.toPx(), nameLine.toPx() + 10.dp.toPx()) }
     // Up to 60 items each get a box. A crowded folder (hundreds of songs) keeps its folders and its very big
     // files as boxes, and puts the other files together by type ("MP3 · 612 files"), each type box showing
     // its biggest files inside it.
@@ -559,8 +562,10 @@ private fun SizeMap(
         else -> androidx.compose.ui.graphics.lerp(tones[i % tones.size], restTone, 0.45f)
     }
     val corner = with(density) { 8.dp.toPx() }
-    val label = MaterialTheme.typography.labelMedium.copy(color = Color.White, fontWeight = FontWeight.SemiBold)
-    val small = MaterialTheme.typography.labelSmall.copy(color = Color.White.copy(alpha = 0.86f))
+    // What a see-through box lies on.
+    val ground = LocalSkin.current.colors.card.compositeOver(LocalSkin.current.colors.background)
+    val label = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+    val small = MaterialTheme.typography.labelSmall
     // A pinch grows the map under the fingers; spread far enough, the folder there opens, as if zooming in.
     var zoom by remember(node) { mutableStateOf(1f) }
     var focus by remember(node) { mutableStateOf(Offset.Zero) }
@@ -640,6 +645,9 @@ private fun SizeMap(
             val round = minOf(corner, w / 4f, h / 4f)
             drawRoundRect(tone, Offset(b.x, b.y), Size(w, h), androidx.compose.ui.geometry.CornerRadius(round))
             if (grow < 0.98f) return@forEachIndexed
+            // Black or white, whichever reads better on this box.
+            val ink = Color(app.strata.skin.Colors.onColor(tone.compositeOver(ground).toArgb()))
+            val nameHeight = measurer.measure("A", label).size.height
             for ((kid, kb) in inner[i]) {
                 if (kb.w < 2f || kb.h < 2f) continue
                 drawRoundRect(
@@ -650,21 +658,27 @@ private fun SizeMap(
                 if (kb.w > 110f && kb.h > 44f) {
                     val t = measurer.measure(kid.name, small, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         constraints = androidx.compose.ui.unit.Constraints(maxWidth = (kb.w - gap * 4).toInt().coerceAtLeast(1)))
-                    drawText(t, topLeft = Offset(kb.x + gap * 2, kb.y + gap))
+                    if (kb.h > t.size.height + gap * 2) drawText(t, ink, topLeft = Offset(kb.x + gap * 2, kb.y + gap))
                 }
             }
             // The name and size, where they fit.
-            if (b.w > 90f && b.h > 52f) {
+            if (b.w > 90f && b.h > maxOf(52f, nameHeight + gap * 4)) {
                 val maxW = (b.w - gap * 6).toInt().coerceAtLeast(1)
                 val name = measurer.measure(item.name, label, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxW))
-                drawText(name, topLeft = Offset(b.x + gap * 3, b.y + gap * 2))
+                drawText(name, ink, topLeft = Offset(b.x + gap * 3, b.y + gap * 2))
                 val size = measurer.measure(app.strata.settings.Sizes.short(context, item.bytes), small, maxLines = 1,
                     constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxW))
-                // The size only where it fits whole; a cut-off "1.2" says less than nothing.
-                if (b.h > 80f && !size.hasVisualOverflow) {
-                    val y = if (inner[i].isEmpty()) b.y + gap * 2 + name.size.height else b.y + b.h - size.size.height - gap * 3
-                    val x = if (inner[i].isEmpty()) b.x + gap * 3 else b.x + b.w - size.size.width - gap * 4
-                    drawText(size, topLeft = Offset(x, y))
+                // The size only where it fits whole and clear of the names; a cut-off "1.2" says less than nothing.
+                if (!size.hasVisualOverflow) {
+                    val right = b.x + b.w - size.size.width - gap * 4
+                    val place = when {
+                        inner[i].isEmpty() -> Offset(b.x + gap * 3, b.y + gap * 2 + name.size.height).takeIf { b.h > name.size.height + size.size.height + gap * 3 }
+                        b.h > labelH + size.size.height * 2 + gap * 5 -> Offset(right, b.y + b.h - size.size.height - gap * 3)
+                        // Beside the name where there is no room below.
+                        name.size.width + size.size.width + gap * 9 < b.w -> Offset(right, b.y + gap * 2)
+                        else -> null
+                    }
+                    if (place != null) drawText(size, ink, topLeft = place)
                 }
             }
         }

@@ -22,7 +22,7 @@
   "skin/SkinMiniature.kt": 4,
   "skin/SkinTheme.kt": 6,
   "skin/SkinsScreen.kt": 1,
-  "tools/AnalyzerScreen.kt": 8,
+  "tools/AnalyzerScreen.kt": 6,
   "tools/ApkCodeCards.kt": 5,
   "tools/ApkDetails.kt": 6,
   "tools/CodeColours.kt": 14,
