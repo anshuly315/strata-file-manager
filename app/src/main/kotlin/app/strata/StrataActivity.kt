@@ -37,7 +37,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -46,7 +45,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -189,14 +187,6 @@ class StrataActivity : ComponentActivity() {
             val systemDark = app.strata.settings.wantsDark()
             // Dark mode can have a skin of its own.
             val skin = if (systemDark) nightSkin ?: daySkin else daySkin
-            val dark = skin.isDark(systemDark)
-            // Keep status and navigation bar icons readable on the skin's background.
-            DisposableEffect(dark) {
-                val transparent = android.graphics.Color.TRANSPARENT
-                val style = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent)
-                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
-                onDispose {}
-            }
             val tweaks by store.tweaks.collectAsStateWithLifecycle()
             val look = remember(skin, tweaks) { tweaks.applyTo(skin) }
             val folderHexes by store.folderColors.collectAsStateWithLifecycle()
@@ -209,6 +199,7 @@ class StrataActivity : ComponentActivity() {
                 )
             }
             SkinTheme(look, tweaks.motion, tweaks.accent, tweaks.trueBlack) {
+              app.strata.skin.ClockColour(this@StrataActivity)
               CompositionLocalProvider(LocalFolderColors provides folderColors) {
                // App lock covers everything until the phone's lock is passed (see AppLock).
                app.strata.settings.AppLockCover(this@StrataActivity)

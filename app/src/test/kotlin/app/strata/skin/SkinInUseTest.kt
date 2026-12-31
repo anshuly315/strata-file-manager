@@ -19,7 +19,7 @@ class SkinInUseTest {
     /** One skin with one choice from Customise. */
     private class Look(val name: String, val look: ActiveSkin)
 
-    /** Every skin by day and by night: as it comes, in each accent, on true black, with clear and with frosted glass. */
+    /** Every skin by day and by night: as it comes, in each accent, on true black, with a wallpaper's colours, with clear and with frosted glass. */
     private val every: List<Look> by lazy {
         val context = ContextWrapper(null)
         BuiltInSkins.all.flatMap { skin ->
@@ -28,7 +28,10 @@ class SkinInUseTest {
                 val accents = listOf<Pair<String, String?>>("own accent" to null) + NamedColours
                 val plain = blacks.flatMap { black -> accents.map { (name, hex) -> Look("$name${if (black) ", true black" else ""}", skin.still(context, night, hex, black)) } }
                 val glass = if (skin.style != SkinStyle.GLASS) emptyList() else listOf(0f, 2f).map { Tweaks(glass = it).applyTo(skin).let { s -> Look("glass $it", s.still(context, night)) } }
-                (plain + glass).map { Look("${skin.name}, ${if (night) "night" else "day"}, ${it.name}", it.look) }
+                // Material's own colours stand in for a wallpaper's, which have the same lightness in another hue.
+                val scheme = if (skin.isDark(night)) androidx.compose.material3.darkColorScheme() else androidx.compose.material3.lightColorScheme()
+                val wallpaper = Look("wallpaper", skin.finished(skin.still(context, night).colors.withDynamic(scheme), night))
+                (plain + glass + wallpaper).map { Look("${skin.name}, ${if (night) "night" else "day"}, ${it.name}", it.look) }
             }
         }
     }
@@ -54,6 +57,13 @@ class SkinInUseTest {
         // The colour used before was made for the tab strip: the count under "Installed apps" could not be seen.
         val soft = every.first { it.name.startsWith("Cinnamon, night, own") }.look
         assertTrue(contrast(soft.colors.barMuted, soft.colors.bar.copy(alpha = 1f)) < 1.2)
+    }
+
+    @Test fun `the phone's clock reads on the title bar`() {
+        reads("clock", 3.0) { l -> (if (l.whiteClock(UnderClock.TITLE_BAR)) Color.White else Color.Black) to l.grounds().bar }
+        // Black, as by day before, on Windows Fluent's dark blue bar.
+        val fluent = every.first { it.name.startsWith("Windows Fluent, day, own") }.look
+        assertTrue(fluent.whiteClock(UnderClock.TITLE_BAR) && !fluent.whiteClock(UnderClock.PAGE))
     }
 
     @Test fun `Undo reads on the message strip`() = reads("Undo", 4.5) { l -> l.colors.toScheme().let { it.inversePrimary to solid(it.inverseSurface) } }

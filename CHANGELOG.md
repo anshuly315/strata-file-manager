@@ -3,7 +3,7 @@
 What changed for people who use Strata, newest first. The version is the number of commits, so many numbers were never
 published. The headings are days of work, with the version each day ended on.
 
-## Not published yet
+## 0.2.355 · 31 December 2026
 
 **Fixed**
 - Every skin was measured again, by day and by night, in every accent, on true black and with clear or frosted glass:
@@ -15,6 +15,8 @@ published. The headings are days of work, with the version each day ended on.
   - File symbols no longer fade into the page (Frost, Crystal, Pastel, Arctic)
   - Symbols on pale tiles are black instead of white, and tiles that were a little too light are a shade deeper
   - "Cancel" and other words in the accent colour can be read in dialogs with every accent
+  - The phone's clock and battery are white over dark title bars, such as those of Windows Fluent and Blue by day, and in the
+    photo, video and comic viewers
 
 ## 0.2.353 · 31 December 2026
 

@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import app.strata.skin.ClockOver
+import app.strata.skin.UnderClock
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import app.strata.feel.announced
@@ -141,6 +143,7 @@ fun PhotoScreen(
     onDelete: ((String) -> Unit)? = null,
     binOn: Boolean = true,
 ) {
+    ClockOver(UnderClock.BLACK)
     // The other pictures in the folder, in name order, so a swipe moves between them.
     val photos by produceState<List<String>?>(null, path) {
         value = withContext(Dispatchers.IO) {

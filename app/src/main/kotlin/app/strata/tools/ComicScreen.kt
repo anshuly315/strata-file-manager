@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import app.strata.skin.ClockOver
+import app.strata.skin.UnderClock
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
@@ -91,6 +93,7 @@ private fun comicPrefs(context: Context) = context.getSharedPreferences("reader"
  */
 @Composable
 fun ComicScreen(path: String, onBack: () -> Unit, onOpenElsewhere: () -> Unit) {
+    ClockOver(UnderClock.BLACK)
     val context = LocalContext.current
     val prefs = remember { comicPrefs(context) }
     var problem by remember(path) { mutableStateOf<String?>(null) }

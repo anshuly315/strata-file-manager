@@ -1,5 +1,7 @@
 package app.strata.ui
 
+import app.strata.skin.UnderClock
+import app.strata.skin.ClockOver
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -57,6 +59,7 @@ fun PermissionGate(content: @Composable () -> Unit) {
         content()
         return
     }
+    ClockOver(UnderClock.PAGE)
     SkinBackdrop {
         Column(
             Modifier.fillMaxSize().padding(32.dp),

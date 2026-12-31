@@ -20,6 +20,7 @@ Paths are under `app/src/main/kotlin/app/strata/`.
 | A symbol on the bare page of any skin, gradients too | `LocalSkin.current.symbol(…)` | `colors.mark(…)`, which knows cards only |
 | A solid tile with a symbol on it | `colour.tile()`: the fill and its symbol (`skin/SkinTheme.kt`) | white on whatever colour it is |
 | Quieter words and word buttons on the title bar | `colors.barQuiet`, `colors.barMark` | `barMuted`, `barAccent`: made for the tab strip |
+| A screen without a title bar at its top | `ClockOver(UnderClock.PAGE)` or `BLACK` | nothing, which colours the phone's clock for a title bar |
 | A card | `Modifier.skinCard()` | a clip, a fill and a border |
 | Corners of anything smaller than a card | `Corner.ROW.shape`, or `TINY`, `SMALL`, `TILE`, `PANEL` (`skin/Corners.kt`): never rounder than the skin's cards | `RoundedCornerShape(12.dp)` |
 | Pills: the open tab, a chosen place, a chip | `pillShape` (`skin/Corners.kt`): square in a square skin | `CircleShape`, `RoundedCornerShape(50)` |

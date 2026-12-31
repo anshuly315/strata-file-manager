@@ -643,6 +643,7 @@ fun BrowserScreen(
                         val topHides = app.strata.settings.Customise.topBarHides
                         val tabsBelow = app.strata.settings.Customise.tabsAtBottom
                         val titleBelow = app.strata.settings.Customise.titleAtBottom
+                        if (titleBelow) app.strata.skin.ClockOver(app.strata.skin.UnderClock.PAGE)
                         var barShown by remember { mutableStateOf(true) }
                         LaunchedEffect(tab.path) { barShown = true }
                         val barScroll = remember {

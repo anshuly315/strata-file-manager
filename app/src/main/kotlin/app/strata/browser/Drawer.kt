@@ -1,5 +1,7 @@
 package app.strata.browser
 
+import app.strata.skin.whiteClock
+import app.strata.skin.Clock
 import app.strata.skin.tile
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
@@ -672,9 +674,9 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
     // Bands and the button's fill lean away from the words, so nothing behind them ever comes closer to their colour.
     val away = if (ink.luminance() > colors.accent.luminance()) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
     val dark = app.strata.settings.AppSettings.darkChoice
-    // The clock keeps the page's black or white, so the banner is shaded just behind it and clear again below.
+    // The clock keeps the black or white it has over the screen behind, so the banner is shaded just behind it and clear again below.
     val clock = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(androidx.compose.ui.platform.LocalDensity.current).toFloat()
-    val shade = colors.underClock
+    val shade = colors.underClock(LocalSkin.current.whiteClock(Clock.under))
     // One deep curve under the banner, where the skin is a round one.
     val curve = if (sharpCorners(LocalSkin.current.skin.shape.button)) Corner.TILE.size else 44.dp
     Column(

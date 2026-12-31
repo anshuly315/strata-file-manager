@@ -105,8 +105,8 @@ data class SkinColors(
     /** Where a banner in the accent ends: deeper, but never so deep that [onAccent] stops reading on it. */
     val bannerEnd: Color get() = Color(Readability.bannerEnd(accent.toArgbInt(), onAccent.toArgbInt()))
 
-    /** The accent under the phone's clock and battery, which are white over a dark skin and black over a light one. */
-    val underClock: Color get() = Color(Readability.fit(accent.toArgbInt(), listOf(if (isDark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()), Readability.TEXT))
+    /** The accent under the phone's clock and battery, which are [white] or black there, see [whiteClock]. */
+    fun underClock(white: Boolean): Color = Color(Readability.fit(accent.toArgbInt(), listOf(if (white) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()), Readability.TEXT))
 
     /** [colour], hue kept, for a symbol drawn in it on a card or on a light tint of itself. */
     fun mark(colour: Color): Color {
@@ -128,6 +128,8 @@ data class ActiveSkin(val skin: Skin, val colors: SkinColors) {
     }
     /** Every colour the bare page shows: its background, or each colour of its gradient. */
     internal val pages: List<Int> get() = grounds.page
+    /** Every colour the title bar shows, glass and what shines through it included. */
+    internal val bars: List<Int> get() = grounds.bar
 
     /**
      * [colour], hue kept, for a symbol drawn in it on the bare page or on a card, wherever the gradient behind it stands,
@@ -175,7 +177,7 @@ private fun Palette.resolve(isDark: Boolean, tint: Float): SkinColors {
     )
 }
 
-private fun SkinColors.withDynamic(scheme: ColorScheme): SkinColors = copy(
+internal fun SkinColors.withDynamic(scheme: ColorScheme): SkinColors = copy(
     background = scheme.background, card = scheme.surfaceContainer, bar = scheme.surfaceContainer,
     text = scheme.onSurface, textSecondary = scheme.onSurfaceVariant, line = scheme.outlineVariant,
     accent = scheme.primary, onAccent = scheme.onPrimary, accent2 = scheme.secondary,
@@ -360,12 +362,11 @@ private fun Skin.ownColors(context: android.content.Context, systemDark: Boolean
 
 /** The skin with the colours [SkinTheme] would end up with, standing still: for small pictures of it. */
 internal fun Skin.still(context: android.content.Context, systemDark: Boolean, accent: String? = null, trueBlack: Boolean = false): ActiveSkin =
-    ActiveSkin(
-        this,
-        ownColors(context, systemDark, accent, trueBlack)
-            .withParts(palette(systemDark).parts, bars, glass = style == SkinStyle.GLASS)
-            .readableIn(this),
-    )
+    finished(ownColors(context, systemDark, accent, trueBlack), systemDark)
+
+/** This skin with [colors] as its main ones: every part filled in and made to read. */
+internal fun Skin.finished(colors: SkinColors, systemDark: Boolean): ActiveSkin =
+    ActiveSkin(this, colors.withParts(palette(systemDark).parts, bars, glass = style == SkinStyle.GLASS).readableIn(this))
 
 /**
  * Applies [skin] to everything inside [content]. [motionChoice] can overrule how the skin moves and

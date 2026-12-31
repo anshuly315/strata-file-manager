@@ -1,5 +1,7 @@
 package app.strata.tools
 
+import app.strata.skin.ClockOver
+import app.strata.skin.UnderClock
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
@@ -122,6 +124,7 @@ fun VideoScreen(
     onOpenElsewhere: (String) -> Unit,
     onDelete: ((String) -> Unit)? = null,
 ) {
+    ClockOver(UnderClock.BLACK)
     var now by rememberSaveable(path) { mutableStateOf(path) }
     // These hold from one video to the next.
     val speed = rememberSaveable { mutableStateOf(1f) }
