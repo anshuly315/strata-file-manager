@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -59,6 +61,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -69,6 +75,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -267,21 +274,24 @@ fun SshScreen(id: String, onBack: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 @Composable
-                fun key(label: String, on: Boolean = false, press: () -> Unit) = Text(
+                fun key(label: String, on: Boolean? = null, spoken: String = label, press: () -> Unit) = Text(
                     label, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelLarge,
-                    color = if (on) colors.onAccent else colors.text,
-                    modifier = Modifier.clip(Corner.SMALL.shape).background(if (on) colors.accent else colors.card).clickable(onClick = press).padding(horizontal = 14.dp, vertical = 12.dp),
+                    color = if (on == true) colors.onAccent else colors.text, textAlign = TextAlign.Center,
+                    modifier = Modifier.clip(Corner.SMALL.shape).background(if (on == true) colors.accent else colors.card).clickable(role = Role.Button, onClick = press)
+                        // Ctrl and Alt wait for the next key, which has to be heard as well as seen.
+                        .semantics { contentDescription = spoken; if (on != null) stateDescription = if (on) "held" else "not held" }
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).padding(horizontal = 12.dp).wrapContentHeight(),
                 )
                 key("Esc") { type("\u001B") }
                 key("Tab") { type("\t") }
                 key("Ctrl", ctrl) { ctrl = !ctrl }
                 key("Alt", alt) { alt = !alt }
-                key("↑") { arrow('A') }
-                key("↓") { arrow('B') }
-                key("←") { arrow('D') }
-                key("→") { arrow('C') }
-                key("^C") { shell?.send("\u0003") }
-                key("^D") { shell?.send("\u0004") }
+                key("↑", spoken = "Up") { arrow('A') }
+                key("↓", spoken = "Down") { arrow('B') }
+                key("←", spoken = "Left") { arrow('D') }
+                key("→", spoken = "Right") { arrow('C') }
+                key("^C", spoken = "Control C, stop") { shell?.send("\u0003") }
+                key("^D", spoken = "Control D, end") { shell?.send("\u0004") }
                 for (c in listOf("/", "-", "|", "~", "&", "*")) key(c) { type(c) }
                 key("Home") { arrow('H') }
                 key("End") { arrow('F') }

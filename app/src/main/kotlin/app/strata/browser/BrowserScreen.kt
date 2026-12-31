@@ -2230,7 +2230,7 @@ private fun TabStrip(
                             }
                             .semantics { onLongClick("Tab menu") { menuFor = t.id; true } }
                             .combinedClickable(onClick = { onFocus(t.id) }, onLongClick = {})
-                            .padding(start = 12.dp, end = if (state.tabs.size > 1) 2.dp else 12.dp)
+                            .padding(start = 12.dp, end = if (state.tabs.size > 1) 0.dp else 12.dp)
                             .widthIn(max = 180.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -2252,7 +2252,7 @@ private fun TabStrip(
                             PackIcon(IconRole.CLOSE, Icons.Filled.Close,
                                 contentDescription = "Close tab",
                                 tint = colors.barMuted,
-                                modifier = Modifier.padding(start = 2.dp).clip(RoundedCornerShape(50)).clickable { onClose(t.id) }.padding(6.dp).size(16.dp),
+                                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onClose(t.id) }.padding(horizontal = 12.dp, vertical = 10.dp).size(16.dp),
                             )
                         }
                     }

@@ -402,11 +402,11 @@ private fun FolderTree(root: String, current: String, showHidden: Boolean, onOpe
             Modifier.fillMaxWidth().clip(Corner.ROW.shape)
                 .background(if (here) colors.accent.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
                 .clickable { onOpen(path) }
-                .padding(start = (8 + depth * 16).dp, end = 8.dp),
+                .padding(start = (2 + depth * 16).dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val turn by androidx.compose.animation.core.animateFloatAsState(if (isOpen) 0f else -90f, LocalMotion.current.effect(200), label = "tree fold")
-            IconButton(onClick = { open[path] = !isOpen; if (!isOpen) load(path) }, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = { open[path] = !isOpen; if (!isOpen) load(path) }, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Filled.ExpandMore, contentDescription = if (isOpen) "Fold $label" else "Unfold $label", modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn }, tint = colors.textSecondary)
             }
             Icon(Icons.Filled.Folder, contentDescription = null, tint = if (here) colors.accent else colors.folder, modifier = Modifier.size(20.dp))

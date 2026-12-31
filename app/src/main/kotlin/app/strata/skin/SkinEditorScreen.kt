@@ -1,5 +1,8 @@
 package app.strata.skin
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import app.strata.feel.unspoken
 import app.strata.feel.slides
 import app.strata.feel.ChoiceChip
@@ -732,9 +735,14 @@ private fun ColourDialog(title: String, initial: String, suggestions: List<Strin
                     singleLine = true,
                     isError = Colors.parse(typed) == null,
                 )
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                     for (code in (suggestions + NamedColours.map { it.second } + listOf("#FFFFFF", "#000000")).distinct()) {
-                        Box(Modifier.size(32.dp).clip(CircleShape).background(code.toColor()).border(1.dp, colors.line, CircleShape).clickable { take(code) })
+                        val name = NamedColours.firstOrNull { it.second == code }?.first ?: when (code) { "#FFFFFF" -> "White"; "#000000" -> "Black"; else -> "Colour $code" }
+                        // A small dot with a finger's room round it.
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { take(code) }.semantics { contentDescription = name },
+                            contentAlignment = Alignment.Center,
+                        ) { Box(Modifier.size(32.dp).clip(CircleShape).background(code.toColor()).border(1.dp, colors.line, CircleShape)) }
                     }
                 }
             }
