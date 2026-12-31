@@ -64,7 +64,7 @@ abstract class RemoteFileSystem(protected val config: NetConfig) : FileSystem, C
                 when (val c = cause) {
                     is UnknownHostException -> return "Can't find ${config.host}. Check the address and that you're on the same network."
                     is ConnectException, is NoRouteToHostException -> return "Can't reach $where. Check the address, the port and that the server is on."
-                    is SocketTimeoutException -> return "$where took too long to answer"
+                    is SocketTimeoutException -> return "$where took too long to answer. Check that it is on and awake, then try again."
                     is SSLException -> return "The secure connection to ${config.host} failed: ${c.message ?: "certificate not accepted"}"
                     null -> return@repeat
                     else -> cause = c.cause
