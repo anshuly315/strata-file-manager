@@ -1,5 +1,10 @@
 package app.strata.tools
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
@@ -56,17 +61,20 @@ fun DataTable(
 ) {
     val colors = LocalSkin.current.colors
     val columns = maxOf(header.size, rows.maxOfOrNull { it.size } ?: 0)
-    val widths = remember(header, rows) {
+    // Columns are as wide as their words, so they grow with the phone's text size too.
+    val textSize = LocalDensity.current.fontScale
+    val widths = remember(header, rows, textSize) {
         List(columns) { c ->
             val longest = maxOf(header.getOrNull(c)?.length ?: 0, rows.take(60).maxOfOrNull { it.getOrNull(c)?.length ?: 0 } ?: 0)
-            (longest * 8 + 24).coerceIn(56, 260).dp
+            (longest * 8 * textSize + 24).coerceIn(56f, 260 * textSize.coerceIn(1f, 1.3f)).dp
         }
     }
     val sideways = rememberScrollState()
     var whole by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val numbers = (72 * textSize.coerceIn(1f, 1.6f)).dp
     Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().background(colors.card).horizontalScroll(sideways)) {
-            Text("#", Modifier.width(72.dp).padding(8.dp).semantics { contentDescription = "Row number" }, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+        Row(Modifier.fillMaxWidth().background(colors.card).horizontalScroll(sideways), verticalAlignment = Alignment.CenterVertically) {
+            Text("#", Modifier.width(numbers).padding(8.dp).semantics { contentDescription = "Row number" }, style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
             for (c in 0 until columns) {
                 Text(
                     header.getOrNull(c).orEmpty(), Modifier.width(widths[c]).padding(8.dp),
@@ -77,14 +85,20 @@ fun DataTable(
         LazyColumn(Modifier.weight(1f)) {
             items(rows.size) { r ->
                 val row = rows[r]
-                Row(Modifier.fillMaxWidth().background(if (r % 2 == 1) colors.card.copy(alpha = 0.45f) else androidx.compose.ui.graphics.Color.Transparent).horizontalScroll(sideways)) {
-                    Text("${firstNumber + r}", Modifier.width(72.dp).padding(8.dp), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                Row(Modifier.fillMaxWidth().background(if (r % 2 == 1) colors.card.copy(alpha = 0.45f) else androidx.compose.ui.graphics.Color.Transparent).horizontalScroll(sideways), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${firstNumber + r}", Modifier.width(numbers).padding(8.dp), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                     for (c in 0 until columns) {
                         val value = row.getOrNull(c).orEmpty()
-                        Text(
-                            value, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.width(widths[c]).clickable(enabled = onCell != null || value.isNotEmpty()) { if (onCell != null) onCell(r, c) else whole = header.getOrNull(c).orEmpty() to value }.padding(8.dp),
-                        )
+                        val heading = header.getOrNull(c).orEmpty()
+                        // The whole cell takes the tap, a finger high; TalkBack says which column it is in.
+                        Box(
+                            Modifier.width(widths[c]).heightIn(min = 48.dp)
+                                .clickable(enabled = onCell != null || value.isNotEmpty(), onClickLabel = if (onCell != null) "Change" else "Show it whole") { if (onCell != null) onCell(r, c) else whole = heading to value }
+                                .semantics(mergeDescendants = true) { contentDescription = "$heading: ${value.ifEmpty { "empty" }}" }.padding(8.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.clearAndSetSemantics {})
+                        }
                     }
                 }
             }
