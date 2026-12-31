@@ -1,6 +1,8 @@
 package app.strata.tools
 
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import app.strata.feel.turns
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
@@ -93,6 +95,8 @@ private fun read(db: SQLiteDatabase, sql: String, limit: Int): DbPage = db.rawQu
     }
     DbPage(columns.map { c.columnNames[it] }, rows, more = c.moveToNext(), rowIds = ids.takeIf { idColumn >= 0 }, types = types)
 }
+
+private fun rowCount(n: Long) = if (n == 1L) "1 row" else "$n rows"
 
 /** True if [sql] only reads. */
 private fun onlyReads(sql: String): Boolean =
@@ -230,13 +234,14 @@ fun SqliteScreen(path: String, onBack: () -> Unit) {
         title = when { r != null -> "Result"; t != null -> t.name; else -> Paths.name(path) },
         news = note != null,
         subtitle = note ?: when {
-            r != null -> "${r.rows.size}${if (r.more) "+" else ""} rows"
-            t != null -> (if (t.rows >= 0) "${t.rows} rows" else t.kind) + (page?.let { p -> if (p.rows.isNotEmpty()) "  ·  showing ${first + 1} to ${first + p.rows.size}" else "" } ?: "")
+            r != null -> if (r.rows.size == 1) "1 row" else "${r.rows.size}${if (r.more) "+" else ""} rows"
+            t != null -> (if (t.rows >= 0) rowCount(t.rows) else t.kind) + (page?.let { p -> if (p.rows.isNotEmpty()) "  ·  showing ${first + 1} to ${first + p.rows.size}" else "" } ?: "")
             else -> tables?.let { (if (it.size == 1) (if (it[0].kind == "view") "1 view" else "1 table") else "${it.size} tables and views") + "  ·  " + if (canChange) "changes allowed" else "read only" }
         },
         onBack = leave,
         actions = {
-            if (db != null) {
+            // Nothing to ask or change in a file that turned out not to be a database.
+            if (db != null && problem == null) {
                 if (t != null && r == null) IconButton(onClick = { dialog = "made" }) { Icon(Icons.Filled.Code, contentDescription = "How it was made") }
                 IconButton(onClick = { dialog = "query" }) { Icon(Icons.Filled.PlayArrow, contentDescription = "Run a query") }
                 IconButton(onClick = { if (canChange) { writable = false; note = "Reading only again" } else dialog = "allow" }) {
@@ -267,7 +272,7 @@ fun SqliteScreen(path: String, onBack: () -> Unit) {
                     Column(Modifier.fillMaxWidth().clickable { note = null; openName = table.name }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text(table.name, style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            (if (table.kind == "view") "View" else "Table") + if (table.rows >= 0) "  ·  ${table.rows} rows" else "",
+                            (if (table.kind == "view") "View" else "Table") + if (table.rows >= 0) "  ·  ${rowCount(table.rows)}" else "",
                             style = MaterialTheme.typography.bodySmall, color = colors.textSecondary,
                         )
                     }
@@ -384,7 +389,9 @@ fun SqliteScreen(path: String, onBack: () -> Unit) {
             )
         }
         "query" -> {
-            var sql by remember { mutableStateOf(lastQuery.ifEmpty { t?.let { "SELECT * FROM ${quoted(it.name)} WHERE " } ?: "SELECT " }) }
+            // The cursor stands behind what is already written, where the typing goes on.
+            var typing by remember { mutableStateOf(lastQuery.ifEmpty { t?.let { "SELECT * FROM ${quoted(it.name)} WHERE " } ?: "SELECT " }.let { TextFieldValue(it, TextRange(it.length)) }) }
+            val sql = typing.text
             var wrong by remember { mutableStateOf<String?>(null) }
             var running by remember { mutableStateOf(false) }
             val reads = onlyReads(sql)
@@ -394,7 +401,7 @@ fun SqliteScreen(path: String, onBack: () -> Unit) {
                 text = {
                     Column {
                         OutlinedTextField(
-                            value = sql, onValueChange = { sql = it; wrong = null }, minLines = 3, maxLines = 8,
+                            value = typing, onValueChange = { if (it.text != sql) wrong = null; typing = it }, label = { Text("SQL") }, minLines = 3, maxLines = 8,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.fillMaxWidth(),
                         )
                         val hint = wrong ?: when {
