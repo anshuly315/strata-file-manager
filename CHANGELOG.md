@@ -3,6 +3,12 @@
 What changed for people who use Strata, newest first. The version is the number of commits, so many numbers were never
 published. The headings are days of work, with the version each day ended on.
 
+## 0.2.356 · 1 January 2027
+
+**Fixed**
+- Dark blue symbols are clearly lighter on a black or dark page, such as Vault, Network and Settings in Tools with Windows
+  Fluent's pictures. The other colours, and every skin by day, are as they were
+
 ## 0.2.355 · 31 December 2026
 
 **Fixed**

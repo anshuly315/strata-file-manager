@@ -18,6 +18,7 @@ Paths are under `app/src/main/kotlin/app/strata/`.
 | Colours | `LocalSkin.current.colors` (`skin/SkinTheme.kt`): `text`, `card`, `accent`, `error`… | `Color(0x…)`, `Color.White` on a surface or text |
 | A colour of your own as a symbol or as words | `colors.mark(…)`, `colors.words(…)`, which keep it readable | the bare colour |
 | A symbol on the bare page of any skin, gradients too | `LocalSkin.current.symbol(…)` | `colors.mark(…)`, which knows cards only |
+| A bare symbol in a colour of the icon pack | `LocalSkin.current.packInk(…)` | the pack's colour as it is |
 | A solid tile with a symbol on it | `colour.tile()`: the fill and its symbol (`skin/SkinTheme.kt`) | white on whatever colour it is |
 | Quieter words and word buttons on the title bar | `colors.barQuiet`, `colors.barMark` | `barMuted`, `barAccent`: made for the tab strip |
 | A screen without a title bar at its top | `ClockOver(UnderClock.PAGE)` or `BLACK` | nothing, which colours the phone's clock for a title bar |

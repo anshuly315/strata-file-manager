@@ -137,6 +137,16 @@ data class ActiveSkin(val skin: Skin, val colors: SkinColors) {
      */
     fun symbol(colour: Color, wash: Float = 0f): Color = Color(Readability.symbol(colour.toArgbInt(), grounds.page + grounds.card, wash))
 
+    /**
+     * The ink of a bare symbol drawn in [colour], one of the icon pack's own: the accent where that colour can't be made out on
+     * the page at all. At night a deep one (a dark blue) grows lighter, hue kept, until it is as easy to see as words are.
+     */
+    fun packInk(colour: Color): Color = when {
+        Colors.contrast(colour.toArgbInt(), colors.background.toArgbInt()) < 2.2 -> colors.accent
+        colors.isDark -> Color(Readability.settle(colour.toArgbInt(), grounds.page + grounds.card, Readability.TEXT, Readability.MARK))
+        else -> colour
+    }
+
     /** The name and the details of a picked row filled with the skin's colour for it, as strong as the skin gives it. */
     val pickedText: Pair<Color, Color> by lazy(LazyThreadSafetyMode.NONE) { picked(colors.parts[Part.SELECTED_ROW]?.alpha ?: Readability.TINT) }
 

@@ -544,12 +544,11 @@ fun rememberPackLook(): PackLook? {
 /**
  * A badge drawn in [look]: [symbol] (or the one-colour [mask], an app's themed-icon drawing) in white on a
  * tile of the pack's shape filled with [colour], or alone in that colour when the pack draws bare symbols.
- * Bare symbols that wouldn't read on the page take the skin's accent, as the pack's own pictures do there.
+ * Bare symbols are made to read on the page, see [ActiveSkin.packInk].
  */
 @Composable
 fun PackBadge(look: PackLook, colour: Color, size: androidx.compose.ui.unit.Dp, symbol: ImageVector? = null, mask: ImageBitmap? = null, exact: Boolean = false) {
     val active = LocalSkin.current
-    val page = active.colors.background
     val tint = if (exact) colour else look.nearest(colour)
     // The same keylines EvenSize gives the pack's pictures.
     val tile = when (look.shape) {
@@ -561,8 +560,7 @@ fun PackBadge(look: PackLook, colour: Color, size: androidx.compose.ui.unit.Dp, 
     val inner = size * tile
     androidx.compose.foundation.layout.Box(Modifier.size(size), contentAlignment = androidx.compose.ui.Alignment.Center) {
         if (look.shape == PackLook.Shape.GLYPH) {
-            val base = if (exact) tint else look.ink ?: tint
-            val ink = if (contrast(base, page) < 2.2) active.colors.accent else base
+            val ink = active.packInk(if (exact) tint else look.ink ?: tint)
             // As large as the pack's own bare symbols beside it (EvenSize draws those at about 0.9).
             Glyph(symbol, mask, ink, size * 1.04f)
         } else {
@@ -590,12 +588,6 @@ private fun Glyph(symbol: ImageVector?, mask: ImageBitmap?, ink: Color, size: an
         mask != null -> Image(mask, contentDescription = null, colorFilter = ColorFilter.tint(ink), modifier = Modifier.size(size * 0.9f))
         symbol != null -> Icon(symbol, contentDescription = null, tint = ink, modifier = Modifier.size(size))
     }
-}
-
-private fun contrast(a: Color, b: Color): Double {
-    val la = androidx.core.graphics.ColorUtils.calculateLuminance(a.toArgb())
-    val lb = androidx.core.graphics.ColorUtils.calculateLuminance(b.toArgb())
-    return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
 }
 
 /**

@@ -92,6 +92,21 @@ class SkinInUseTest {
         }
     }
 
+    @Test fun `a pack's deep colour reads as a bare symbol at night`() {
+        // The blue of Windows Fluent's symbols: Vault, Network and Settings in Tools could hardly be seen on black.
+        val blue = Color(0xFF2A4D87)
+        reads("blue symbol", 4.5) { l -> if (l.colors.isDark) l.packInk(blue) to l.pages + l.grounds().card else null }
+        val fluent = every.first { it.name.startsWith("Windows Fluent, night, own accent, true black") }.look
+        assertTrue(contrast(blue, fluent.colors.background) in 2.2..3.0)
+        // Lighter, but still blue.
+        fluent.packInk(blue).let { assertTrue("$it", it != fluent.colors.accent && it.blue > it.green && it.green > it.red) }
+        // Colours that read already, and a light page's, stay as the pack has them.
+        val sand = Color(0xFFD7A96A)
+        assertTrue(fluent.packInk(sand) == sand)
+        val day = every.first { it.name.startsWith("Windows Fluent, day, own") }.look
+        assertTrue(day.packInk(blue) == blue)
+    }
+
     @Test fun `Home's tabs show on the bar they sit on`() {
         // Windows Fluent had a blue tab on its blue bar: the colour was made for its grey tab strip.
         val bad = weak(2.8) { look ->
