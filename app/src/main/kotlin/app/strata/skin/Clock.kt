@@ -5,8 +5,12 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 
 /** What the phone's clock and battery lie on. */
 enum class UnderClock { TITLE_BAR, GLASS, PAGE, BLACK }
@@ -44,16 +48,33 @@ fun ActiveSkin.whiteClock(under: UnderClock): Boolean = when (under) {
 private fun androidx.compose.ui.graphics.Color.lighterThan(grounds: List<Int>) =
     Colors.luminance(toArgbInt()) > grounds.map { Colors.luminance(it) }.average()
 
-/** Gives the phone's own bars black or white signs, whichever can be read on this skin. */
+/**
+ * Gives the phone's own bars black or white signs, whichever can be read on this skin. While the app is [covered] by the
+ * lock page, they lie on that, whatever screen is under it.
+ */
 @Composable
-fun ClockColour(activity: ComponentActivity) {
+fun ClockColour(activity: ComponentActivity, covered: Boolean = false) {
     val active = LocalSkin.current
-    val white = active.whiteClock(Clock.under)
+    val white = active.whiteClock(if (covered) UnderClock.PAGE else Clock.under)
     val dark = active.colors.isDark
     DisposableEffect(white, dark) {
         val clear = android.graphics.Color.TRANSPARENT
         fun style(light: Boolean) = if (light) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
         activity.enableEdgeToEdge(statusBarStyle = style(white), navigationBarStyle = style(dark))
         onDispose {}
+    }
+}
+
+/** The same for a dialog that fills the screen with the page's colour: its window has bars of its own. Call it inside the dialog. */
+@Composable
+fun DialogClockColour() {
+    val view = LocalView.current
+    val white = LocalSkin.current.whiteClock(UnderClock.PAGE)
+    val window = (view.parent as? DialogWindowProvider)?.window ?: return
+    SideEffect {
+        WindowCompat.getInsetsController(window, view).run {
+            isAppearanceLightStatusBars = !white
+            isAppearanceLightNavigationBars = !white
+        }
     }
 }

@@ -105,6 +105,9 @@ data class SkinColors(
     /** Where a banner in the accent ends: deeper, but never so deep that [onAccent] stops reading on it. */
     val bannerEnd: Color get() = Color(Readability.bannerEnd(accent.toArgbInt(), onAccent.toArgbInt()))
 
+    /** The page colour for something that must hide what lies under it. A skin's own may be a little see-through (Windows Fluent's is). */
+    val solidPage: Color get() = background.copy(alpha = 1f)
+
     /** The accent under the phone's clock and battery, which are [white] or black there, see [whiteClock]. */
     fun underClock(white: Boolean): Color = Color(Readability.fit(accent.toArgbInt(), listOf(if (white) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()), Readability.TEXT))
 

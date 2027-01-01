@@ -70,6 +70,14 @@ class SkinInUseTest {
         assertTrue(contrast(soft.colors.barMuted, soft.colors.bar.copy(alpha = 1f)) < 1.2)
     }
 
+    @Test fun `the lock page hides everything and its words and clock read`() {
+        val fluent = BuiltInSkins.all.single { it.name == "Windows Fluent" }.still(ContextWrapper(null), false)
+        assertTrue("a skin whose page is see-through is in the test", fluent.colors.background.alpha < 1f)
+        assertTrue(every.all { it.look.colors.solidPage.alpha == 1f })
+        reads("lock page title", 4.5) { it.colors.text to solid(it.colors.solidPage) }
+        reads("clock on the lock page", 3.0) { l -> (if (l.whiteClock(UnderClock.PAGE)) Color.White else Color.Black) to solid(l.colors.solidPage) }
+    }
+
     @Test fun `the phone's clock reads on the title bar`() {
         reads("clock", 3.0) { l -> (if (l.whiteClock(UnderClock.TITLE_BAR)) Color.White else Color.Black) to l.grounds().bar }
         reads("clock on glass", 3.0) { l -> (if (l.whiteClock(UnderClock.GLASS)) Color.White else Color.Black) to l.grounds().glass }

@@ -62,6 +62,7 @@ import app.strata.elevated.ElevatedScreen
 import app.strata.feel.FeelScreen
 import app.strata.feel.FeelStore
 import app.strata.feel.ProvideFeel
+import app.strata.settings.hiddenWhileLocked
 import app.strata.home.FilesScreen
 import app.strata.home.FilesView
 import app.strata.home.HomeScreen
@@ -199,7 +200,7 @@ class StrataActivity : ComponentActivity() {
                 )
             }
             SkinTheme(look, tweaks.motion, tweaks.accent, tweaks.trueBlack) {
-              app.strata.skin.ClockColour(this@StrataActivity)
+              app.strata.skin.ClockColour(this@StrataActivity, covered = app.strata.settings.AppLock.locked)
               CompositionLocalProvider(LocalFolderColors provides folderColors) {
                // App lock covers everything until the phone's lock is passed (see AppLock).
                app.strata.settings.AppLockCover(this@StrataActivity)
@@ -350,7 +351,7 @@ class StrataActivity : ComponentActivity() {
                     // A newly opened screen slides in from the right; going back, from the left.
                     // Behind a screen that shrinks under a back swipe: the skin's background, a shade darker.
                     val behind = lerp(LocalSkin.current.colors.background, Color.Black, 0.3f)
-                    Box(Modifier.fillMaxSize().background(behind)) {
+                    Box(Modifier.hiddenWhileLocked().fillMaxSize().background(behind)) {
                     // Back to Home, a folder or Settings shows it behind the screen being swiped away. The other screens are told
                     // what to show by paths that are shared, so two of them can't be drawn at once; there the screen only shrinks.
                     val peek = remember { BackPeek<Screen>() }

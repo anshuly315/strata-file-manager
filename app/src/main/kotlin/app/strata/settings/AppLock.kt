@@ -29,10 +29,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.strata.skin.DialogClockColour
 import app.strata.skin.LocalSkin
 import app.strata.skin.SkinButton
 
@@ -169,6 +171,9 @@ object AppLock {
     }
 }
 
+/** Draws nothing of what it is on while Strata is locked. The screens stay as they were, for after the unlocking. */
+fun Modifier.hiddenWhileLocked(): Modifier = drawWithContent { if (!AppLock.locked) drawContent() }
+
 /** Covers the whole app while it is locked, and asks to unlock as soon as it shows. */
 @Composable
 fun AppLockCover(activity: Activity) {
@@ -178,9 +183,10 @@ fun AppLockCover(activity: Activity) {
         onDismissRequest = { activity.moveTaskToBack(true) },
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false),
     ) {
+        DialogClockColour()
         LaunchedEffect(Unit) { if (!AppLock.ownPin) AppLock.unlock(activity) }
         Column(
-            Modifier.fillMaxSize().background(colors.background).imePadding().padding(32.dp),
+            Modifier.fillMaxSize().background(colors.solidPage).imePadding().padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {

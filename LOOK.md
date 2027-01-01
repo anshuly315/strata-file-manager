@@ -22,6 +22,7 @@ Paths are under `app/src/main/kotlin/app/strata/`.
 | A solid tile with a symbol on it | `colour.tile()`: the fill and its symbol (`skin/SkinTheme.kt`) | white on whatever colour it is |
 | Quieter words and word buttons on the title bar | `colors.barQuiet`, `colors.barMark` | `barMuted`, `barAccent`: made for the tab strip |
 | A screen whose top is not a solid title bar | `ClockOver(UnderClock.PAGE)`, `GLASS` or `BLACK` | nothing, which colours the phone's clock for a title bar |
+| A dialog that fills the screen and must hide it | `colors.solidPage` and `DialogClockColour()`, as the lock page has | `colors.background`, which can be a little see-through |
 | Words and symbols on glass | `GlassOrSurface(ink = { it.barText })`, and inside it `LocalSkin.current` | colours read outside it: those are for the solid bar |
 | A card | `Modifier.skinCard()` | a clip, a fill and a border |
 | Corners of anything smaller than a card | `Corner.ROW.shape`, or `TINY`, `SMALL`, `TILE`, `PANEL` (`skin/Corners.kt`): never rounder than the skin's cards | `RoundedCornerShape(12.dp)` |
