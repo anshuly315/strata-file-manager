@@ -5,26 +5,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import app.strata.feel.turns
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Cable
 import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DownloadForOffline
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.AddToDrive
-import androidx.compose.material.icons.filled.CloudCircle
-import androidx.compose.material.icons.filled.CloudQueue
 import app.strata.motion.BackSwipe
 import app.strata.motion.LeaveSwipe
 import app.strata.skin.Corner
 import kotlinx.coroutines.Job
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material3.AssistChip
 import app.strata.skin.IconRole
 import app.strata.skin.PackIcon
@@ -54,11 +47,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Computer
-import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import app.strata.motion.MovingDialog
@@ -267,7 +257,7 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                         for (config in clouds) {
                             add { m ->
                                 CloudTile(
-                                    icon = iconFor(config.kind),
+                                    icon = config.kind.mark,
                                     title = config.name,
                                     detail = if (config.kind == NetKind.GDRIVE && config.share.isNotEmpty()) config.address else config.user.ifEmpty { config.kind.label },
                                     modifier = m,
@@ -279,23 +269,23 @@ fun NetworkScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                         }
                         val waitingGoogle = cloudSignIn?.first == NetKind.GDRIVE
                         add { m ->
-                            CloudTile(iconFor(NetKind.GDRIVE), "Google Drive", if (waitingGoogle) "Waiting…" else "Add", m, adding = true, enabled = !waitingGoogle, onClick = { googleKey = true })
+                            CloudTile(NetKind.GDRIVE.mark, "Google Drive", if (waitingGoogle) "Waiting…" else "Add", m, adding = true, enabled = !waitingGoogle, onClick = { googleKey = true })
                         }
                         if (Clouds.ready(NetKind.DROPBOX)) {
                             val waiting = cloudSignIn?.first == NetKind.DROPBOX
                             add { m ->
-                                CloudTile(iconFor(NetKind.DROPBOX), "Dropbox", if (waiting) "Waiting…" else "Add", m, adding = true, enabled = !waiting, onClick = { addCloud(NetKind.DROPBOX) })
+                                CloudTile(NetKind.DROPBOX.mark, "Dropbox", if (waiting) "Waiting…" else "Add", m, adding = true, enabled = !waiting, onClick = { addCloud(NetKind.DROPBOX) })
                             }
                         }
                         val waitingOneDrive = cloudSignIn?.first == NetKind.ONEDRIVE
                         add { m ->
                             // Without its own sign-in, OneDrive comes in through the OneDrive app's folders in Android's chooser.
                             CloudTile(
-                                iconFor(NetKind.ONEDRIVE), "OneDrive", if (waitingOneDrive) "Waiting…" else "Add", m, adding = true, enabled = !waitingOneDrive,
+                                NetKind.ONEDRIVE.mark, "OneDrive", if (waitingOneDrive) "Waiting…" else "Add", m, adding = true, enabled = !waitingOneDrive,
                                 onClick = { if (Clouds.ready(NetKind.ONEDRIVE)) addCloud(NetKind.ONEDRIVE) else oneDriveSteps = true },
                             )
                         }
-                        add { m -> CloudTile(iconFor(NetKind.MEGA), "MEGA", "Add", m, adding = true, onClick = { megaSignIn = true }) }
+                        add { m -> CloudTile(NetKind.MEGA.mark, "MEGA", "Add", m, adding = true, onClick = { megaSignIn = true }) }
                     }
                     val perRow = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 2 else 3
                     for (row in tiles.chunked(perRow)) {
@@ -662,24 +652,6 @@ private object OneDriveApp {
     }
 }
 
-private fun iconFor(kind: NetKind): ImageVector = when (kind) {
-    NetKind.FTP -> Icons.Filled.Dns
-    NetKind.SFTP -> Icons.Filled.VpnKey
-    NetKind.SMB -> Icons.Filled.Computer
-    NetKind.WEBDAV -> Icons.Filled.Cloud
-    NetKind.S3 -> Icons.Filled.Storage
-    NetKind.DLNA -> Icons.Filled.Tv
-    NetKind.NFS -> Icons.Filled.Dns
-    NetKind.MTP -> Icons.Filled.Usb
-    NetKind.USBDRIVE -> Icons.Filled.Usb
-    NetKind.BLUETOOTH -> Icons.Filled.Bluetooth
-    NetKind.DOCUMENTS -> Icons.Filled.FolderShared
-    NetKind.GDRIVE -> Icons.Filled.AddToDrive
-    NetKind.DROPBOX -> Icons.Filled.CloudQueue
-    NetKind.ONEDRIVE -> Icons.Filled.CloudCircle
-    NetKind.MEGA, NetKind.LOCKED -> Icons.Filled.Lock
-}
-
 @Composable
 private fun ConnectionCard(config: NetConfig, onOpen: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit, onWake: (() -> Unit)? = null, onShell: (() -> Unit)? = null) {
     val colors = LocalSkin.current.colors
@@ -688,7 +660,7 @@ private fun ConnectionCard(config: NetConfig, onOpen: () -> Unit, onEdit: () -> 
         Modifier.fillMaxWidth().skinCard().clickable(onClick = onOpen).padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(iconFor(config.kind), contentDescription = config.kind.label, tint = colors.accent, modifier = Modifier.size(28.dp))
+        Icon(config.kind.mark, contentDescription = config.kind.label, tint = colors.accent, modifier = Modifier.size(28.dp))
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(config.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(

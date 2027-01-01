@@ -1,5 +1,13 @@
 package app.strata.browser
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.semantics.selected
+import app.strata.net.badge
+import app.strata.net.mark
+import app.strata.settings.PanelRow
 import app.strata.skin.whiteClock
 import app.strata.skin.Clock
 import app.strata.skin.tile
@@ -24,10 +32,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.LightMode
@@ -42,7 +48,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import android.text.format.Formatter
 import android.os.StatFs
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Box
@@ -64,6 +69,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -96,7 +102,6 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -123,6 +128,7 @@ import java.io.File
 @Composable
 fun BrowserDrawer(
     state: BrowserState,
+    modifier: Modifier = Modifier,
     onOpen: (String) -> Unit,
     onToggleBookmark: (String) -> Unit,
     onOpenHome: () -> Unit,
@@ -150,18 +156,7 @@ fun BrowserDrawer(
 ) {
     val colors = LocalSkin.current.colors
     val current = Paths.normalize(state.active.path)
-    val places = remember(state.root) {
-        listOf(
-            Triple("Downloads", "Download", Icons.Filled.Download),
-            Triple("Camera", "DCIM", Icons.Filled.PhotoCamera),
-            Triple("Pictures", "Pictures", Icons.Filled.Image),
-            Triple("Documents", "Documents", Icons.Filled.Description),
-            Triple("Music", "Music", Icons.Filled.MusicNote),
-            Triple("Movies", "Movies", Icons.Filled.Movie),
-        ).map { Triple(it.first, Paths.join(state.root, it.second), it.third) }.filter { File(it.second).isDirectory }
-    }
-    // A little narrower than Material's 360dp, so more of the folder stays in view beside it.
-    ModalDrawerSheet(modifier = Modifier.width(316.dp), drawerContainerColor = colors.card, drawerContentColor = colors.text, windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)) {
+    ModalDrawerSheet(modifier = modifier.width(app.strata.ui.panelWidth), drawerContainerColor = colors.card, drawerContentColor = colors.text, windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)) {
         val drawerContext = LocalContext.current
         Column(Modifier.fillMaxHeight()) {
         // Strata's banner stays at the top while the sections scroll under it, as Refile's does.
@@ -170,73 +165,74 @@ fun BrowserDrawer(
         if (!short) DrawerBanner(state.root) { onOpen(state.root) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         if (short) DrawerBanner(state.root) { onOpen(state.root) }
-        Column(Modifier.padding(horizontal = 12.dp)) {
+        Column(Modifier.padding(horizontal = 10.dp)) {
             // The sections in the order chosen under Settings › Customise, without those hidden there.
             // Settings always stays at the bottom, as in Refile.
             val blocks = mutableListOf<Pair<String, @Composable (Boolean) -> Unit>>()
-            blocks += "Places" to { first -> Section("Places", first) {
-            Item("Home", Icons.Filled.Home, false, role = IconRole.HOME, chip = Chip.HOME, onClick = onOpenHome)
-            Item("Internal storage", Icons.Filled.PhoneAndroid, current == Paths.normalize(state.root), role = IconRole.INTERNAL, chip = Chip.STORAGE) { onOpen(state.root) }
-            // SD cards and USB drives the phone has mounted and Strata can read, as Home lists them.
-            for (drive in rememberDrives()) {
-                Item(
-                    drive.label,
-                    if (drive.usb) Icons.Filled.Usb else Icons.Filled.SdCard,
-                    current == drive.path || current.startsWith(drive.path + "/"),
-                    chip = Chip.DRIVE,
-                ) { onOpen(drive.path) }
-            }
-            // The usual folders as a grid of tiles, as Samsung's My Files and Refile show them: six rows in two.
-            PlaceTiles(places.map { (label, path, icon) ->
-                val (role, chip) = when (label) {
-                    "Downloads" -> IconRole.FOLDER_DOWNLOAD to Chip.DOWNLOADS
-                    "Camera" -> IconRole.FOLDER_CAMERA to Chip.CAMERA
-                    "Pictures" -> IconRole.FOLDER_PICTURES to Chip.PICTURES
-                    "Documents" -> IconRole.FOLDER_DOCUMENTS to Chip.DOCUMENTS
-                    "Music" -> IconRole.FOLDER_MUSIC to Chip.MUSIC
-                    else -> IconRole.FOLDER_VIDEOS to Chip.MOVIES
-                }
-                Place(label, icon, role, chip, current == path) { onOpen(path) }
-            })
-            // Simple mode keeps the phone's system folders and root tools out of sight (see AppSettings).
-            if (app.strata.settings.AppSettings.power) {
-                Item("Device (/)", Icons.Filled.Storage, current == "/", role = IconRole.ROOT, chip = Chip.DEVICE) { onOpen("/") }
-            }
-            if (app.strata.settings.Features.on(app.strata.settings.Feature.NETWORK)) Item("Network", Icons.Filled.Router, current == "/net" || current.startsWith("/net/"), role = IconRole.SERVER, chip = Chip.NETWORK, onClick = onOpenNetwork)
-            // Saved clouds and servers, each with how full it is where the service says, as Refile lists them.
-            for (config in app.strata.net.Net.store.connections + app.strata.net.Unlocked.open) {
+            fun section(name: String, rows: List<PanelItem>) { if (rows.isNotEmpty()) blocks += name to { first -> Section(name, first) { for (row in rows) key(row.key) { Item(row) } } } }
+            val features = app.strata.settings.Features
+            val power = app.strata.settings.AppSettings.power
+            val drives = rememberDrives()
+            val accounts = (app.strata.net.Net.store.connections + app.strata.net.Unlocked.open).distinctBy { it.id }.filter { app.strata.settings.Customise.accountShown(it.id) }
+            // A saved cloud or server, with its own mark and how full it is where the service says.
+            @Composable
+            fun account(config: app.strata.net.NetConfig): PanelItem {
                 val folder = app.strata.net.Net.folderOf(config)
-                val space = if (config.kind == app.strata.net.NetKind.LOCKED) null else DrawerSpace.of(folder)
-                Item(
-                    config.name, if (config.kind == app.strata.net.NetKind.LOCKED) Icons.Filled.Lock else Icons.Filled.Cloud, current == folder || current.startsWith("$folder/"), chip = Chip.NETWORK,
-                    note = space?.let { sp ->
-                        val used = app.strata.settings.Sizes.short(drawerContext, sp.used)
-                        sp.total?.let { "$used of ${app.strata.settings.Sizes.short(drawerContext, it)} used" } ?: "$used used"
-                    } ?: config.kind.label,
+                val room = if (config.kind == app.strata.net.NetKind.LOCKED) null else DrawerSpace.of(folder)
+                return PanelItem(
+                    row = null, icon = config.kind.mark, selected = current == folder || current.startsWith("$folder/"), label = config.name, key = "account:" + config.id,
+                    note = room?.let { r -> r.total?.let { "${app.strata.settings.Sizes.short(drawerContext, r.used)} of ${app.strata.settings.Sizes.short(drawerContext, it)} used" } ?: "${app.strata.settings.Sizes.short(drawerContext, r.used)} used" } ?: config.kind.label.takeIf { it != config.name },
+                    badge = config.kind.badge.pair,
+                    // An encrypted folder that is only open for now goes by itself when it is locked again.
+                    onTakeOut = if (app.strata.net.Unlocked.isKept(config)) ({ app.strata.settings.Customise.setAccountShown(drawerContext, config.id, false) }) else null,
                 ) { onOpen(folder) }
             }
-            } }
+            section("Places", buildList {
+                add(PanelItem(PanelRow.HOME, Icons.Filled.Home, onClick = onOpenHome))
+                add(PanelItem(PanelRow.STORAGE, Icons.Filled.PhoneAndroid, current == Paths.normalize(state.root)) { onOpen(state.root) })
+                // SD cards and USB drives the phone has mounted and Strata can read, as Home lists them.
+                for (drive in drives) add(
+                    PanelItem(PanelRow.DRIVES, if (drive.usb) Icons.Filled.Usb else Icons.Filled.SdCard, current == drive.path || current.startsWith(drive.path + "/"), label = drive.label, key = drive.path) { onOpen(drive.path) },
+                )
+                // The usual folders, for who wants them here too: Home has them already.
+                for ((row, folder, icon) in listOf(
+                    Triple(PanelRow.DOWNLOADS, "Download", Icons.Filled.Download), Triple(PanelRow.CAMERA, "DCIM", Icons.Filled.PhotoCamera),
+                    Triple(PanelRow.PICTURES, "Pictures", Icons.Filled.Image), Triple(PanelRow.DOCUMENTS, "Documents", Icons.Filled.Description),
+                    Triple(PanelRow.MUSIC, "Music", Icons.Filled.MusicNote), Triple(PanelRow.MOVIES, "Movies", Icons.Filled.Movie),
+                )) {
+                    val path = Paths.join(state.root, folder)
+                    if (app.strata.settings.Customise.rowShown(row) && File(path).isDirectory) add(PanelItem(row, icon, current == path) { onOpen(path) })
+                }
+                // Simple mode keeps the phone's system folders and root tools out of sight (see AppSettings).
+                if (power) add(PanelItem(PanelRow.DEVICE, Icons.Filled.Storage, current == "/") { onOpen("/") })
+                for (config in accounts) if (config.kind == app.strata.net.NetKind.LOCKED) add(account(config))
+            }.filter { it.row == null || app.strata.settings.Customise.rowShown(it.row) })
+            // Only what is saved on the phone. Without an account the section isn't there; Home leads to adding one.
+            section("Network", buildList {
+                for (config in accounts) if (config.kind != app.strata.net.NetKind.LOCKED) add(account(config))
+                if (features.on(app.strata.settings.Feature.NETWORK)) add(PanelItem(PanelRow.NETWORK, Icons.Filled.Router, current == "/net", onClick = onOpenNetwork))
+            }.filter { it.row == null || app.strata.settings.Customise.rowShown(it.row) })
             blocks += "Folder tree" to { first -> Section("Folder tree", first) {
                 FolderTree(state.root, current, state.options.showHidden, onOpen)
             } }
-            blocks += "Collections" to { first -> Section("Collections", first) {
-            Item(if (state.favourites.isEmpty()) "Favourites" else "Favourites (${state.favourites.size})", Icons.Filled.Star, false, chip = Chip.FAVOURITES, onClick = onShowFavourites)
-            Item("Recycle bin", Icons.Filled.Delete, false, role = IconRole.TRASH, chip = Chip.TRASH, onClick = onOpenTrash)
-            Item("Transfers", Icons.Filled.SwapVert, false, chip = Chip.TRANSFERS, onClick = onOpenTransfers)
-            if (app.strata.settings.Features.on(app.strata.settings.Feature.VAULT)) Item("Vault", Icons.Filled.Lock, false, role = IconRole.LOCK, chip = Chip.VAULT, onClick = onOpenVault)
-            } }
-            blocks += "Tools" to { first -> Section("Tools", first) {
-            if (app.strata.settings.Features.on(app.strata.settings.Feature.APPS)) Item("Installed apps", Icons.Filled.Apps, false, chip = Chip.APPS, onClick = onOpenApps)
-            if (app.strata.settings.Features.on(app.strata.settings.Feature.ANALYSER)) Item("Storage use", Icons.Filled.DonutLarge, false, chip = Chip.ANALYSER, onClick = onAnalyze)
+            section("Collections", buildList {
+                add(PanelItem(PanelRow.FAVOURITES, Icons.Filled.Star, label = if (state.favourites.isEmpty()) "Favourites" else "Favourites (${state.favourites.size})", onClick = onShowFavourites))
+                add(PanelItem(PanelRow.TRASH, Icons.Filled.Delete, onClick = onOpenTrash))
+                add(PanelItem(PanelRow.TRANSFERS, Icons.Filled.SwapVert, onClick = onOpenTransfers))
+                if (features.on(app.strata.settings.Feature.VAULT)) add(PanelItem(PanelRow.VAULT, Icons.Filled.Lock, onClick = onOpenVault))
+            }.filter { app.strata.settings.Customise.rowShown(it.row!!) })
             var aiNames by remember { mutableStateOf(false) }
-            if (app.strata.settings.Features.on(app.strata.settings.Feature.AI_NAMES)) Item("AI names", Icons.Filled.AutoAwesome, false, chip = Chip.AI, onClick = { aiNames = true })
             if (aiNames) app.strata.ai.AiNamingDialog(onDismiss = { aiNames = false })
-            if (app.strata.settings.AppSettings.power || elevatedOn) {
-                if (app.strata.settings.Features.on(app.strata.settings.Feature.ELEVATED) || elevatedOn) Item(if (elevatedOn) "Elevated (on)" else "Elevated", Icons.Filled.Security, false, role = IconRole.LOCK, chip = Chip.ELEVATED, onClick = onOpenElevated)
-                if (app.strata.settings.Features.on(app.strata.settings.Feature.TERMINAL)) Item("Terminal", Icons.Filled.Terminal, false, onClick = { app.strata.shell.ShellNav.terminal(current) })
-                if (app.strata.settings.Features.on(app.strata.settings.Feature.TERMINAL)) Item("Logcat", Icons.Filled.BugReport, false, onClick = { app.strata.shell.ShellNav.logcat() })
-            }
-            } }
+            section("Tools", buildList {
+                if (features.on(app.strata.settings.Feature.APPS)) add(PanelItem(PanelRow.APPS, Icons.Filled.Apps, onClick = onOpenApps))
+                if (features.on(app.strata.settings.Feature.ANALYSER)) add(PanelItem(PanelRow.ANALYSER, Icons.Filled.DonutLarge, onClick = onAnalyze))
+                if (features.on(app.strata.settings.Feature.AI_NAMES)) add(PanelItem(PanelRow.AI_NAMES, Icons.Filled.AutoAwesome, onClick = { aiNames = true }))
+                if ((power && features.on(app.strata.settings.Feature.ELEVATED)) || elevatedOn) add(PanelItem(PanelRow.ELEVATED, Icons.Filled.Security, label = if (elevatedOn) "Elevated (on)" else "Elevated", onClick = onOpenElevated))
+                if ((power || elevatedOn) && features.on(app.strata.settings.Feature.TERMINAL)) {
+                    add(PanelItem(PanelRow.TERMINAL, Icons.Filled.Terminal) { app.strata.shell.ShellNav.terminal(current) })
+                    add(PanelItem(PanelRow.LOGCAT, Icons.Filled.BugReport) { app.strata.shell.ShellNav.logcat() })
+                }
+            }.filter { app.strata.settings.Customise.rowShown(it.row!!) })
 
             if (state.bookmarks.isNotEmpty()) {
                 blocks += "Bookmarks" to { first -> Section("Bookmarks", first) {
@@ -341,7 +337,7 @@ fun BrowserDrawer(
                 FooterButton("Skins", Icons.Filled.Palette, Chip.SKINS, Modifier.fillMaxWidth(), onOpenSkins)
                 FooterButton("Settings", Icons.Filled.Settings, Chip.DEVICE, Modifier.fillMaxWidth(), onOpenFeel)
             }
-        } else Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        } else Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FooterButton("Skins", Icons.Filled.Palette, Chip.SKINS, Modifier.weight(1f), onOpenSkins)
             FooterButton("Settings", Icons.Filled.Settings, Chip.DEVICE, Modifier.weight(1f), onOpenFeel)
         }
@@ -352,11 +348,11 @@ fun BrowserDrawer(
 @Composable
 private fun FooterButton(label: String, icon: ImageVector, chip: Chip, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.clip(Corner.TILE.shape).background(LocalSkin.current.colors.text.copy(alpha = 0.06f)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier.clip(Corner.TILE.shape).background(LocalSkin.current.colors.text.copy(alpha = 0.06f)).clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ChipBadge(icon, chip.pair, 28.dp)
-        Spacer(Modifier.width(10.dp))
+        ChipBadge(icon, chip.pair, 26.dp)
+        Spacer(Modifier.width(8.dp))
         Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -508,6 +504,7 @@ private fun Section(title: String, first: Boolean = false, content: @Composable 
     val context = LocalContext.current
     Folded.load(context)
     val shut = Folded.isShut(title)
+    var menu by remember { mutableStateOf(false) }
     val turn by androidx.compose.animation.core.animateFloatAsState(if (shut) -90f else 0f, LocalMotion.current.effect(200), label = "fold")
     // Each section is a soft rounded card of its own, as in Refile's panel.
     Column(
@@ -518,7 +515,11 @@ private fun Section(title: String, first: Boolean = false, content: @Composable 
         Modifier
             .fillMaxWidth()
             .clip(Corner.ROW.shape)
-            .clickable(onClickLabel = if (shut) "Open $title" else "Fold $title") { Folded.toggle(context, title) }
+            .combinedClickable(
+                onClickLabel = if (shut) "Open $title" else "Fold $title",
+                onLongClickLabel = if (title in app.strata.settings.Customise.SECTIONS) "Remove from side panel" else null,
+                onLongClick = if (title in app.strata.settings.Customise.SECTIONS) ({ menu = true }) else null,
+            ) { Folded.toggle(context, title) }
             .semantics { heading(); stateDescription = if (shut) "Folded" else "Open" }
             .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -537,6 +538,10 @@ private fun Section(title: String, first: Boolean = false, content: @Composable 
             tint = LocalSkin.current.colors.textSecondary,
             modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = turn },
         )
+        TakeOutMenu(menu, "Remove $title from side panel", { menu = false }) {
+            if (app.strata.settings.Customise.setSectionHidden(context, title, true)) true
+            else { android.widget.Toast.makeText(context, "Keep at least one section in the panel", android.widget.Toast.LENGTH_SHORT).show(); false }
+        }
     }
     androidx.compose.animation.AnimatedVisibility(visible = !shut, enter = foldIn(LocalMotion.current), exit = foldOut(LocalMotion.current)) { Column { content() } }
     }
@@ -704,21 +709,21 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
             }
             .clickable(onClickLabel = "Open internal storage", onClick = onClick)
             .statusBarsPadding()
-            .padding(start = 24.dp, end = 14.dp, top = 10.dp, bottom = 20.dp),
+            .padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // The name as a wordmark: the layers sign, then wide heavy capitals.
             Icon(Icons.Filled.Layers, contentDescription = null, tint = ink, modifier = Modifier.size(26.dp))
             Spacer(Modifier.width(10.dp))
             // A wordmark is a logo, so it keeps its size and stays on one line whatever the text size.
-            val mark = with(androidx.compose.ui.platform.LocalDensity.current) { 22.dp.toSp() }
-            Text("STRATA", style = MaterialTheme.typography.titleLarge, fontSize = mark, fontWeight = FontWeight.Black, letterSpacing = 5.sp, color = ink, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+            val mark = with(androidx.compose.ui.platform.LocalDensity.current) { 19.dp.toSp() }
+            Text("STRATA", style = MaterialTheme.typography.titleLarge, fontSize = mark, fontWeight = FontWeight.Black, letterSpacing = 3.sp, color = ink, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
-            // Light, dark or as the phone: one tap steps to the next.
+            // Light, dark or as the phone: one tap steps to the next. A symbol alone, as the panel is narrow.
             Row(
                 Modifier.clip(pillShape).background(away.copy(alpha = 0.18f))
-                    .clickable(onClickLabel = "Light or dark: ${dark.label}") { app.strata.settings.AppSettings.setDarkChoice(context, dark.next()) }
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .clickable(onClickLabel = "Change") { app.strata.settings.AppSettings.setDarkChoice(context, dark.next()) }
+                    .heightIn(min = 36.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -728,21 +733,14 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
                         app.strata.settings.DarkChoice.DARK -> Icons.Filled.DarkMode
                         app.strata.settings.DarkChoice.TIMED -> Icons.Filled.Schedule
                     },
-                    contentDescription = null, tint = ink, modifier = Modifier.size(18.dp),
+                    contentDescription = "Light or dark: ${dark.label}", tint = ink, modifier = Modifier.size(20.dp),
                 )
-                // With very large text the words would push into the wordmark; the symbol alone says it.
-                if (androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.5f) {
-                    Spacer(Modifier.width(6.dp))
-                    // "As the phone" crowds the wordmark in a 316dp panel; "Auto" beside the A symbol says the same.
-                    val short = when (dark) { app.strata.settings.DarkChoice.PHONE -> "Auto"; app.strata.settings.DarkChoice.TIMED -> "Clock"; else -> dark.label }
-                    Text(short, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1)
-                }
             }
         }
         if (total > 0L) {
             Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 // How full the phone is, as a ring with the share used in its middle.
-                Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
                     androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
                         val w = 7.dp.toPx()
                         val arc = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
@@ -752,7 +750,7 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
                     }
                     Text("${(share * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = ink)
                 }
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(14.dp))
                 Column {
                     Text("Internal storage", style = MaterialTheme.typography.bodyMedium, color = ink)
                     Text("${app.strata.settings.Sizes.short(context, total - used)} free", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = ink)
@@ -766,6 +764,70 @@ private fun DrawerBanner(root: String, onClick: () -> Unit) {
     }
 }
 
+/** One row of Places, Collections or Tools. [row] says which it is under Settings › Customise; a saved account has none. */
+private class PanelItem(
+    val row: PanelRow?,
+    val icon: ImageVector,
+    val selected: Boolean = false,
+    val label: String = row?.label.orEmpty(),
+    val key: String = row?.name ?: label,
+    val note: String? = null,
+    /** Its badge's own two colours, for an account. */
+    val badge: Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color>? = null,
+    val onTakeOut: (() -> Unit)? = null,
+    val onClick: () -> Unit,
+)
+
+@Composable
+private fun Item(item: PanelItem) {
+    val context = LocalContext.current
+    Item(
+        item.label, item.icon, item.selected, role = item.row?.look?.first, chip = item.row?.look?.second, badge = item.badge, note = item.note, onClick = item.onClick,
+        onTakeOut = item.row?.let { row -> { app.strata.settings.Customise.setRowShown(context, row, false) } } ?: item.onTakeOut,
+    )
+}
+
+/** The one choice of a held row or section title. Taking something out of the panel deletes nothing. [onTakeOut] says whether it did. */
+@Composable
+private fun TakeOutMenu(open: Boolean, words: String, onDismiss: () -> Unit, onTakeOut: () -> Boolean) {
+    val context = LocalContext.current
+    DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
+        DropdownMenuItem(
+            text = { Text(words) },
+            leadingIcon = { Icon(Icons.Filled.VisibilityOff, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                if (onTakeOut()) android.widget.Toast.makeText(context, "Removed. Put it back in Settings › Look › Toolbars and panels", android.widget.Toast.LENGTH_LONG).show()
+            },
+        )
+    }
+}
+
+/** The icon pack's picture for a row, and the colours of its badge. */
+private val PanelRow.look: Pair<IconRole?, Chip?>
+    get() = when (this) {
+        PanelRow.HOME -> IconRole.HOME to Chip.HOME
+        PanelRow.STORAGE -> IconRole.INTERNAL to Chip.STORAGE
+        PanelRow.DRIVES -> null to Chip.DRIVE
+        PanelRow.DOWNLOADS -> IconRole.FOLDER_DOWNLOAD to Chip.DOWNLOADS
+        PanelRow.CAMERA -> IconRole.FOLDER_CAMERA to Chip.CAMERA
+        PanelRow.PICTURES -> IconRole.FOLDER_PICTURES to Chip.PICTURES
+        PanelRow.DOCUMENTS -> IconRole.FOLDER_DOCUMENTS to Chip.DOCUMENTS
+        PanelRow.MUSIC -> IconRole.FOLDER_MUSIC to Chip.MUSIC
+        PanelRow.MOVIES -> IconRole.FOLDER_VIDEOS to Chip.MOVIES
+        PanelRow.DEVICE -> IconRole.ROOT to Chip.DEVICE
+        PanelRow.NETWORK -> IconRole.SERVER to Chip.NETWORK
+        PanelRow.FAVOURITES -> null to Chip.FAVOURITES
+        PanelRow.TRASH -> IconRole.TRASH to Chip.TRASH
+        PanelRow.TRANSFERS -> null to Chip.TRANSFERS
+        PanelRow.VAULT -> IconRole.LOCK to Chip.VAULT
+        PanelRow.APPS -> null to Chip.APPS
+        PanelRow.ANALYSER -> null to Chip.ANALYSER
+        PanelRow.AI_NAMES -> null to Chip.AI
+        PanelRow.ELEVATED -> IconRole.LOCK to Chip.ELEVATED
+        PanelRow.TERMINAL, PanelRow.LOGCAT -> null to null
+    }
+
 @Composable
 private fun Item(
     label: String,
@@ -778,88 +840,52 @@ private fun Item(
     tint: androidx.compose.ui.graphics.Color? = null,
     /** Draws the icon in white on a badge of this colour, as on Home, unless the skin uses an icon pack. */
     chip: Chip? = null,
+    /** The badge's own two colours, where it is not one of the panel's places. */
+    badge: Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color>? = null,
     /** A second, smaller line, such as how full a cloud is. */
     note: String? = null,
+    /** Holding the row offers to take it out of the panel. */
+    onTakeOut: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val pack = LocalSkin.current.skin.layout.iconSet.drawn
-    NavigationDrawerItem(
-        label = {
-            if (note == null) Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) else Column {
-                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(note, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        },
-        icon = {
-            // Every row's icon sits on a badge of the same size, so all the labels line up. A tag keeps its own colour.
-            val badge = tint?.let(::pairOf) ?: chip?.pair ?: Chip.DEVICE.pair
-            // Only the pack's own picture for this place: a pack without one (Downloads, Camera…) would
-            // otherwise hand back its plain folder, and every place would look the same.
-            // A folder the pack has no picture of is built from its own folder (see PackPicture).
-            if (!(pack && role != null && !glyphPack() && app.strata.skin.PackPicture(role, icon, Modifier.size(26.dp)))) ChipBadge(icon, badge, 30.dp)
-        },
-        selected = selected,
-        onClick = onClick,
-        shape = pillShape,
-        badge = if (onRemove == null) null else ({
-            IconButton(onClick = onRemove) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Remove $label") }
-        }),
-        // Labels in the main text colour, like the place tiles, rather than the default greyer tone.
-        colors = NavigationDrawerItemDefaults.colors(
-            unselectedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-            unselectedTextColor = LocalSkin.current.colors.text,
-        ),
-        modifier = Modifier.height(if (note == null) 50.dp else 58.dp),
+    // Labels in the main text colour, rather than the default greyer tone.
+    val look = NavigationDrawerItemDefaults.colors(
+        unselectedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+        unselectedTextColor = LocalSkin.current.colors.text,
     )
-}
-
-private class Place(
-    val label: String,
-    val icon: ImageVector,
-    val role: IconRole,
-    val chip: Chip,
-    val selected: Boolean,
-    val onClick: () -> Unit,
-)
-
-/** Places as tiles, three to a row: the icon on its coloured square over the name. */
-@Composable
-private fun PlaceTiles(places: List<Place>) {
-    val colors = LocalSkin.current.colors
-    val pack = LocalSkin.current.skin.layout.iconSet.drawn
-    // Two-column chips, icon and name side by side: half the height of the old tall tiles, and names fit
-    // at any text size. One to a row when the phone's text is very large.
-    Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val across = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 1 else 2
-        for (row in places.chunked(across)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (place in row) {
-                    val shape = Corner.ROW.shape
-                    Row(
-                        Modifier
-                            .weight(1f)
-                            .heightIn(min = 44.dp)
-                            .clip(shape)
-                            .background(if (place.selected) place.chip.color.copy(alpha = 0.18f) else colors.text.copy(alpha = 0.05f))
-                            .clickable(onClick = place.onClick)
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // The pack's own picture for this place, else a badge in the skin's style: a pack's plain
-                        // folder for every place would make Downloads, Camera and Pictures look the same.
-                        if (!(pack && !glyphPack() && app.strata.skin.PackPicture(place.role, place.icon, Modifier.size(28.dp)))) {
-                            ChipBadge(place.icon, place.chip.pair, 28.dp)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text(place.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
-            }
+    var menu by remember { mutableStateOf(false) }
+    // Drawn as Material's NavigationDrawerItem, which can't be held.
+    Row(
+        Modifier
+            .fillMaxWidth().height(if (note == null) 48.dp else 56.dp).clip(pillShape).background(look.containerColor(selected).value)
+            .combinedClickable(
+                role = androidx.compose.ui.semantics.Role.Tab,
+                onLongClickLabel = if (onTakeOut != null) "Remove from side panel" else null,
+                onLongClick = if (onTakeOut != null) ({ menu = true }) else null,
+                onClick = onClick,
+            )
+            .semantics { this.selected = selected }
+            .padding(start = 14.dp, end = if (onRemove == null) 14.dp else 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Every row's icon sits on a badge of the same size, so all the labels line up. A tag keeps its own colour.
+        val pair = badge ?: tint?.let(::pairOf) ?: chip?.pair ?: Chip.DEVICE.pair
+        // Only the pack's own picture for this place: a pack without one (Downloads, Camera…) would
+        // otherwise hand back its plain folder, and every place would look the same.
+        // A folder the pack has no picture of is built from its own folder (see PackPicture).
+        if (!(pack && role != null && !glyphPack() && app.strata.skin.PackPicture(role, icon, Modifier.size(26.dp)))) ChipBadge(icon, pair, 30.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelLarge, color = look.textColor(selected).value, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = LocalSkin.current.colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (onRemove != null) {
+            IconButton(onClick = onRemove) { PackIcon(IconRole.CLOSE, Icons.Filled.Close, contentDescription = "Remove $label", tint = look.textColor(selected).value) }
+        }
+        if (onTakeOut != null) TakeOutMenu(menu, "Remove from side panel", { menu = false }) { onTakeOut(); true }
     }
 }
-
 
 /** Whether the skin's pack draws bare one-colour symbols: its side panel is then all one colour. */
 @Composable

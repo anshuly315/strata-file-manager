@@ -102,7 +102,8 @@ Also: take out single files, add to an archive, test for damage, compare two arc
 
 - 17 groups of skins, a skin editor, skins made from a colour or the wallpaper, and import from MiXplorer and ReFile.
 - Eight app icons, 12 fonts, and widgets for storage, recent files, bookmarks and a folder.
-- Home, the menus, the bars and the side panel can all be rearranged. Simple and Power modes.
+- Progress and storage bars are solid, in blocks or a wave, as the skin has them or as you choose.
+- Home, the menus, the bars and the side panel can all be rearranged. Single rows of the side panel can be taken out. Simple and Power modes.
 - Settings backup, by hand or weekly.
 
 ### Opening files

@@ -3,6 +3,26 @@
 What changed for people who use Strata, newest first. The version is the number of commits, so many numbers were never
 published. The headings are days of work, with the version each day ended on.
 
+## 0.2.362 · 1 January 2027
+
+**Fixed**
+- Two quick taps on the menu button no longer press what slides past under the finger. It could switch the app between light
+  and dark, or open a folder
+
+**Added**
+- Progress and storage bars come in three kinds: solid, blocks and a wave. Windows Fluent, Win Explorer, Classic, Terminal and
+  Dot Matrix have blocks, Expressive the wave, every other skin the solid bar. The choices under Icons on the Skins page
+  change it for any skin
+- Hold a row or a section's title in the side panel to take it out of the panel. Nothing is deleted and accounts stay signed
+  in. Settings › Look › Toolbars and panels lists every row, to take out or put back
+- Google Drive, Dropbox, OneDrive and MEGA have their own marks in the side panel, on Home and on the Network screen
+
+**Changed**
+- The side panel is a sixth narrower. As it opens, the page behind moves aside with it, more slowly, and blurs
+- Saved clouds and servers have a section of their own in the side panel, Network, which is there when something is saved
+- The side panel no longer lists Downloads, Camera, Pictures, Documents, Music, Movies and the Network screen. Home leads to
+  all of them, and Settings › Look › Toolbars and panels puts any of them back in the panel
+
 ## 0.2.360 · 1 January 2027
 
 **Fixed**

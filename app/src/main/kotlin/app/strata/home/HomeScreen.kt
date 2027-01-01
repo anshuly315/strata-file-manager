@@ -12,6 +12,8 @@ import app.strata.motion.MovingDialog
 import app.strata.motion.foldIn
 import app.strata.motion.foldOut
 import app.strata.skin.Corner
+import app.strata.net.badge
+import app.strata.net.mark
 import app.strata.skin.Vivid
 import app.strata.skin.pillShape
 import java.text.NumberFormat
@@ -168,11 +170,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.AddToDrive
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
@@ -1819,15 +1819,7 @@ private fun VolumeCard(volume: Volume, scan: StorageScan?, onClick: () -> Unit, 
         }
         Spacer(Modifier.height(12.dp))
         val track = colors.line.copy(alpha = 0.5f)
-        Canvas(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(50))) {
-            drawRect(track)
-            var x = 0f
-            for ((fraction, color) in segments) {
-                val width = size.width * fraction * grow
-                drawRect(color, topLeft = Offset(x, 0f), size = Size(width, size.height))
-                x += width
-            }
-        }
+        app.strata.skin.StorageBar(segments, track, colors.progress, grow = { grow })
         // Big: what takes the space, kind by kind, under the bar.
         if (cardSize == CardSize.L && scan != null && volume.used > 0) {
             Spacer(Modifier.height(6.dp))
@@ -1954,18 +1946,6 @@ private fun fitColumns(): Int = when (LocalCardSize.current) {
     CardSize.M -> if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) minOf(HomeArrange.columns, 3) else HomeArrange.columns
 }
 
-/** Dropbox's own five-diamond mark, so it isn't mistaken for OneDrive's cloud or the Archives box. */
-private val DropboxMark: ImageVector by lazy {
-    ImageVector.Builder("Dropbox", 24.dp, 24.dp, 30f, 30f).addGroup(translationX = 3f, translationY = 3f).addPath(
-        pathData = androidx.compose.ui.graphics.vector.addPathNodes(
-            "M6 1.807L0 5.629l6 3.822 6.001-3.822L6 1.807zM18 1.807l-6 3.822 6 3.822 6-3.822-6-3.822z" +
-                "M0 13.274l6 3.822 6.001-3.822L6 9.452l-6 3.822zM18 9.452l-6 3.822 6 3.822 6-3.822-6-3.822z" +
-                "M6 18.371l6.001 3.822 6-3.822-6-3.822L6 18.371z",
-        ),
-        fill = androidx.compose.ui.graphics.SolidColor(Color.Black),
-    ).clearGroup().build()
-}
-
 /**
  * The service's own colour for the clouds people know by it (Drive, Dropbox, OneDrive, MEGA), the same in light and
  * dark but for its brightness; null for every other kind, which takes one of the skin's colours.
@@ -1977,17 +1957,7 @@ private fun brandColour(kind: app.strata.net.NetKind, dark: Boolean): Color? = w
 }
 
 /** The look of each kind of connection on Home: a symbol and its two badge colours. */
-private fun netLook(kind: app.strata.net.NetKind): Triple<ImageVector, Color, Color> = when (kind) {
-    app.strata.net.NetKind.GDRIVE -> Triple(Icons.Rounded.AddToDrive, Vivid.DRIVE.light, Vivid.DRIVE.deep)
-    app.strata.net.NetKind.DROPBOX -> Triple(DropboxMark, Vivid.DROPBOX.light, Vivid.DROPBOX.deep)
-    app.strata.net.NetKind.ONEDRIVE -> Triple(Icons.Rounded.Cloud, Vivid.ONEDRIVE.light, Vivid.ONEDRIVE.deep)
-    app.strata.net.NetKind.DOCUMENTS -> Triple(Icons.Rounded.Cloud, Vivid.INDIGO.light, Vivid.INDIGO.deep)
-    app.strata.net.NetKind.S3 -> Triple(Icons.Rounded.Storage, Vivid.S3.light, Vivid.S3.deep)
-    app.strata.net.NetKind.MEGA -> Triple(Icons.Rounded.Lock, Vivid.MEGA.light, Vivid.MEGA.deep)
-    app.strata.net.NetKind.LOCKED -> Triple(Icons.Rounded.Lock, Vivid.SLATE.light, Vivid.SLATE.deep)
-    app.strata.net.NetKind.DLNA -> Triple(Icons.Rounded.Tv, Vivid.ORCHID.light, Vivid.ORCHID.deep)
-    else -> Triple(Icons.Rounded.Dns, Vivid.GREY.light, Vivid.GREY.deep)
-}
+private fun netLook(kind: app.strata.net.NetKind): Triple<ImageVector, Color, Color> = Triple(kind.mark, kind.badge.light, kind.badge.deep)
 
 /** The clouds Home offers to sign in to. */
 private val CLOUDS_TO_ADD = listOf(
@@ -2164,10 +2134,7 @@ private fun CloudSpaceCard(config: app.strata.net.NetConfig, own: Color, modifie
         }
         if (total != null) {
             Spacer(Modifier.height(12.dp))
-            Canvas(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(50))) {
-                drawRect(track)
-                drawRect(Brush.horizontalGradient(listOf(light, deep)), size = Size(this.size.width * fraction * grow, this.size.height))
-            }
+            app.strata.skin.StorageBar(listOf(fraction to deep), track, deep, grow = { grow }, fill = if (gradient) Brush.horizontalGradient(listOf(light, deep)) else null)
         }
         if (size == CardSize.L) {
             Spacer(Modifier.height(6.dp))

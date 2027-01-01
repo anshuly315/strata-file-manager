@@ -31,6 +31,10 @@ Paths are under `app/src/main/kotlin/app/strata/`.
 | Text | `MaterialTheme.typography`; bar titles through `barTitle()` | `13.sp` |
 | Fixed-width text: logs, terminal, bytes, code | `CodeSize` (`skin/CodeSize.kt`) | `12.sp` |
 | A badge's own two colours | `Vivid` (`skin/Vivid.kt`) | another pair |
+| How full something is | `StorageBar` (`skin/StorageBar.kt`): solid, blocks or a wave, as the skin has it | a `Canvas`, a box in a box |
+| How far a job has got | `ProgressLine` (`motion/ProgressLine.kt`), drawn the same way | `LinearProgressIndicator` with a `progress` |
+| The page behind the side panel | `behindPanel(drawer)` (`ui/BehindPanel.kt`): it moves aside and blurs | a shift or a blur of your own |
+| The symbol of a cloud or server | `kind.mark` (`net/NetMarks.kt`) | a cloud for each of them |
 | Something that unfolds | `foldIn`, `foldOut` (`motion/Transitions.kt`) | `AnimatedVisibility` with no timing given |
 | Top bars | `skinTopBarColors()`, `barTextButtonColors()` | colours of your own |
 | Movement | `LocalMotion.current`: `spatial()` for place and size, `effect()` for fades and colour, `press()` for touch, `millis()` for the rest (`motion/SkinMotion.kt`) | `tween(300)`, `spring()` |

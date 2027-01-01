@@ -211,7 +211,8 @@ import app.strata.ui.PaneChoice
 import app.strata.ui.WindowClass
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
-import app.strata.ui.blurBehind
+import app.strata.ui.behindPanel
+import app.strata.ui.deafWhileMoving
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -585,6 +586,7 @@ fun BrowserScreen(
     val drawerSheet: @Composable () -> Unit = {
             BrowserDrawer(
                 state = state,
+                modifier = Modifier.deafWhileMoving(drawer),
                 onOpen = { path -> scope.launch { drawer.close() }; searching = false; vm.open(path) },
                 onToggleBookmark = vm::toggleBookmark,
                 onOpenHome = { scope.launch { drawer.close() }; onOpenHome() },
@@ -617,14 +619,14 @@ fun BrowserScreen(
         gesturesEnabled = !pinned && (drawer.isOpen || LocalFeel.current.swipeRight == SwipeChoice.NONE),
         // While pinned the sliding drawer holds only empty room of a panel's width: with nothing in it, it would not
         // know where "closed" is and would show itself when the panel is unpinned.
-        drawerContent = { if (!pinned) drawerSheet() else Spacer(Modifier.width(320.dp).fillMaxHeight()) },
+        drawerContent = { if (!pinned) drawerSheet() else Spacer(Modifier.width(app.strata.ui.panelWidth + 4.dp).fillMaxHeight()) },
     ) {
         // A plain Box, not a Row: the screen's AnimatedVisibility calls must not pick up a RowScope.
         Box(Modifier.fillMaxSize()) {
             if (pinned) {
-                Box(Modifier.width(320.dp).fillMaxHeight()) { drawerSheet() }
+                Box(Modifier.width(app.strata.ui.panelWidth + 4.dp).fillMaxHeight()) { drawerSheet() }
             }
-            Box(Modifier.fillMaxSize().padding(start = if (pinned) 320.dp else 0.dp).then(if (pinned) Modifier else Modifier.blurBehind(drawer))) {
+            Box(Modifier.fillMaxSize().padding(start = if (pinned) app.strata.ui.panelWidth + 4.dp else 0.dp).then(if (pinned) Modifier else Modifier.behindPanel(drawer))) {
                 SkinBackdrop {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val window = WindowClass.of(maxWidth)

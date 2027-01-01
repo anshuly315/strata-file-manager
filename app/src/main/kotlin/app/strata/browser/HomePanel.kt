@@ -4,7 +4,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
-import app.strata.ui.blurBehind
+import app.strata.ui.behindPanel
+import app.strata.ui.deafWhileMoving
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -65,6 +66,7 @@ fun HomePanel(
         drawerContent = {
             BrowserDrawer(
                 state = state,
+                modifier = Modifier.deafWhileMoving(drawer),
                 onOpen = { path -> closeThen { onOpenFolder(path) } },
                 onToggleBookmark = vm::toggleBookmark,
                 onOpenHome = { scope.launch { drawer.close() } },
@@ -90,7 +92,7 @@ fun HomePanel(
         },
     ) {
         androidx.compose.foundation.layout.Box(
-            Modifier.blurBehind(drawer).pointerInput(Unit) {
+            Modifier.behindPanel(drawer).pointerInput(Unit) {
                 // Watches without taking the touch, so lists still scroll; a clearly sideways swipe acts.
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

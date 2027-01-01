@@ -27,6 +27,18 @@ enum class BarAction(val label: String, val short: String) {
     GO_TO("Go to folder", "Go to"), MENU("Side panel", "Menu"),
 }
 
+/** A row of the side panel that can be taken out of it and put back. [usual]: whether it is there until the person says otherwise. */
+enum class PanelRow(val label: String, val section: String, val usual: Boolean = true) {
+    HOME("Home", "Places"), STORAGE("Internal storage", "Places"), DRIVES("SD cards and USB drives", "Places"),
+    DOWNLOADS("Downloads", "Places", false), CAMERA("Camera", "Places", false), PICTURES("Pictures", "Places", false),
+    DOCUMENTS("Documents", "Places", false), MUSIC("Music", "Places", false), MOVIES("Movies", "Places", false),
+    DEVICE("Device (/)", "Places"), 
+    NETWORK("Network screen", "Network", false),
+    FAVOURITES("Favourites", "Collections"), TRASH("Recycle bin", "Collections"), TRANSFERS("Transfers", "Collections"), VAULT("Vault", "Collections"),
+    APPS("Installed apps", "Tools"), ANALYSER("Storage use", "Tools"), AI_NAMES("AI names", "Tools"),
+    ELEVATED("Elevated", "Tools"), TERMINAL("Terminal", "Tools"), LOGCAT("Logcat", "Tools"),
+}
+
 /**
  * How Strata's bars and panels are arranged, as Refile's Customize screen sets them: title-bar
  * shortcuts, the floating button, and which side-panel sections show and in what order.
@@ -37,7 +49,7 @@ object Customise {
     /** Always shown, always last. */
     const val SETTINGS_SECTION = "Settings"
     /** Every side-panel section, in the usual order. Some show only when they have something in them. */
-    val SECTIONS = listOf("Places", "Folder tree", "Collections", "Smart folders", "Tools", "Bookmarks", "Tags", "Workspaces", "Recent folders")
+    val SECTIONS = listOf("Places", "Network", "Folder tree", "Collections", "Smart folders", "Tools", "Bookmarks", "Tags", "Workspaces", "Recent folders")
 
     var fab by mutableStateOf(FabChoice.NEW_FOLDER)
         private set
@@ -50,6 +62,22 @@ object Customise {
         private set
     var hiddenSections by mutableStateOf(setOf<String>())
         private set
+
+    /** Side-panel rows the person took out or put in: a [PanelRow]'s name, or [accountRow] of a saved account. The rest are as usual. */
+    var rowChoices by mutableStateOf(mapOf<String, Boolean>())
+        private set
+
+    fun accountRow(id: String) = "account:$id"
+    fun rowShown(row: PanelRow) = rowChoices[row.name] ?: row.usual
+    fun accountShown(id: String) = rowChoices[accountRow(id)] ?: true
+
+    fun setRowShown(context: Context, row: PanelRow, show: Boolean) = chooseRow(context, row.name, show, row.usual)
+    fun setAccountShown(context: Context, id: String, show: Boolean) = chooseRow(context, accountRow(id), show, true)
+
+    private fun chooseRow(context: Context, key: String, show: Boolean, usual: Boolean) {
+        rowChoices = if (show == usual) rowChoices - key else rowChoices + (key to show)
+        prefs(context).edit().putStringSet("panelRowsOn", rowChoices.filterValues { it }.keys).putStringSet("panelRowsOff", rowChoices.filterValues { !it }.keys).apply()
+    }
 
     val DEFAULT_BAR = listOf(BarAction.UP, BarAction.SEARCH, BarAction.NEW, BarAction.VIEW, BarAction.REFRESH)
     const val MIN_BAR = 2
@@ -139,8 +167,17 @@ object Customise {
         fab = runCatching { FabChoice.valueOf(p.getString("fab", null) ?: "NEW_FOLDER") }.getOrDefault(FabChoice.NEW_FOLDER)
         titleIcons = p.getString("titleIcons", "").orEmpty().split('|').mapNotNull { n -> TitleIcon.entries.firstOrNull { it.name == n } }
         val saved = p.getString("sectionOrder", "").orEmpty().split('|').filter { it in SECTIONS }
-        sectionOrder = saved + SECTIONS.filter { it !in saved }
+        sectionOrder = withNewSections(saved)
         hiddenSections = p.getStringSet("hiddenSections", emptySet()).orEmpty().filter { it in SECTIONS }.toSet()
+        rowChoices = p.getStringSet("panelRowsOn", emptySet()).orEmpty().associateWith { true } + p.getStringSet("panelRowsOff", emptySet()).orEmpty().associateWith { false }
+    }
+
+    /** [saved], the person's own order, with every section it doesn't know yet after the one it usually follows. */
+    internal fun withNewSections(saved: List<String>): List<String> {
+        if (saved.isEmpty()) return SECTIONS
+        val order = saved.toMutableList()
+        SECTIONS.forEachIndexed { i, name -> if (name !in order) order.add(if (i == 0) 0 else order.indexOf(SECTIONS[i - 1]) + 1, name) }
+        return order
     }
 
     fun setFabLabel(context: Context, on: Boolean) { fabLabel = on; prefs(context).edit().putBoolean("fabLabel", on).apply() }
@@ -184,11 +221,11 @@ object Customise {
             present.filter { it == SETTINGS_SECTION }
 
     val isDefault: Boolean
-        get() = fab == FabChoice.NEW_FOLDER && !fabLabel && titleIcons.isEmpty() && sectionOrder == SECTIONS && hiddenSections.isEmpty() &&
+        get() = fab == FabChoice.NEW_FOLDER && !fabLabel && titleIcons.isEmpty() && sectionOrder == SECTIONS && hiddenSections.isEmpty() && rowChoices.isEmpty() &&
             !AppSettings.bottomToolbar && !AppSettings.floatingBar && barActions == DEFAULT_BAR && !tabsAtBottom && !topBarHides && !titleAtBottom && dockNames
 
     fun reset(context: Context) {
-        prefs(context).edit().remove("fab").remove("fabLabel").remove("titleIcons").remove("sectionOrder").remove("hiddenSections")
+        prefs(context).edit().remove("fab").remove("fabLabel").remove("titleIcons").remove("sectionOrder").remove("hiddenSections").remove("panelRowsOn").remove("panelRowsOff")
             .remove("barActions").remove("tabsAtBottom").remove("topBarHides").remove("titleAtBottom").remove("dockNames").apply()
         AppSettings.setBottomToolbar(context, false)
         AppSettings.setFloatingBar(context, false)

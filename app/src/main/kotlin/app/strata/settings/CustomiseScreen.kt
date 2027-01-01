@@ -1,5 +1,6 @@
 package app.strata.settings
 
+import androidx.compose.material.icons.filled.Check
 import app.strata.feel.ChoiceChip
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
@@ -260,8 +261,17 @@ fun CustomiseScreen(onBack: () -> Unit) {
                         onShow = { name, show -> if (!Customise.setSectionHidden(context, name, !show)) say("Keep at least one section in the panel") },
                         modifier = Modifier.padding(horizontal = 12.dp),
                     )
+                    for (section in PanelRow.entries.groupBy { it.section }) {
+                        PanelRows("Rows in ${section.key}") {
+                            for (row in section.value) PanelChip(row.label, Customise.rowShown(row)) { Customise.setRowShown(context, row, it) }
+                        }
+                    }
+                    val accounts = app.strata.net.Net.store.connections
+                    if (accounts.isNotEmpty()) PanelRows("Accounts and servers") {
+                        for (account in accounts) PanelChip(account.name, Customise.accountShown(account.id)) { Customise.setAccountShown(context, account.id, it) }
+                    }
                     Text(
-                        "Bookmarks, Tags and Recent folders show only when they have something in them.",
+                        "You can also hold a row in the panel to remove it. Bookmarks, Tags and Recent folders show only when they have something in them.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -280,6 +290,20 @@ fun CustomiseScreen(onBack: () -> Unit) {
         }
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PanelRows(title: String, chips: @Composable () -> Unit) {
+    Text(title, style = MaterialTheme.typography.labelLarge, color = LocalSkin.current.colors.textSecondary, modifier = Modifier.padding(start = 16.dp, top = 10.dp))
+    FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
+}
+
+/** One row of the side panel: ticked while it is there. */
+@Composable
+private fun PanelChip(label: String, on: Boolean, onChange: (Boolean) -> Unit) = FilterChip(
+    selected = on, onClick = { onChange(!on) }, label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    leadingIcon = if (on) ({ androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }) else null,
+)
 
 @Composable
 private fun Block(title: String, detail: String, content: @Composable () -> Unit) {

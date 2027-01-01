@@ -11,7 +11,7 @@
   "browser/Tags.kt": 8,
   "browser/ViewModes.kt": 4,
   "glass/Glass.kt": 4,
-  "home/HomeScreen.kt": 8,
+  "home/HomeScreen.kt": 7,
   "home/SourceScreen.kt": 1,
   "net/QrCode.kt": 2,
   "shell/LogcatScreen.kt": 12,
