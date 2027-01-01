@@ -117,9 +117,12 @@ object Readability {
         return alpha or (best and 0xFFFFFF)
     }
 
-    /** Whether [colour] can reach [least] on every ground by growing darker or lighter, whichever way it leans already. */
+    /**
+     * Whether [colour] can be made out on every ground already and can reach [least] by growing darker or lighter, whichever way
+     * it leans. White on a white page can't: it would only ever become a grey.
+     */
     private fun canRead(colour: Int, grounds: List<Int>, least: Double): Boolean =
-        weakest(if (leansDark(colour, grounds)) BLACK else WHITE, grounds) >= least
+        weakest(colour, grounds) >= 2.0 && weakest(if (leansDark(colour, grounds)) BLACK else WHITE, grounds) >= least
 
     private fun leansDark(colour: Int, grounds: List<Int>): Boolean =
         grounds.count { Colors.luminance(colour) <= Colors.luminance(it) } * 2 >= grounds.size

@@ -100,6 +100,26 @@ class SkinInUseTest {
         assertTrue(bad.joinToString("\n") { it.name }, bad.isEmpty())
     }
 
+    @Test fun `a glass skin's title is plain to read, not a grey that just passes`() {
+        // White words made for a dark bar, over the glass of a white page: they have to turn black, not grey.
+        fun clear(ink: Color, on: List<Int>): Boolean {
+            // On a middling bar not even black or white reaches 7: then as good as the one on the title's own side.
+            val light = Colors.luminance(ink.toArgbInt()) > on.map { Colors.luminance(it) }.average()
+            val best = Readability.weakest(if (light) 0xFFFFFFFF.toInt() else 0xFF000000.toInt(), on)
+            return Readability.weakest(ink.toArgbInt(), on) >= minOf(6.9, best - 0.1)
+        }
+        val white = every.first { it.name == "Windows Fluent (glass copy), day" }.look.skin.let { s -> s.copy(light = s.light!!.copy(background = "#FFFFFF")) }
+        val onWhite = Look("on a white page", white.still(ContextWrapper(null), false))
+        val bad = (every + onWhite).filter { it.look.skin.style == SkinStyle.GLASS }.flatMap { one ->
+            listOf("" to (one.look.colors to one.look.bars), ", on glass" to (one.look.onGlass.colors to one.look.glassBars))
+                .filter { (_, drawn) -> !clear(drawn.first.barText, drawn.second) }
+                .map { (where, drawn) -> "${one.name}$where: %.2f".format(Readability.weakest(drawn.first.barText.toArgbInt(), drawn.second)) }
+        }
+        assertTrue("${bad.size}\n" + bad.take(40).joinToString("\n"), bad.isEmpty())
+        assertTrue(onWhite.look.onGlass.colors.barText == onWhite.look.colors.text)
+        assertTrue(onWhite.look.glassBars.all { Colors.contrast(onWhite.look.onGlass.colors.barIcons.toArgbInt(), it) > 7 })
+    }
+
     @Test fun `Undo reads on the message strip`() = reads("Undo", 4.5) { l -> l.colors.toScheme().let { it.inversePrimary to solid(it.inverseSurface) } }
 
     @Test fun `the path and the tabs read on glass`() {

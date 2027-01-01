@@ -3,7 +3,7 @@
 What changed for people who use Strata, newest first. The version is the number of commits, so many numbers were never
 published. The headings are days of work, with the version each day ended on.
 
-## 0.2.357 · 1 January 2027
+## 0.2.358 · 1 January 2027
 
 **Fixed**
 - Glass skins with a dark title bar by day, such as a copy of Windows Fluent: the title, its buttons, the phone's clock and the
