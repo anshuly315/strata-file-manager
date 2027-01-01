@@ -314,16 +314,16 @@ fun BrowserDrawer(
                 }
                 FeelSwitch(checked = state.useTrash, onCheckedChange = null)
             }
-            // A tap steps through Automatic, Always and Never.
-            Row(
+            // A tap steps through Automatic, Always and Never. The note has the whole width: beside the choice it broke into
+            // five short lines in the narrow panel.
+            Column(
                 Modifier.fillMaxWidth().clickable { onPanes(state.panes.next()) }.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Two panes", style = MaterialTheme.typography.bodyLarge)
-                    Text(state.panes.note, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Two panes", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Text(state.panes.label, style = MaterialTheme.typography.labelLarge, color = colors.accent)
                 }
-                Text(state.panes.label, style = MaterialTheme.typography.labelLarge, color = colors.accent)
+                Text(state.panes.note, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
             }
             }
             Spacer(Modifier.height(12.dp))

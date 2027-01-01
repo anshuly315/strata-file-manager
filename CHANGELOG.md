@@ -3,6 +3,11 @@
 What changed for people who use Strata, newest first. The version is the number of commits, so many numbers were never
 published. The headings are days of work, with the version each day ended on.
 
+## 0.2.363 · 1 January 2027
+
+**Fixed**
+- The note under Two panes in the side panel has the panel's whole width. It was squeezed into five short lines
+
 ## 0.2.362 · 1 January 2027
 
 **Fixed**
