@@ -16,21 +16,24 @@ class ReadabilityTest {
                 if (p == null) continue
                 val dark = mode == "dark"
                 val parts = HashMap(p.parts.mapValues { c(it.value) })
+                // A glass skin is drawn twice over: on its solid bars and on its glass.
+                for (onGlass in if (skin.style == SkinStyle.GLASS) listOf(false, true) else listOf(false)) {
                 // As the app draws it: an accent title bar carries the accent's own text colour.
                 val accentBar = skin.bars.accentTitle && skin.style != SkinStyle.GLASS
                 if (accentBar) parts.putIfAbsent(Part.BAR_TEXT, c(p.onAccent))
                 val fixed = Readability.repair(
                     skin,
                     Readability.Set(c(p.background), c(p.card), if (accentBar) c(p.accent) else c(p.bar), c(p.text), c(p.textSecondary), c(p.accent), c(p.onAccent), parts),
-                    dark,
+                    dark, onGlass,
                 )
                 val after = p.copy(
                     text = Colors.toHex(fixed.text), textSecondary = Colors.toHex(fixed.textSecondary),
                     accent = Colors.toHex(fixed.accent), onAccent = Colors.toHex(fixed.onAccent),
                     parts = fixed.parts.mapValues { Colors.toHex(it.value) },
                 )
-                val issues = Readability.issues(skin, after, dark)
-                if (issues.isNotEmpty()) bad.append("${skin.name} ($mode): " + issues.joinToString { "${it.what} %.2f".format(it.ratio) } + "\n")
+                val issues = Readability.issues(skin, after, dark, onGlass)
+                if (issues.isNotEmpty()) bad.append("${skin.name} ($mode${if (onGlass) ", on glass" else ""}): " + issues.joinToString { "${it.what} %.2f".format(it.ratio) } + "\n")
+                }
             }
         }
         if (bad.isNotEmpty()) fail(bad.toString())
@@ -154,7 +157,7 @@ class ReadabilityTest {
         val skin = BuiltInSkins.all.first { it.id == "northern-lights" }
         val p = skin.light!!
         val g = Readability.grounds(skin, c(p.background), c(p.card), c(p.bar), false)
-        assertTrue(g.bar.all { Colors.luminance(it) > 0.6 })
+        assertTrue(g.glass.all { Colors.luminance(it) > 0.6 })
     }
 
     /** Leaves, suns and grids never outshine the words that cross them. */

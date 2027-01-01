@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.strata.skin.BackdropKind
 import app.strata.skin.LocalSkin
+import app.strata.skin.SkinColors
 import app.strata.skin.SkinStyle
 import app.strata.skin.toColor
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -189,12 +190,15 @@ fun Modifier.glass(backdrop: LayerBackdrop, shape: Shape, overText: Boolean = fa
     )
 }
 
-/** Glass in a glass skin with a source on screen; otherwise the normal surface. */
+/**
+ * Glass in a glass skin with a source on screen; otherwise the normal surface. Inside, [LocalSkin]'s bar colours are those
+ * that read on whichever of the two is drawn, and [ink] picks the content's colour from them.
+ */
 @Composable
 fun GlassOrSurface(
     shape: Shape,
     color: Color,
-    contentColor: Color,
+    ink: (SkinColors) -> Color,
     modifier: Modifier = Modifier,
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
@@ -205,14 +209,15 @@ fun GlassOrSurface(
     val backdrop = GlassHost.backdrop
     if (glassActive() && backdrop != null) {
         Box(modifier.glass(backdrop, shape, overText)) {
-            CompositionLocalProvider(LocalContentColor provides contentColor, content = content)
+            val skin = LocalSkin.current.onGlass
+            CompositionLocalProvider(LocalSkin provides skin, LocalContentColor provides ink(skin.colors), content = content)
         }
     } else {
         Surface(
             modifier = modifier,
             shape = shape,
             color = color,
-            contentColor = contentColor,
+            contentColor = ink(LocalSkin.current.colors),
             tonalElevation = tonalElevation,
             shadowElevation = shadowElevation,
             content = content,

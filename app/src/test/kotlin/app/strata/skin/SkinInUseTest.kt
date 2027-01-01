@@ -22,7 +22,12 @@ class SkinInUseTest {
     /** Every skin by day and by night: as it comes, in each accent, on true black, with a wallpaper's colours, with clear and with frosted glass. */
     private val every: List<Look> by lazy {
         val context = ContextWrapper(null)
-        BuiltInSkins.all.flatMap { skin ->
+        // A skin of one's own can turn any other into glass and keep its bar: dark blue on Home, clear glass in a folder.
+        val glassCopies = BuiltInSkins.all.filter { it.style != SkinStyle.GLASS }.flatMap { skin ->
+            val copy = skin.copy(id = "user-${skin.id}", name = "${skin.name} (glass copy)", style = SkinStyle.GLASS)
+            listOf(false, true).map { night -> Look("${copy.name}, ${if (night) "night" else "day"}", copy.still(context, night)) }
+        }
+        glassCopies + BuiltInSkins.all.flatMap { skin ->
             listOf(false, true).flatMap { night ->
                 val blacks = if (skin.isDark(night)) listOf(false, true) else listOf(false)
                 val accents = listOf<Pair<String, String?>>("own accent" to null) + NamedColours
@@ -47,13 +52,19 @@ class SkinInUseTest {
     }
 
     private fun ActiveSkin.grounds() = Readability.grounds(skin, colors.background.toArgbInt(), colors.card.toArgbInt(), colors.bar.toArgbInt(), colors.isDark)
+    /** The same on the solid bar and, in a glass skin, on glass with the colours that belong there. */
+    private fun readsOnBars(what: String, least: Double, ink: (ActiveSkin) -> Color?) {
+        reads(what, least) { l -> ink(l)?.let { it to l.grounds().bar } }
+        reads("$what on glass", least) { l -> if (l.skin.style == SkinStyle.GLASS) ink(l.onGlass)?.let { it to l.grounds().glass } else null }
+    }
     private fun solid(c: Color) = listOf(c.copy(alpha = 1f).toArgbInt())
 
     @Test fun `the line under a title and the word buttons read on the bar`() {
         assertTrue(every.size > 1500)
-        reads("title", 4.5) { it.colors.barText to it.grounds().bar }
-        reads("line under the title", 4.5) { it.colors.barQuiet to it.grounds().bar }
-        reads("word button", 4.5) { it.colors.barMark to it.grounds().bar }
+        readsOnBars("title", 4.5) { it.colors.barText }
+        readsOnBars("bar button", 3.0) { it.colors.barIcons }
+        readsOnBars("line under the title", 4.5) { it.colors.barQuiet }
+        readsOnBars("word button", 4.5) { it.colors.barMark }
         // The colour used before was made for the tab strip: the count under "Installed apps" could not be seen.
         val soft = every.first { it.name.startsWith("Cinnamon, night, own") }.look
         assertTrue(contrast(soft.colors.barMuted, soft.colors.bar.copy(alpha = 1f)) < 1.2)
@@ -61,17 +72,40 @@ class SkinInUseTest {
 
     @Test fun `the phone's clock reads on the title bar`() {
         reads("clock", 3.0) { l -> (if (l.whiteClock(UnderClock.TITLE_BAR)) Color.White else Color.Black) to l.grounds().bar }
+        reads("clock on glass", 3.0) { l -> (if (l.whiteClock(UnderClock.GLASS)) Color.White else Color.Black) to l.grounds().glass }
         // Black, as by day before, on Windows Fluent's dark blue bar.
         val fluent = every.first { it.name.startsWith("Windows Fluent, day, own") }.look
         assertTrue(fluent.whiteClock(UnderClock.TITLE_BAR) && !fluent.whiteClock(UnderClock.PAGE))
     }
 
+    @Test fun `a glass skin with a dark bar has light words on it and dark ones on its glass`() {
+        // "Windows Fluent (mine)": one colour had to serve both, so the title on Home was black on dark blue.
+        val mine = every.first { it.name == "Windows Fluent (glass copy), day" }.look
+        val white = 0xFFFFFFFF.toInt()
+        assertTrue(mine.bars.all { Colors.contrast(it, white) > 4.5 } && mine.glassBars.all { Colors.contrast(it, white) < 2 })
+        assertTrue(Colors.luminance(mine.colors.barText.toArgbInt()) > 0.8 && mine.whiteClock(UnderClock.TITLE_BAR))
+        assertTrue(Colors.luminance(mine.onGlass.colors.barText.toArgbInt()) < 0.1 && !mine.whiteClock(UnderClock.GLASS))
+        // Not merely a grey that passes: the page's own black, buttons included.
+        assertTrue(mine.glassBars.all { Colors.contrast(mine.onGlass.colors.barIcons.toArgbInt(), it) > 7 })
+    }
+
+    @Test fun `the buttons of a glass skin's bars are light or dark as its title is`() {
+        // Platinum Glass by day had white buttons beside a black title on its grey bar.
+        fun light(c: Color, on: List<Int>) = Colors.luminance(c.toArgbInt()) > on.map { Colors.luminance(it) }.average()
+        val bad = every.filter { it.look.skin.style == SkinStyle.GLASS }.filter { one ->
+            val l = one.look
+            light(l.colors.barText, l.bars) != light(l.colors.barIcons, l.bars) ||
+                light(l.onGlass.colors.barText, l.glassBars) != light(l.onGlass.colors.barIcons, l.glassBars)
+        }
+        assertTrue(bad.joinToString("\n") { it.name }, bad.isEmpty())
+    }
+
     @Test fun `Undo reads on the message strip`() = reads("Undo", 4.5) { l -> l.colors.toScheme().let { it.inversePrimary to solid(it.inverseSurface) } }
 
     @Test fun `the path and the tabs read on glass`() {
-        reads("path", 4.5) { l -> if (l.skin.style == SkinStyle.GLASS) l.colors.pathText to l.grounds().bar else null }
-        reads("open folder in the path", 4.5) { l -> if (l.skin.style == SkinStyle.GLASS) l.colors.pathCurrent to l.grounds().bar else null }
-        reads("other tabs", 4.5) { l -> if (l.skin.style == SkinStyle.GLASS && Part.TAB_BAR !in l.colors.parts) l.colors.barMuted to l.grounds().bar else null }
+        reads("path", 4.5) { l -> if (l.skin.style == SkinStyle.GLASS) l.onGlass.colors.pathText to l.grounds().glass else l.colors.pathText to l.pages }
+        reads("open folder in the path", 4.5) { l -> if (l.skin.style == SkinStyle.GLASS) l.onGlass.colors.pathCurrent to l.grounds().glass else null }
+        reads("other tabs", 4.5) { l -> if (l.skin.style == SkinStyle.GLASS && Part.TAB_BAR !in l.colors.parts) l.onGlass.colors.barMuted to l.grounds().glass else null }
     }
 
     @Test fun `words in the accent and in red read in dialogs and menus`() {

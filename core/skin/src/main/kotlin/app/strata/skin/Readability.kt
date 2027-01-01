@@ -17,8 +17,12 @@ object Readability {
     /** How much of the accent lies behind words on a tinted button or a picked row. */
     const val TINT = 0.18f
 
-    /** Every colour that text can sit on, for one mode of a skin. */
-    data class Grounds(val page: List<Int>, val card: List<Int>, val bar: List<Int>)
+    /**
+     * Every colour that text can sit on, for one mode of a skin. [bar] is the solid title bar, [glass] a bar of glass: the same
+     * as [bar] unless the skin is a glass one. They are kept apart because the two can be as different as a dark blue bar and
+     * clear glass over a white page, and no single colour reads on both.
+     */
+    data class Grounds(val page: List<Int>, val card: List<Int>, val bar: List<Int>, val glass: List<Int> = bar)
 
     fun grounds(skin: Skin, background: Int, card: Int, bar: Int, isDark: Boolean): Grounds {
         val back = skin.backdrop
@@ -28,15 +32,10 @@ object Readability {
         val cardOpacity = skin.surface.cardOpacity.coerceIn(0f, 1f)
         // See-through over the page, and solid in the side panel, dialogs and menus.
         val cards = (page.map { Colors.mix(it, card, cardOpacity) } + (card or BLACK)).distinct()
-        val bars = if (skin.style == SkinStyle.GLASS) {
-            // As glass, and as the solid bar drawn instead on older phones, while saving power and on Home.
-            val solid = page.map { Colors.mix(it, bar, skin.surface.barOpacity.coerceIn(0f, 1f)) }
-            (throughGlass(page + cards, skin.glass, isDark) + solid).distinct()
-        } else {
-            val barOpacity = skin.surface.barOpacity.coerceIn(0f, 1f)
-            page.map { Colors.mix(it, bar, barOpacity) }.distinct()
-        }
-        return Grounds(page, cards, bars)
+        // A glass skin has the solid bar too: on Home and most other screens, on older phones and while saving power.
+        val bars = page.map { Colors.mix(it, bar, skin.surface.barOpacity.coerceIn(0f, 1f)) }.distinct()
+        val glass = if (skin.style == SkinStyle.GLASS) throughGlass(page + cards, skin.glass, isDark).distinct() else bars
+        return Grounds(page, cards, bars, glass)
     }
 
     /** How strongly glass that lies over file names is frosted, at least: the skin's own frost, or enough for its words. */
@@ -117,6 +116,13 @@ object Readability {
         }
         return alpha or (best and 0xFFFFFF)
     }
+
+    /** Whether [colour] can reach [least] on every ground by growing darker or lighter, whichever way it leans already. */
+    private fun canRead(colour: Int, grounds: List<Int>, least: Double): Boolean =
+        weakest(if (leansDark(colour, grounds)) BLACK else WHITE, grounds) >= least
+
+    private fun leansDark(colour: Int, grounds: List<Int>): Boolean =
+        grounds.count { Colors.luminance(colour) <= Colors.luminance(it) } * 2 >= grounds.size
 
     /**
      * [colour] made to read at [want] on every ground, or as near to it as black or white comes, but never below [least].
@@ -259,10 +265,11 @@ object Readability {
 
     /**
      * The same colours with every one that text or a mark is drawn in made readable where it sits.
-     * Surfaces are never changed, only what is drawn on them.
+     * Surfaces are never changed, only what is drawn on them. [onGlass]: for what a glass skin draws on its glass, rather
+     * than on its solid bars.
      */
-    fun repair(skin: Skin, c: Set, isDark: Boolean): Set {
-        val g = grounds(skin, c.background, c.card, c.bar, isDark)
+    fun repair(skin: Skin, c: Set, isDark: Boolean, onGlass: Boolean = false): Set {
+        val g = grounds(skin, c.background, c.card, c.bar, isDark).let { if (onGlass) it.copy(bar = it.glass) else it }
         val reading = g.page + g.card
         val parts = HashMap(c.parts)
         // A see-through colour is judged as it looks over the first ground, then made solid.
@@ -276,19 +283,36 @@ object Readability {
         val textGrounds = reading + listOfNotNull(parts[Part.DIALOG], parts[Part.MENU]).filter { (it ushr 24) > 0x99 }
         part(Part.FILE_NAME, reading, COMFORT, TEXT)
         part(Part.FILE_DETAILS, reading, QUIET, TEXT)
-        // In a glass skin the path lies on glass of its own, not on the page, so it can't share the page's colours.
-        val pathGrounds = if (skin.style == SkinStyle.GLASS) g.bar else reading
-        if (skin.style == SkinStyle.GLASS) {
+        // On glass the path has a strip of its own; without it the path lies on the page.
+        val pathGrounds = if (onGlass) g.bar else reading
+        if (onGlass) {
             parts.putIfAbsent(Part.PATH_TEXT, c.textSecondary)
             parts.putIfAbsent(Part.PATH_CURRENT, c.accent)
         }
         part(Part.PATH_TEXT, pathGrounds, QUIET, TEXT)
         part(Part.PATH_CURRENT, pathGrounds, TEXT)
+        val ownTabs = parts[Part.TAB_BAR]?.takeIf { (it ushr 24) > 0x99 }
+        if (skin.style == SkinStyle.GLASS) {
+            // The skin gives its bars one set of colours, made for either the solid bar or the glass. Where they vanish on the
+            // other, the page's own text, background and accent serve, rather than a grey that only just reads.
+            fun first(least: Double, vararg from: Int?): Int? = from.firstOrNull { it != null && canRead(solid(it, g.bar), g.bar, least) }
+            val own = parts[Part.BAR_TEXT] ?: c.text
+            val title = first(TEXT, own, c.text, c.background) ?: own
+            parts[Part.BAR_TEXT] = title
+            // The buttons go with the title beside them: never white ones next to a black title.
+            parts[Part.BAR_ICONS] = (if (title == own) first(MARK, parts[Part.BAR_ICONS]) else null) ?: title
+            parts[Part.SEARCH_TEXT] = first(TEXT, parts[Part.SEARCH_TEXT]) ?: title
+            if (ownTabs == null) {
+                parts[Part.TAB_SELECTED] = first(TEXT, parts[Part.TAB_SELECTED]) ?: title
+                parts[Part.TAB_TEXT] = first(MARK, parts[Part.TAB_TEXT], c.textSecondary) ?: title
+                parts[Part.TAB_MARKER] = first(MARK, parts[Part.TAB_MARKER], c.accent) ?: title
+            }
+        }
         // The title bar always gets its own text colour, so plain text never has to suit the bar too.
         parts[Part.BAR_TEXT] = settle(solid(parts[Part.BAR_TEXT] ?: c.text, g.bar), g.bar, COMFORT, TEXT)
         parts[Part.BAR_ICONS] = fit(solid(parts[Part.BAR_ICONS] ?: parts.getValue(Part.BAR_TEXT), g.bar), g.bar, MARK)
         part(Part.SEARCH_TEXT, g.bar, TEXT)
-        val tabGround = parts[Part.TAB_BAR]?.takeIf { (it ushr 24) > 0x99 }?.let { listOf(it or 0xFF000000.toInt()) } ?: g.bar
+        val tabGround = ownTabs?.let { listOf(it or 0xFF000000.toInt()) } ?: g.bar
         part(Part.TAB_TEXT, tabGround, TEXT)
         part(Part.TAB_SELECTED, tabGround, TEXT)
         // Also the colour of buttons made of words on the bar ("Import").
@@ -338,16 +362,16 @@ object Readability {
 
     /**
      * What reads poorly in one mode of a skin as it is drawn, before any repair: each item says what,
-     * how strong it is and what it needs.
+     * how strong it is and what it needs. [onGlass] as in [repair].
      */
-    fun issues(skin: Skin, p: Palette, isDark: Boolean): List<ContrastIssue> {
+    fun issues(skin: Skin, p: Palette, isDark: Boolean, onGlass: Boolean = false): List<ContrastIssue> {
         fun c(s: String) = Colors.parse(s) ?: 0
         val parts = p.parts.mapValues { c(it.value) }
         val accentBar = skin.bars.accentTitle && skin.style != SkinStyle.GLASS
         val g = grounds(skin, c(p.background), c(p.card), if (accentBar) c(p.accent) else c(p.bar), isDark)
+            .let { if (onGlass) it.copy(bar = it.glass) else it }
         val reading = g.page + g.card
-        // In a glass skin the path lies on glass of its own.
-        val path = if (skin.style == SkinStyle.GLASS) g.bar else reading
+        val path = if (onGlass) g.bar else reading
         val checks = buildList {
             add(Triple("Text", c(p.text), reading) to TEXT)
             add(Triple("Secondary text", c(p.textSecondary), reading) to TEXT)

@@ -9,7 +9,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 
 /** What the phone's clock and battery lie on. */
-enum class UnderClock { TITLE_BAR, PAGE, BLACK }
+enum class UnderClock { TITLE_BAR, GLASS, PAGE, BLACK }
 
 /** The ground named last by a screen on show, or the title bar, which nearly every screen has at its top. */
 object Clock {
@@ -20,7 +20,7 @@ object Clock {
     internal fun forget(by: Any) { named.removeAll { it.first === by } }
 }
 
-/** For a screen without a title bar at its top: says what the clock lies on while the screen is shown. */
+/** For a screen whose top is not a solid title bar: says what the clock lies on while the screen is shown. */
 @Composable
 fun ClockOver(ground: UnderClock) {
     val me = remember { Any() }
@@ -35,10 +35,14 @@ fun ClockOver(ground: UnderClock) {
  * can have a dark blue bar. The bar counts as it looks, not by its colour alone, which may be nearly see-through.
  */
 fun ActiveSkin.whiteClock(under: UnderClock): Boolean = when (under) {
-    UnderClock.TITLE_BAR -> Colors.luminance(colors.barIcons.toArgbInt()) > bars.map { Colors.luminance(it) }.average()
+    UnderClock.TITLE_BAR -> colors.barIcons.lighterThan(bars)
+    UnderClock.GLASS -> onGlass.colors.barIcons.lighterThan(glassBars)
     UnderClock.PAGE -> colors.isDark
     UnderClock.BLACK -> true
 }
+
+private fun androidx.compose.ui.graphics.Color.lighterThan(grounds: List<Int>) =
+    Colors.luminance(toArgbInt()) > grounds.map { Colors.luminance(it) }.average()
 
 /** Gives the phone's own bars black or white signs, whichever can be read on this skin. */
 @Composable

@@ -122,14 +122,20 @@ data class SkinColors(
     val progressTrack: Color get() = parts[Part.PROGRESS_TRACK] ?: line.copy(alpha = 0.5f)
 }
 
-data class ActiveSkin(val skin: Skin, val colors: SkinColors) {
+/** [glassColors]: in a glass skin, [colors] with what is drawn on bars made to read on glass instead of on its solid bar. */
+data class ActiveSkin(val skin: Skin, val colors: SkinColors, private val glassColors: SkinColors? = null) {
+    /** This skin for what lies on glass. Whatever draws glass gives it to its content as [LocalSkin]. */
+    val onGlass: ActiveSkin by lazy(LazyThreadSafetyMode.NONE) { if (glassColors == null) this else ActiveSkin(skin, glassColors) }
+
     private val grounds by lazy(LazyThreadSafetyMode.NONE) {
         Readability.grounds(skin, colors.background.toArgbInt(), colors.card.toArgbInt(), colors.bar.toArgbInt(), colors.isDark)
     }
     /** Every colour the bare page shows: its background, or each colour of its gradient. */
     internal val pages: List<Int> get() = grounds.page
-    /** Every colour the title bar shows, glass and what shines through it included. */
+    /** Every colour the solid title bar shows, with what shines through it. */
     internal val bars: List<Int> get() = grounds.bar
+    /** The same for a bar of glass. */
+    internal val glassBars: List<Int> get() = grounds.glass
 
     /**
      * [colour], hue kept, for a symbol drawn in it on the bare page or on a card, wherever the gradient behind it stands,
@@ -229,12 +235,12 @@ private fun SkinColors.withParts(given: Map<Part, String>, bars: Bars, glass: Bo
  * The last word on every skin, whoever made it: text, marks and the accent are nudged darker or lighter,
  * hue kept, until they read on whatever they sit on, gradients and see-through cards included.
  */
-private fun SkinColors.readableIn(skin: Skin): SkinColors {
+private fun SkinColors.readableIn(skin: Skin, onGlass: Boolean = false): SkinColors {
     val before = Readability.Set(
         background.toArgbInt(), card.toArgbInt(), bar.toArgbInt(), text.toArgbInt(), textSecondary.toArgbInt(),
         accent.toArgbInt(), onAccent.toArgbInt(), parts.mapValues { it.value.toArgbInt() }, error.toArgbInt(),
     )
-    val after = Readability.repair(skin, before, isDark)
+    val after = Readability.repair(skin, before, isDark, onGlass)
     if (after == before) return this
     return copy(
         text = Color(after.text), textSecondary = Color(after.textSecondary),
@@ -375,8 +381,11 @@ internal fun Skin.still(context: android.content.Context, systemDark: Boolean, a
     finished(ownColors(context, systemDark, accent, trueBlack), systemDark)
 
 /** This skin with [colors] as its main ones: every part filled in and made to read. */
-internal fun Skin.finished(colors: SkinColors, systemDark: Boolean): ActiveSkin =
-    ActiveSkin(this, colors.withParts(palette(systemDark).parts, bars, glass = style == SkinStyle.GLASS).readableIn(this))
+internal fun Skin.finished(colors: SkinColors, systemDark: Boolean): ActiveSkin {
+    val glass = style == SkinStyle.GLASS
+    val all = colors.withParts(palette(systemDark).parts, bars, glass)
+    return ActiveSkin(this, all.readableIn(this), if (glass) all.readableIn(this, onGlass = true) else null)
+}
 
 /**
  * Applies [skin] to everything inside [content]. [motionChoice] can overrule how the skin moves and
@@ -402,11 +411,8 @@ fun SkinTheme(
         skin.ownColors(context, systemDark, accent, trueBlack)
     }
     val morphed = target.morphing(motion)
-    val given = skin.palette(systemDark).parts
-    val colors = remember(morphed, given, skin) {
-        morphed.withParts(given, skin.bars, glass = skin.style == SkinStyle.GLASS).readableIn(skin)
-    }
-    val scheme = remember(colors) { colors.toScheme() }
+    val active = remember(morphed, systemDark, skin) { skin.finished(morphed, systemDark) }
+    val scheme = remember(active.colors) { active.colors.toScheme() }
     val shapes = remember(skin.shape) {
         M3Shapes(
             extraSmall = RoundedCornerShape((skin.shape.button / 2).dp),
@@ -417,7 +423,7 @@ fun SkinTheme(
         )
     }
     val typography = remember(skin.type) { Typography().skinned(skin.type) }
-    CompositionLocalProvider(LocalSkin provides ActiveSkin(skin, colors), LocalMotion provides motion) {
+    CompositionLocalProvider(LocalSkin provides active, LocalMotion provides motion) {
         MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography, content = content)
     }
 }

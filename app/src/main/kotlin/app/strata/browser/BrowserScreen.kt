@@ -644,6 +644,7 @@ fun BrowserScreen(
                         val tabsBelow = app.strata.settings.Customise.tabsAtBottom
                         val titleBelow = app.strata.settings.Customise.titleAtBottom
                         if (titleBelow) app.strata.skin.ClockOver(app.strata.skin.UnderClock.PAGE)
+                        else if (glassActive()) app.strata.skin.ClockOver(app.strata.skin.UnderClock.GLASS)
                         var barShown by remember { mutableStateOf(true) }
                         LaunchedEffect(tab.path) { barShown = true }
                         val barScroll = remember {
@@ -739,7 +740,7 @@ fun BrowserScreen(
                                 GlassOrSurface(
                                     shape = RectangleShape,
                                     color = skinBarColor(),
-                                    contentColor = LocalSkin.current.colors.barText,
+                                    ink = { it.barText },
                                     overText = true,
                                 ) {
                                     // At the bottom it rides up on the keyboard, so the search field being typed in stays in sight.
@@ -958,7 +959,7 @@ fun BrowserScreen(
                                 val skinNow = LocalSkin.current
                                 val bottomSkin = remember(skinNow, titleBelow) {
                                     if (!titleBelow) skinNow else skinNow.colors.let { c ->
-                                        skinNow.copy(colors = c.copy(
+                                        skinNow.copy(glassColors = null, colors = c.copy(
                                             bar = c.card,
                                             parts = c.parts - Part.BAR_TEXT - Part.BAR_ICONS - Part.TAB_TEXT - Part.TAB_MARKER - Part.TAB_SELECTED - Part.SEARCH_TEXT,
                                             onBarMark = null, onBarQuiet = null,
@@ -979,7 +980,7 @@ fun BrowserScreen(
                                 }
                                 // Tabs in reach of the thumb, when chosen in Customise.
                                 if (tabsBelow) {
-                                    GlassOrSurface(shape = RectangleShape, color = skinBarColor(), contentColor = LocalSkin.current.colors.barText, overText = true) {
+                                    GlassOrSurface(shape = RectangleShape, color = skinBarColor(), ink = { it.barText }, overText = true) {
                                         Box(if (!docked && state.clipboard == null && !tab.selecting) Modifier.navigationBarsPadding() else Modifier) { tabStrip() }
                                     }
                                 }
@@ -1186,7 +1187,7 @@ fun BrowserScreen(
                                             GlassOrSurface(
                                                 shape = capsule,
                                                 color = skinBarColor(),
-                                                contentColor = LocalSkin.current.colors.text,
+                                                ink = { it.text },
                                                 modifier = Modifier.weight(share(i, panes.size)).padding(horizontal = 8.dp, vertical = 6.dp),
                                                 overText = true,
                                             ) {
@@ -2528,7 +2529,7 @@ private fun PasteBar(
         GlassOrSurface(
             shape = shape,
             color = skinBarColor(),
-            contentColor = LocalSkin.current.colors.barText,
+            ink = { it.barText },
             overText = true,
         ) {
             PasteBarRow(clip, shelf, onPaste, onCancel, onUseShelf, onClearAll, onPasteLinks)
@@ -2657,7 +2658,7 @@ private fun FloatingBar(buttons: List<BarButton>) {
         Modifier.shadow(6.dp, shape, ambientColor = Color.Black.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.18f))
             .clip(shape).background(colors.card).border(0.5.dp, colors.line, shape)
     }
-    val ink = if (glass) colors.barText else colors.text
+    val ink = if (glass) LocalSkin.current.onGlass.colors.barText else colors.text
     Row(
         Modifier.navigationBarsPadding().padding(bottom = 8.dp).then(look).padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
