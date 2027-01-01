@@ -89,6 +89,7 @@ import app.strata.motion.LocalMotion
 import app.strata.motion.fadeSwitch
 import app.strata.skin.Joined
 import app.strata.skin.LocalSkin
+import app.strata.skin.progressBars
 import app.strata.skin.barTextButtonColors
 import app.strata.skin.joinedRow
 import app.strata.skin.skinCard
@@ -365,13 +366,12 @@ fun AnalyzerScreen(root: String, onBack: () -> Unit, onOpenFolder: (String) -> U
                                 Spacer(Modifier.height(8.dp))
                                 val filesTone = colors.accent
                                 val systemTone = colors.textSecondary.copy(alpha = 0.55f)
-                                Canvas(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(50))) {
-                                    drawRect(colors.progressTrack)
-                                    val a = size.width * (shown.bytes.toFloat() / total) * grow.value
-                                    val b = size.width * (hidden.toFloat() / total) * grow.value
-                                    drawRect(filesTone, size = Size(a, size.height))
-                                    drawRect(systemTone, topLeft = Offset(a, 0f), size = Size(b, size.height))
-                                }
+                                // The colours here are explained under the bar, so it is never a wave, which has only one.
+                                app.strata.skin.StorageBar(
+                                    listOf(shown.bytes.toFloat() / total to filesTone, hidden.toFloat() / total to systemTone), colors.progressTrack, filesTone,
+                                    height = 14.dp, grow = { grow.value },
+                                    style = active.skin.progressBars.takeIf { it != app.strata.skin.ProgressBars.WAVY } ?: app.strata.skin.ProgressBars.SOLID,
+                                )
                                 Spacer(Modifier.height(8.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     PhonePart(filesTone, "Your files", app.strata.settings.Sizes.short(context, shown.bytes), Modifier.weight(1f).semantics(mergeDescendants = true) {})

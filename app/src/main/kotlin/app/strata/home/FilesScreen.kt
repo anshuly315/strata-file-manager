@@ -403,7 +403,7 @@ private fun DuplicatesCard(state: HomeState, onFind: () -> Unit, onCancel: () ->
             modifier = Modifier.padding(top = 4.dp),
         )
         if (state.findingDuplicates) {
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), color = colors.progress, trackColor = colors.progressTrack)
+            app.strata.motion.ProgressLine(progress, colors.progress, colors.progressTrack, Modifier.fillMaxWidth().padding(top = 12.dp))
             TextButton(onClick = onCancel, modifier = Modifier.padding(top = 4.dp)) { Text("Stop") }
         } else {
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -29,17 +29,18 @@ data class Tweaks(
     val wallpaper: Boolean = false,
     /** For glass skins: 0 clearest, 1 as the skin makes it, 2 most frosted. */
     val glass: Float? = null,
+    val progress: ProgressBars? = null,
 ) {
     /** How many of the choices differ from the skin's own. */
     val count: Int
         get() = listOf(
             motion != MotionChoice.SKIN, font != null, accent != null, iconSet != null, iconStyle != null, iconShape != null, folder != null,
-            corners != null, trueBlack, wallpaper, glass != null,
+            corners != null, trueBlack, wallpaper, glass != null, progress != null,
         ).count { it }
 
     /** The skin with the font and icon choices laid over it. Motion and accent are applied by [SkinTheme]. */
     fun applyTo(skin: Skin): Skin {
-        if (font == null && iconSet == null && iconStyle == null && iconShape == null && corners == null && !wallpaper && glass == null) return skin
+        if (font == null && iconSet == null && iconStyle == null && iconShape == null && corners == null && !wallpaper && glass == null && progress == null) return skin
         val k = corners
         val g = glass
         return skin.copy(
@@ -61,6 +62,7 @@ data class Tweaks(
                 iconSet = iconSet ?: skin.layout.iconSet,
                 iconStyle = iconStyle ?: skin.layout.iconStyle,
                 iconShape = iconShape ?: skin.layout.iconShape,
+                progress = progress ?: skin.layout.progress,
             ),
         )
     }

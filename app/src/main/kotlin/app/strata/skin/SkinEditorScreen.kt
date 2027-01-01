@@ -398,6 +398,9 @@ fun SkinEditorScreen(start: Skin, systemDark: Boolean, onSave: (Skin) -> Unit, o
                         Chips("Selected row", SelectedRow.entries.toList(), draft.layout.selected, { it.label }) {
                             draft = draft.copy(layout = draft.layout.copy(selected = it))
                         }
+                        Chips("Progress bars", ProgressBars.entries.toList(), draft.progressBars, { it.label }) {
+                            draft = draft.copy(layout = draft.layout.copy(progress = it))
+                        }
                         Slide("Icon size", draft.layout.iconScale, 0.7f..1.4f, { "${(it * 100).roundToInt()}%" }) {
                             draft = draft.copy(layout = draft.layout.copy(iconScale = (it * 20).roundToInt() / 20f))
                         }

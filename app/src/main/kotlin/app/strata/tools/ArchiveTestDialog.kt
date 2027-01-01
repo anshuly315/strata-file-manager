@@ -90,7 +90,7 @@ fun ArchiveTestDialog(path: String, name: String, onDismiss: () -> Unit) {
                     p != null -> {
                         Text("Reading every file and checking it…", color = colors.textSecondary)
                         if (p.bytesTotal > 0) {
-                            LinearProgressIndicator(progress = { (p.bytesDone.toFloat() / p.bytesTotal).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(), color = colors.progress, trackColor = colors.progressTrack)
+                            app.strata.motion.ProgressLine(p.bytesDone.toFloat() / p.bytesTotal, colors.progress, colors.progressTrack, Modifier.fillMaxWidth())
                         } else {
                             LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.progress, trackColor = colors.progressTrack)
                         }

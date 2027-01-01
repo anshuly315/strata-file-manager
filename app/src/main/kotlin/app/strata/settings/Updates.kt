@@ -203,7 +203,7 @@ fun UpdateDialog() {
                 for (note in build.notes) Text("•  $note")
                 Text("${Sizes.short(context, build.size)} to download. Your files and settings stay as they are.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                 if (at != null) {
-                    LinearProgressIndicator(progress = { at }, modifier = Modifier.fillMaxWidth())
+                    app.strata.motion.ProgressLine(at, app.strata.skin.LocalSkin.current.colors.progress, app.strata.skin.LocalSkin.current.colors.progressTrack, Modifier.fillMaxWidth())
                     Text("Downloading… ${(at * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
                 } else if (wrong != null) Text(wrong, color = colors.error)
                 else (state as? InstallState.Working)?.let { Text(it.text) }

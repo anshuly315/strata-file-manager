@@ -97,6 +97,7 @@ class SkinStore(context: Context) {
             .putString(ICON_SET, tweaks.iconSet?.name)
             .putString(ICON_STYLE, tweaks.iconStyle?.name)
             .putString(ICON_SHAPE, tweaks.iconShape?.name)
+            .putString(PROGRESS, tweaks.progress?.name)
             .putString(FOLDER, tweaks.folder)
             .putFloat(CORNERS, tweaks.corners ?: -1f)
             .putBoolean(TRUE_BLACK, tweaks.trueBlack)
@@ -116,6 +117,7 @@ class SkinStore(context: Context) {
             iconSet = read(ICON_SET) { IconSet.valueOf(it) },
             iconStyle = read(ICON_STYLE) { IconStyle.valueOf(it) },
             iconShape = read(ICON_SHAPE) { IconShape.valueOf(it) },
+            progress = read(PROGRESS) { ProgressBars.valueOf(it) },
             folder = prefs.getString(FOLDER, null)?.takeIf { Colors.parse(it) != null },
             corners = prefs.getFloat(CORNERS, -1f).takeIf { it >= 0f },
             trueBlack = prefs.getBoolean(TRUE_BLACK, false),
@@ -220,6 +222,7 @@ class SkinStore(context: Context) {
         const val ICON_SET = "iconSet"
         const val ICON_STYLE = "iconStyle"
         const val ICON_SHAPE = "iconShape"
+        const val PROGRESS = "progressBars"
         const val FOLDER = "folder"
         const val CORNERS = "corners"
         const val TRUE_BLACK = "trueBlack"

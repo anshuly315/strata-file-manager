@@ -334,7 +334,7 @@ object BuiltInSkins {
         shape = Shapes(card = 0, thumbnail = 0, dialog = 2, button = 2),
         surface = Surfaces(outline = 1f),
         type = Typography(titleFont = FontChoice.MONO, bodyFont = FontChoice.MONO, scale = 0.96f),
-        layout = Layout(rowHeight = 52, iconStyle = IconStyle.PLAIN, dividers = true, iconSet = IconSet.SHARP),
+        layout = Layout(progress = ProgressBars.BLOCKS, rowHeight = 52, iconStyle = IconStyle.PLAIN, dividers = true, iconSet = IconSet.SHARP),
         motion = Motion(MotionStyle.SMOOTH, speed = 1.6f),
     )
 
@@ -353,7 +353,7 @@ object BuiltInSkins {
             folder = "#F5C063",
         ),
         shape = Shapes(card = 4, thumbnail = 2, dialog = 6, button = 4),
-        layout = Layout(rowHeight = 48, iconStyle = IconStyle.PLAIN, dividers = true, selected = SelectedRow.BAR),
+        layout = Layout(progress = ProgressBars.BLOCKS, rowHeight = 48, iconStyle = IconStyle.PLAIN, dividers = true, selected = SelectedRow.BAR),
         motion = Motion(MotionStyle.SMOOTH, speed = 1.3f),
     )
 
@@ -541,7 +541,7 @@ object BuiltInSkins {
         surface = Surfaces(outline = 1f, cardOpacity = 0.9f),
         backdrop = Backdrop(scene = Scene.DOTS),
         type = Typography(titleFont = FontChoice.MONO, bodyFont = FontChoice.MONO, scale = 0.96f),
-        layout = Layout(
+        layout = Layout(progress = ProgressBars.BLOCKS, 
             rowCards = true, iconStyle = IconStyle.OUTLINED, iconSet = IconSet.OUTLINED, iconShape = IconShape.CIRCLE,
             selected = SelectedRow.SOLID, oneKindColor = true,
         ),

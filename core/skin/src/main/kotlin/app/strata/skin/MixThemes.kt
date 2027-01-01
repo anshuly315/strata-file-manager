@@ -35,6 +35,9 @@ object MixThemes {
         "MZi" to ("MZi" to "Near black with one bold colour for folders, marks and icons"),
     )
 
+    /** The themes whose bars are blocks, as in the Windows they look like. */
+    private val blockBars = setOf("Windows Fluent Design", "Win.eXplorer")
+
     val all: List<Skin> by lazy {
         val read = MixThemeData.themes.mapValues { (name, packed) ->
             val values = packed.split(';').associate { pair ->
@@ -159,6 +162,7 @@ object MixThemes {
                         iconSet = if (lightPack != null || darkPack != null) IconSet.CUSTOM else slate.layout.iconSet,
                         iconPack = (lightPack ?: darkPack)?.let { "asset:$it" },
                         iconPackDark = darkPack?.let { "asset:$it" },
+                        progress = if (family.name in blockBars) ProgressBars.BLOCKS else null,
                     ),
                     bars = Bars(upperCase = false),
                     family = if (choices) familyName else null,

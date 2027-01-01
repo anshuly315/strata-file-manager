@@ -239,7 +239,27 @@ data class Layout(
     val bareFolders: Boolean = false,
     /** Files drawn as a larger type symbol with no badge. Photos and videos keep their thumbnails. */
     val bareFiles: Boolean = false,
+    /** How bars that fill up are drawn. Null: as [progressBars] works out. */
+    val progress: ProgressBars? = null,
 )
+
+/** A bar that fills up: storage in use, a copy under way. */
+@Serializable
+enum class ProgressBars(val label: String) {
+    SOLID("Solid"),
+    /** Small separate blocks, like a battery meter. */
+    BLOCKS("Blocks"),
+    WAVY("Wavy"),
+}
+
+/** How this skin's bars are drawn. A copy of a skin made before there was a choice is known by its icon pack. */
+val Skin.progressBars: ProgressBars
+    get() = layout.progress ?: when {
+        layout.iconPack != null && MixThemes.all.any { it.layout.progress != null && it.layout.iconPack == layout.iconPack } ->
+            MixThemes.all.first { it.layout.progress != null && it.layout.iconPack == layout.iconPack }.layout.progress!!
+        style == SkinStyle.EXPRESSIVE -> ProgressBars.WAVY
+        else -> ProgressBars.SOLID
+    }
 
 @Serializable
 enum class SelectedRow(val label: String) {

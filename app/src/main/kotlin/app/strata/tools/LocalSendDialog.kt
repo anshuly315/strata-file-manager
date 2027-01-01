@@ -263,10 +263,7 @@ private fun Moving(words: String, bytes: Long, size: Long, going: Boolean, onSto
     Column(Modifier.fillMaxWidth()) {
         Text(words, style = MaterialTheme.typography.bodyMedium)
         if (going) {
-            LinearProgressIndicator(
-                progress = { if (size <= 0) 0f else (bytes.toFloat() / size).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp), color = colors.progress, trackColor = colors.progressTrack,
-            )
+            app.strata.motion.ProgressLine(if (size <= 0) 0f else bytes.toFloat() / size, colors.progress, colors.progressTrack, Modifier.fillMaxWidth().padding(top = 8.dp))
             TextButton(onClick = onStop) { Text("Stop") }
         }
     }

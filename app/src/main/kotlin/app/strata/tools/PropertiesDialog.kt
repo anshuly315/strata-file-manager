@@ -192,12 +192,7 @@ fun PropertiesDialog(entries: List<FileEntry>, onDismiss: () -> Unit) {
                         }
                         summing -> {
                             Text("Working out checksums…", style = MaterialTheme.typography.bodyMedium)
-                            LinearProgressIndicator(
-                                progress = { progress },
-                                modifier = Modifier.fillMaxWidth(),
-                                color = colors.progress,
-                                trackColor = colors.progressTrack,
-                            )
+                            app.strata.motion.ProgressLine(progress, colors.progress, colors.progressTrack, Modifier.fillMaxWidth())
                         }
                         else -> SkinTonalButton(
                             onClick = {

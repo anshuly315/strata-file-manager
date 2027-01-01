@@ -98,7 +98,7 @@ fun SpeedDialog(folder: String, onDismiss: () -> Unit) {
                 if (problem != null) Text(problem!!, color = colors.error)
                 else if (found == null) {
                     Text("Writing test files, which are removed afterwards…", style = MaterialTheme.typography.bodyMedium)
-                    LinearProgressIndicator(progress = { part }, modifier = Modifier.fillMaxWidth(), color = colors.progress, trackColor = colors.progressTrack)
+                    app.strata.motion.ProgressLine(part, colors.progress, colors.progressTrack, Modifier.fillMaxWidth())
                 } else {
                     Text("${found.bytesPerSecond / 1_000_000} MB per second", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     Text(speedWords(found.bytesPerSecond))

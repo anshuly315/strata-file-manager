@@ -1023,6 +1023,14 @@ private fun LookPicker(tweaks: Tweaks, skin: Skin, onChange: (Tweaks) -> Unit, s
                     shape = { it?.toShape(4.dp) },
                     onPick = { onChange(tweaks.copy(iconShape = it)) },
                 )
+                ChoiceRow(
+                    title = "Progress bars",
+                    note = "Storage in use, copies and other jobs. A wave shows no colours for kinds of file.",
+                    options = listOf<ProgressBars?>(null) + ProgressBars.entries,
+                    selected = tweaks.progress,
+                    label = { it?.label ?: "From the skin" },
+                    onPick = { onChange(tweaks.copy(progress = it)) },
+                )
                 if (tweaks.count > 0) {
                     TextButton(onClick = { onChange(Tweaks()) }) { Text("Hand everything back to the skin") }
                 }

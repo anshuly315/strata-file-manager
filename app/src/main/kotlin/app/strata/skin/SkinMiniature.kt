@@ -125,9 +125,7 @@ private fun SmallHome(search: Boolean) {
                     Text("86 GB", color = c.text, fontFamily = titles, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 20.sp, maxLines = 1)
                     Text("of 128", color = c.textSecondary, fontFamily = words, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
                 }
-                Box(Modifier.padding(top = 7.dp).fillMaxWidth().height(7.dp).clip(CircleShape).background(c.progressTrack)) {
-                    Box(Modifier.fillMaxWidth(0.67f).fillMaxHeight().clip(CircleShape).background(c.progress))
-                }
+                StorageBar(listOf(0.67f to c.progress), c.progressTrack, c.progress, Modifier.padding(top = 7.dp), height = 7.dp)
             }
             Row(Modifier.fillMaxWidth().skinCard(card).padding(horizontal = 9.dp, vertical = 9.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 SmallBadge(Icons.Rounded.Image, IconRole.IMAGE, c.kindImage, 33.dp)
