@@ -58,7 +58,7 @@ lines += ["    )", ""]
 # name, folder picture and icon pack as extra entries (__stem, __folder, __pack); the app groups them.
 MIT = os.path.join(HERE, "mit")
 # Themes the owner took out of the app. Their files may still lie in mit/, or come back with mixthemes.py.
-REMOVED = ("MiX-DJs-Glass", "MiX-DJs-Pitch")
+REMOVED = ("MiX-DJs-Glass", "MiX-DJs-Pitch", "dracula")
 HEAD = re.compile(r"<!-- strata: stem=(.*?) folder=(\S*) pack=(\S*) -->")
 COMMENT = re.compile(r"<!--.*?-->", re.S)
 lines += [

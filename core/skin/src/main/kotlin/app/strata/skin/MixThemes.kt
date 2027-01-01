@@ -32,7 +32,6 @@ object MixThemes {
         "Win.eXplorer" to ("Win Explorer" to "Windows Explorer's light grey with black bars and Windows-style file icons"),
         "Mix" to ("Mix White & Black" to "Clean white by day, black at night, with bright yellow folders"),
         "AyuDark" to ("Ayu Dark" to "The Ayu editor colours: soft charcoal with sky-blue folders and its own icons"),
-        "Dracula" to ("Dracula" to "The Dracula palette, deep blue-grey with bright green marks; pink or purple icons"),
         "MZi" to ("MZi" to "Near black with one bold colour for folders, marks and icons"),
     )
 

@@ -179,21 +179,29 @@ class SkinTest {
         val themes = MixThemes.all
         // The 16 colour exports, plus the theme files (some as several colour choices of one theme).
         assertEquals(16, themes.count { !it.id.startsWith("theme-mit-") })
-        assertEquals(6, themes.filter { it.id.startsWith("theme-mit-") }.distinctBy { it.family ?: it.id }.size)
+        assertEquals(5, themes.filter { it.id.startsWith("theme-mit-") }.distinctBy { it.family ?: it.id }.size)
         // A light-only theme gets a dark side made for it; a dark-only one stays dark (a made light side looked wrong).
         assertTrue(themes.all { it.dark != null })
         assertTrue(themes.filter { it.light == null }.all { it.description.endsWith("Dark only, as it was made") })
         // The icon themes have a light side drawn for them and their new names.
         assertTrue(themes.single { it.name == "Ayu" }.light != null)
         assertEquals("theme-mit-ayu-dark", themes.single { it.name == "Ayu" }.id)
-        assertTrue(themes.filter { it.family == "Tiles" || it.family == "Dracula" }.all { it.light != null })
+        assertTrue(themes.filter { it.family == "Tiles" }.all { it.light != null })
         // Pitch Black was taken out: whoever used it gets Midnight, which is as black. Other ids are left alone.
         assertTrue(themes.none { "pitch" in it.id || "Pitch" in it.name })
         for (id in listOf("theme-mit-pitch-black", "theme-mit-pitch-black-blue", "theme-mit-pitch-black-code-red")) {
             assertNull(BuiltInSkins.byId(id))
             assertEquals("#000000", BuiltInSkins.insteadOf(id)!!.dark!!.background)
         }
-        assertNull(BuiltInSkins.insteadOf("theme-mit-dracula-pink"))
+        // Dracula was taken out too: its day colours live on in Cream, which whoever used it gets, a favourite included.
+        assertTrue(themes.none { "dracula" in it.id || "Dracula" in it.name })
+        for (id in listOf("theme-mit-dracula-pink", "theme-mit-dracula-purple")) {
+            assertNull(BuiltInSkins.byId(id))
+            assertEquals("cream", BuiltInSkins.insteadOf(id)!!.id)
+        }
+        assertEquals("#FFFBEB", BuiltInSkins.byId("cream")!!.light!!.background)
+        assertEquals(BuiltInSkins.byId("cream")!!.family, BuiltInSkins.movedTo("Dracula"))
+        assertNull(BuiltInSkins.insteadOf("theme-mit-tiles-blue"))
         for (name in listOf("Cinnamon", "Ocean", "Orchid", "Purple", "Space", "Windows Fluent", "Mix White & Black")) {
             val skin = themes.single { it.name == name }
             assertTrue("$name has both modes", skin.light != null && skin.dark != null)

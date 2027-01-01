@@ -102,7 +102,7 @@ on real hardware or accounts yet.
 
 ### Look and feel
 
-- 18 groups of skins in light and dark, from plain and solid to frosted glass, plus an editor for your own.
+- 17 groups of skins in light and dark, from plain and solid to frosted glass, plus an editor for your own.
 - A readability check adjusts each skin's colours so the text stays legible.
 - 12 fonts, several icon sets, and motion that follows Android's animation setting.
 
@@ -145,4 +145,5 @@ The glass surface, the sliding tab pill, the press feel and the screen transitio
 [Brief You](https://github.com/Humorist2601/BriefYou) and [Read You](https://github.com/ReadYouApp/ReadYou). Lede's glass
 was ported from [SimpMusic](https://github.com/maxrave-dev/SimpMusic) (GPL-3.0) and is drawn with Kyant's
 [backdrop](https://github.com/Kyant0/AndroidLiquidGlass) library (Apache-2.0). Each of those files says where it came from
-and what changed. The Pastel and Arctic skins use the Catppuccin and Nord palettes (both MIT).
+and what changed. The Pastel, Arctic and Cream skins use the Catppuccin, Nord and
+Alucard (Dracula) palettes, all MIT.

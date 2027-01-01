@@ -608,7 +608,7 @@ private fun ChipBadge(
     // A skin with its own pictures draws its badges the way its pictures are drawn, as Home does.
     val look = app.strata.skin.rememberPackLook()
     if (look != null) {
-        // Bare-symbol packs (Dracula) draw the whole panel in the skin's one colour, as their folders were.
+        // Bare-symbol packs draw the whole panel in the skin's one colour, as their folders were.
         val one = look.shape == app.strata.skin.PackLook.Shape.GLYPH
         app.strata.skin.PackBadge(look, if (one) LocalSkin.current.colors.accent else colors.first, size, symbol = icon, exact = one)
         return
@@ -861,6 +861,6 @@ private fun PlaceTiles(places: List<Place>) {
 }
 
 
-/** Whether the skin's pack draws bare one-colour symbols (Dracula): its side panel is then all one colour. */
+/** Whether the skin's pack draws bare one-colour symbols: its side panel is then all one colour. */
 @Composable
 private fun glyphPack(): Boolean = app.strata.skin.rememberPackLook()?.shape == app.strata.skin.PackLook.Shape.GLYPH

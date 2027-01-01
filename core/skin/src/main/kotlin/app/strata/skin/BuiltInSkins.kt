@@ -223,6 +223,30 @@ object BuiltInSkins {
         layout = Layout(iconStyle = IconStyle.PLAIN, dividers = true),
     )
 
+    /** The day colours of the Dracula theme that used to be here: its Alucard palette, MIT licence, https://draculatheme.com */
+    val cream = Skin(
+        id = "cream", name = "Cream", author = "Strata (Alucard palette, MIT)",
+        description = "Cream pages with white cards, pink folders and green links; warm brown at night",
+        light = lightBase.copy(
+            background = "#FFFBEB", card = "#FFFFFF", bar = "#F5F0DC", text = "#1F1F1F", textSecondary = "#635D97",
+            line = "#E6E0C8", accent = "#14710A", onAccent = "#FFFFFF", accent2 = "#A3144D", accent3 = "#644AC9",
+            folder = "#A3144D",
+            kindImage = "#4C7556", kindVideo = "#A04646", kindAudio = "#6A5A8C", kindDocument = "#3E5F86", kindApp = "#5A7436", kindArchive = "#8A6420", kindCode = "#5E5850",
+            parts = mapOf(
+                Part.TAB_SELECTED to "#A3144D", Part.TAB_MARKER to "#A3144D", Part.PATH_CURRENT to "#A3144D",
+                Part.PROGRESS to "#A3144D", Part.SELECTED_ROW to "#EDE6CF",
+            ),
+        ),
+        dark = darkBase.copy(
+            background = "#1E1B16", card = "#28241D", bar = "#231F19", text = "#EDE5D6", textSecondary = "#B9AF9C",
+            line = "#40392E", accent = "#A9C48F", onAccent = "#1B2A10", accent2 = "#E8A0B8", accent3 = "#B3A3D6",
+            folder = "#E8A0B8",
+            kindImage = "#8DBB97", kindVideo = "#E39A92", kindAudio = "#B3A3D6", kindDocument = "#93B3D8", kindApp = "#A9C47F", kindArchive = "#D9B26A", kindCode = "#B8B0A4",
+        ),
+        shape = Shapes(card = 18),
+        layout = Layout(iconStyle = IconStyle.PLAIN),
+    )
+
     /** Catppuccin palette (Latte and Mocha), MIT licence, https://catppuccin.com */
     val pastel = Skin(
         id = "pastel", name = "Pastel", author = "Strata (Catppuccin palette, MIT)",
@@ -546,6 +570,7 @@ object BuiltInSkins {
         "pastel" to ("Soft colours" to "Pastel"),
         "arctic" to ("Soft colours" to "Arctic"),
         "paper" to ("Soft colours" to "Paper"),
+        "cream" to ("Soft colours" to "Cream"),
         "classic" to ("Classic" to "Classic"),
         "own-desktop-classic" to ("Classic" to "Desktop"),
     )
@@ -553,6 +578,7 @@ object BuiltInSkins {
     /** Tiles that were several before they were folded into one: the old tile's key to the new one. */
     private val foldedTiles = mapOf(
         "Colour bars" to MixThemes.PLAIN, "Soft accents" to MixThemes.PLAIN, "Night" to MixThemes.PLAIN, "Windows Platinum" to MixThemes.PLAIN,
+        "Dracula" to "Soft colours",
     )
 
     /** Where a favourite kept under an old tile's key lives now; null when the key is still good. */
@@ -564,15 +590,22 @@ object BuiltInSkins {
             frost, crystal, liquid, neon,
             blossom, sunsetDrive, pumpkinNight, evergreen, northernLights,
             terminal, drafting, dotMatrix,
-            pastel, arctic, paper,
+            pastel, arctic, paper, cream,
             classic,
         ) + OwnSkins.all
     ).map { skin -> folds[skin.id]?.let { (tile, choice) -> skin.copy(family = tile, variant = choice) } ?: skin } + MixThemes.all
 
     fun byId(id: String): Skin? = all.firstOrNull { it.id == id }
 
-    /** What someone gets whose skin is no longer in the app; null when there is nothing like it. Pitch Black, in all its colours, was pure black, as Midnight is. */
-    fun insteadOf(id: String): Skin? = if (id == "theme-mit-pitch-black" || id.startsWith("theme-mit-pitch-black-")) byId("midnight") else null
+    /**
+     * What someone gets whose skin is no longer in the app; null when there is nothing like it. Pitch Black, in all its
+     * colours, was pure black, as Midnight is. Cream has Dracula's day colours.
+     */
+    fun insteadOf(id: String): Skin? = when {
+        id == "theme-mit-pitch-black" || id.startsWith("theme-mit-pitch-black-") -> byId("midnight")
+        id.startsWith("theme-mit-dracula-") -> byId("cream")
+        else -> null
+    }
 
     /** The skin a new install starts with. */
     val default: Skin get() = slate

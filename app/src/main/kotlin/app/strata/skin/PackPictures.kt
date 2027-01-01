@@ -10,6 +10,8 @@ import java.io.InputStream
  */
 object PackPictures {
     private fun kept(context: Context) = File(context.filesDir, "keptpacks")
+    /** Packs taken out of Strata for good: Dracula's pink and its purple one. */
+    private val removed = listOf("mit-72ef7c5c53da", "mit-78f9b1f4f941")
     private fun own(pack: String) = pack == "windows" || pack.startsWith("mit-")
 
     fun open(context: Context, name: String): InputStream =
@@ -18,11 +20,15 @@ object PackPictures {
     fun has(context: Context, pack: String): Boolean =
         runCatching { context.assets.list("iconpacks/$pack")?.isNotEmpty() == true }.getOrDefault(false) || File(kept(context), pack).isDirectory
 
+    /** Takes the kept copies of the packs that are gone for good out of [kept]; the others stay. */
+    internal fun dropRemoved(kept: File) = removed.forEach { File(kept, it).deleteRecursively() }
+
     /** Copies this build's own packs, once for each installed build. */
     fun keep(context: Context) {
         val prefs = context.getSharedPreferences("keptpacks", Context.MODE_PRIVATE)
         val installed = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
         if (prefs.getLong("from", 0) == installed) return
+        dropRemoved(kept(context))
         for (pack in context.assets.list("iconpacks").orEmpty().filter(::own)) {
             val names = context.assets.list("iconpacks/$pack").orEmpty()
             if (names.isEmpty()) continue

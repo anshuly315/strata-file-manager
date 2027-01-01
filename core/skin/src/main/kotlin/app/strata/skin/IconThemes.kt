@@ -60,19 +60,6 @@ internal object IconThemes {
                 )
             },
         ),
-        "Dracula" to Design(
-            "Dracula", "Dracula's deep blue-grey by night, its warm Alucard paper by day; pink or purple icons",
-            badges = IconStyle.PLAIN,
-            light = { dark ->
-                val pink = dark.parts[Part.TAB_SELECTED]?.let { (Colors.parse(it) ?: 0) and 0xFFFFFF == 0xFF79C6 } ?: true
-                val main = if (pink) "#A3144D" else "#644AC9"
-                page(
-                    background = "#FFFBEB", card = "#FFFFFF", bar = "#F5F0DC", text = "#1F1F1F", secondary = "#635D97",
-                    line = "#E6E0C8", accent = "#14710A", accent2 = main, accent3 = "#644AC9", folder = main,
-                    parts = mapOf(Part.TAB_SELECTED to main, Part.TAB_MARKER to main, Part.PATH_CURRENT to main, Part.PROGRESS to main, Part.SELECTED_ROW to "#EDE6CF"),
-                )
-            },
-        ),
         "MZi" to Design(
             "Tiles", "Flat coloured square icons with one colour of your choice, white by day and near black by night",
             badges = IconStyle.FILLED,

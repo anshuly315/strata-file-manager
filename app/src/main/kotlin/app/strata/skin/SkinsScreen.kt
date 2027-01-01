@@ -1207,7 +1207,7 @@ private fun SkinTile(
                 )
                 // A tile that holds several looks shows a dot for the first few and how many there are.
                 if (!compact && choices.size > 1) {
-                    // Each dot shows whichever of the theme's colours differs most between its choices (Dracula's
+                    // Each dot shows whichever of the theme's colours differs most between its choices (some
                     // share an accent). If they look alike in this mode, the dots use the other mode.
                     val (sign, dotsDark) = remember(choices, systemDark) {
                         val parts = listOf<(Palette) -> String>({ it.accent }, { it.folder }, { it.bar }, { it.accent2 }, { it.background })

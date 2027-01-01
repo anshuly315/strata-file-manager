@@ -164,7 +164,7 @@ fun rememberPackIcon(set: IconSet, role: IconRole, exact: Boolean = false): Imag
 
 /**
  * Makes a pack picture readable on the page it lands on. Packs drawn for a dark page (white glyphs, a pale
- * glass folder, Dracula's white bin) vanish on a light one, and the reverse. A picture that barely stands
+ * glass folder, a white bin) vanish on a light one, and the reverse. A picture that barely stands
  * out is redrawn in the skin's accent; one that already reads is left exactly as drawn.
  */
 object IconFit {
@@ -428,7 +428,7 @@ object EvenSize {
 
 /**
  * How a pack draws its pictures, read from its own pictures of the kinds of file: as coloured circles with a
- * white symbol (Mix), coloured squares (MZi), rounded tiles (Ayu, Fluent), or bare symbols (Dracula, Glyph).
+ * white symbol (Mix), coloured squares (MZi), rounded tiles (Ayu, Fluent), or bare symbols (Glyph).
  * Pictures a pack lacks, the apps on Home and the shortcut badges are drawn this way, in [colours], the
  * pack's own colours, so nothing stands apart from the pack's pictures beside it.
  */

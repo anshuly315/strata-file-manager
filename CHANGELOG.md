@@ -3,6 +3,19 @@
 What changed for people who use Strata, newest first. The version is the number of commits, so many numbers were never
 published. The headings are days of work, with the version each day ended on.
 
+## 0.2.360 · 1 January 2027
+
+**Fixed**
+- App lock: the lock page hides Strata completely. With Windows Fluent by day, and skins made from it, the screen underneath
+  could be read faintly through it
+- The phone's clock and battery can be read on the lock page. They were white on light grey over a dark title bar
+
+**Added**
+- The Cream skin, under Soft colours: Dracula's day colours, with a warm brown night side
+
+**Removed**
+- The Dracula skin, with its icons. If you used it, Strata now shows Cream
+
 ## 0.2.358 · 1 January 2027
 
 **Fixed**
